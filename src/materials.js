@@ -1,0 +1,46 @@
+import * as THREE from 'three';
+import { speckleTexture, screenTexture, stripeTexture } from './textures.js';
+
+export function createMaterials(toon) {
+  const speckle = speckleTexture(7, 90);
+  const speckleLight = speckleTexture(11, 40);
+  const groundSpeckle = speckleTexture(5, 140);
+  groundSpeckle.repeat.set(70, 70);
+  speckle.repeat.set(1, 1);
+  speckleLight.repeat.set(2, 2);
+
+  const basic = (params) => new THREE.MeshBasicMaterial(params);
+
+  return {
+    wall: toon.make({ color: 0xb6a3c6, map: speckleLight }),
+    wall2: toon.make({ color: 0xa591ba }),
+    panelDark: toon.make({ color: 0x7d6a92 }),
+    frame: toon.make({ color: 0x5b4c6e }),
+    floor: toon.make({ color: 0xcdc3d8, map: speckle }),
+    ceiling: toon.make({ color: 0xab9bbf }),
+    dark: toon.make({ color: 0x463b54 }),
+    door: toon.make({ color: 0x9684ad }),
+    ledge: toon.make({ color: 0x8c7aa4 }),
+    pipe: toon.make({ color: 0x9d8db2 }),
+    screenBody: toon.make({ color: 0x2b2538 }),
+    base: toon.make({ color: 0x6a5a7a }),
+    ground: toon.make({ color: 0xe9dff0, map: groundSpeckle }),
+    mesa: toon.make({ color: 0xeaa8d8 }),
+    mesaFar: toon.make({ color: 0xe6b4e2 }),
+    hull: toon.make({ color: 0xe9e5dc, map: speckleLight }),
+    hullDark: toon.make({ color: 0xb7b1a6 }),
+    rust: toon.make({ color: 0x9b3a33 }),
+    rock: toon.make({ color: 0x8f859c }),
+    crystal: basic({ color: 0xffa6e6 }),
+    crystalCyan: basic({ color: 0x9df3ff }),
+    greenLamp: basic({ color: 0x6cff8a }),
+    canopy: basic({ color: 0x5c6c9c, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+    engineGlow: basic({ color: 0xffa863 }),
+    light: basic({ color: 0xd8f6ff }),
+    lightWarm: basic({ color: 0xffe9c4 }),
+    redLamp: basic({ color: 0xff6a6a }),
+    glass: basic({ color: 0xe9e2f7, transparent: true, opacity: 0.07, depthWrite: false }),
+    stripes: basic({ map: stripeTexture() }),
+    screens: [0, 1, 2].map((v) => basic({ map: screenTexture(31 + v * 7, v) })),
+  };
+}

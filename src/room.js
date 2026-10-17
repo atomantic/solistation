@@ -1,0 +1,238 @@
+import * as THREE from 'three';
+import { wallFrame, decorateWall, screen, pipeH } from './greebles.js';
+
+export const ROOM = { W: 18, D: 16, H: 5.2, T: 0.4 };
+export const DOOR = { z0: 1.0, z1: 3.4, h: 2.8, x: -9 };
+export const AIRLOCK = { x0: -8.6, x1: -6.8, h: 2.8, zIn: -8, zOut: -10.9, rampEnd: -18.9 };
+
+export function buildRoom(scene, { builder: b, mats, rng: r }) {
+  const { W, D, H, T } = ROOM;
+  const hw = W / 2, hd = D / 2;
+  const obstacles = [];
+
+  // --- floor and ceiling deck plates
+  b.box(W, 0.1, D, mats.dark, 0, -0.2, 0, { ink: false });
+  b.box(W + 1, 0.2, D + 1, mats.dark, 0, H + 0.3, 0, { ink: false });
+  for (let x = -hw + 1; x < hw; x += 2) {
+    for (let z = -hd + 1; z < hd; z += 2) {
+      b.box(1.92, 0.12, 1.92, mats.floor, x, -0.06, z);
+      if (r.chance(0.22)) b.box(1.2, 0.02, 1.2, mats.floor, x + r.range(-0.2, 0.2), 0.01, z + r.range(-0.2, 0.2));
+      b.box(1.92, 0.12, 1.92, mats.ceiling, x, H + 0.06, z);
+    }
+  }
+  // ceiling beams grid
+  for (const x of [-6, -2, 2, 6]) b.box(0.28, 0.22, D, mats.frame, x, H - 0.1, 0);
+  for (const z of [-4, 0, 4]) b.box(W, 0.22, 0.28, mats.frame, 0, H - 0.1, z);
+  // ceiling light fixtures
+  for (const x of [-4, 0, 4]) {
+    for (const z of [-6, -2, 2, 6]) {
+      b.box(1.7, 0.14, 0.7, mats.panelDark, x, H - 0.07, z);
+      b.box(1.4, 0.06, 0.36, mats.light, x, H - 0.16, z, { ink: false });
+    }
+  }
+
+  // --- walls
+  b.box(W + 2 * T, H, T, mats.wall, 0, H / 2, hd + T / 2); // back
+  b.box(T, H, D + 2 * T, mats.wall, hw + T / 2, H / 2, 0); // right
+  // front wall with window opening x -6.5..6.5, y 1.0..4.0
+  const win = { x0: -6.5, x1: 6.5, y0: 1.0, y1: 4.0 };
+  const pierW = hw - win.x1 + T;
+  b.box(pierW, H - AIRLOCK.h, T, mats.wall, -(win.x1 + pierW / 2), (H + AIRLOCK.h) / 2, -hd - T / 2);
+  b.box(AIRLOCK.x0 + hw + T, AIRLOCK.h, T, mats.wall, (AIRLOCK.x0 - hw - T) / 2, AIRLOCK.h / 2, -hd - T / 2);
+  b.box(win.x0 - AIRLOCK.x1, AIRLOCK.h, T, mats.wall, (win.x0 + AIRLOCK.x1) / 2, AIRLOCK.h / 2, -hd - T / 2);
+  b.box(pierW, H, T, mats.wall, win.x1 + pierW / 2, H / 2, -hd - T / 2);
+  b.box(win.x1 - win.x0, H - win.y1, T, mats.wall, 0, (H + win.y1) / 2, -hd - T / 2);
+  b.box(win.x1 - win.x0, win.y0, T, mats.wall, 0, win.y0 / 2, -hd - T / 2);
+  // left wall with doorway
+  const segA = DOOR.z0 + hd + T, segB = hd + T - DOOR.z1;
+  b.box(T, H, segA, mats.wall, -hw - T / 2, H / 2, -hd - T + segA / 2);
+  b.box(T, H, segB, mats.wall, -hw - T / 2, H / 2, DOOR.z1 + segB / 2);
+  b.box(T, H - DOOR.h, DOOR.z1 - DOOR.z0, mats.wall, -hw - T / 2, (H + DOOR.h) / 2, (DOOR.z0 + DOOR.z1) / 2);
+
+  // kick plates and cornices
+  const trim = (len, x, z, rotY) => {
+    b.box(len, 0.35, 0.08, mats.dark, 0, 0.175, 0.04, { matrix: wallFrame(new THREE.Vector3(x, 0, z), rotY) });
+    b.box(len, 0.3, 0.1, mats.panelDark, 0, H - 0.15, 0.05, { matrix: wallFrame(new THREE.Vector3(x, 0, z), rotY) });
+  };
+  trim(W, 0, hd, Math.PI);
+  trim(D, hw, 0, -Math.PI / 2);
+  trim(hw - AIRLOCK.x1, (AIRLOCK.x1 + hw) / 2, -hd, 0);
+  b.box(AIRLOCK.x1 + hw + T, 0.3, 0.1, mats.panelDark, (AIRLOCK.x1 - hw - T) / 2, H - 0.15, -hd + 0.05);
+  trim(DOOR.z0 + hd, -hw, (-hd + DOOR.z0) / 2, Math.PI / 2);
+  trim(hd - DOOR.z1, -hw, (DOOR.z1 + hd) / 2, Math.PI / 2);
+
+  // floor-edge guide lights and ceiling conduits
+  b.box(W - 0.6, 0.02, 0.07, mats.light, 0, 0.01, hd - 0.14, { ink: false });
+  b.box(0.07, 0.02, D - 0.6, mats.light, hw - 0.14, 0.01, 0, { ink: false });
+  b.box(0.07, 0.02, DOOR.z0 + hd - 0.5, mats.light, -hw + 0.14, 0.01, (-hd + DOOR.z0) / 2 - 0.1, { ink: false });
+  b.box(0.07, 0.02, hd - DOOR.z1 - 0.5, mats.light, -hw + 0.14, 0.01, (DOOR.z1 + hd) / 2 + 0.1, { ink: false });
+  for (const x of [-7.6, 7.6]) {
+    b.cyl(0.07, 0.07, D - 0.4, 8, mats.pipe, x, H - 0.32, 0, { rotX: Math.PI / 2 });
+    for (let z = -6; z <= 6; z += 3) b.box(0.3, 0.14, 0.14, mats.frame, x, H - 0.25, z);
+  }
+
+  // --- window frame, glass, ledge, railing
+  const fz = -hd + 0.2;
+  b.box(win.x1 - win.x0 + 0.9, 0.32, 0.6, mats.frame, 0, win.y1 + 0.14, fz);
+  b.box(win.x1 - win.x0 + 0.9, 0.32, 0.6, mats.frame, 0, win.y0 - 0.14, fz);
+  b.box(0.32, win.y1 - win.y0 + 0.6, 0.6, mats.frame, win.x0 - 0.14, (win.y0 + win.y1) / 2, fz);
+  b.box(0.32, win.y1 - win.y0 + 0.6, 0.6, mats.frame, win.x1 + 0.14, (win.y0 + win.y1) / 2, fz);
+  b.plane(win.x1 - win.x0, win.y1 - win.y0, mats.glass, 0, (win.y0 + win.y1) / 2, -hd, { ink: false });
+  // ledge
+  b.box(win.x1 - win.x0 + 1.2, 0.14, 0.7, mats.ledge, 0, win.y0 + 0.05, -hd + 0.55);
+  b.box(win.x1 - win.x0 + 1.2, 0.5, 0.25, mats.panelDark, 0, win.y0 - 0.3, -hd + 0.8);
+  // railing
+  const rz = -hd + 1.0;
+  for (let x = -6; x <= 6; x += 2) b.cyl(0.035, 0.035, 0.55, 8, mats.frame, x, win.y0 + 0.3, rz);
+  b.box(12.2, 0.06, 0.06, mats.frame, 0, win.y0 + 0.57, rz);
+  b.box(12.2, 0.04, 0.04, mats.frame, 0, win.y0 + 0.3, rz);
+  obstacles.push({ x0: -6.5, x1: 7, z0: -hd, z1: -hd + 1.25 });
+
+  // ledge monitors
+  const monitor = (x, rot, variant) => {
+    const m = wallFrame(new THREE.Vector3(x, win.y0 + 0.12, -hd + 0.55), rot);
+    b.box(0.12, 0.2, 0.3, mats.frame, 0, 0.1, 0, { matrix: m });
+    b.box(0.9, 0.56, 0.1, mats.screenBody, 0, 0.5, 0.05, { matrix: m });
+    b.plane(0.8, 0.46, mats.screens[variant], 0, 0.5, 0.104, { matrix: m });
+  };
+  monitor(3.4, Math.PI - 0.35, 2);
+  monitor(-2.6, Math.PI + 0.25, 1);
+
+  // --- wall dressing
+  const left = { matrix: wallFrame(new THREE.Vector3(-hw, 0, 0), Math.PI / 2), uMin: -hd + 0.2, uMax: hd - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[-DOOR.z1 - 0.6, -DOOR.z0 + 0.6, 0, DOOR.h + 0.5]] };
+  const right = { matrix: wallFrame(new THREE.Vector3(hw, 0, 0), -Math.PI / 2), uMin: -hd + 0.2, uMax: hd - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[1.6, 4.6, 0, 1.0], [-6.8, -3.2, 0, 1.6]] };
+  const back = { matrix: wallFrame(new THREE.Vector3(0, 0, hd), Math.PI), uMin: -hw + 0.2, uMax: hw - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[-1.7, 1.7, 0, 3.4]] };
+  const front = { matrix: wallFrame(new THREE.Vector3(0, 0, -hd), 0), uMin: -hw + 0.2, uMax: hw - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[win.x0 - 0.6, win.x1 + 0.6, 0.3, win.y1 + 0.6]] };
+
+  // feature screens on the window piers, like a control room
+  screen(b, mats, r, front, -7.7, 3.9, 1.1, 0.8, 0);
+  screen(b, mats, r, front, 7.7, 2.9, 1.1, 0.9, 1);
+  screen(b, mats, r, left, 6.0, 2.6, 1.2, 0.9, 2);
+  screen(b, mats, r, right, -6.0, 2.6, 1.2, 0.9, 0);
+  pipeH(b, mats, r, front, 0, H - 0.75, 12);
+  front.exclude.push([-9, -6.4, 0, AIRLOCK.h + 0.5], [-8.4, -7.0, 3.3, 4.5], [7.0, 8.4, 2.3, 3.5]);
+  left.exclude.push([5.3, 6.7, 2.0, 3.2]);
+  right.exclude.push([-6.7, -5.3, 2.0, 3.2]);
+
+  decorateWall(b, mats, r, left, { density: 0.86, cell: 1.1 });
+  decorateWall(b, mats, r, right, { density: 0.86, cell: 1.1 });
+  decorateWall(b, mats, r, back, { density: 0.6 });
+  decorateWall(b, mats, r, front, { density: 0.7, cell: 1.1 });
+
+  // console desk by the window on the left, and a bench on the right
+  b.box(1.3, 0.9, 2.8, mats.panelDark, hw - 0.75, 0.45, -5.0);
+  b.box(1.4, 0.08, 2.9, mats.ledge, hw - 0.75, 0.92, -5.0);
+  for (let i = 0; i < 3; i++) b.box(0.12, 0.05, 0.6, mats.frame, hw - 0.6, 0.98, -5.9 + i * 0.9, { ink: false });
+  b.plane(0.9, 0.7, mats.screens[1], hw - 0.4, 1.45, -5.0, { rotY: -Math.PI / 2 });
+  b.box(1.0, 0.8, 0.1, mats.screenBody, hw - 0.33, 1.45, -5.0);
+  obstacles.push({ x0: hw - 1.5, x1: hw, z0: -6.6, z1: -3.4 });
+  b.box(0.6, 0.45, 2.4, mats.ledge, hw - 0.4, 0.225, 3.1);
+  b.box(0.7, 0.06, 2.5, mats.panelDark, hw - 0.4, 0.48, 3.1);
+  obstacles.push({ x0: hw - 0.8, x1: hw, z0: 1.8, z1: 4.4 });
+
+  // sealed bulkhead hatch on the back wall
+  b.cyl(1.25, 1.25, 0.18, 24, mats.frame, 0, 1.7, hd - 0.09, { rotX: Math.PI / 2 });
+  b.cyl(0.95, 0.95, 0.1, 24, mats.door, 0, 1.7, hd - 0.22, { rotX: Math.PI / 2 });
+  b.box(1.2, 0.1, 0.1, mats.panelDark, 0, 1.7, hd - 0.3);
+  b.box(0.1, 1.2, 0.1, mats.panelDark, 0, 1.7, hd - 0.3);
+  b.box(0.3, 0.08, 0.04, mats.redLamp, 0, 3.15, hd - 0.03, { ink: false });
+
+  // --- doorway to the hallway
+  const dz = (DOOR.z0 + DOOR.z1) / 2, dw = DOOR.z1 - DOOR.z0;
+  b.box(0.6, 0.45, dw + 0.5, mats.frame, -hw + 0.05, DOOR.h - 0.025, dz);
+  b.box(0.6, DOOR.h + 0.3, 0.25, mats.frame, -hw + 0.05, (DOOR.h + 0.3) / 2, DOOR.z0);
+  b.box(0.6, DOOR.h + 0.3, 0.25, mats.frame, -hw + 0.05, (DOOR.h + 0.3) / 2, DOOR.z1);
+  b.box(0.08, 0.08, 0.5, mats.lightWarm, -hw + 0.3, DOOR.h + 0.34, dz, { ink: false });
+
+  const doorGeo = new THREE.BoxGeometry(0.12, DOOR.h, dw - 0.05);
+  const door = new THREE.Mesh(doorGeo, mats.door);
+  door.add(new THREE.LineSegments(new THREE.EdgesGeometry(doorGeo), new THREE.LineBasicMaterial({ color: 0x241c2e })));
+  door.children[0].layers.set(1);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, dw - 0.3), mats.stripes);
+  stripe.position.set(0.07, -DOOR.h / 2 + 0.35, 0);
+  door.add(stripe);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.3), mats.screens[2]);
+  sign.position.set(0.07, 0.6, 0);
+  door.add(sign);
+  door.position.set(DOOR.x, DOOR.h / 2, dz);
+  scene.add(door);
+
+  // --- airlock: inner door in the front wall, vestibule, outer door, ramp down to the apron
+  const ax = (AIRLOCK.x0 + AIRLOCK.x1) / 2, aw = AIRLOCK.x1 - AIRLOCK.x0;
+  const doorFrame = (z) => {
+    b.box(aw + 0.6, 0.45, 0.6, mats.frame, ax, AIRLOCK.h - 0.025, z);
+    b.box(0.3, AIRLOCK.h + 0.3, 0.6, mats.frame, AIRLOCK.x0, (AIRLOCK.h + 0.3) / 2, z);
+    b.box(0.3, AIRLOCK.h + 0.3, 0.6, mats.frame, AIRLOCK.x1, (AIRLOCK.h + 0.3) / 2, z);
+    b.box(0.5, 0.08, 0.08, mats.redLamp, ax, AIRLOCK.h + 0.34, z - 0.34, { ink: false });
+    b.box(0.5, 0.08, 0.08, mats.redLamp, ax, AIRLOCK.h + 0.34, z + 0.34, { ink: false });
+  };
+  doorFrame(AIRLOCK.zIn);
+  doorFrame(AIRLOCK.zOut);
+  const vd = AIRLOCK.zIn - AIRLOCK.zOut, vz = (AIRLOCK.zIn + AIRLOCK.zOut) / 2 - 0.2; // vestibule ends inside the front wall
+  b.box(aw + 1.8, 0.4, vd + 0.4, mats.dark, ax, -0.2, vz, { ink: false });
+  b.box(aw + 0.6, 0.06, vd - 0.6, mats.floor, ax, 0.0, vz);
+  const vh = H + 0.2; // airlock tower matches the bay height so both doors can slide up
+  b.box(0.4, vh + 0.2, vd + 0.4, mats.wall, AIRLOCK.x0 - 0.7, vh / 2, vz);
+  b.box(0.4, vh + 0.2, vd + 0.4, mats.wall, AIRLOCK.x1 + 0.7, vh / 2, vz);
+  b.box(aw + 1.8, 0.4, vd + 0.4, mats.wall, ax, vh + 0.2, vz);
+  b.box(aw + 1.8, vh - AIRLOCK.h, T, mats.wall, ax, (vh + AIRLOCK.h) / 2, AIRLOCK.zOut);
+  b.box(0.9, AIRLOCK.h, T, mats.wall, AIRLOCK.x0 - 0.45, AIRLOCK.h / 2, AIRLOCK.zOut);
+  b.box(0.9, AIRLOCK.h, T, mats.wall, AIRLOCK.x1 + 0.45, AIRLOCK.h / 2, AIRLOCK.zOut);
+  b.box(1.2, 0.14, 0.6, mats.panelDark, ax, vh - 0.07, vz);
+  b.box(1.0, 0.05, 0.3, mats.light, ax, vh - 0.16, vz, { ink: false });
+  b.box(aw + 1.0, 0.25, 0.1, mats.panelDark, ax, vh - 0.15, AIRLOCK.zOut + 0.25);
+  b.box(aw + 1.0, 0.25, 0.1, mats.panelDark, ax, vh - 0.15, AIRLOCK.zIn - 0.25);
+  b.box(0.04, 0.5, 0.5, mats.stripes, AIRLOCK.x1 + 0.48, 1.5, vz, { ink: false });
+  b.plane(0.7, 0.5, mats.screens[0], AIRLOCK.x0 - 0.49, 1.9, vz, { rotY: Math.PI / 2 });
+  b.box(0.1, 0.6, 0.8, mats.screenBody, AIRLOCK.x0 - 0.55, 1.9, vz);
+  const rampLen = AIRLOCK.zOut - AIRLOCK.rampEnd, drop = 2.25;
+  const rampAng = Math.atan2(drop, rampLen);
+  const rampGeo = new THREE.BoxGeometry(aw + 0.8, 0.2, Math.hypot(rampLen, drop));
+  rampGeo.rotateX(-rampAng); rampGeo.translate(ax, -drop / 2 - 0.1, (AIRLOCK.zOut + AIRLOCK.rampEnd) / 2);
+  b.add(rampGeo, mats.base);
+  for (const x of [AIRLOCK.x0 - 0.45, AIRLOCK.x1 + 0.45]) {
+    const rail = new THREE.BoxGeometry(0.08, 1.0, Math.hypot(rampLen, drop));
+    rail.rotateX(-rampAng); rail.translate(x, -drop / 2 + 0.35, (AIRLOCK.zOut + AIRLOCK.rampEnd) / 2);
+    b.add(rail, mats.frame);
+  }
+  for (let i = 1; i < 8; i++) {
+    const z = AIRLOCK.zOut - i * (rampLen / 8);
+    b.box(aw + 0.6, 0.03, 0.12, mats.frame, ax, -drop * (i / 8) + 0.01, z, { ink: false });
+  }
+  const makeDoor = (z) => {
+    const geo = new THREE.BoxGeometry(aw - 0.05, AIRLOCK.h, 0.12);
+    const mesh = new THREE.Mesh(geo, mats.door);
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x241c2e })));
+    mesh.children[0].layers.set(1);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(aw - 0.3, 0.12, 0.02), mats.stripes);
+    st.position.set(0, -AIRLOCK.h / 2 + 0.35, 0.07);
+    mesh.add(st);
+    mesh.position.set(ax, AIRLOCK.h / 2, z);
+    scene.add(mesh);
+    return { mesh, baseY: AIRLOCK.h / 2, center: new THREE.Vector3(ax, 0, z), slide: 2.6 };
+  };
+  const doors = [makeDoor(AIRLOCK.zIn), makeDoor(AIRLOCK.zOut)];
+  const outdoor = {
+    allowed: [
+      { x0: AIRLOCK.x0 + 0.2, x1: AIRLOCK.x1 - 0.2, z0: AIRLOCK.zOut, z1: -hd + 0.6, y: 0 },
+      { x0: AIRLOCK.x0 - 0.3, x1: AIRLOCK.x1 + 0.3, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y: (x, z) => -drop * Math.min(1, Math.max(0, (AIRLOCK.zOut - z) / rampLen)) },
+      { x0: AIRLOCK.x0 - 0.4, x1: AIRLOCK.x1 + 0.4, z0: AIRLOCK.rampEnd - 6.2, z1: AIRLOCK.rampEnd, y: -drop - 0.01 },
+    ],
+    obstacles: [
+      { x0: AIRLOCK.x0 - 1.0, x1: AIRLOCK.x0, z0: AIRLOCK.zOut - 0.3, z1: -hd },
+      { x0: AIRLOCK.x1, x1: AIRLOCK.x1 + 1.0, z0: AIRLOCK.zOut - 0.3, z1: -hd },
+      { x0: AIRLOCK.x0 - 0.7, x1: AIRLOCK.x0 - 0.4, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut },
+      { x0: AIRLOCK.x1 + 0.4, x1: AIRLOCK.x1 + 0.7, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut },
+    ],
+  };
+
+  // --- lights
+  for (const x of [-4.5, 4.5]) for (const z of [-4, 4]) {
+    const l = new THREE.PointLight(0xe3f1ff, 20, 18, 2);
+    l.position.set(x, H - 0.4, z);
+    scene.add(l);
+  }
+
+  doors.unshift({ mesh: door, baseY: DOOR.h / 2, center: new THREE.Vector3(DOOR.x, 0, dz), slide: 2.6 });
+  return { doors, obstacles, outdoor };
+}

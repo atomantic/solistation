@@ -1,0 +1,317 @@
+import * as THREE from 'three';
+import { clamp, damp } from './util.js';
+
+const TWO_PI = Math.PI * 2;
+const isEditable = (el) => el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName);
+
+export class Controls {
+  static _tmp = new THREE.Vector3();
+
+  constructor(camera, canvas, { allowed, obstacles, start, gaze, cinematic }) {
+    this.camera = camera;
+    this.canvas = canvas;
+    this.allowed = allowed;
+    this.obstacles = obstacles;
+    this.start = start;
+    this.gazeSpot = gaze;
+
+    this.pos = start.pos.clone();
+    this.yaw = start.yaw;
+    this.pitch = start.pitch;
+    this.vel = new THREE.Vector3();
+    this.eye = 1.65;
+    this.pace = 3.4;
+    this.fov = 70;
+    this.mode = 'walk';
+
+    this.keys = new Set();
+    this.locked = false;
+    this.lockUnavailable = false;
+    this.drag = null;
+    this.touchLook = null;
+    this.joy = null;
+    this.bobPhase = 0;
+    this.bobAmp = 0;
+    this.gazeZoom = 1;
+    this.gazeYaw = 0;
+    this.gazePitch = 0;
+    this.cinT = 0;
+    this.moving = false;
+    this.vy = 0;
+    this.grounded = true;
+    this.jumpQueued = false;
+    this.lookDX = 0;
+    this.lookDY = 0;
+    this.vehicle = null;
+    this.isTouch = matchMedia('(pointer: coarse)').matches;
+    this.onStateChange = () => {};
+    this.onJoystick = () => {};
+
+    this._buildCinematic(cinematic);
+    this._bind();
+  }
+
+  _buildCinematic(keys) {
+    const pts = keys.map((k) => new THREE.Vector3(k[0], 0, k[2]));
+    const ang = keys.map((k) => new THREE.Vector3(k[3], k[4], 0));
+    this.cinPos = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    this.cinAng = new THREE.CatmullRomCurve3(ang, false, 'centripetal');
+    this.cinLength = this.cinPos.getLength();
+  }
+
+  _bind() {
+    const canvas = this.canvas;
+    window.addEventListener('keydown', (e) => {
+      if (isEditable(e.target)) return;
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
+      this.keys.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => this.keys.clear());
+
+    canvas.addEventListener('click', () => {
+      if (this.mode !== 'walk' || this.isTouch || this.locked) return;
+      try {
+        const p = canvas.requestPointerLock();
+        if (p && typeof p.catch === 'function') p.catch(() => this._lockFailed());
+      } catch { this._lockFailed(); }
+    });
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === canvas;
+      if (this.locked) this.lockUnavailable = false;
+      this.onStateChange();
+    });
+    document.addEventListener('pointerlockerror', () => this._lockFailed());
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (!this.locked) return;
+      this._look(e.movementX, e.movementY, 0.0022);
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.focus();
+      if (e.pointerType === 'touch') {
+        const rect = canvas.getBoundingClientRect();
+        if (this.mode === 'walk' && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
+          this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+          this.onJoystick('show', e.clientX, e.clientY, 0, 0);
+        } else if (!this.touchLook) {
+          this.touchLook = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+        }
+      } else if (!this.locked) {
+        this.drag = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+      }
+      try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (this.joy && e.pointerId === this.joy.id) {
+        const R = 48;
+        let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
+        const len = Math.hypot(dx, dy);
+        if (len > R) { dx *= R / len; dy *= R / len; }
+        this.joy.x = dx / R; this.joy.y = -dy / R;
+        this.onJoystick('move', this.joy.ox, this.joy.oy, dx, dy);
+      } else if (this.touchLook && e.pointerId === this.touchLook.id) {
+        this._look(e.clientX - this.touchLook.lx, e.clientY - this.touchLook.ly, 0.005);
+        this.touchLook.lx = e.clientX; this.touchLook.ly = e.clientY;
+      } else if (this.drag && e.pointerId === this.drag.id) {
+        this._look(e.clientX - this.drag.lx, e.clientY - this.drag.ly, 0.0042);
+        this.drag.lx = e.clientX; this.drag.ly = e.clientY;
+      }
+    });
+    const end = (e) => {
+      if (this.joy && e.pointerId === this.joy.id) { this.joy = null; this.onJoystick('hide'); }
+      if (this.touchLook && e.pointerId === this.touchLook.id) this.touchLook = null;
+      if (this.drag && e.pointerId === this.drag.id) this.drag = null;
+    };
+    canvas.addEventListener('pointerup', end);
+    canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('wheel', (e) => {
+      if (this.mode !== 'gaze') return;
+      e.preventDefault();
+      this.gazeZoom = clamp(this.gazeZoom * Math.exp(-e.deltaY * 0.0012), 1, 2.6);
+    }, { passive: false });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  _lockFailed() {
+    this.locked = false;
+    this.lockUnavailable = true;
+    this.onStateChange();
+  }
+
+  _look(dx, dy, sens) {
+    if (this.mode === 'cinematic') return;
+    if (this.mode === 'drive' || this.mode === 'fly') { this.lookDX += dx; this.lookDY += dy; return; }
+    if (this.mode === 'gaze') {
+      this.gazeYaw = clamp(this.gazeYaw - dx * sens, -0.75, 0.75);
+      this.gazePitch = clamp(this.gazePitch - dy * sens, -0.45, 0.45);
+      return;
+    }
+    this.yaw -= dx * sens;
+    this.pitch = clamp(this.pitch - dy * sens, -1.45, 1.45);
+  }
+
+  setMode(mode, vehicle = null) {
+    if (mode === this.mode && vehicle === this.vehicle) return;
+    this.mode = mode;
+    this.vehicle = vehicle;
+    this.lookDX = 0; this.lookDY = 0;
+    if (vehicle?.cam) vehicle.cam.reset();
+    if (mode !== 'walk' && this.locked && document.exitPointerLock) document.exitPointerLock();
+    if (mode === 'walk') this.vel.set(0, 0, 0);
+    if (mode === 'gaze') { this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; }
+    if (this.joy) { this.joy = null; this.onJoystick('hide'); }
+    this.onStateChange();
+  }
+
+  teleport(pos, yaw, pitch = 0) {
+    this.pos.copy(pos);
+    this.vy = 0;
+    this.grounded = true;
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.vel.set(0, 0, 0);
+  }
+
+  reset() {
+    this.teleport(this.start.pos, this.start.yaw, this.start.pitch);
+    this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; this.cinT = 0;
+  }
+
+  // Regions are rectangles {x0,x1,z0,z1}, circles {x,z,r}, rings {x,z,rIn,rOut}
+  // or {all:true}. A region with a `frame` (an Object3D) is defined in that
+  // object's local space and moves with it. Walkable regions carry a floor
+  // height: a number or a function of (x, z) in the region's own space.
+  static toLocal(s, x, z) {
+    if (!s.frame) return [x, z];
+    const v = Controls._tmp.set(x, 0, z);
+    s.frame.worldToLocal(v);
+    return [v.x, v.z];
+  }
+
+  static inRegion(s, x, z, m = 0) {
+    if (s.all) return true;
+    [x, z] = Controls.toLocal(s, x, z);
+    if (s.rIn !== undefined) { const d = Math.hypot(x - s.x, z - s.z); return d >= s.rIn - m && d <= s.rOut + m; }
+    if (s.r !== undefined) return Math.hypot(x - s.x, z - s.z) <= s.r + m;
+    return x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m;
+  }
+
+  floorAt(x, z, { vehicle = false } = {}) {
+    for (const s of this.allowed) {
+      if (vehicle && (s.frame || s.indoor)) continue;
+      if (!Controls.inRegion(s, x, z)) continue;
+      const [lx, lz] = Controls.toLocal(s, x, z);
+      const base = s.frame ? s.frame.position.y : 0;
+      if (typeof s.y === 'function') return base + s.y(lx, lz);
+      return base + (s.y || 0);
+    }
+    return null;
+  }
+
+  // Obstacle test for vehicles: bigger margin, skips the vehicle's own frame.
+  free(x, z, margin = 1.5, skipFrame = null) {
+    if (this.floorAt(x, z, { vehicle: true }) === null) return false;
+    for (const o of this.obstacles) {
+      if (o.frame && o.frame === skipFrame) continue;
+      if (o.except && Controls.inRegion(o.except, x, z)) continue;
+      if (Controls.inRegion(o, x, z, margin)) return false;
+    }
+    return true;
+  }
+
+  _free(x, z) {
+    const floor = this.floorAt(x, z);
+    if (floor === null) return false;
+    if (floor - this.pos.y > 0.7) return false; // too tall a step
+    const here = this.floorAt(this.pos.x, this.pos.z) ?? this.pos.y;
+    if (here - floor > 1.0) return false; // never step onto a floor a storey below (gaps between regions)
+    for (const o of this.obstacles) {
+      if (o.vehicleOnly) continue;
+      if (o.except && Controls.inRegion(o.except, x, z)) continue;
+      if (Controls.inRegion(o, x, z, 0.35)) return false;
+    }
+    return true;
+  }
+
+  jump() { this.jumpQueued = true; }
+
+  update(dt) {
+    const cam = this.camera;
+    if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
+      const input = { keys: this.keys, lookDX: this.lookDX, lookDY: this.lookDY, jump: this.jumpQueued };
+      if (this.joy) { if (this.joy.y > 0.3) input.keys = new Set([...this.keys, 'KeyW']); if (this.joy.y < -0.3) input.keys = new Set([...input.keys, 'KeyS']); if (this.joy.x > 0.3) input.keys = new Set([...input.keys, 'KeyD']); if (this.joy.x < -0.3) input.keys = new Set([...input.keys, 'KeyA']); }
+      this.lookDX = 0; this.lookDY = 0; this.jumpQueued = false;
+      this.vehicle.update(dt, input, cam);
+      this.pos.copy(this.vehicle.group.position);
+      this.moving = true;
+      cam.fov = this.fov;
+      cam.updateProjectionMatrix();
+      return;
+    }
+    if (this.mode === 'walk') {
+      const k = this.keys;
+      let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+      let s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+      if (this.joy) { f += this.joy.y; s += this.joy.x; }
+      const len = Math.hypot(f, s);
+      if (len > 1) { f /= len; s /= len; }
+      const speed = this.pace * (k.has('ShiftLeft') || k.has('ShiftRight') ? 1.8 : 1);
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+      const tx = (-sy * f + cy * s) * speed;
+      const tz = (-cy * f - sy * s) * speed;
+      this.vel.x = damp(this.vel.x, tx, 11, dt);
+      this.vel.z = damp(this.vel.z, tz, 11, dt);
+      const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
+      if (this._free(nx, nz)) { this.pos.x = nx; this.pos.z = nz; }
+      else if (this._free(nx, this.pos.z)) { this.pos.x = nx; this.vel.z = 0; }
+      else if (this._free(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
+      else this.vel.set(0, 0, 0);
+
+      const floorY = this.floorAt(this.pos.x, this.pos.z) ?? this.pos.y;
+      if (this.jumpQueued && this.grounded) { this.vy = 4.4; this.grounded = false; }
+      this.jumpQueued = false;
+      if (!this.grounded) {
+        this.vy -= 13 * dt;
+        this.pos.y += this.vy * dt;
+        if (this.pos.y <= floorY) { this.pos.y = floorY; this.vy = 0; this.grounded = true; }
+      } else if (floorY - this.pos.y < -0.45) {
+        this.grounded = false; // walked off an edge
+        this.vy = 0;
+      } else {
+        this.pos.y = damp(this.pos.y, floorY, 24, dt); // ramps and small steps
+        if (Math.abs(floorY - this.pos.y) < 0.005) this.pos.y = floorY;
+      }
+
+      const v = Math.hypot(this.vel.x, this.vel.z);
+      this.moving = v > 0.15 && this.grounded;
+      this.bobPhase += v * dt * 2.1;
+      this.bobAmp = damp(this.bobAmp, this.moving ? 0.035 : 0, 8, dt);
+      cam.position.set(this.pos.x, this.pos.y + this.eye + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
+      cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      cam.fov = this.fov;
+    } else if (this.mode === 'cinematic') {
+      this.cinT = (this.cinT + (dt * 0.9) / this.cinLength) % 1;
+      const p = this.cinPos.getPointAt(this.cinT);
+      const a = this.cinAng.getPointAt(this.cinT);
+      this.pos.set(p.x, 0, p.z);
+      this.yaw = a.x; this.pitch = a.y;
+      cam.position.set(p.x, this.eye + 0.05, p.z);
+      cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      cam.fov = this.fov;
+      this.moving = true;
+    } else {
+      const g = this.gazeSpot;
+      this.pos.copy(g.pos);
+      this.yaw = g.yaw + this.gazeYaw;
+      this.pitch = g.pitch + this.gazePitch;
+      cam.position.set(g.pos.x, g.pos.y + this.eye, g.pos.z);
+      cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      cam.fov = this.fov / this.gazeZoom;
+      this.moving = false;
+    }
+    cam.updateProjectionMatrix();
+  }
+}

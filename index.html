@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Solistation</title>
+  <meta name="description" content="Kestrel Outpost on the violet world of Serath. Walk the station, drive the rover, fly the Ibis-7 shuttle to the asteroid belt and back. Toon-shaded three.js." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b0a0e%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27%23d9c4ef%27/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene" tabindex="0" aria-label="Observation bay scene"></canvas>
+
+    <header class="topbar">
+      <div class="brand"><span class="dot"></span> VIOLET REACH</div>
+      <button id="infoBtn" class="icon-btn" type="button" aria-label="Toggle panel" aria-expanded="false" title="Panel (I)">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" /><circle cx="12" cy="7.5" r="0.9" fill="currentColor" stroke="none" />
+        </svg>
+      </button>
+    </header>
+
+    <div id="hint" class="hint">Click the scene to explore · WASD + mouse · Esc to release</div>
+
+    <aside id="panel" class="panel" hidden>
+      <div class="card">
+        <h1>Kestrel Outpost</h1>
+        <p>A survey station on the violet world of Serath. Walk the bay, the hallway and the pod, take the rover out to the mining camp, or fly the Ibis-7 up through the asteroid belt and back down to the pad.</p>
+      </div>
+
+      <details class="section" open>
+        <summary>Explore</summary>
+        <label class="row">
+          <span>View mode</span>
+          <select id="mode">
+            <option value="walk">Walk the bay</option>
+            <option value="cinematic">Cinematic drift</option>
+            <option value="gaze">Window gaze</option>
+          </select>
+        </label>
+        <label class="row slider">
+          <span>Walking pace</span><output id="pace-out">3.4</output>
+          <input id="pace" type="range" min="1" max="6" step="0.1" value="3.4" />
+        </label>
+        <label class="row slider">
+          <span>Exposure</span><output id="exposure-out">0.00</output>
+          <input id="exposure" type="range" min="-2" max="2" step="0.05" value="0" />
+        </label>
+        <label class="row slider">
+          <span>Sun height</span><output id="sun-out">0.30</output>
+          <input id="sun" type="range" min="0" max="1" step="0.01" value="0.3" />
+        </label>
+        <button id="enterHall" class="btn" type="button">Enter hallway</button>
+        <button id="enterPod" class="btn" type="button">Visit the pod</button>
+        <button id="boardShip" class="btn" type="button">Board the shuttle</button>
+        <button id="flyShip" class="btn" type="button">Fly the shuttle</button>
+        <button id="driveRover" class="btn" type="button">Drive the rover</button>
+        <button id="resetPos" class="btn" type="button">Back to the bay</button>
+        <button id="resetAll" class="btn" type="button">Reset all</button>
+      </details>
+
+      <details class="section">
+        <summary>Style</summary>
+        <label class="row slider">
+          <span>Outline strength</span><output id="outline-out">0.85</output>
+          <input id="outline" type="range" min="0" max="1" step="0.01" value="0.85" />
+        </label>
+        <label class="row slider">
+          <span>Line weight</span><output id="lineWeight-out">1.2</output>
+          <input id="lineWeight" type="range" min="0.5" max="3" step="0.1" value="1.2" />
+        </label>
+        <label class="row slider">
+          <span>Toon steps</span><output id="steps-out">3</output>
+          <input id="steps" type="range" min="2" max="5" step="1" value="3" />
+        </label>
+        <label class="row slider">
+          <span>Halftone</span><output id="halftone-out">0.30</output>
+          <input id="halftone" type="range" min="0" max="1" step="0.01" value="0.3" />
+        </label>
+        <label class="row slider">
+          <span>Grain</span><output id="grain-out">0.02</output>
+          <input id="grain" type="range" min="0" max="0.12" step="0.005" value="0.02" />
+        </label>
+      </details>
+
+      <details class="section">
+        <summary>Advanced</summary>
+        <label class="row slider">
+          <span>Field of view</span><output id="fov-out">70</output>
+          <input id="fov" type="range" min="50" max="100" step="1" value="70" />
+        </label>
+        <label class="row slider">
+          <span>Render scale</span><output id="resolution-out">1.00</output>
+          <input id="resolution" type="range" min="0.5" max="1" step="0.05" value="1" />
+        </label>
+        <label class="row check">
+          <input id="fps" type="checkbox" /><span>Show frame rate</span>
+        </label>
+        <p class="note">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> rover · <kbd>F</kbd> pilot seat · <kbd>V</kbd> cockpit view · <kbd>I</kbd> panel · <kbd>R</kbd> back to the bay. Flying: <kbd>W</kbd>/<kbd>S</kbd> thrust, mouse pitches and turns, <kbd>Space</kbd> up, <kbd>Shift</kbd> down, touch down gently to land. On touch screens, left thumb walks and right thumb looks.</p>
+      </details>
+    </aside>
+
+    <div id="keys" class="keys" aria-hidden="true">
+      <div class="k" data-key="KeyW">W</div>
+      <div class="k" data-key="KeyA">A</div>
+      <div class="k" data-key="KeyS">S</div>
+      <div class="k" data-key="KeyD">D</div>
+    </div>
+
+    <div id="fpsBox" class="fps" hidden>-- fps</div>
+    <div id="hud" class="hud" hidden></div>
+
+    <div id="joystick" class="joystick" hidden><div class="knob"></div></div>
+    <button id="jumpBtn" class="jump" type="button" hidden>JUMP</button>
+
+    <div id="loading" class="loading">
+      <div class="loading-title">VIOLET REACH</div>
+      <div class="loading-sub" id="loadingText">Waking Kestrel Outpost…</div>
+      <div class="bar"><i id="loadingBar"></i></div>
+    </div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

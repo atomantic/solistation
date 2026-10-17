@@ -1,0 +1,390 @@
+import * as THREE from 'three';
+import { rng, damp, lerp, clamp } from './util.js';
+import { Toon, Builder } from './builder.js';
+import { createMaterials } from './materials.js';
+import { buildRoom, ROOM, AIRLOCK } from './room.js';
+import { buildHallway, HALL } from './hallway.js';
+import { buildPod, POD } from './annex.js';
+import { buildShip } from './ship.js';
+import { buildRover } from './rover.js';
+import { buildOutside, groundHeight, PAD } from './outside.js';
+import { buildSpace, buildStars } from './space.js';
+import { Rover, Shuttle } from './vehicles.js';
+import { ToonPost } from './post.js';
+import { Controls } from './controls.js';
+import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings } from './ui.js';
+
+const canvas = document.getElementById('scene');
+const settings = loadSettings();
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const params = new URLSearchParams(location.search);
+const autoQuality = params.get('autoquality') !== '0';
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const SPACE_AT = 300;
+
+let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, post, controls, ui;
+let rover, shuttle, exhaust = [];
+const userSet = new Set();
+
+const CINEMATIC = [
+  [3, 0, 6, 0.25, 0.04],
+  [0.5, 0, 1.5, 0.0, 0.0],
+  [-2.5, 0, -4.5, -0.5, 0.08],
+  [-6.5, 0, -2, -1.3, 0.0],
+  [-6, 0, 4, -2.3, 0.06],
+  [-1, 0, 6.5, -3.2, 0.02],
+  [5, 0, 4.5, -4.4, 0.04],
+  [6.5, 0, -3, -5.3, 0.06],
+  [3, 0, 6, 0.25 - Math.PI * 2, 0.04],
+];
+
+// Thin strips around the station's outer walls and the outlying props, so the
+// insides stay free while the apron walk is blocked by the buildings.
+function stationExterior(hw, hd) {
+  const o = [];
+  o.push({ x0: -hw - 1.2, x1: AIRLOCK.x0, z0: -hd - 1.4, z1: -hd + 0.2 });
+  o.push({ x0: AIRLOCK.x1, x1: hw + 1.2, z0: -hd - 1.4, z1: -hd + 0.2 });
+  o.push({ x0: -hw - 1.2, x1: hw + 1.2, z0: hd - 0.2, z1: hd + 1.4 });
+  o.push({ x0: hw - 0.2, x1: hw + 1.2, z0: -hd - 1.4, z1: hd + 1.4 });
+  o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: -hd - 1.4, z1: HALL.z0 - 0.4 });
+  o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z1 + 0.4, z1: hd + 1.4 });
+  o.push({ x0: HALL.x0 - 0.8, x1: -hw + 0.2, z0: HALL.z0 - 0.9, z1: HALL.z0 - 0.1 });
+  o.push({ x0: HALL.x0 - 0.8, x1: -hw + 0.2, z0: HALL.z1 + 0.1, z1: HALL.z1 + 0.9 });
+  o.push({ x: POD.cx, z: POD.cz, rIn: POD.R + 0.1, rOut: POD.R + 1.5, except: { x0: HALL.x0 - 2.5, x1: HALL.x0 + 2.8, z0: HALL.z0 - 0.2, z1: HALL.z1 + 0.2 } });
+  for (const [x, z, r] of [[-22, -22, 5.3], [20, -26, 4.4], [-46, 12, 6.0], [17, -13, 1.6], [20, -11, 1.6], [23, -13, 1.6], [-12.5, -13, 0.4], [11, -14.5, 0.4], [-40, -12, 0.4], [12, -16, 1.2]]) o.push({ x, z, r });
+  o.push({ x0: -33.6, x1: -26.4, z0: -2.8, z1: -1.2 });
+  // vehicles may not drive through the doors or up the airlock ramp
+  o.push({ x0: AIRLOCK.x0 - 0.6, x1: AIRLOCK.x1 + 0.6, z0: AIRLOCK.rampEnd - 1, z1: -hd + 0.4, vehicleOnly: true });
+  o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z0 - 0.4, z1: HALL.z1 + 0.4, vehicleOnly: true });
+  return o;
+}
+
+function hintText() {
+  if (!controls) return '';
+  const m = controls.mode;
+  if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · JUMP to get out' : 'W/S drive · A/D steer · Shift boost · drag to look around · E to get out';
+  if (m === 'fly') {
+    if (shuttle.landed) return isTouch ? 'JUMP to lift off' : 'Space to lift off · F to leave the pilot seat';
+    return isTouch ? 'Left thumb to steer · right thumb to pitch · JUMP for thrust' : 'W/S thrust · mouse pitches and turns · A/D turn · Space up · Shift down · V view · slow down and touch the ground to land';
+  }
+  if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
+  if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
+  if (isTouch) return 'Left thumb to walk · right thumb to look · tap JUMP to hop';
+  if (controls.locked) return 'WASD to move · Space to jump · Shift to hurry · E near the rover to drive · F in the cockpit to fly · Esc to release the mouse';
+  if (controls.lockUnavailable) return 'Mouse capture unavailable · hold and drag to look · WASD to move · click to retry';
+  return 'Click the scene to explore · WASD + mouse · Esc to release';
+}
+
+function apply(key, value) {
+  switch (key) {
+    case 'mode':
+      if (controls.mode === 'drive' || controls.mode === 'fly') leaveVehicle();
+      controls.setMode(value);
+      break;
+    case 'pace': controls.pace = value; break;
+    case 'exposure': post.uniforms.uExposure.value = value; break;
+    case 'sun': {
+      const horizon = outside.setSun(value);
+      scene.fog.color.copy(horizon);
+      post.clearScene.copy(horizon);
+      break;
+    }
+    case 'outline': post.uniforms.uOutline.value = value; break;
+    case 'lineWeight': post.uniforms.uThickness.value = value; break;
+    case 'steps': toon.setSteps(value); break;
+    case 'halftone': toon.uniforms.uHalftone.value = value; break;
+    case 'grain': post.uniforms.uGrain.value = value; break;
+    case 'fov': controls.fov = value; break;
+    case 'resolution': resize(); break;
+    case 'fps': ui.showFps(value); break;
+  }
+  ui.setHint(hintText());
+  saveSettings(settings);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const dpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
+  renderer.setPixelRatio(dpr);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const scale = dpr * settings.resolution;
+  post.setSize(Math.round(w * scale), Math.round(h * scale));
+  toon.uniforms.uDotScale.value = 5.5 * scale;
+}
+
+// --- vehicles
+const yawFacing = (f) => Math.atan2(-f.x, -f.z);
+
+function boardShip() {
+  const p = ship.group.localToWorld(ship.boardLocal.clone());
+  controls.teleport(p, yawFacing(shuttle.forward), 0);
+}
+function inCockpit() {
+  const v = ship.group.worldToLocal(controls.pos.clone());
+  return v.x > ship.cockpitLocal.x0 && v.x < ship.cockpitLocal.x1 && Math.abs(v.z) < 2.5 && Math.abs(v.y - 0.4) < 1.5;
+}
+function takeControls() {
+  settings.mode = 'walk'; ui.sync();
+  controls.setMode('fly', shuttle);
+  ui.setHint(hintText());
+}
+function enterRover() {
+  settings.mode = 'walk'; ui.sync();
+  controls.setMode('drive', rover);
+  ui.setHint(hintText());
+}
+function leaveVehicle() {
+  if (controls.mode === 'drive') {
+    const spot = rover.exitSpot();
+    spot.y = controls.floorAt(spot.x, spot.z, { vehicle: true }) ?? rover.group.position.y;
+    controls.setMode('walk');
+    controls.teleport(spot, yawFacing(rover.forward), 0);
+  } else if (controls.mode === 'fly') {
+    if (!shuttle.landed) { ui.flash('Land first: slow down and settle onto the ground'); return; }
+    controls.setMode('walk');
+    boardShip();
+  }
+  ui.setHint(hintText());
+}
+function toggleVehicle(kind) {
+  if (controls.mode === 'drive' || controls.mode === 'fly') { leaveVehicle(); return; }
+  if (controls.mode !== 'walk') return;
+  if (kind === 'rover') {
+    const d = controls.pos.distanceTo(rover.group.position);
+    if (d < 5) enterRover(); else ui.flash('Walk up to the rover first (it is parked on the apron)');
+  } else if (kind === 'ship') {
+    if (inCockpit()) takeControls(); else ui.flash('Take a seat in the cockpit first');
+  }
+}
+
+function goTo(dest) {
+  if (controls.mode === 'drive' || controls.mode === 'fly') {
+    if (controls.mode === 'fly' && !shuttle.landed && dest !== 'fly') { ui.flash('Land the shuttle first'); return; }
+    controls.setMode('walk');
+  }
+  settings.mode = 'walk';
+  ui.sync();
+  apply('mode', 'walk');
+  const zc = (HALL.z0 + HALL.z1) / 2;
+  if (dest === 'hall') controls.teleport(new THREE.Vector3(-ROOM.W / 2 - 1.6, 0, zc), Math.PI / 2, 0);
+  else if (dest === 'pod') controls.teleport(new THREE.Vector3(POD.cx + 3.2, 0, POD.cz), Math.PI / 2, 0.05);
+  else if (dest === 'ship') boardShip();
+  else if (dest === 'fly') { boardShip(); takeControls(); }
+  else if (dest === 'rover') enterRover();
+  else controls.reset();
+  ui.setHint(hintText());
+}
+
+async function build() {
+  ui = new UI(settings, {
+    onChange: (k, v) => { userSet.add(k); apply(k, v); },
+    onGo: goTo,
+    onHintExpire: () => ui.setHint(hintText()),
+    onJump: () => controls.jump(),
+    onResetPos: () => goTo('bay'),
+    onResetAll: () => {
+      Object.assign(settings, DEFAULTS);
+      clearSettings();
+      userSet.clear();
+      ui.sync();
+      if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
+      for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
+      controls.reset();
+    },
+  });
+
+  ui.setProgress(0.05, 'Warming up the renderer…');
+  await nextFrame();
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.info.autoReset = false;
+  scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0xd3c2ec, 180, 820);
+  camera = new THREE.PerspectiveCamera(settings.fov, 1, parseFloat(params.get('near')) || 0.1, 2600);
+  camera.layers.enable(1);
+
+  ui.setProgress(0.14, 'Mixing violet pigments…');
+  await nextFrame();
+  toon = new Toon({ stock: params.get('stocktoon') === '1' });
+  mats = createMaterials(toon);
+
+  ui.setProgress(0.26, 'Assembling the observation bay…');
+  await nextFrame();
+  const rb = new Builder();
+  room = buildRoom(scene, { builder: rb, mats, rng: rng(1337) });
+  rb.finish(scene);
+
+  ui.setProgress(0.38, 'Running the hallway and pod…');
+  await nextFrame();
+  const hb = new Builder();
+  buildHallway(scene, { builder: hb, mats, rng: rng(99) });
+  pod = buildPod(scene, { builder: hb, mats, rng: rng(777) });
+  hb.finish(scene);
+
+  ui.setProgress(0.5, 'Fuelling the shuttle and the rover…');
+  await nextFrame();
+  ship = buildShip(scene, { builder: new Builder(), mats, rng: rng(2024) }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
+  roverParts = buildRover(scene, mats, new THREE.Vector3(8, -2.25, -22));
+  const exhaustGeo = new THREE.ConeGeometry(0.7, 4, 10);
+  exhaustGeo.rotateZ(Math.PI / 2);
+  for (const z of [-1.7, 1.7]) {
+    const e = new THREE.Mesh(exhaustGeo, new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.75, fog: false }));
+    e.position.set(-12.6, 1.8, z);
+    e.layers.set(1);
+    ship.group.add(e);
+    exhaust.push(e);
+  }
+
+  ui.setProgress(0.64, 'Raising the mesas and laying the road…');
+  await nextFrame();
+  const props = new Builder();
+  outside = buildOutside(scene, { mats, rng: rng(4242), props });
+  props.finish(scene);
+  outside.skyRig.add(buildStars(rng(55)));
+
+  ui.setProgress(0.78, 'Scattering the asteroid belt…');
+  await nextFrame();
+  space = buildSpace(scene, { mats, rng: rng(9001), floor: SPACE_AT + 180, ceiling: SPACE_AT + 700 });
+
+  ui.setProgress(0.9, 'Inking the outlines…');
+  await nextFrame();
+  post = new ToonPost(renderer, scene, camera, { samples: params.get('nomsaa') === '1' ? 0 : 4, stencil: params.get('depth') === '24' });
+
+  const hw = ROOM.W / 2, hd = ROOM.D / 2;
+  controls = new Controls(camera, canvas, {
+    // order matters: specific regions first, the open terrain last
+    allowed: [
+      ...ship.allowed,
+      ...room.outdoor.allowed.map((r) => ({ ...r, indoor: true })),
+      { x: PAD.x, z: PAD.z, r: PAD.r - 0.3, y: PAD.top },
+      { x0: -hw + 0.45, x1: hw - 0.45, z0: -hd + 0.45, z1: hd - 0.45, y: 0, indoor: true },
+      { x0: HALL.x0 - 0.8, x1: -hw + 0.9, z0: HALL.z0 + 0.4, z1: HALL.z1 - 0.4, y: 0, indoor: true },
+      { ...pod.allowed, y: 0, indoor: true },
+      { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75 },
+      { all: true, y: (x, z) => groundHeight(x, z) },
+    ],
+    obstacles: [...room.obstacles, ...pod.obstacles, ...ship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers],
+    start: { pos: new THREE.Vector3(0, 0, 5.5), yaw: 0, pitch: 0 },
+    gaze: { pos: new THREE.Vector3(0, 0, -5.4), yaw: 0, pitch: 0.02 },
+    cinematic: CINEMATIC,
+  });
+  controls.onStateChange = () => ui.setHint(hintText());
+  controls.onJoystick = (kind, x, y, dx, dy) => ui.joystickEvent(kind, x, y, dx, dy);
+
+  const world = {
+    floorAt: (x, z) => controls.floorAt(x, z, { vehicle: true }),
+    free: (x, z, m, skip) => controls.free(x, z, m, skip),
+  };
+  rover = new Rover(roverParts.group, roverParts.wheels, world);
+  shuttle = new Shuttle(ship.group, world, { asteroids: space.asteroids, spaceAt: SPACE_AT });
+
+  window.addEventListener('keydown', (e) => {
+    if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.code === 'KeyE') toggleVehicle('rover');
+    if (e.code === 'KeyF') toggleVehicle('ship');
+    if (e.code === 'KeyV' && controls.mode === 'fly') { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
+  });
+
+  for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
+  resize();
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+
+  if (params.get('debug') === '1') window.__lilac = { controls, renderer, scene, settings, mats, toon, post, outside, THREE, rover, shuttle, ship, goTo };
+  ui.setProgress(1, 'Ready');
+  await nextFrame();
+  loop(performance.now());
+  ui.finishLoading();
+  canvas.focus();
+}
+
+let lastLanded = true;
+let last = performance.now(), fpsAcc = 0, fpsFrames = 0, qualityAcc = 0, qualityFrames = 0, qualityChecks = 0, hudAcc = 0;
+const motePos = [];
+const darkSky = new THREE.Color(0x0b0914);
+const fogColor = new THREE.Color();
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const t = now / 1000;
+  controls.update(dt);
+
+  // doors slide up as you approach
+  for (const dr of room.doors) {
+    const d = Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z);
+    dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (d < 3.2 ? dr.slide : 0), 6, dt);
+  }
+
+  // lamps, hologram, dust, exhaust, asteroids
+  const pulse = 0.65 + 0.35 * Math.sin(t * 2.5);
+  mats.redLamp.color.setRGB(1, 0.25 + 0.2 * pulse, 0.25 + 0.2 * pulse);
+  mats.greenLamp.color.setRGB(0.3 + 0.2 * pulse, 1, 0.45);
+  pod.holo.rotation.y = t * 0.25;
+  pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
+  const mp = outside.motes.geometry.attributes.position;
+  if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
+  for (let i = 0; i < mp.count; i++) {
+    const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
+    mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
+  }
+  mp.needsUpdate = true;
+  for (const e of exhaust) { const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z)); e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8)); e.visible = s > 0.05; }
+  for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
+
+  // the sky follows the camera; above the atmosphere it turns to stars
+  outside.skyRig.position.copy(camera.position);
+  const spaceMix = clamp((camera.position.y - SPACE_AT) / 250, 0, 1);
+  const sm = spaceMix * spaceMix * (3 - 2 * spaceMix);
+  outside.setSpace(sm);
+  outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = sm; });
+  fogColor.copy(outside.horizon).lerp(darkSky, sm);
+  scene.fog.color.copy(fogColor);
+  post.clearScene.copy(fogColor);
+  scene.fog.near = lerp(180, 1200, sm);
+  scene.fog.far = lerp(820, 4000, sm);
+
+  renderer.info.reset();
+  post.render(t);
+
+  hudAcc += dt;
+  if (controls.mode === 'fly' && shuttle.landed !== lastLanded) { lastLanded = shuttle.landed; ui.setHint(hintText()); }
+  if (controls.mode === 'fly' && hudAcc > 0.2) {
+    hudAcc = 0;
+    ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${shuttle.landed ? ' · LANDED' : sm > 0.5 ? ' · ORBIT' : ''}`);
+  } else if (controls.mode !== 'fly') ui.setHud('');
+
+  fpsAcc += dt; fpsFrames++;
+  if (fpsAcc >= 0.5) {
+    if (settings.fps) ui.setFps(fpsFrames / fpsAcc, renderer.info.render.calls);
+    qualityAcc += fpsAcc; qualityFrames += fpsFrames;
+    fpsAcc = 0; fpsFrames = 0;
+  }
+  if (autoQuality && qualityAcc >= 3 && qualityChecks < 3) {
+    const fps = qualityFrames / qualityAcc;
+    qualityAcc = 0; qualityFrames = 0; qualityChecks++;
+    if (fps < 40 && !userSet.has('resolution') && settings.resolution > 0.55) {
+      settings.resolution = Math.round((settings.resolution - 0.15) * 100) / 100;
+      ui.sync();
+      apply('resolution', settings.resolution);
+      ui.flash(`Render scale lowered to ${settings.resolution.toFixed(2)} to keep things smooth`);
+    }
+  }
+}
+
+window.addEventListener('error', (e) => {
+  if (ui) ui.fail(`Error: ${e.message}`);
+  console.error(e.error || e.message);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  if (ui) ui.fail(`Error: ${e.reason?.message || e.reason}`);
+});
+
+build().catch((err) => {
+  console.error(err);
+  if (ui) ui.fail(`Failed to build the scene: ${err.message}`);
+});

@@ -1,0 +1,316 @@
+import * as THREE from 'three';
+import { fbm, noise2, clamp, lerp } from './util.js';
+import { ROOM, AIRLOCK } from './room.js';
+const AIRLOCK_X = (AIRLOCK.x0 + AIRLOCK.x1) / 2;
+const aw = AIRLOCK.x1 - AIRLOCK.x0;
+import { HALL } from './hallway.js';
+import { POD } from './annex.js';
+import { moteTexture } from './textures.js';
+
+export const PAD = { x: -4, z: -33, top: -2.25, r: 9 };
+
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+export function groundHeight(x, z) {
+  const d = Math.hypot(x + 16, z + 8);
+  const mask = smoothstep(46, 84, d);
+  return -3 + mask * (fbm(x * 0.012, z * 0.012, 4) * 2.4 + fbm(x * 0.07, z * 0.07, 3) * 0.3 - 0.9);
+}
+
+function makeMesa(r, index, mat) {
+  const rb = r.range(5, 26);
+  const rt = rb * r.range(0.55, 0.9);
+  const h = r.range(4, 20);
+  const segs = clamp(Math.round(rb * 0.7), 9, 24);
+  let g = new THREE.CylinderGeometry(rt, rb, h, segs, 3, false);
+  g = g.toNonIndexed();
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const t = (v.y + h / 2) / h;
+    const ang = Math.atan2(v.z, v.x);
+    const rad = Math.hypot(v.x, v.z);
+    if (rad > 0.01) {
+      const n = noise2(Math.cos(ang) * 2.2 + index * 17.1, Math.sin(ang) * 2.2 + t * 2.5 + index * 3.7);
+      const terrace = 1 + 0.08 * Math.round(t * 3) / 3;
+      const s = (1 + (n - 0.5) * 0.42) * terrace;
+      v.x = Math.cos(ang) * rad * s;
+      v.z = Math.sin(ang) * rad * s;
+    }
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  const sx = r.range(1, 3.2);
+  g.scale(sx, 1, 1);
+  g.rotateY(r.range(0, Math.PI * 2));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, mat);
+  mesh.userData.h = h;
+  mesh.userData.foot = rb * sx * 1.05;
+  return mesh;
+}
+
+export function buildOutside(scene, { mats, rng: r, props }) {
+  const group = new THREE.Group();
+
+  // ground plane with gentle dunes, flattened under the bay
+  const size = 2400, seg = 240;
+  const gg = new THREE.PlaneGeometry(size, size, seg, seg);
+  gg.rotateX(-Math.PI / 2);
+  const gp = gg.attributes.position;
+  for (let i = 0; i < gp.count; i++) gp.setY(i, groundHeight(gp.getX(i), gp.getZ(i)));
+  gg.computeVertexNormals();
+  const ground = new THREE.Mesh(gg, mats.ground);
+  ground.frustumCulled = false;
+  group.add(ground);
+
+  // the station's foundations, apron, and outlying base props
+  // foundations stop 0.3 m below the deck so their tops never z-fight with the floor plates
+  const base = new THREE.Mesh(new THREE.BoxGeometry(ROOM.W + 2.4, 3.1, ROOM.D + 2.4), mats.base);
+  base.position.y = -1.85;
+  group.add(base);
+  const hallBase = new THREE.Mesh(new THREE.BoxGeometry(HALL.x1 - HALL.x0 + 1, 3.1, HALL.z1 - HALL.z0 + 1.6), mats.base);
+  hallBase.position.set((HALL.x0 + HALL.x1) / 2, -1.85, (HALL.z0 + HALL.z1) / 2);
+  group.add(hallBase);
+  const podBase = new THREE.Mesh(new THREE.CylinderGeometry(POD.R + 0.6, POD.R + 1.2, 3.1, 24), mats.base);
+  podBase.position.set(POD.cx, -1.85, POD.cz);
+  group.add(podBase);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(116, 0.5, 76), mats.dark);
+  apron.position.set(-16, -3.0, -8);
+  group.add(apron);
+
+  const pb = props; // merged static props
+  // landing pad with beacons and a walkway from the bay
+  pb.cyl(9, 9.6, 0.5, 28, mats.base, PAD.x, -2.5, PAD.z, { angle: 60 });
+  const ringGeo = new THREE.TorusGeometry(8.0, 0.09, 6, 48);
+  ringGeo.rotateX(Math.PI / 2); ringGeo.translate(PAD.x, -2.22, PAD.z);
+  pb.add(ringGeo, mats.lightWarm, { ink: false });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const x = PAD.x + Math.cos(a) * 8.8, z = PAD.z + Math.sin(a) * 8.8;
+    pb.cyl(0.08, 0.1, 1.0, 6, mats.frame, x, -1.75, z, { ink: false });
+    pb.box(0.22, 0.22, 0.22, i % 3 === 0 ? mats.redLamp : mats.lightWarm, x, -1.15, z, { ink: false });
+  }
+  pb.box(aw + 0.8, 0.48, 6.4, mats.base, AIRLOCK_X, -2.5, -22.0);
+  for (const dx of [-1.15, 1.15]) pb.box(0.08, 0.04, 5.6, mats.light, AIRLOCK_X + dx, -2.25, -21.7, { ink: false });
+
+  // habitat domes, a tank farm, antenna masts, a dish, and a rover
+  const dome = (x, z, rad) => {
+    const g = new THREE.SphereGeometry(rad, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2);
+    g.translate(x, -2.75, z);
+    pb.add(g, mats.wall2, { angle: 60 });
+    pb.cyl(rad + 0.3, rad + 0.6, 0.5, 24, mats.base, x, -2.6, z, { angle: 60 });
+    pb.box(1.6, 2.2, 1.2, mats.frame, x, -1.7, z + rad - 0.2);
+    pb.box(0.4, 0.4, 0.1, mats.lightWarm, x, -0.9, z + rad + 0.42, { ink: false });
+  };
+  dome(-22, -22, 4.5);
+  dome(20, -26, 3.6);
+  dome(-46, 12, 5.2);
+  pb.box(7, 1.2, 1.4, mats.base, -30, -2.2, -2); // covered walkway stub toward the west dome
+  for (let i = 0; i < 3; i++) {
+    pb.cyl(1.3, 1.3, 6, 14, mats.hull, 17 + i * 3, -2.75 + 3, -13 + (i % 2) * 2, { angle: 60 });
+    pb.cyl(1.4, 1.4, 0.3, 14, mats.rust, 17 + i * 3, 0.4, -13 + (i % 2) * 2, { angle: 60, ink: false });
+  }
+  for (const [x, z, hgt] of [[-12.5, -13, 7], [11, -14.5, 9], [-40, -12, 12]]) {
+    pb.cyl(0.12, 0.22, hgt, 8, mats.frame, x, -2.75 + hgt / 2, z);
+    pb.box(0.5, 0.2, 0.5, mats.frame, x, -2.75 + hgt * 0.7, z);
+    pb.box(0.3, 0.3, 0.3, mats.redLamp, x, -2.75 + hgt + 0.2, z, { ink: false });
+  }
+  const dishGeo = new THREE.SphereGeometry(2.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3);
+  dishGeo.rotateX(-Math.PI / 2 + 0.6); dishGeo.translate(12, -1.2, -16);
+  pb.add(dishGeo, mats.wall2, { angle: 60 });
+  pb.cyl(0.25, 0.35, 2.2, 8, mats.frame, 12, -2.0, -16);
+
+  // dust motes drifting in the window light
+  const moteCount = 360;
+  const motePos = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount; i++) {
+    motePos[i * 3] = r.range(-7, 7);
+    motePos[i * 3 + 1] = r.range(0.6, 4.6);
+    motePos[i * 3 + 2] = r.range(-7.6, -2.2);
+  }
+  const moteGeo = new THREE.BufferGeometry();
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: 0xf6eefc, size: 0.05, map: moteTexture(), transparent: true, opacity: 0.55, depthWrite: false, alphaTest: 0.02 }));
+  motes.layers.set(1);
+  motes.frustumCulled = false;
+  group.add(motes);
+
+  // mesas: a near ring across the window's field of view, a far hazy ring all round
+  const blockers = [];
+  const placeMesa = (m, x, z, scale = 1) => {
+    m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
+    group.add(m);
+    blockers.push({ x, z, r: m.userData.foot * Math.max(m.scale.x, m.scale.z) });
+  };
+  for (let i = 0; i < 34; i++) {
+    const a = Math.PI + r.range(-2.1, 2.1), dist = r.range(140, 360);
+    placeMesa(makeMesa(r, i, mats.mesa), Math.sin(a) * dist, Math.cos(a) * dist);
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = r.range(0, Math.PI * 2), dist = r.range(420, 600);
+    const m = makeMesa(r, 100 + i, mats.mesaFar);
+    m.scale.set(r.range(2, 3.5), r.range(1.2, 2.2), r.range(2, 3.5));
+    placeMesa(m, Math.sin(a) * dist, Math.cos(a) * dist, 1.6);
+  }
+  for (let i = 0; i < 44; i++) {
+    const a = r.range(0, Math.PI * 2), dist = r.range(620, 1120);
+    const m = makeMesa(r, 200 + i, r.chance(0.5) ? mats.mesa : mats.mesaFar);
+    m.scale.set(r.range(1.5, 4), r.range(1, 2.5), r.range(1.5, 4));
+    placeMesa(m, Math.sin(a) * dist, Math.cos(a) * dist, 1.6);
+  }
+
+  // --- a road out to the mining camp, with beacons
+  const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
+  for (let i = 0; i < road.length - 1; i++) {
+    const [x0, z0] = road[i], [x1, z1] = road[i + 1];
+    const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(-(z1 - z0), x1 - x0);
+    const n = Math.ceil(len / 6);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      pb.box(len / n + 0.4, 0.12, 5, mats.dark, x, groundHeight(x, z) + 0.06, z, { rotY: ang, ink: false });
+      if (k % 4 === 0) {
+        for (const side of [-1, 1]) {
+          const bx = x + Math.sin(ang) * side * 3.4, bz = z + Math.cos(ang) * side * 3.4;
+          pb.cyl(0.07, 0.1, 1.2, 6, mats.frame, bx, groundHeight(bx, bz) + 0.6, bz, { ink: false });
+          pb.box(0.22, 0.22, 0.22, mats.lightWarm, bx, groundHeight(bx, bz) + 1.3, bz, { ink: false });
+        }
+      }
+    }
+  }
+
+  // --- mining camp
+  const camp = { x: 162, z: -290 };
+  const cy = groundHeight(camp.x, camp.z);
+  pb.cyl(16, 17, 0.6, 24, mats.base, camp.x, cy + 0.2, camp.z, { angle: 60 });
+  const tower = (x, z) => {
+    for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) pb.box(0.35, 16, 0.35, mats.frame, x + dx, cy + 8.5, z + dz);
+    for (const yy of [5, 10, 15]) { pb.box(4.4, 0.25, 0.25, mats.frame, x, cy + yy, z - 2); pb.box(4.4, 0.25, 0.25, mats.frame, x, cy + yy, z + 2); pb.box(0.25, 0.25, 4.4, mats.frame, x - 2, cy + yy, z); pb.box(0.25, 0.25, 4.4, mats.frame, x + 2, cy + yy, z); }
+    pb.box(3.2, 2.2, 3.2, mats.hull, x, cy + 17.6, z);
+    pb.box(0.3, 0.3, 0.3, mats.redLamp, x, cy + 19, z, { ink: false });
+    pb.cyl(0.5, 0.9, 5, 10, mats.hullDark, x, cy + 2.5, z);
+  };
+  tower(camp.x, camp.z);
+  dome(camp.x - 11, camp.z + 6, 4.2);
+  for (let i = 0; i < 3; i++) pb.cyl(1.4, 1.4, 5, 12, mats.hull, camp.x + 9 + i * 3.2, cy + 2.5, camp.z - 8, { angle: 60 });
+  const conv = new THREE.BoxGeometry(14, 0.5, 1.6);
+  conv.rotateZ(0.35); conv.rotateY(-0.6); conv.translate(camp.x + 6, cy + 3.2, camp.z + 7);
+  pb.add(conv, mats.hullDark);
+  pb.box(4, 3, 4, mats.rust, camp.x + 11, cy + 1.5, camp.z + 11);
+  for (const [dx, dz] of [[-9, -9], [12, 0], [0, 13]]) { pb.cyl(0.1, 0.14, 4, 6, mats.frame, camp.x + dx, cy + 2, camp.z + dz, { ink: false }); pb.box(0.3, 0.3, 0.3, mats.lightWarm, camp.x + dx, cy + 4.2, camp.z + dz, { ink: false }); }
+  blockers.push({ x: camp.x, z: camp.z, r: 3.2 }, { x: camp.x - 11, z: camp.z + 6, r: 5 }, { x: camp.x + 12, z: camp.z - 8, r: 5 }, { x: camp.x + 11, z: camp.z + 11, r: 3 });
+
+  // --- crystal fields and boulders
+  for (let i = 0; i < 46; i++) {
+    const a = r.range(0, Math.PI * 2), dist = r.range(70, 520);
+    const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
+    if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
+    const gy = groundHeight(x, z);
+    const mat = r.chance(0.7) ? mats.crystal : mats.crystalCyan;
+    const n = r.int(3, 6);
+    for (let k = 0; k < n; k++) {
+      const cg = new THREE.ConeGeometry(r.range(0.25, 0.7), r.range(1.2, 3.4), 6);
+      cg.rotateX(r.range(-0.5, 0.5)); cg.rotateZ(r.range(-0.5, 0.5));
+      cg.translate(x + r.range(-1.2, 1.2), gy + 0.6, z + r.range(-1.2, 1.2));
+      pb.add(cg, mat, { angle: 10 });
+    }
+    pb.cyl(1.6, 2.2, 0.8, 7, mats.rock, x, gy + 0.2, z, { angle: 50 });
+    blockers.push({ x, z, r: 2.0 });
+  }
+  for (let i = 0; i < 36; i++) {
+    const a = r.range(0, Math.PI * 2), dist = r.range(60, 560);
+    const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
+    if (x > -78 && x < 46 && z > -50 && z < 34) continue;
+    const rad = r.range(1.2, 4.5);
+    let bg = new THREE.IcosahedronGeometry(rad, 1).toNonIndexed();
+    const bp = bg.attributes.position;
+    for (let k = 0; k < bp.count; k++) { const f = 1 + (noise2(bp.getX(k) + i, bp.getZ(k) * 1.3) - 0.5) * 0.6; bp.setXYZ(k, bp.getX(k) * f, bp.getY(k) * f * 0.7, bp.getZ(k) * f); }
+    bg.computeVertexNormals();
+    bg.translate(x, groundHeight(x, z) + rad * 0.4, z);
+    pb.add(bg, mats.rock, { angle: 60 });
+    blockers.push({ x, z, r: rad * 1.1 });
+  }
+
+  // sky dome
+  const skyUniforms = {
+    uTop: { value: new THREE.Color(0x7f9fe8) },
+    uHorizon: { value: new THREE.Color(0xd3c2ec) },
+    uGround: { value: new THREE.Color(0xe4d9ee) },
+    uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+    uSpace: { value: 0 },
+  };
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(950, 32, 16),
+    new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      vertexShader: /* glsl */ `
+        varying vec3 vWorld;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorld = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uTop, uHorizon, uGround, uSunDir;
+        uniform float uSpace;
+        varying vec3 vWorld;
+        void main() {
+          vec3 d = normalize(vWorld - cameraPosition);
+          float h = d.y;
+          vec3 c = h > 0.0 ? mix(uHorizon, uTop, pow(h, 0.55)) : mix(uHorizon, uGround, clamp(-h * 7.0, 0.0, 1.0));
+          float s = max(dot(d, uSunDir), 0.0);
+          c += vec3(1.0, 0.86, 0.95) * pow(s, 70.0) * 0.28;
+          c = mix(c, mix(vec3(0.06, 0.05, 0.1), vec3(0.02, 0.02, 0.04), clamp(h + 0.2, 0.0, 1.0)) + vec3(1.0, 0.9, 0.95) * pow(s, 400.0) * 0.6, uSpace);
+          c = floor(c * 48.0 + 0.5) / 48.0;
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    })
+  );
+  sky.layers.set(1);
+  sky.frustumCulled = false;
+  const skyRig = new THREE.Group();
+  skyRig.add(sky);
+  group.add(skyRig);
+
+  // sun disc and halo
+  const sunGroup = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(26, 48), new THREE.MeshBasicMaterial({ color: 0xfaf2f8, fog: false }));
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(52, 48), new THREE.MeshBasicMaterial({ color: 0xf4def2, transparent: true, opacity: 0.22, depthWrite: false, fog: false }));
+  halo.position.z = -1;
+  sunGroup.add(disc, halo);
+  sunGroup.traverse((o) => { o.layers.set(1); o.frustumCulled = false; });
+  skyRig.add(sunGroup);
+
+  // light rig
+  const sun = new THREE.DirectionalLight(0xffeaf3, 2.1);
+  sun.target.position.set(0, 0, 0);
+  group.add(sun, sun.target);
+  const hemi = new THREE.HemisphereLight(0xcfc0ea, 0x8a7399, 1.35);
+  group.add(hemi);
+
+  scene.add(group);
+
+  const topLow = new THREE.Color(0x8aa0e0), topHigh = new THREE.Color(0x6f94ec);
+  const horLow = new THREE.Color(0xe2c4e6), horHigh = new THREE.Color(0xcdc2ee);
+  const dir = new THREE.Vector3();
+
+  function setSun(t) {
+    const elev = lerp(0.03, 0.45, t);
+    const az = 0.14;
+    dir.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
+    sunGroup.position.copy(dir).multiplyScalar(900);
+    sunGroup.lookAt(0, 0, 0);
+    sun.position.copy(dir).multiplyScalar(80);
+    skyUniforms.uSunDir.value.copy(dir);
+    skyUniforms.uTop.value.copy(topLow).lerp(topHigh, t);
+    skyUniforms.uHorizon.value.copy(horLow).lerp(horHigh, t);
+    sun.intensity = lerp(1.6, 2.4, t);
+    return skyUniforms.uHorizon.value;
+  }
+
+  const setSpace = (v) => { skyUniforms.uSpace.value = v; };
+  return { group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, motes, blockers, horizon: skyUniforms.uHorizon.value };
+}
