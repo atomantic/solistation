@@ -35,5 +35,5 @@ http.createServer((req, res) => {
   });
   createReadStream(file).pipe(res);
 }).listen(PORT, () => {
-  console.log(`Solistation dev server: http://localhost:${PORT}/  (Ctrl+C to stop)`);
+  console.log(`SoliStation dev server: http://localhost:${PORT}/  (Ctrl+C to stop)`);
 });

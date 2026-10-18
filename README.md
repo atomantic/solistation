@@ -1,4 +1,4 @@
-# Solistation
+# SoliStation
 
 Kestrel Outpost, a survey station on the violet world of Serath. An explorable,
 toon-shaded three.js world with ink outlines and halftone shadow bands. Walk the

@@ -2,7 +2,7 @@
   "name": "solistation",
   "version": "0.1.0",
   "private": true,
-  "description": "Solistation: an explorable toon-shaded world with a station, a rover, and a shuttle you can fly to the asteroid belt. Built with three.js.",
+  "description": "SoliStation: an explorable toon-shaded world with a station, a rover, and a shuttle you can fly to the asteroid belt. Built with three.js.",
   "type": "module",
   "scripts": {
     "dev": "node serve.js",
