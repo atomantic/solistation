@@ -43,11 +43,18 @@ it at <http://localhost:5573/>.
 | F | Take the pilot seat when in the cockpit | | Leave the seat (when landed) |
 | V | | | Toggle cockpit and chase view |
 | I / R | Panel / back to the bay | | |
+| Left thumb (touch) | Walk | Drive / steer | Thrust / turn |
+| Right thumb (touch) | Look | Orbit the camera | Pitch and turn |
+| JUMP (touch) | Jump | Get out | Lift off, hold to climb |
+| DOWN (touch) | | | Hold to descend |
+| HURRY (touch) | Toggle hurry | | |
+| ACTION (touch) | ENTER rover / SEAT in cockpit | EXIT | LEAVE (when landed) |
 
 Click the scene to capture the mouse; Esc releases it. If the browser refuses
 pointer lock, hold and drag to look. On touch screens the left thumb walks,
-drives, or steers, the right thumb looks, and the JUMP button jumps, gets out
-of the rover, or fires the shuttle's lift thrust.
+drives, or flies, the right thumb looks or pitches, JUMP hops, gets out of the
+rover, or lifts off and climbs, DOWN descends in flight, HURRY toggles running
+on foot, and the contextual ACTION button enters or leaves vehicles.
 
 Landing: slow down, level off, and sink until the skids touch. Below about
 7 m/s the shuttle settles and the pilot seat can be left. Above 300 m the sky
