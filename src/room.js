@@ -214,9 +214,9 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene }) {
   const doors = [makeDoor(AIRLOCK.zIn), makeDoor(AIRLOCK.zOut)];
   const outdoor = {
     allowed: [
-      { x0: AIRLOCK.x0 + 0.2, x1: AIRLOCK.x1 - 0.2, z0: AIRLOCK.zOut, z1: -hd + 0.6, y: 0, zone: 'airlock', surface: 'metal' },
-      { x0: AIRLOCK.x0 - 0.3, x1: AIRLOCK.x1 + 0.3, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y: (x, z) => -drop * Math.min(1, Math.max(0, (AIRLOCK.zOut - z) / rampLen)), zone: 'outdoors', surface: 'metal' },
-      { x0: AIRLOCK.x0 - 0.4, x1: AIRLOCK.x1 + 0.4, z0: AIRLOCK.rampEnd - 6.2, z1: AIRLOCK.rampEnd, y: -drop - 0.01, zone: 'outdoors', surface: 'stone' },
+      { x0: AIRLOCK.x0 + 0.2, x1: AIRLOCK.x1 - 0.2, z0: AIRLOCK.zOut, z1: -hd + 0.6, y: 0, zone: 'airlock', surface: 'deck' },
+      { x0: AIRLOCK.x0 - 0.3, x1: AIRLOCK.x1 + 0.3, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y: (x, z) => -drop * Math.min(1, Math.max(0, (AIRLOCK.zOut - z) / rampLen)), zone: 'outdoors', surface: 'grate' },
+      { x0: AIRLOCK.x0 - 0.4, x1: AIRLOCK.x1 + 0.4, z0: AIRLOCK.rampEnd - 6.2, z1: AIRLOCK.rampEnd, y: -drop - 0.01, zone: 'outdoors', surface: 'dust' },
     ],
     obstacles: [
       { x0: AIRLOCK.x0 - 1.0, x1: AIRLOCK.x0, z0: AIRLOCK.zOut - 0.3, z1: -hd },

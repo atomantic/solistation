@@ -52,6 +52,7 @@ export class Controls {
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
     this.onJoystick = () => {};
+    this.onStep = () => {};
 
     this._buildCinematic(cinematic);
     this._bind();
@@ -277,15 +278,6 @@ export class Controls {
     return y + height > oy0 && y < oy1;
   }
 
-  floorAt(x, z, opts) {
-    const s = this.regionAt(x, z, undefined, opts);
-    if (!s) return null;
-    const [lx, lz] = Controls.toLocal(s, x, z);
-    const base = s.frame ? s.frame.position.y : 0;
-    if (typeof s.y === 'function') return base + s.y(lx, lz);
-    return base + (s.y || 0);
-  }
-
   // Obstacle test for vehicles: bigger margin, skips the vehicle's own frame.
   free(x, z, margin = 1.5, skipFrame = null) {
     const floor = this.floorAt(x, z, { vehicle: true });
@@ -356,7 +348,8 @@ export class Controls {
       if (this.joy) { f += this.joy.y; s += this.joy.x; }
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
-      const speed = this.pace * (k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry ? 1.8 : 1);
+      const hurrying = k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry;
+      const speed = this.pace * (hurrying ? 1.8 : 1);
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const tx = (-sy * f + cy * s) * speed;
       const tz = (-cy * f - sy * s) * speed;
@@ -369,12 +362,19 @@ export class Controls {
       else this.vel.set(0, 0, 0);
 
       const floorY = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
+      const wasGrounded = this.grounded;
+      let impactSpeed = 0;
       if (this.jumpQueued && this.grounded) { this.vy = 4.4; this.grounded = false; }
       this.jumpQueued = false;
       if (!this.grounded) {
         this.vy -= 13 * dt;
         this.pos.y += this.vy * dt;
-        if (this.pos.y <= floorY) { this.pos.y = floorY; this.vy = 0; this.grounded = true; }
+        if (this.pos.y <= floorY) {
+          impactSpeed = Math.abs(this.vy);
+          this.pos.y = floorY;
+          this.vy = 0;
+          this.grounded = true;
+        }
       } else if (floorY - this.pos.y < -0.45) {
         this.grounded = false; // walked off an edge
         this.vy = 0;
@@ -385,8 +385,19 @@ export class Controls {
 
       const v = Math.hypot(this.vel.x, this.vel.z);
       this.moving = v > 0.15 && this.grounded;
+      const prevBob = this.bobPhase;
       this.bobPhase += v * dt * 2.1;
       this.bobAmp = damp(this.bobAmp, this.moving ? 0.035 : 0, 8, dt);
+
+      const region = this.regionAt(this.pos.x, this.pos.z, this.pos.y);
+      const surface = region?.surface || 'dust';
+      const landed = !wasGrounded && this.grounded;
+      if (landed) {
+        this.onStep(surface, 'land', { impact: impactSpeed, hurry: hurrying });
+      } else if (this.moving && this.grounded && Math.floor(this.bobPhase / Math.PI) > Math.floor(prevBob / Math.PI)) {
+        this.onStep(surface, 'step', { hurry: hurrying });
+      }
+
       cam.position.set(this.pos.x, this.pos.y + this.eye + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
       cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
       cam.fov = this.fov;

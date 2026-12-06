@@ -5,9 +5,246 @@ const STATION_ZONES = {
   hallway: { freq: 620, buzz: 0.018, level: 0.62 },
   pod: { freq: 210, buzz: 0.005, level: 0.42 },
   airlock: { freq: 260, buzz: 0.008, level: 0.48 },
+  concourse: { freq: 290, buzz: 0.009, level: 0.48 },
 };
 
+// Per-zone room acoustics: { dims: [w, h, d] in metres, absorption: 0..1 }.
+// Zones omitted here (outdoors, space) stay dry.
+export const ZONE_ACOUSTICS = {
+  bay: { dims: [18, 5.2, 16], absorption: 0.12 },
+  hallway: { dims: [16.6, 3.0, 2.4], absorption: 0.1 },
+  pod: { dims: [11.5, 5.0, 11.5], absorption: 0.18 },
+  airlock: { dims: [2.8, 5.4, 2.9], absorption: 0.2 },
+  cabin: { dims: [11.8, 3.0, 5.2], absorption: 0.25 },
+  cockpit: { dims: [5.4, 3.8, 5.2], absorption: 0.25 },
+  concourse: { dims: [14, 4.6, 8], absorption: 0.14 },
+};
+
+export const FOOTSTEP_SURFACES = ['deck', 'grate', 'hull', 'dust', 'pad'];
+const FOOTSTEP_VARIANTS = 7;
+const DEFAULT_SAMPLE_RATE = 48000;
 const FADE_SEC = 0.5;
+const REVERB_FADE_SEC = 0.3;
+const REVERB_WET_GAIN = 0.36;
+
+export function sabineRT60(dims, absorption) {
+  const [w, h, d] = dims;
+  const volume = w * h * d;
+  const surface = 2 * (w * h + w * d + h * d);
+  const alpha = clamp(absorption, 0.01, 1);
+  return clamp((0.161 * volume) / (surface * alpha), 0.15, 2.2);
+}
+
+// Synthesize a decorrelated stereo room impulse response normalized to unit
+// average-channel energy so loudness never jumps across doorways.
+export function generateZoneIR(acoustics, sampleRate = DEFAULT_SAMPLE_RATE, seed = 1001) {
+  const rt60 = sabineRT60(acoustics.dims, acoustics.absorption);
+  const preDelay = Math.min(acoustics.dims[0], acoustics.dims[1], acoustics.dims[2]) / 343;
+  const preSamples = Math.max(0, Math.round(preDelay * sampleRate));
+  const tailSamples = Math.max(1, Math.round(rt60 * sampleRate));
+  const totalLen = preSamples + tailSamples;
+
+  const left = new Float32Array(totalLen);
+  const right = new Float32Array(totalLen);
+  const rL = rng(seed * 7 + 13);
+  const rR = rng(seed * 13 + 97);
+
+  const decayStep = Math.exp(-6.91 / tailSamples);
+  const fadeInLen = Math.min(tailSamples, Math.max(1, Math.round(0.002 * sampleRate)));
+  const fadeOutLen = Math.min(tailSamples, Math.max(1, Math.round(0.01 * sampleRate)));
+  const fadeOutStart = tailSamples - fadeOutLen;
+
+  let env = 1;
+  let lpL = 0;
+  let lpR = 0;
+  let a = 0;
+  let b = 1;
+  let sumSq = 0;
+
+  for (let i = 0; i < tailSamples; i++) {
+    // Control-rate HF tilt update: cutoff drops over the tail so highs decay faster than lows.
+    if ((i & 63) === 0) {
+      const u = i / tailSamples;
+      const fc = 9500 * Math.exp(-2.1 * u) + 850;
+      a = Math.exp((-2 * Math.PI * fc) / sampleRate);
+      b = 1 - a;
+    }
+
+    const wL = rL.next() * 2 - 1;
+    const wR = rR.next() * 2 - 1;
+    lpL = b * wL + a * lpL;
+    lpR = b * wR + a * lpR;
+
+    let fade = 1;
+    if (i < fadeInLen) fade = i / fadeInLen;
+    else if (i > fadeOutStart) fade = (tailSamples - i) / fadeOutLen;
+
+    const sL = lpL * env * fade;
+    const sR = lpR * env * fade;
+    const idx = preSamples + i;
+    left[idx] = sL;
+    right[idx] = sR;
+    sumSq += sL * sL + sR * sR;
+    env *= decayStep;
+  }
+
+  const avgChEnergy = 0.5 * sumSq;
+  if (avgChEnergy > 1e-12) {
+    const scale = 1 / Math.sqrt(avgChEnergy);
+    for (let i = preSamples; i < totalLen; i++) {
+      left[i] *= scale;
+      right[i] *= scale;
+    }
+  }
+
+  return { left, right, sampleRate, rt60, preDelay };
+}
+
+// Synthesize one mono footstep ('step' or 'land') PCM buffer for a given floor surface.
+export function generateFootstepSample(surface, kind, variant, sampleRate = DEFAULT_SAMPLE_RATE) {
+  const isLand = kind === 'land';
+  const dur = isLand ? 0.22 : 0.145;
+  const len = Math.max(1, Math.round(dur * sampleRate));
+  const out = new Float32Array(len);
+
+  const sIdx = Math.max(0, FOOTSTEP_SURFACES.indexOf(surface));
+  const seed = 3100 + sIdx * 131 + (isLand ? 53 : 7) + variant * 17;
+  const r = rng(seed);
+
+  // Two sub-impacts: heel + ball-of-foot (step), or staggered dual boot (land).
+  const secondAt = Math.round((isLand ? r.range(0.011, 0.023) : r.range(0.032, 0.052)) * sampleRate);
+  const secondGain = isLand ? r.range(0.65, 0.85) : r.range(0.45, 0.65);
+
+  const pitchJit = r.range(0.92, 1.09);
+
+  // Surface-specific modal & filter profile
+  const profiles = {
+    deck: {
+      thudHz: 138 * pitchJit, thudDecay: isLand ? 0.052 : 0.036, thudGain: isLand ? 0.85 : 0.62,
+      bpHz: 1650 * pitchJit, bpQ: 2.2, noiseDecay: isLand ? 0.04 : 0.026, noiseGain: 0.45,
+      modes: [[510 * pitchJit, 0.038, 0.18], [860 * pitchJit, 0.028, 0.12]],
+      grit: 0,
+    },
+    grate: {
+      thudHz: 182 * pitchJit, thudDecay: isLand ? 0.038 : 0.024, thudGain: isLand ? 0.55 : 0.36,
+      bpHz: 2650 * pitchJit, bpQ: 3.1, noiseDecay: isLand ? 0.055 : 0.036, noiseGain: 0.52,
+      modes: [
+        [430 * pitchJit, isLand ? 0.105 : 0.08, 0.28],
+        [980 * pitchJit, isLand ? 0.085 : 0.065, 0.24],
+        [1840 * pitchJit, isLand ? 0.065 : 0.05, 0.18],
+        [3150 * pitchJit, 0.038, 0.11],
+      ],
+      grit: 0,
+    },
+    hull: {
+      thudHz: 164 * pitchJit, thudDecay: isLand ? 0.072 : 0.054, thudGain: isLand ? 0.92 : 0.68,
+      bpHz: 1250 * pitchJit, bpQ: 2.5, noiseDecay: isLand ? 0.042 : 0.028, noiseGain: 0.34,
+      modes: [
+        [580 * pitchJit, isLand ? 0.068 : 0.05, 0.22],
+        [1340 * pitchJit, isLand ? 0.048 : 0.036, 0.14],
+        [2350 * pitchJit, 0.028, 0.08],
+      ],
+      grit: 0,
+    },
+    dust: {
+      thudHz: 92 * pitchJit, thudDecay: isLand ? 0.072 : 0.052, thudGain: isLand ? 0.92 : 0.68,
+      bpHz: 340 * pitchJit, bpQ: 0.8, noiseDecay: isLand ? 0.075 : 0.052, noiseGain: 0.64,
+      modes: [],
+      grit: isLand ? 0.16 : 0.12,
+    },
+    pad: {
+      thudHz: 196 * pitchJit, thudDecay: isLand ? 0.034 : 0.024, thudGain: isLand ? 0.82 : 0.58,
+      bpHz: 1180 * pitchJit, bpQ: 1.4, noiseDecay: isLand ? 0.034 : 0.022, noiseGain: 0.56,
+      modes: [[340 * pitchJit, 0.022, 0.1]],
+      grit: 0.1,
+    },
+  };
+  const cfg = profiles[surface] || profiles.deck;
+
+  // 2-pole bandpass (constant-skirt-gain SVF) coefficients for main surface noise burst
+  const fNorm = clamp(2 * Math.sin((Math.PI * Math.min(cfg.bpHz, sampleRate * 0.42)) / sampleRate), 0.001, 0.99);
+  const dampQ = 1 / Math.max(0.5, cfg.bpQ);
+
+  // Secondary mid-high SVF for soft granular dust/gravel crunch
+  const gritF = clamp(2 * Math.sin((Math.PI * (1250 * pitchJit)) / sampleRate), 0.001, 0.99);
+
+  const strike = (startIdx, gainScale, brightShift) => {
+    let low = 0, band = 0;
+    let gLow = 0, gBand = 0;
+    const attackSamples = Math.max(1, Math.round((surface === 'dust' ? 0.0045 : 0.0014) * sampleRate));
+    const thudStep = Math.exp(-1 / (cfg.thudDecay * sampleRate));
+    const noiseStep = Math.exp(-1 / (cfg.noiseDecay * sampleRate));
+    const gritStep = Math.exp(-1 / ((isLand ? 0.095 : 0.065) * sampleRate));
+    let thudEnv = 1, noiseEnv = 1, gritEnv = 1;
+    let thudPhase = 0;
+
+    const modeState = cfg.modes.map(([freq, dec, amp]) => ({
+      w: (2 * Math.PI * freq * brightShift) / sampleRate,
+      phase: r.range(0, Math.PI * 2),
+      step: Math.exp(-1 / (dec * sampleRate)),
+      env: amp,
+    }));
+
+    const avail = len - startIdx;
+    for (let i = 0; i < avail; i++) {
+      const atk = i < attackSamples ? i / attackSamples : 1;
+      const w = r.next() * 2 - 1;
+
+      // SVF bandpass for shaped noise burst
+      low += fNorm * band;
+      const high = w - low - dampQ * band;
+      band += fNorm * high;
+
+      // Pitch-dropping body thud
+      const thudFreq = cfg.thudHz * brightShift * (0.62 + 0.38 * thudEnv);
+      thudPhase += (2 * Math.PI * thudFreq) / sampleRate;
+      let s = Math.sin(thudPhase) * cfg.thudGain * thudEnv + band * cfg.noiseGain * noiseEnv;
+
+      // Metallic ring modes
+      for (let m = 0; m < modeState.length; m++) {
+        const ms = modeState[m];
+        ms.phase += ms.w;
+        s += Math.sin(ms.phase) * ms.env;
+        ms.env *= ms.step;
+      }
+
+      // Granular dust / gravel crunch
+      if (cfg.grit > 0) {
+        gLow += gritF * gBand;
+        const gHigh = w - gLow - 0.55 * gBand;
+        gBand += gritF * gHigh;
+        const grain = r.next() > 0.72 ? 1.5 : 0.35;
+        s += gBand * cfg.grit * gritEnv * grain;
+        gritEnv *= gritStep;
+      }
+
+      out[startIdx + i] += s * atk * gainScale;
+      thudEnv *= thudStep;
+      noiseEnv *= noiseStep;
+    }
+  };
+
+  strike(0, 1.0, 1.0);
+  if (secondAt < len) strike(secondAt, secondGain, isLand ? 0.96 : 1.14);
+
+  // Short tail fade-out and peak normalization
+  const fadeOut = Math.min(len, Math.max(1, Math.round(0.005 * sampleRate)));
+  for (let i = 0; i < fadeOut; i++) {
+    out[len - 1 - i] *= i / fadeOut;
+  }
+  let peak = 0;
+  for (let i = 0; i < len; i++) {
+    const a = Math.abs(out[i]);
+    if (a > peak) peak = a;
+  }
+  const targetPeak = isLand ? 0.9 : 0.78;
+  if (peak > 1e-6) {
+    const norm = targetPeak / peak;
+    for (let i = 0; i < len; i++) out[i] *= norm;
+  }
+
+  return out;
+}
 
 function makeNoiseBuffer(ctx, seconds, color, seed) {
   const rate = ctx.sampleRate;
@@ -83,11 +320,38 @@ export class Sound {
     this._bedMix = { station: 0, wind: 0, cabin: 0 };
     this._noise = null;
     this._nodes = null;
+    this._prepared = null;
+    this._reverbSend = null;
+    this._reverbZones = null;
+    this._footsteps = null;
+    this._lastFootVariant = {};
 
     if (typeof document !== 'undefined') {
       this._onVisibility = () => this._syncContextState();
       document.addEventListener('visibilitychange', this._onVisibility);
     }
+  }
+
+  // Synthesize zone IRs and footstep PCM banks ahead of AudioContext unlock
+  // so loading handles the CPU work with zero autoplay side effects.
+  prepare(sampleRate = DEFAULT_SAMPLE_RATE) {
+    if (this._prepared && this._prepared.sampleRate === sampleRate) return this._prepared;
+    const irs = {};
+    let idx = 1;
+    for (const [zone, acoustics] of Object.entries(ZONE_ACOUSTICS)) {
+      irs[zone] = generateZoneIR(acoustics, sampleRate, 1000 + idx * 37);
+      idx++;
+    }
+    const footsteps = {};
+    for (const surface of FOOTSTEP_SURFACES) {
+      footsteps[surface] = { step: [], land: [] };
+      for (let v = 0; v < FOOTSTEP_VARIANTS; v++) {
+        footsteps[surface].step.push(generateFootstepSample(surface, 'step', v, sampleRate));
+        footsteps[surface].land.push(generateFootstepSample(surface, 'land', v, sampleRate));
+      }
+    }
+    this._prepared = { sampleRate, irs, footsteps };
+    return this._prepared;
   }
 
   _fail(err) {
@@ -121,11 +385,13 @@ export class Sound {
       this.ctx = ctx;
       this.master = master;
       this.compressor = compressor;
+      const prepared = this.prepare(ctx.sampleRate);
       this._noise = {
         white: makeNoiseBuffer(ctx, 4, 'white', 505),
         pink: makeNoiseBuffer(ctx, 4, 'pink', 909),
       };
-      this._nodes = this._buildGraph(ctx, master, this._noise);
+      this._footsteps = this._uploadFootsteps(ctx, prepared.footsteps);
+      this._nodes = this._buildGraph(ctx, master, this._noise, prepared.irs);
       return true;
     } catch (err) {
       this._fail(err);
@@ -141,7 +407,22 @@ export class Sound {
     return src;
   }
 
-  _buildGraph(ctx, master, noise) {
+  _uploadFootsteps(ctx, rawFootsteps) {
+    const bank = {};
+    for (const surface of FOOTSTEP_SURFACES) {
+      bank[surface] = { step: [], land: [] };
+      for (const kind of ['step', 'land']) {
+        for (const pcm of rawFootsteps[surface][kind]) {
+          const buf = ctx.createBuffer(1, pcm.length, ctx.sampleRate);
+          buf.getChannelData(0).set(pcm);
+          bank[surface][kind].push(buf);
+        }
+      }
+    }
+    return bank;
+  }
+
+  _buildGraph(ctx, master, noise, rawIRs) {
     // --- Station room tone (bay / hallway / pod / airlock)
     const stationBus = ctx.createGain();
     stationBus.gain.value = 0;
@@ -345,6 +626,30 @@ export class Sound {
     thrustWhiteGain.gain.value = 0.25;
     thrustWhite.connect(thrustWhiteGain).connect(thrusterLP);
 
+    // --- Per-zone convolution reverb (footsteps, doors, one-shots only; ambient beds stay dry)
+    const reverbSend = ctx.createGain();
+    reverbSend.gain.value = 1;
+    const reverbZones = {};
+    for (const [zone, ir] of Object.entries(rawIRs)) {
+      const irBuf = ctx.createBuffer(2, ir.left.length, ctx.sampleRate);
+      irBuf.getChannelData(0).set(ir.left);
+      irBuf.getChannelData(1).set(ir.right);
+
+      const send = ctx.createGain();
+      send.gain.value = 0;
+      const conv = ctx.createConvolver();
+      // Equivalent to ConvolverNode({ disableNormalization: true }): preserve our equal-energy IR scaling.
+      conv.normalize = false;
+      conv.buffer = irBuf;
+
+      reverbSend.connect(send);
+      send.connect(conv);
+      conv.connect(master);
+      reverbZones[zone] = { send, conv, mix: 0 };
+    }
+    this._reverbSend = reverbSend;
+    this._reverbZones = reverbZones;
+
     return {
       stationBus, stationFilter, stBuzzGain,
       windBus, windFilter,
@@ -449,6 +754,19 @@ export class Sound {
     const cabinGain = Math.sin(this._bedMix.cabin * Math.PI * 0.5) * cabinLevel;
     n.cabinBus.gain.setTargetAtTime(cabinGain, now, 0.03);
 
+    // --- Per-zone reverb send crossfade (~0.3 s); outdoors & space fade all sends to 0 (dry)
+    if (this._reverbZones) {
+      const rStep = dt / REVERB_FADE_SEC;
+      for (const [zName, rz] of Object.entries(this._reverbZones)) {
+        const target = zName === zone ? 1 : 0;
+        if (rz.mix !== target) {
+          rz.mix = rz.mix < target ? Math.min(target, rz.mix + rStep) : Math.max(target, rz.mix - rStep);
+          const wet = Math.sin(rz.mix * Math.PI * 0.5) * REVERB_WET_GAIN;
+          rz.send.gain.setTargetAtTime(wet, now, 0.02);
+        }
+      }
+    }
+
     // --- Rover motor
     const speed = rover ? Math.abs(rover.speed) : 0;
     const throttle = rover ? Math.abs(rover.throttle || 0) : 0;
@@ -497,8 +815,14 @@ export class Sound {
       panner.rolloffFactor = 1.2;
       setNodePos(panner, at.x, at.y, at.z, now);
       panner.connect(this.master);
+      if (this._reverbSend) panner.connect(this._reverbSend);
       dest = panner;
     }
+
+    const connectOut = (node) => {
+      node.connect(dest);
+      if (!panner && this._reverbSend) node.connect(this._reverbSend);
+    };
 
     const cleanup = (nodes) => {
       for (const nd of nodes) {
@@ -524,7 +848,8 @@ export class Sound {
       env.gain.linearRampToValueAtTime(0.42 * vol, now + 0.04);
       env.gain.exponentialRampToValueAtTime(0.0008, now + 0.5);
 
-      src.connect(filt).connect(env).connect(dest);
+      src.connect(filt).connect(env);
+      connectOut(env);
       src.onended = () => cleanup([src, filt, env]);
       src.start(now, Math.random() * 2, 0.52);
     } else if (name === 'liftoff') {
@@ -536,7 +861,8 @@ export class Sound {
       oEnv.gain.setValueAtTime(0.001, now);
       oEnv.gain.linearRampToValueAtTime(0.55 * vol, now + 0.025);
       oEnv.gain.exponentialRampToValueAtTime(0.0008, now + 0.52);
-      osc.connect(oEnv).connect(dest);
+      osc.connect(oEnv);
+      connectOut(oEnv);
       osc.start(now);
       osc.stop(now + 0.54);
 
@@ -550,7 +876,8 @@ export class Sound {
       nEnv.gain.setValueAtTime(0.001, now);
       nEnv.gain.linearRampToValueAtTime(0.32 * vol, now + 0.03);
       nEnv.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
-      src.connect(filt).connect(nEnv).connect(dest);
+      src.connect(filt).connect(nEnv);
+      connectOut(nEnv);
       src.start(now, 0.4, 0.5);
 
       osc.onended = () => cleanup([osc, oEnv, src, filt, nEnv]);
@@ -563,7 +890,8 @@ export class Sound {
       oEnv.gain.setValueAtTime(0.001, now);
       oEnv.gain.linearRampToValueAtTime(0.52 * vol, now + 0.012);
       oEnv.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
-      osc.connect(oEnv).connect(dest);
+      osc.connect(oEnv);
+      connectOut(oEnv);
       osc.start(now);
       osc.stop(now + 0.3);
 
@@ -577,12 +905,58 @@ export class Sound {
       nEnv.gain.setValueAtTime(0.001, now);
       nEnv.gain.linearRampToValueAtTime(0.36 * vol, now + 0.01);
       nEnv.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
-      src.connect(filt).connect(nEnv).connect(dest);
+      src.connect(filt).connect(nEnv);
+      connectOut(nEnv);
       src.start(now, 1.1, 0.24);
 
       osc.onended = () => cleanup([osc, oEnv, src, filt, nEnv]);
     } else if (panner) {
       panner.disconnect();
     }
+  }
+
+  playFootstep(surface = 'deck', kind = 'step', { hurry = false, impact = 4.4 } = {}) {
+    if (this.disabled || !this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') return;
+    if (!this._footsteps) return;
+    const bank = this._footsteps[surface] || this._footsteps.deck;
+    const list = kind === 'land' ? bank.land : bank.step;
+    if (!list || !list.length) return;
+
+    const key = `${surface}:${kind}`;
+    let idx = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && idx === this._lastFootVariant[key]) {
+      idx = (idx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+    }
+    this._lastFootVariant[key] = idx;
+
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = list[idx];
+    const pitchRand = 0.93 + Math.random() * 0.14;
+    src.playbackRate.value = pitchRand * (hurry ? 1.07 : 1.0);
+
+    // Brightness shaping: hurry and hard landings lift upper harmonics.
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'highshelf';
+    tone.frequency.value = 1500;
+    const impactScale = kind === 'land' ? clamp(impact / 5.5, 0.35, 1.35) : 1;
+    tone.gain.value = kind === 'land'
+      ? lerp(-2.5, 4.0, clamp((impactScale - 0.35) / 1.0, 0, 1))
+      : (hurry ? 4.5 : -1.5);
+
+    const env = ctx.createGain();
+    const baseGain = kind === 'land' ? 0.36 * impactScale : (hurry ? 0.28 : 0.2);
+    env.gain.value = baseGain * (0.88 + Math.random() * 0.24);
+
+    src.connect(tone).connect(env);
+    env.connect(this.master);
+    if (this._reverbSend) env.connect(this._reverbSend);
+    src.onended = () => {
+      try { src.disconnect(); } catch { /* ignore */ }
+      try { tone.disconnect(); } catch { /* ignore */ }
+      try { env.disconnect(); } catch { /* ignore */ }
+    };
+    src.start(now);
   }
 }

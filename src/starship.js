@@ -148,7 +148,7 @@ export function buildStarship(scene, { mats, rng: r }, at = ORBIT) {
     group,
     interior,
     allowed: [
-      { x0: ax - hw + 0.4, x1: ax + hw - 0.4, z0: az - hd + 0.4, z1: az + hd - 0.4, y: ay, indoor: true, zone: 'concourse' },
+      { x0: ax - hw + 0.4, x1: ax + hw - 0.4, z0: az - hd + 0.4, z1: az + hd - 0.4, y: ay, indoor: true, zone: 'concourse', surface: 'deck' },
     ],
     obstacles,
     doors: [],
