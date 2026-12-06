@@ -62,14 +62,14 @@ function stationExterior(hw, hd) {
 function hintText() {
   if (!controls) return '';
   const m = controls.mode;
-  if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · JUMP to get out' : 'W/S drive · A/D steer · Shift boost · drag to look around · E to get out';
+  if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · JUMP or EXIT to get out' : 'W/S drive · A/D steer · Shift boost · drag to look around · E to get out';
   if (m === 'fly') {
-    if (shuttle.landed) return isTouch ? 'JUMP to lift off' : 'Space to lift off · F to leave the pilot seat';
-    return isTouch ? 'Left thumb to steer · right thumb to pitch · JUMP for thrust' : 'W/S thrust · mouse pitches and turns · A/D turn · Space up · Shift down · V view · slow down and touch the ground to land';
+    if (shuttle.landed) return isTouch ? 'JUMP to lift off · LEAVE to exit the pilot seat' : 'Space to lift off · F to leave the pilot seat';
+    return isTouch ? 'Left thumb to thrust and turn · right thumb to pitch · hold JUMP up · hold DOWN to descend' : 'W/S thrust · mouse pitches and turns · A/D turn · Space up · Shift down · V view · slow down and touch the ground to land';
   }
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
-  if (isTouch) return 'Left thumb to walk · right thumb to look · tap JUMP to hop';
+  if (isTouch) return 'Left thumb to walk · right thumb to look · JUMP to hop · HURRY to run';
   if (controls.locked) return 'WASD to move · Space to jump · Shift to hurry · E near the rover to drive · F in the cockpit to fly · Esc to release the mouse';
   if (controls.lockUnavailable) return 'Mouse capture unavailable · hold and drag to look · WASD to move · click to retry';
   return 'Click the scene to explore · WASD + mouse · Esc to release';
@@ -121,8 +121,9 @@ function boardShip() {
   const p = ship.group.localToWorld(ship.boardLocal.clone());
   controls.teleport(p, yawFacing(shuttle.forward), 0);
 }
+const _cockpitPos = new THREE.Vector3();
 function inCockpit() {
-  const v = ship.group.worldToLocal(controls.pos.clone());
+  const v = ship.group.worldToLocal(_cockpitPos.copy(controls.pos));
   return v.x > ship.cockpitLocal.x0 && v.x < ship.cockpitLocal.x1 && Math.abs(v.z) < 2.5 && Math.abs(v.y - 0.4) < 1.5;
 }
 function takeControls() {
@@ -159,6 +160,16 @@ function toggleVehicle(kind) {
   }
 }
 
+export function actionFor() {
+  if (!controls) return null;
+  if (controls.mode === 'drive') return { label: 'EXIT', run: leaveVehicle };
+  if (controls.mode === 'fly') return shuttle.landed ? { label: 'LEAVE', run: leaveVehicle } : null;
+  if (controls.mode !== 'walk') return null;
+  if (controls.pos.distanceTo(rover.group.position) < 5) return { label: 'ENTER', run: () => toggleVehicle('rover') };
+  if (inCockpit()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
+  return null;
+}
+
 function goTo(dest) {
   if (controls.mode === 'drive' || controls.mode === 'fly') {
     if (controls.mode === 'fly' && !shuttle.landed && dest !== 'fly') { ui.flash('Land the shuttle first'); return; }
@@ -182,7 +193,13 @@ async function build() {
     onChange: (k, v) => { userSet.add(k); apply(k, v); },
     onGo: goTo,
     onHintExpire: () => ui.setHint(hintText()),
-    onJump: () => controls.jump(),
+    onJump: () => {
+      if (controls.mode === 'drive') leaveVehicle();
+      else controls.jump();
+    },
+    onClimb: (on) => { if (controls) controls.touchClimb = on; },
+    onDescend: (on) => { if (controls) controls.touchDescend = on; },
+    onHurry: (on) => { if (controls) controls.hurry = on; },
     onResetPos: () => goTo('bay'),
     onResetAll: () => {
       Object.assign(settings, DEFAULTS);
@@ -271,7 +288,10 @@ async function build() {
     gaze: { pos: new THREE.Vector3(0, 0, -5.4), yaw: 0, pitch: 0.02 },
     cinematic: CINEMATIC,
   });
-  controls.onStateChange = () => ui.setHint(hintText());
+  controls.onStateChange = () => {
+    ui.setHint(hintText());
+    ui.setMode(controls.mode);
+  };
   controls.onJoystick = (kind, x, y, dx, dy) => ui.joystickEvent(kind, x, y, dx, dy);
 
   const world = {
@@ -289,11 +309,12 @@ async function build() {
   });
 
   for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
+  ui.setMode(controls.mode);
   resize();
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-  if (params.get('debug') === '1') window.__lilac = { controls, renderer, scene, settings, mats, toon, post, outside, THREE, rover, shuttle, ship, goTo };
+  if (params.get('debug') === '1') window.__lilac = { controls, renderer, scene, settings, mats, toon, post, outside, THREE, rover, shuttle, ship, goTo, actionFor };
   ui.setProgress(1, 'Ready');
   await nextFrame();
   loop(performance.now());
@@ -352,6 +373,7 @@ function loop(now) {
   post.render(t);
 
   hudAcc += dt;
+  ui.setAction(actionFor());
   if (controls.mode === 'fly' && shuttle.landed !== lastLanded) { lastLanded = shuttle.landed; ui.setHint(hintText()); }
   if (controls.mode === 'fly' && hudAcc > 0.2) {
     hudAcc = 0;

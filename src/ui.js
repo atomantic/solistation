@@ -62,9 +62,24 @@ export class UI {
     this.$('resetPos').addEventListener('click', () => handlers.onResetPos());
     this.$('resetAll').addEventListener('click', () => handlers.onResetAll());
     this.infoBtn.addEventListener('click', () => this.togglePanel());
+    this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.jumpBtn = this.$('jumpBtn');
-    this.jumpBtn.hidden = !matchMedia('(pointer: coarse)').matches;
-    this.jumpBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); handlers.onJump?.(); });
+    this.downBtn = this.$('downBtn');
+    this.hurryBtn = this.$('hurryBtn');
+    this.actionBtn = this.$('actionBtn');
+    this._hurry = false;
+    this._action = null;
+    this._releaseJump = this._bindHold(this.jumpBtn, () => { handlers.onClimb?.(true); handlers.onJump?.(); }, () => handlers.onClimb?.(false));
+    this._releaseDown = this._bindHold(this.downBtn, () => handlers.onDescend?.(true), () => handlers.onDescend?.(false));
+    this.hurryBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.setHurry(!this._hurry);
+    });
+    this.actionBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this._action?.run();
+    });
+    this.setMode('walk');
     window.addEventListener('keydown', (e) => {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.code === 'KeyI') this.togglePanel();
@@ -76,8 +91,68 @@ export class UI {
       const k = this.keysBox.querySelector(`[data-key="${e.code}"]`);
       if (k) k.classList.remove('on');
     });
-    window.addEventListener('blur', () => this.keysBox.querySelectorAll('.on').forEach((k) => k.classList.remove('on')));
+    const resetAll = () => {
+      this.keysBox.querySelectorAll('.on').forEach((k) => k.classList.remove('on'));
+      this.resetTouchButtons();
+    };
+    window.addEventListener('blur', resetAll);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetAll(); });
     this.sync();
+  }
+
+  _bindHold(btn, onDown, onUp) {
+    let activeId = null;
+    const release = () => {
+      if (activeId === null) return;
+      activeId = null;
+      btn.classList.remove('pressed');
+      onUp();
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (activeId !== null) return;
+      activeId = e.pointerId;
+      btn.classList.add('pressed');
+      try { btn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      onDown();
+    });
+    const end = (e) => { if (e.pointerId === activeId) release(); };
+    btn.addEventListener('pointerup', end);
+    btn.addEventListener('pointercancel', end);
+    btn.addEventListener('lostpointercapture', end);
+    return release;
+  }
+
+  setHurry(on) {
+    this._hurry = !!on;
+    this.hurryBtn.setAttribute('aria-pressed', String(this._hurry));
+    this.handlers.onHurry?.(this._hurry);
+  }
+
+  setMode(mode) {
+    this._releaseJump();
+    this._releaseDown();
+    const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly';
+    this.jumpBtn.hidden = !this.isTouch || !controllable;
+    this.downBtn.hidden = !this.isTouch || mode !== 'fly';
+    this.hurryBtn.hidden = !this.isTouch || mode !== 'walk';
+    if (mode !== 'walk' && this._hurry) this.setHurry(false);
+  }
+
+  setAction(action) {
+    this._action = action;
+    if (!this.isTouch || !action) {
+      if (!this.actionBtn.hidden) this.actionBtn.hidden = true;
+      return;
+    }
+    if (this.actionBtn.hidden) this.actionBtn.hidden = false;
+    if (this.actionBtn.textContent !== action.label) this.actionBtn.textContent = action.label;
+  }
+
+  resetTouchButtons() {
+    this._releaseJump();
+    this._releaseDown();
+    if (this._hurry) this.setHurry(false);
   }
 
   _refreshOutput(key) {
