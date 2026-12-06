@@ -30,6 +30,7 @@ export class Rover {
     this.z = group.position.z;
     this.heading = 0;
     this.speed = 0;
+    this.throttle = 0;
     this.pitch = 0;
     this.roll = 0;
     this.cam = new ChaseCam();
@@ -51,6 +52,7 @@ export class Rover {
     const { keys, lookDX, lookDY } = input;
     const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
     const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay, -1, 1);
+    this.throttle = throttle;
     const steer = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
     const max = key(keys, 'ShiftLeft', 'ShiftRight') ? 24 : 14;
     this.speed += throttle * (this.speed < 0 || throttle < 0 ? 7 : 10) * dt;

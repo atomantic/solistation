@@ -42,6 +42,7 @@ it at <http://localhost:5573/>.
 | E | Enter the rover when next to it | Get out | |
 | F | Take the pilot seat when in the cockpit | | Leave the seat (when landed) |
 | V | | | Toggle cockpit and chase view |
+| M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | |
 | Left thumb (touch) | Walk | Drive / steer | Thrust / turn |
 | Right thumb (touch) | Look | Orbit the camera | Pitch and turn |
@@ -69,11 +70,22 @@ derelict relay are solid, so fly around them.
 - **Enter hallway**, **Visit the pod**, **Board the shuttle**, **Fly the
   shuttle**, **Drive the rover**, **Back to the bay**, **Reset all**.
 - **Style**: outline strength, line weight, toon steps, halftone amount, grain.
+- **Sound**: master volume and mute (or press **M**).
 - **Advanced**: field of view, render scale, frame-rate and draw-call readout.
   If the first seconds run under 40 fps the render scale steps down on its own
   unless you have set it; add `?autoquality=0` to the URL to disable that.
 
 Settings persist in `localStorage` per browser.
+
+## Sound
+
+All audio is synthesized in the browser with Web Audio API (`src/audio.js`) and
+starts after the first click, tap, or key press. Station room tone, Serath wind,
+and the shuttle cabin hum crossfade by zone; the wind rises with altitude and
+fades out above the atmosphere. The rover motor, shuttle thrusters (with
+lift-off and landing cues), and 3D-panned sliding doors respond to world state.
+Audio suspends automatically when the tab is hidden or muted, and degrades
+silently if Web Audio is unavailable.
 
 ## Diagnostics
 
@@ -106,6 +118,7 @@ src/space.js      asteroid belt, derelict relay, star field
 src/post.js       normal and depth pass plus the ink, exposure, and grain composite
 src/controls.js   walking with gravity and jumps, vehicle modes, region solver
 src/ui.js         panel bindings, hints, HUD, loading screen, settings
+src/audio.js      procedural Web Audio engine: ambient beds, machines, 3D doors
 src/util.js       seeded RNG and value noise
 ```
 

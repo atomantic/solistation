@@ -1,13 +1,14 @@
 export const DEFAULTS = {
   mode: 'walk', pace: 3.4, exposure: 0, sun: 0.3,
   outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02,
+  volume: 0.6, muted: false,
   fov: 70, resolution: 1, fps: false,
 };
 const FORMAT = {
   pace: (v) => v.toFixed(1), exposure: (v) => v.toFixed(2), sun: (v) => v.toFixed(2),
   outline: (v) => v.toFixed(2), lineWeight: (v) => v.toFixed(1), steps: (v) => String(v),
-  halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), fov: (v) => String(Math.round(v)),
-  resolution: (v) => v.toFixed(2),
+  halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: (v) => v.toFixed(2),
+  fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
 };
 const STORAGE_KEY = 'lilac-frontier-settings-v1';
 
@@ -140,6 +141,12 @@ export class UI {
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.code === 'KeyI') this.togglePanel();
       if (e.code === 'KeyR') handlers.onResetPos();
+      if (e.code === 'KeyM' && !e.repeat) {
+        this.settings.muted = !this.settings.muted;
+        this.sync();
+        handlers.onChange('muted', this.settings.muted);
+        this.flash(this.settings.muted ? 'Sound muted' : 'Sound on');
+      }
       const k = this.keysBox.querySelector(`[data-key="${e.code}"]`);
       if (k) k.classList.add('on');
     });

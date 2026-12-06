@@ -13,6 +13,7 @@ import { Rover, Shuttle } from './vehicles.js';
 import { ToonPost } from './post.js';
 import { Controls } from './controls.js';
 import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings, showFaultOverlay } from './ui.js';
+import { Sound } from './audio.js';
 
 const canvas = document.getElementById('scene');
 const settings = loadSettings();
@@ -22,7 +23,7 @@ const autoQuality = params.get('autoquality') !== '0';
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const SPACE_AT = 300;
 
-let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, post, controls, ui;
+let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, post, controls, ui, sound;
 let rover, shuttle, exhaust = [];
 let stage = 'init';
 let rafId = 0;
@@ -160,6 +161,8 @@ function apply(key, value) {
     case 'steps': toon.setSteps(value); break;
     case 'halftone': toon.uniforms.uHalftone.value = value; break;
     case 'grain': post.uniforms.uGrain.value = value; break;
+    case 'volume': sound.setVolume(value); break;
+    case 'muted': sound.setMuted(value); break;
     case 'fov': controls.fov = value; break;
     case 'resolution': resize(); break;
     case 'fps': ui.showFps(value); break;
@@ -207,6 +210,8 @@ function leaveVehicle() {
   if (controls.mode === 'drive') {
     const spot = rover.exitSpot();
     spot.y = controls.floorAt(spot.x, spot.z, { vehicle: true }) ?? rover.group.position.y;
+    rover.speed = 0;
+    rover.throttle = 0;
     controls.setMode('walk');
     controls.teleport(spot, yawFacing(rover.forward), 0);
   } else if (controls.mode === 'fly') {
@@ -240,6 +245,7 @@ export function actionFor() {
 function goTo(dest) {
   if (controls.mode === 'drive' || controls.mode === 'fly') {
     if (controls.mode === 'fly' && !shuttle.landed && dest !== 'fly') { ui.flash('Land the shuttle first'); return; }
+    if (controls.mode === 'drive') { rover.speed = 0; rover.throttle = 0; }
     controls.setMode('walk');
   }
   settings.mode = 'walk';
@@ -343,17 +349,18 @@ async function build() {
     allowed: [
       ...ship.allowed,
       ...room.outdoor.allowed.map((r) => ({ ...r, indoor: true })),
-      { x: PAD.x, z: PAD.z, r: PAD.r - 0.3, y: PAD.top },
-      { x0: -hw + 0.45, x1: hw - 0.45, z0: -hd + 0.45, z1: hd - 0.45, y: 0, indoor: true },
-      { x0: HALL.x0 - 0.8, x1: -hw + 0.9, z0: HALL.z0 + 0.4, z1: HALL.z1 - 0.4, y: 0, indoor: true },
-      { ...pod.allowed, y: 0, indoor: true },
-      { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75 },
-      { all: true, y: (x, z) => groundHeight(x, z) },
+      { x: PAD.x, z: PAD.z, r: PAD.r - 0.3, y: PAD.top, zone: 'outdoors', surface: 'metal' },
+      { x0: -hw + 0.45, x1: hw - 0.45, z0: -hd + 0.45, z1: hd - 0.45, y: 0, indoor: true, zone: 'bay', surface: 'metal' },
+      { x0: HALL.x0 - 0.8, x1: -hw + 0.9, z0: HALL.z0 + 0.4, z1: HALL.z1 - 0.4, y: 0, indoor: true, zone: 'hallway', surface: 'metal' },
+      { ...pod.allowed, y: 0, indoor: true, zone: 'pod', surface: 'metal' },
+      { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75, zone: 'outdoors', surface: 'stone' },
+      { all: true, y: (x, z) => groundHeight(x, z), zone: 'outdoors', surface: 'dirt' },
     ],
     obstacles: [...room.obstacles, ...pod.obstacles, ...ship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers],
     start: { pos: new THREE.Vector3(0, 0, 5.5), yaw: 0, pitch: 0 },
     gaze: { pos: new THREE.Vector3(0, 0, -5.4), yaw: 0, pitch: 0.02 },
     cinematic: CINEMATIC,
+    spaceAt: SPACE_AT,
   });
   controls.onStateChange = () => {
     ui.setHint(hintText());
@@ -367,6 +374,16 @@ async function build() {
   };
   rover = new Rover(roverParts.group, roverParts.wheels, world);
   shuttle = new Shuttle(ship.group, world, { asteroids: space.asteroids, spaceAt: SPACE_AT });
+  sound = new Sound();
+  const unlockSound = () => {
+    sound.unlock();
+    if (sound.unlocked || sound.disabled) {
+      window.removeEventListener('pointerdown', unlockSound);
+      window.removeEventListener('keydown', unlockSound);
+    }
+  };
+  window.addEventListener('pointerdown', unlockSound);
+  window.addEventListener('keydown', unlockSound);
 
   window.addEventListener('keydown', (e) => {
     if (faulted || contextLost) return;
@@ -382,7 +399,7 @@ async function build() {
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-  if (params.get('debug') === '1') window.__lilac = { controls, renderer, scene, settings, mats, toon, post, outside, THREE, rover, shuttle, ship, goTo, actionFor };
+  if (params.get('debug') === '1') window.__lilac = { controls, renderer, scene, settings, mats, toon, post, outside, THREE, rover, shuttle, ship, sound, goTo, actionFor };
   progress(1, 'Ready');
   await nextFrame();
   stage = 'running';
@@ -412,7 +429,10 @@ function loop(now) {
     // doors slide up as you approach
     for (const dr of room.doors) {
       const d = Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z);
-      dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (d < 3.2 ? dr.slide : 0), 6, dt);
+      const wantOpen = d < 3.2;
+      if (dr.open !== undefined && dr.open !== wantOpen) sound.play('door', { at: dr.mesh.position, gain: 0.7 });
+      dr.open = wantOpen;
+      dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
     }
 
     // lamps, hologram, dust, exhaust, asteroids
@@ -442,6 +462,9 @@ function loop(now) {
     post.clearScene.copy(fogColor);
     scene.fog.near = lerp(180, 1200, sm);
     scene.fog.far = lerp(820, 4000, sm);
+
+    camera.updateMatrixWorld();
+    sound.update({ zone: controls.zone, camera, rover, shuttle, spaceMix: sm });
 
     renderer.info.reset();
     post.render(t);

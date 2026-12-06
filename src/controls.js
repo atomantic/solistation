@@ -7,13 +7,14 @@ const isEditable = (el) => el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagN
 export class Controls {
   static _tmp = new THREE.Vector3();
 
-  constructor(camera, canvas, { allowed, obstacles, start, gaze, cinematic }) {
+  constructor(camera, canvas, { allowed, obstacles, start, gaze, cinematic, spaceAt = 300 }) {
     this.camera = camera;
     this.canvas = canvas;
     this.allowed = allowed;
     this.obstacles = obstacles;
     this.start = start;
     this.gazeSpot = gaze;
+    this.spaceAt = spaceAt;
 
     this.pos = start.pos.clone();
     this.yaw = start.yaw;
@@ -46,6 +47,7 @@ export class Controls {
     this.lookDX = 0;
     this.lookDY = 0;
     this.vehicle = null;
+    this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
     this.onJoystick = () => {};
@@ -220,16 +222,22 @@ export class Controls {
     return x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m;
   }
 
-  floorAt(x, z, { vehicle = false } = {}) {
+  regionAt(x, z, y, { vehicle = false } = {}) {
     for (const s of this.allowed) {
       if (vehicle && (s.frame || s.indoor)) continue;
       if (!Controls.inRegion(s, x, z)) continue;
-      const [lx, lz] = Controls.toLocal(s, x, z);
-      const base = s.frame ? s.frame.position.y : 0;
-      if (typeof s.y === 'function') return base + s.y(lx, lz);
-      return base + (s.y || 0);
+      return s;
     }
     return null;
+  }
+
+  floorAt(x, z, opts) {
+    const s = this.regionAt(x, z, undefined, opts);
+    if (!s) return null;
+    const [lx, lz] = Controls.toLocal(s, x, z);
+    const base = s.frame ? s.frame.position.y : 0;
+    if (typeof s.y === 'function') return base + s.y(lx, lz);
+    return base + (s.y || 0);
   }
 
   // Obstacle test for vehicles: bigger margin, skips the vehicle's own frame.
@@ -275,6 +283,7 @@ export class Controls {
       this.vehicle.update(dt, input, cam);
       this.pos.copy(this.vehicle.group.position);
       this.moving = true;
+      this.zone = this.mode === 'drive' ? 'outdoors' : (this.pos.y > this.spaceAt ? 'space' : 'cockpit');
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
       return;
@@ -340,6 +349,7 @@ export class Controls {
       cam.fov = this.fov / this.gazeZoom;
       this.moving = false;
     }
+    this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     cam.updateProjectionMatrix();
   }
 }
