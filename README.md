@@ -82,6 +82,35 @@ derelict relay are solid, so fly around them.
 
 Settings persist in `localStorage` per browser.
 
+## The Shearwater (Main Deck)
+
+In orbit above Kestrel Outpost, the *Shearwater* (KSO-1) is organized around a
+central **Main Spine** running forward from the **Arrival Concourse** to the
+**Bridge**:
+
+- **Concourse**: transit pad, emblem plaque, benches, and a full-height angled
+  viewport overlooking Serath.
+- **Main Spine**: central corridor with automatic sliding doors to every
+  compartment.
+- **Bridge (forward)**: raised command chair, helm and navigation consoles, an
+  astrogation table, and a wraparound canopy looking out at Serath and the stars.
+- **Wardroom & Galley (port)**: mess table with benches, galley counter with a
+  food printer and hot-drink station, lockers, and a long window bench facing
+  Serath.
+- **Survey Lab (port)**: crystal-sample racks with glowing pink and cyan
+  specimens, an assay bench with a scanner arch, and a core-sample freezer.
+- **Medbay (starboard)**: exam bed with an overhead scanner, supply cabinets,
+  and a med console.
+- **Stairwell Head (starboard, midpoint)**: railed-off shaft opening reserved
+  for the lower deck.
+- **Crew Quarters (starboard)**: short side corridor off the spine serving four
+  distinct crew cabins, each with a bunk, locker, fold-down desk, personal
+  screen, and outer-hull porthole.
+
+A fixed pool of 6 point lights smoothly re-targets as you move between zones,
+and per-zone culling renders only your current compartment and its immediate
+neighbours.
+
 ## Sound
 
 All audio is synthesized in the browser with Web Audio API (`src/audio.js`) and
@@ -112,6 +141,7 @@ src/builder.js    toon material factory (shared gradient map, halftone shader
 src/materials.js  the violet palette
 src/textures.js   procedural canvas textures: speckle, screens, hazard stripes
 src/greebles.js   wall dressing generator: plates, screens, pipes, vents, lamps
+src/props.js      reusable furniture and prop builders with deck-scoped obstacles
 src/room.js       the observation bay, hallway door, airlock tower and ramp
 src/hallway.js    the corridor behind the door and the archway into the pod
 src/annex.js      the round observation pod: wraparound windows, holo table
@@ -120,7 +150,7 @@ src/rover.js      the six-wheel rover with spinning wheels
 src/vehicles.js   rover driving, shuttle flight, chase camera
 src/outside.js    terrain, mesas, road, mining camp, crystals, sky rig, motes
 src/space.js      asteroid belt, derelict relay, star field, orbit backdrop
-src/starship.js   the Shearwater in orbit: hull shell, arrival concourse, transit pad
+src/starship.js   the Shearwater in orbit: hull shell, main-deck zones, light pool, culling
 src/post.js       normal and depth pass plus the ink, exposure, and grain composite
 src/controls.js   walking with gravity and jumps, vehicle modes, region solver
 src/ui.js         panel bindings, hints, HUD, loading screen, settings
