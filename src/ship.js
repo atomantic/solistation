@@ -105,8 +105,8 @@ export function buildShip(scene, { builder: b, mats, rng: r }, at) {
     b.add(rail, mats.frame);
   }
   // walkable: the hatch threshold and the ramp down to the pad
-  allowed.push({ x0: 0.5, x1: 2.1, z0: 2.2, z1: 3.0, y: 0.4, zone: 'cabin', surface: 'metal' });
-  allowed.push({ x0: 0.5, x1: 2.1, z0: 3.0, z1: 6.9, y: (x, z) => 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4)), zone: 'outdoors', surface: 'metal' });
+  allowed.push({ x0: 0.5, x1: 2.1, z0: 2.2, z1: 3.0, y: 0.4, zone: 'cabin', surface: 'hull' });
+  allowed.push({ x0: 0.5, x1: 2.1, z0: 3.0, z1: 6.9, y: (x, z) => 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4)), zone: 'outdoors', surface: 'grate' });
   // hull exterior as thin strips so the inside stays free
   obstacles.push({ x0: -11.5, x1: 14.8, z0: -3.7, z1: -2.55 });
   obstacles.push({ x0: -11.5, x1: 0.3, z0: 2.55, z1: 4.5 });
@@ -175,7 +175,10 @@ export function buildShip(scene, { builder: b, mats, rng: r }, at) {
     b.cyl(0.08, 0.1, 0.5, 8, mats.frame, 6.3, 0.65, z);
     obstacles.push({ x: 6.3, z, r: 0.35 });
   }
-  allowed.unshift({ x0: -7.9, x1: 8.5, z0: -2.3, z1: 2.3, y: 0.4, zone: 'cabin', surface: 'metal' });
+  allowed.unshift(
+    { x0: -7.9, x1: 3.2, z0: -2.3, z1: 2.3, y: 0.4, zone: 'cabin', surface: 'hull' },
+    { x0: 3.2, x1: 8.5, z0: -2.3, z1: 2.3, y: 0.4, zone: 'cockpit', surface: 'hull' },
+  );
 
   const group = b.finish(scene);
   group.position.copy(at);

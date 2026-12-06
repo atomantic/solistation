@@ -412,9 +412,14 @@ async function build() {
   orbitBackdrop = buildOrbitBackdrop(rng(73));
   outside.skyRig.add(orbitBackdrop);
 
-  progress(0.92, 'Inking the outlines…');
+  progress(0.9, 'Inking the outlines…');
   await nextFrame();
   post = new ToonPost(renderer, scene, camera, { samples: params.get('nomsaa') === '1' ? 0 : 4, stencil: params.get('depth') === '24' });
+
+  progress(0.95, 'Tuning the acoustics…');
+  await nextFrame();
+  sound = new Sound();
+  sound.prepare();
 
   const hw = ROOM.W / 2, hd = ROOM.D / 2;
   controls = new Controls(camera, canvas, {
@@ -423,12 +428,12 @@ async function build() {
       ...starship.allowed,
       ...ship.allowed,
       ...room.outdoor.allowed.map((r) => ({ ...r, indoor: true })),
-      { x: PAD.x, z: PAD.z, r: PAD.r - 0.3, y: PAD.top, zone: 'outdoors', surface: 'metal' },
-      { x0: -hw + 0.45, x1: hw - 0.45, z0: -hd + 0.45, z1: hd - 0.45, y: 0, indoor: true, zone: 'bay', surface: 'metal' },
-      { x0: HALL.x0 - 0.8, x1: -hw + 0.9, z0: HALL.z0 + 0.4, z1: HALL.z1 - 0.4, y: 0, indoor: true, zone: 'hallway', surface: 'metal' },
-      { ...pod.allowed, y: 0, indoor: true, zone: 'pod', surface: 'metal' },
-      { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75, zone: 'outdoors', surface: 'stone' },
-      { all: true, y: (x, z) => groundHeight(x, z), zone: 'outdoors', surface: 'dirt' },
+      { x: PAD.x, z: PAD.z, r: PAD.r - 0.3, y: PAD.top, zone: 'outdoors', surface: 'pad' },
+      { x0: -hw + 0.45, x1: hw - 0.45, z0: -hd + 0.45, z1: hd - 0.45, y: 0, indoor: true, zone: 'bay', surface: 'deck' },
+      { x0: HALL.x0 - 0.8, x1: -hw + 0.9, z0: HALL.z0 + 0.4, z1: HALL.z1 - 0.4, y: 0, indoor: true, zone: 'hallway', surface: 'deck' },
+      { ...pod.allowed, y: 0, indoor: true, zone: 'pod', surface: 'deck' },
+      { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75, zone: 'outdoors', surface: 'dust' },
+      { all: true, y: (x, z) => groundHeight(x, z), zone: 'outdoors', surface: 'dust' },
     ],
     obstacles: [...room.obstacles, ...pod.obstacles, ...ship.obstacles, ...starship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers],
     start: { pos: new THREE.Vector3(0, 0, 5.5), yaw: 0, pitch: 0 },
@@ -441,6 +446,7 @@ async function build() {
     ui.setMode(controls.mode);
   };
   controls.onJoystick = (kind, x, y, dx, dy) => ui.joystickEvent(kind, x, y, dx, dy);
+  controls.onStep = (surface, kind, opts) => sound.playFootstep(surface, kind, opts);
 
   const world = {
     floorAt: (x, z) => controls.floorAt(x, z, { vehicle: true }),
@@ -448,7 +454,6 @@ async function build() {
   };
   rover = new Rover(roverParts.group, roverParts.wheels, world);
   shuttle = new Shuttle(ship.group, world, { asteroids: space.asteroids, spaceAt: SPACE_AT });
-  sound = new Sound();
   const unlockSound = () => {
     sound.unlock();
     if (sound.unlocked || sound.disabled) {
