@@ -7,13 +7,14 @@ const isEditable = (el) => el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagN
 export class Controls {
   static _tmp = new THREE.Vector3();
 
-  constructor(camera, canvas, { allowed, obstacles, start, gaze, cinematic }) {
+  constructor(camera, canvas, { allowed, obstacles, start, gaze, cinematic, spaceAt = 300 }) {
     this.camera = camera;
     this.canvas = canvas;
     this.allowed = allowed;
     this.obstacles = obstacles;
     this.start = start;
     this.gazeSpot = gaze;
+    this.spaceAt = spaceAt;
 
     this.pos = start.pos.clone();
     this.yaw = start.yaw;
@@ -40,10 +41,14 @@ export class Controls {
     this.vy = 0;
     this.grounded = true;
     this.jumpQueued = false;
+    this.touchClimb = false;
+    this.touchDescend = false;
+    this.hurry = false;
     this.lookDX = 0;
     this.lookDY = 0;
     this.vehicle = null;
     this.frozen = false;
+    this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
     this.onJoystick = () => {};
@@ -69,7 +74,8 @@ export class Controls {
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => this.resetInput());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
     canvas.addEventListener('click', () => {
       if (this.mode !== 'walk' || this.isTouch || this.locked) return;
@@ -95,7 +101,8 @@ export class Controls {
       if (this.frozen) return;
       if (e.pointerType === 'touch') {
         const rect = canvas.getBoundingClientRect();
-        if (this.mode === 'walk' && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
+        const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly';
+        if (controllable && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
           this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
           this.onJoystick('show', e.clientX, e.clientY, 0, 0);
         } else if (!this.touchLook) {
@@ -160,12 +167,28 @@ export class Controls {
     this.mode = mode;
     this.vehicle = vehicle;
     this.lookDX = 0; this.lookDY = 0;
+    this.touchLook = null;
+    this.touchClimb = false;
+    this.touchDescend = false;
     if (vehicle?.cam) vehicle.cam.reset();
     if (mode !== 'walk' && this.locked && document.exitPointerLock) document.exitPointerLock();
     if (mode === 'walk') this.vel.set(0, 0, 0);
     if (mode === 'gaze') { this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; }
     if (this.joy) { this.joy = null; this.onJoystick('hide'); }
     this.onStateChange();
+  }
+
+  resetInput() {
+    this.keys.clear();
+    if (this.joy) { this.joy = null; this.onJoystick('hide'); }
+    this.touchLook = null;
+    this.drag = null;
+    this.lookDX = 0;
+    this.lookDY = 0;
+    this.jumpQueued = false;
+    this.touchClimb = false;
+    this.touchDescend = false;
+    this.hurry = false;
   }
 
   teleport(pos, yaw, pitch = 0) {
@@ -227,12 +250,40 @@ export class Controls {
     return blocker !== null ? blocker : best;
   }
 
+  regionAt(x, z, y, { vehicle = false } = {}) {
+    const checkHeight = y !== undefined && y !== null;
+    let best = null;
+    let bestH = -Infinity;
+    for (const s of this.allowed) {
+      if (vehicle && (s.frame || s.indoor)) continue;
+      if (!Controls.inRegion(s, x, z)) continue;
+      if (!checkHeight) return s;
+      const [lx, lz] = Controls.toLocal(s, x, z);
+      const base = s.frame ? s.frame.position.y : 0;
+      const h = base + (typeof s.y === 'function' ? s.y(lx, lz) : (s.y || 0));
+      if (h <= y + 0.7 && h > bestH) {
+        best = s;
+        bestH = h;
+      }
+    }
+    return best;
+  }
+
   static _obstacleOverlapsY(o, y, height) {
     if (o.y0 === undefined && o.y1 === undefined) return true;
     const base = o.frame ? o.frame.position.y : 0;
     const oy0 = o.y0 !== undefined ? base + o.y0 : -Infinity;
     const oy1 = o.y1 !== undefined ? base + o.y1 : Infinity;
     return y + height > oy0 && y < oy1;
+  }
+
+  floorAt(x, z, opts) {
+    const s = this.regionAt(x, z, undefined, opts);
+    if (!s) return null;
+    const [lx, lz] = Controls.toLocal(s, x, z);
+    const base = s.frame ? s.frame.position.y : 0;
+    if (typeof s.y === 'function') return base + s.y(lx, lz);
+    return base + (s.y || 0);
   }
 
   // Obstacle test for vehicles: bigger margin, skips the vehicle's own frame.
@@ -280,12 +331,20 @@ export class Controls {
       return;
     }
     if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
-      const input = { keys: this.keys, lookDX: this.lookDX, lookDY: this.lookDY, jump: this.jumpQueued };
-      if (this.joy) { if (this.joy.y > 0.3) input.keys = new Set([...this.keys, 'KeyW']); if (this.joy.y < -0.3) input.keys = new Set([...input.keys, 'KeyS']); if (this.joy.x > 0.3) input.keys = new Set([...input.keys, 'KeyD']); if (this.joy.x < -0.3) input.keys = new Set([...input.keys, 'KeyA']); }
+      const input = {
+        keys: this.keys,
+        lookDX: this.lookDX,
+        lookDY: this.lookDY,
+        jump: this.jumpQueued,
+        axis: this.joy ? { x: this.joy.x, y: this.joy.y } : { x: 0, y: 0 },
+        climb: this.touchClimb,
+        descend: this.touchDescend,
+      };
       this.lookDX = 0; this.lookDY = 0; this.jumpQueued = false;
       this.vehicle.update(dt, input, cam);
       this.pos.copy(this.vehicle.group.position);
       this.moving = true;
+      this.zone = this.mode === 'drive' ? 'outdoors' : (this.pos.y > this.spaceAt ? 'space' : 'cockpit');
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
       return;
@@ -297,7 +356,7 @@ export class Controls {
       if (this.joy) { f += this.joy.y; s += this.joy.x; }
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
-      const speed = this.pace * (k.has('ShiftLeft') || k.has('ShiftRight') ? 1.8 : 1);
+      const speed = this.pace * (k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry ? 1.8 : 1);
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const tx = (-sy * f + cy * s) * speed;
       const tz = (-cy * f - sy * s) * speed;
@@ -351,6 +410,7 @@ export class Controls {
       cam.fov = this.fov / this.gazeZoom;
       this.moving = false;
     }
+    this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     cam.updateProjectionMatrix();
   }
 }

@@ -44,12 +44,20 @@ it at <http://localhost:5573/>.
 | F | Take the pilot seat when in the cockpit | | Leave the seat (when landed) |
 | T | Transit between the pod and the Shearwater (on a pad) | | |
 | V | | | Toggle cockpit and chase view |
+| M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | |
+| Left thumb (touch) | Walk | Drive / steer | Thrust / turn |
+| Right thumb (touch) | Look | Orbit the camera | Pitch and turn |
+| JUMP (touch) | Jump | Get out | Lift off, hold to climb |
+| DOWN (touch) | | | Hold to descend |
+| HURRY (touch) | Toggle hurry | | |
+| ACTION (touch) | ENTER rover / SEAT in cockpit | EXIT | LEAVE (when landed) |
 
 Click the scene to capture the mouse; Esc releases it. If the browser refuses
 pointer lock, hold and drag to look. On touch screens the left thumb walks,
-drives, or steers, the right thumb looks, and the JUMP button jumps, gets out
-of the rover, or fires the shuttle's lift thrust.
+drives, or flies, the right thumb looks or pitches, JUMP hops, gets out of the
+rover, or lifts off and climbs, DOWN descends in flight, HURRY toggles running
+on foot, and the contextual ACTION button enters or leaves vehicles.
 
 Landing: slow down, level off, and sink until the skids touch. Below about
 7 m/s the shuttle settles and the pilot seat can be left. Above 300 m the sky
@@ -65,11 +73,22 @@ derelict relay are solid, so fly around them.
   shuttle**, **Drive the rover**, **Transit to the Shearwater**, **Back to the
   bay**, **Reset all**.
 - **Style**: outline strength, line weight, toon steps, halftone amount, grain.
+- **Sound**: master volume and mute (or press **M**).
 - **Advanced**: field of view, render scale, frame-rate and draw-call readout.
   If the first seconds run under 40 fps the render scale steps down on its own
   unless you have set it; add `?autoquality=0` to the URL to disable that.
 
 Settings persist in `localStorage` per browser.
+
+## Sound
+
+All audio is synthesized in the browser with Web Audio API (`src/audio.js`) and
+starts after the first click, tap, or key press. Station room tone, Serath wind,
+and the shuttle cabin hum crossfade by zone; the wind rises with altitude and
+fades out above the atmosphere. The rover motor, shuttle thrusters (with
+lift-off and landing cues), and 3D-panned sliding doors respond to world state.
+Audio suspends automatically when the tab is hidden or muted, and degrades
+silently if Web Audio is unavailable.
 
 ## Diagnostics
 
@@ -103,6 +122,7 @@ src/starship.js   the Shearwater in orbit: hull shell, arrival concourse, transi
 src/post.js       normal and depth pass plus the ink, exposure, and grain composite
 src/controls.js   walking with gravity and jumps, vehicle modes, region solver
 src/ui.js         panel bindings, hints, HUD, loading screen, settings
+src/audio.js      procedural Web Audio engine: ambient beds, machines, 3D doors
 src/util.js       seeded RNG and value noise
 ```
 

@@ -30,6 +30,7 @@ export class Rover {
     this.z = group.position.z;
     this.heading = 0;
     this.speed = 0;
+    this.throttle = 0;
     this.pitch = 0;
     this.roll = 0;
     this.cam = new ChaseCam();
@@ -49,8 +50,10 @@ export class Rover {
 
   update(dt, input, camera) {
     const { keys, lookDX, lookDY } = input;
-    const throttle = (key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0);
-    const steer = (key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0);
+    const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
+    const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay, -1, 1);
+    this.throttle = throttle;
+    const steer = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
     const max = key(keys, 'ShiftLeft', 'ShiftRight') ? 24 : 14;
     this.speed += throttle * (this.speed < 0 || throttle < 0 ? 7 : 10) * dt;
     this.speed = clamp(this.speed, -7, max);
@@ -119,9 +122,10 @@ export class Shuttle {
       this.thrust = damp(this.thrust, 0, 4, dt);
       if (jump) { this.landed = false; this.vel.set(0, 5, 0); this.thrust = 1; }
     } else {
-      const throttle = (key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0);
-      const yawIn = (key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0);
-      const vIn = (key(keys, 'Space') ? 1 : 0) - (key(keys, 'ShiftLeft', 'ShiftRight') ? 1 : 0);
+      const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
+      const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay, -1, 1);
+      const yawIn = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
+      const vIn = ((key(keys, 'Space') || input.climb) ? 1 : 0) - ((key(keys, 'ShiftLeft', 'ShiftRight') || input.descend) ? 1 : 0);
       const yawRate = yawIn * 1.1 - lookDX * 0.25;
       this.yaw += yawRate * dt;
       this.pitch = clamp(this.pitch - lookDY * 0.0022 + (key(keys, 'KeyQ') ? 1 : 0) * dt - (key(keys, 'KeyE') ? 0 : 0), -0.95, 0.95);
