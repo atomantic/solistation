@@ -16,9 +16,10 @@ function taperBox(w, h, d, t) {
   return g;
 }
 
-export function buildShip(scene, { builder: b, mats, rng: r }, at) {
+export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, at) {
   const obstacles = [];
   const allowed = [];
+  const sMat = (key, fallback) => (screens?.[key]?.material) || fallback;
 
   // --- hull shell (hollow)
   b.box(11.6, 0.4, 5.2, mats.hullDark, -2.8, 0.2, 0);
@@ -164,9 +165,14 @@ export function buildShip(scene, { builder: b, mats, rng: r }, at) {
   // cockpit console and seats
   b.box(1.1, 0.9, 5.0, mats.panelDark, 8.1, 0.85, 0);
   b.box(1.3, 0.08, 5.2, mats.ledge, 8.1, 1.32, 0);
+  const cockpitScreens = [
+    sMat('bayVehicles', mats.screens[0]),
+    sMat('bridgeOrbit', mats.screens[1]),
+    sMat('bridgeShuttle', mats.screens[2]),
+  ];
   for (let i = 0; i < 3; i++) {
     b.box(0.1, 0.55, 1.1, mats.screenBody, 7.55, 1.75, -1.5 + i * 1.5);
-    b.plane(1.0, 0.45, mats.screens[i % 3], 7.49, 1.75, -1.5 + i * 1.5, { rotY: -Math.PI / 2 });
+    b.plane(1.0, 0.45, cockpitScreens[i], 7.49, 1.75, -1.5 + i * 1.5, { rotY: -Math.PI / 2 });
   }
   obstacles.push({ x0: 7.4, x1: 8.8, z0: -2.6, z1: 2.6 });
   for (const z of [-1.1, 1.1]) {
@@ -191,10 +197,23 @@ export function buildShip(scene, { builder: b, mats, rng: r }, at) {
     group.add(l);
   }
 
+  // Toggleable nose searchlight beam (L key in flight)
+  const spotlight = new THREE.Group();
+  const sBeamGeo = new THREE.ConeGeometry(7.5, 42, 16, 1, true);
+  sBeamGeo.rotateZ(Math.PI / 2);
+  sBeamGeo.translate(21, 0, 0);
+  const sBeam = new THREE.Mesh(sBeamGeo, mats.beam);
+  sBeam.position.set(13.8, 1.3, 0);
+  sBeam.layers.set(1);
+  spotlight.add(sBeam);
+  spotlight.visible = false;
+  group.add(spotlight);
+
   // regions stay in ship-local coordinates and are resolved through the group's frame
   const framed = (r) => ({ ...r, frame: group });
   return {
     group,
+    spotlight,
     allowed: allowed.map(framed),
     obstacles: obstacles.map(framed),
     boardLocal: new THREE.Vector3(3.0, 0.4, 0),

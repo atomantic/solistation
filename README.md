@@ -1,12 +1,14 @@
 # SoliStation
 
-Kestrel Outpost, a survey station on the violet world of Serath. An explorable,
-toon-shaded three.js world with ink outlines and halftone shadow bands. Walk the
-observation bay, the hallway, and the round pod; step out through the airlock
-onto the apron; transit between the pod and the *Shearwater* in orbit above
-Serath; drive the rover down the road to the mining camp; or climb into the
-Ibis-7 shuttle, lift off through the atmosphere into an asteroid belt, and land
-back on the pad (or anywhere else).
+Kestrel Outpost, a living survey station on the violet world of Serath. An
+explorable, interactive, toon-shaded three.js world with ink outlines and
+halftone shadow bands. Walk the observation bay, hallway, and round pod; greet
+autonomous survey drones; scan bioluminescent Serath crystal fields with a 3D
+radar pulse scanner; drive the rover down the road to activate Mining Camp 04;
+transit to the two-deck *Shearwater* in orbit; or fly the Ibis-7 shuttle up
+through the asteroid belt's luminous telemetry gates, recover the derelict
+KSO-R4 black box, and physically dock on the *Shearwater*'s Starboard Orbital
+Flight Deck.
 
 Everything in the scene is generated procedurally at load time. The visual
 style takes inspiration from cel-shaded games such as Rollerdrome and from the
@@ -35,141 +37,174 @@ it at <http://localhost:5573/>.
 
 | Input | On foot | Rover | Shuttle |
 | --- | --- | --- | --- |
-| W / S | Walk | Drive / reverse | Thrust forward / back |
+| W / S | Walk (or stand up when seated) | Drive / reverse | Thrust forward / back |
 | A / D | Strafe | Steer | Turn |
 | Mouse or drag | Look | Orbit the camera | Pitch and turn |
-| Space | Jump | | Lift off, then climb |
+| Space | Jump | | Lift off / undock, then climb |
 | Shift | Hurry | Boost | Descend |
-| E | Enter the rover when next to it | Get out | |
-| F | Take the pilot seat when in the cockpit | | Leave the seat (when landed) |
-| T | Transit between the pod and the Shearwater (on a pad) | | |
-| O | Toggle outside view of the Shearwater (while aboard; Esc also returns) | | |
+| E | Interact with targeted object, scan crystals, greet drones, sit in command chair, or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) |
+| Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse |
+| F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked |
+| L | | Toggle volumetric headlights | Toggle nose searchlight |
+| T | Transit between the pod and the *Shearwater* (on a pad) | | |
+| O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | |
 | V | | | Toggle cockpit and chase view |
+| Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex |
+| P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | |
 | Left thumb (touch) | Walk | Drive / steer | Thrust / turn |
 | Right thumb (touch) | Look | Orbit the camera | Pitch and turn |
-| JUMP (touch) | Jump | Get out | Lift off, hold to climb |
-| DOWN (touch) | | | Hold to descend |
+| JUMP / DOWN (touch) | Jump | Get out | Lift off / climb / descend |
+| PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse |
 | HURRY (touch) | Toggle hurry | | |
-| ACTION (touch) | ENTER rover / SEAT in cockpit | EXIT | LEAVE (when landed) |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT) | SCAN or EXIT | DOCK, LINK, or LEAVE |
 
 Click the scene to capture the mouse; Esc releases it. If the browser refuses
-pointer lock, hold and drag to look. On touch screens the left thumb walks,
-drives, or flies, the right thumb looks or pitches, JUMP hops, gets out of the
-rover, or lifts off and climbs, DOWN descends in flight, HURRY toggles running
-on foot, and the contextual ACTION button enters or leaves vehicles.
+pointer lock, hold and drag to look.
 
-Landing: slow down, level off, and sink until the skids touch. Below about
-7 m/s the shuttle settles and the pilot seat can be left. Above 300 m the sky
-fades to stars, gravity lets go, and the asteroid belt begins; the belt and a
-derelict relay are solid, so fly around them.
+### Flying & Orbital Docking
 
-## Panel
+Take off from Kestrel Pad with **Space**. Above 300 m the sky fades to stars,
+gravity lets go, and the asteroid belt begins — follow the six glowing **Orbital
+Telemetry Gates** for a velocity boost up through the belt and fly past derelict
+relay **KSO-R4** (`E` to recover its black-box archive).
 
-- **View mode**: *Walk the bay*, *Cinematic drift* (a slow loop through the
-  bay), *Window gaze* (fixed at the window, drag to pan, scroll to zoom).
-- **Walking pace**, **Exposure**, **Sun height**.
-- **Enter hallway**, **Visit the pod**, **Board the shuttle**, **Fly the
-  shuttle**, **Drive the rover**, **Transit to the Shearwater**, **Outside
-  view** (enabled while aboard; drag to orbit, scroll or pinch to zoom),
-  **Back to the bay**, **Reset all**.
-- **Style**: outline strength, line weight, toon steps, halftone amount, grain.
-- **Sound**: master volume and mute (or press **M**).
-- **Advanced**: field of view, render scale, frame-rate and draw-call readout.
-  If the first seconds run under 40 fps the render scale steps down on its own
-  unless you have set it; add `?autoquality=0` to the URL to disable that.
+Keep climbing past 2000 m as the surface smoothly gives way to Serath in orbit
+and the *Shearwater* (KSO-1) looms ahead with solid hull collisions. Approach
+its illuminated Starboard Orbital Flight Deck below 34 m/s until the HUD reads
+`[F] DOCK READY`, then press **F** to hand over to the docking autopilot. Once
+docked, press **F** to leave the seat and walk straight across the Flight Deck
+into Deck 02. Press **Space** in the cockpit to undock and fly back down to
+Serath.
 
-Settings persist in `localStorage` per browser.
+## Interactive World & Field Survey Codex
 
-## The Shearwater (Main Deck)
+Aim the center reticle at objects across both realms and press **E**:
 
-In orbit above Kestrel Outpost, the *Shearwater* (KSO-1) is organized around a
-central **Main Spine** running forward from the **Arrival Concourse** to the
-**Bridge**:
+- **Kestrel Outpost**: cycle station lighting moods (*Standard*, *Amber Survey*,
+  *Night Shift*) at the bay command console; inspect the sealed bulkhead hatch;
+  cycle four animated 3D projections on the Observation Pod holo table; greet
+  patrolling helper drones **PIP-1** (bay) and **TERN-2** (apron).
+- **Serath Surface & Mining Camp 04**: press **Q** to fire a 3D ground radar
+  pulse marking up to six nearby unscanned crystal formations; scan clusters to
+  catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
+  deep-core laser extractor and ore conveyor; enjoy Serath's planetary ring,
+  companion moon, drifting clouds, shooting stars, and twilight bioluminescence
+  via **Living sky cycle** or the Sun height slider.
+- **The Shearwater**: greet **GULL-3** along the spine; take the **Bridge
+  Command Chair**; pulse the bridge astrogation plot; brew steaming *Serath
+  Roast* or print rations in the Wardroom; run harmonic crystal assays in the
+  Survey Lab; activate the Medbay bioscan curtain; read four original crew logs
+  in Cabins 1–4; modulate the two-storey **Harmonic Drive Core** (*Standby*,
+  *Cruise*, *Overdrive*) in Engineering; trigger **Botanical Mist** in
+  Hydroponics; and inspect the EVA hatch vacuum seal.
 
-- **Concourse**: transit pad, emblem plaque, benches, and a full-height angled
-  viewport overlooking Serath.
-- **Main Spine**: central corridor with automatic sliding doors to every
-  compartment.
-- **Bridge (forward)**: raised command chair, helm and navigation consoles, an
-  astrogation table, and a wraparound canopy looking out at Serath and the stars.
-- **Wardroom & Galley (port)**: mess table with benches, galley counter with a
-  food printer and hot-drink station, lockers, and a long window bench facing
-  Serath.
-- **Survey Lab (port)**: crystal-sample racks with glowing pink and cyan
-  specimens, an assay bench with a scanner arch, and a core-sample freezer.
-- **Medbay (starboard)**: exam bed with an overhead scanner, supply cabinets,
-  and a med console.
-- **Stairwell Head (starboard, midpoint)**: railed-off shaft opening reserved
-  for the lower deck.
-- **Crew Quarters (starboard)**: short side corridor off the spine serving four
-  distinct crew cabins, each with a bunk, locker, fold-down desk, personal
-  screen, and outer-hull porthole.
+Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
+Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
+gates, expedition milestones, and pinnable compass waypoints.
+
+## The Shearwater (Two-Deck Starships & Live Displays)
+
+In orbit above Kestrel Outpost, the *Shearwater* (KSO-1) spans **Deck 01** and
+**Deck 02**, connected by a walkable switchback stairwell and furnished with
+live diegetic displays (throttled to <= 4 canvas redraws/sec total, only for
+visible zones), doorway nameplates, and "you are here" deck directories:
+
+- **Deck 01 — Habitation & Bridge**:
+  - **Arrival Concourse**: transit pad, emblem plaque, benches, Serath viewport,
+    and an armored aft observation window overlooking the two-storey Drive Core.
+  - **Main Spine**: central corridor with live Deck Directory and automatic
+    doors.
+  - **Bridge**: interactive command chair, live orbital plot, live Ibis-7
+    telemetry console, animated astrogation table, and wraparound canopy.
+  - **Wardroom & Galley**, **Survey Lab**, **Medbay**, **Crew Quarters** (four
+    cabins with personal crew logs), and **Stairwell Head**.
+- **Deck 02 — Engineering & Hangar**:
+  - **Engineering**: two-storey animated **Harmonic Drive Core** with
+    counter-rotating gyro rings, coolant manifolds, and interactive Core Control
+    Console.
+  - **Hangar Prep Bay & Starboard Orbital Flight Deck**: overhead gantry crane,
+    live shuttle ops displays, atmospheric containment barrier, and full landing
+    cradle where the Ibis-7 physically docks and disembarks.
+  - **Cargo Hold**: stenciled crystal-ore crate racks, cargo lift, and live ore
+    manifest.
+  - **Hydroponics**: tiered UV-lit violet/emerald grow racks, Serath viewport,
+    live grow-cycle screen, and animated botanical mist.
+  - **Life Support & EVA**: scrubber towers, hanging EVA pressure suits, and
+    vacuum airlock hatch.
 
 A fixed pool of 6 point lights smoothly re-targets as you move between zones,
 and per-zone culling renders only your current compartment and its immediate
 neighbours.
 
+## Panel
+
+- **Explore**: View mode (*Walk*, *Cinematic drift*, *Window gaze*), Station
+  mood, **Living sky cycle**, Sun height, Walking pace, Exposure, Transit to
+  Shearwater, Outside view, Fly Ibis-7, Drive rover, Field Survey Codex, Back to
+  the bay.
+- **Fast Travel**: direct jumps to Outpost Hallway, Observation Pod, Ibis-7,
+  Mining Camp 04, Shearwater Bridge, Drive Core, Hydroponics, and Flight Deck.
+- **Style**: outline strength, line weight, toon steps, halftone amount, grain.
+- **Sound**: master volume, **Ambient synth** toggle, and mute (**M**).
+- **Advanced**: field of view, render scale, FPS/draw-call readout, Reset all &
+  codex.
+
+Settings and Codex progress persist in `localStorage` per browser.
+
 ## Sound
 
-All audio is synthesized in the browser with Web Audio API (`src/audio.js`) and
-starts after the first click, tap, or key press. Station room tone, Serath wind,
-and the shuttle cabin hum crossfade by zone; the wind rises with altitude and
-fades out above the atmosphere. The rover motor, shuttle thrusters (with
-lift-off and landing cues), and 3D-panned sliding doors respond to world state.
-Audio suspends automatically when the tab is hidden or muted, and degrades
-silently if Web Audio is unavailable.
+All audio is synthesized procedurally in the browser with Web Audio API
+(`src/audio.js`) and starts after the first click, tap, or key press: room tone
+and Sabine convolution reverb per compartment, surface-specific footsteps,
+Serath wind, rover motor, shuttle thrusters, 3D-panned doors, Engineering Drive
+Core harmonic drone, interactive scan/chime/drone/coffee/bioscan/radar/relay
+cues, and a toggleable generative pentatonic space-ambient synth pad. Audio
+suspends automatically when hidden or muted.
 
 ## Diagnostics
 
-URL parameters for testing: `?autoquality=0` disables the automatic render-scale
-step-down, `?debug=1` exposes the controls, vehicles, materials, and renderer on
-`window.__lilac`, `?stocktoon=1` uses the unmodified three.js toon shader,
-`?nomsaa=1` disables multisampling, `?depth=24` adds a stencil buffer to the
-scene target, and `?near=0.5` overrides the camera near plane.
+URL parameters for testing: `?autoquality=0` disables automatic render-scale
+step-down, `?debug=1` exposes runtime handles on `window.__lilac`,
+`?stocktoon=1` uses unmodified three.js toon shading, `?nomsaa=1` disables
+multisampling, `?depth=24` adds a stencil buffer, and `?near=0.5` overrides the
+camera near plane.
 
 ## How it is built
 
 ```
-index.html        page shell, import map, panel markup
-styles.css        UI styling
+index.html        page shell, import map, HUD, panel & codex markup
+styles.css        UI, compass, reticle, codex & photo-mode styling
 serve.js          zero-dependency static dev server
-src/main.js       bootstraps the renderer, builds the world, runs the loop
-src/builder.js    toon material factory (shared gradient map, halftone shader
-                  injection) and a geometry merger that also emits ink edges
-src/materials.js  the violet palette
-src/textures.js   procedural canvas textures: speckle, screens, hazard stripes
-src/greebles.js   wall dressing generator: plates, screens, pipes, vents, lamps
-src/props.js      reusable furniture and prop builders with deck-scoped obstacles
-src/room.js       the observation bay, hallway door, airlock tower and ramp
-src/hallway.js    the corridor behind the door and the archway into the pod
-src/annex.js      the round observation pod: wraparound windows, holo table
-src/ship.js       the Ibis-7: hollow hull, canopy, wings, cabin, cockpit
-src/rover.js      the six-wheel rover with spinning wheels
-src/vehicles.js   rover driving, shuttle flight, chase camera
-src/outside.js    terrain, mesas, road, mining camp, crystals, sky rig, motes
-src/space.js      asteroid belt, derelict relay, star field, orbit backdrop
-src/starship.js   the Shearwater in orbit: hull shell, main-deck zones, light pool, culling
-src/post.js       normal and depth pass plus the ink, exposure, and grain composite
-src/controls.js   walking with gravity and jumps, vehicle modes, region solver
-src/ui.js         panel bindings, hints, HUD, loading screen, settings
-src/audio.js      procedural Web Audio engine: ambient beds, machines, 3D doors
+src/main.js       bootstraps renderer, builds world, runs loop & interactions
+src/builder.js    toon material factory (halftone shader) and geometry merger
+src/materials.js  violet & starship toon/emissive palette
+src/textures.js   procedural canvas textures: speckle, decals, emblem, motes
+src/screens.js    throttled live canvas displays, nameplates & deck directories
+src/codex.js      Field Survey Codex, original lore, milestones & persistence
+src/interact.js   analytical gaze targeting, 3D radar pulse & scan beams
+src/life.js       autonomous drones, 4-mode holo, mining rig, cosmic sky, gates
+src/greebles.js   wall dressing generator: plates, screens, pipes, vents, pads
+src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubbers
+src/room.js       observation bay, mood lighting, hallway door, airlock & ramp
+src/hallway.js    west corridor and archway into the observation pod
+src/annex.js      round observation pod: wraparound windows, holo table, pad
+src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
+src/rover.js      six-wheel surface rover with spinning wheels & headlights
+src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
+src/outside.js    terrain, mesas, road, mining camp, crystals, twilight sky rig
+src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
+src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
+src/post.js       normal/depth pass plus ink, exposure, and grain composite
+src/controls.js   walking, seated view, vehicle modes, storey-aware collision
+src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
+src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, synth pad
 src/util.js       seeded RNG and value noise
 ```
-
-Rendering is three passes per frame: a normal and depth pass of the solid world
-(layer 0), the lit scene with `MeshToonMaterial`, and a full-screen composite
-that draws outlines where depth or normals jump, applies exposure, and adds
-grain. Collision uses simple regions (rectangles, circles, rings) with floor heights;
-regions can carry a frame so they move with the shuttle. Overlapping regions at
-different storeys are resolved by height `near` (feet height): candidate floors
-in `(near + 0.7, near + 2.0)` block the move as too tall a step, while otherwise
-the highest floor `<= near + 0.7` wins; obstacles accept optional vertical
-`y0`/`y1` spans so upper decks never block storeys below.
 
 ## License
 
 Code in this repository is released under the MIT License (see `LICENSE`).
 three.js is MIT licensed and loaded from jsDelivr. No third-party assets are
-bundled; all textures and geometry are generated in code.
+bundled; all textures, geometry, and audio are generated in code.

@@ -5,10 +5,11 @@ export const ROOM = { W: 18, D: 16, H: 5.2, T: 0.4 };
 export const DOOR = { z0: 1.0, z1: 3.4, h: 2.8, x: -9 };
 export const AIRLOCK = { x0: -8.6, x1: -6.8, h: 2.8, zIn: -8, zOut: -10.9, rampEnd: -18.9 };
 
-export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene }) {
+export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, screens = null }) {
   const { W, D, H, T } = ROOM;
   const hw = W / 2, hd = D / 2;
   const obstacles = [];
+  const sMat = (key, fallback) => (screens?.[key]?.material) || fallback;
 
   // --- floor and ceiling deck plates
   b.box(W, 0.1, D, mats.dark, 0, -0.2, 0, { ink: false });
@@ -88,15 +89,15 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene }) {
   b.box(12.2, 0.04, 0.04, mats.frame, 0, win.y0 + 0.3, rz);
   obstacles.push({ x0: -6.5, x1: 7, z0: -hd, z1: -hd + 1.25 });
 
-  // ledge monitors
-  const monitor = (x, rot, variant) => {
+  // ledge monitors (live outpost telemetry!)
+  const monitor = (x, rot, mat) => {
     const m = wallFrame(new THREE.Vector3(x, win.y0 + 0.12, -hd + 0.55), rot);
     b.box(0.12, 0.2, 0.3, mats.frame, 0, 0.1, 0, { matrix: m });
     b.box(0.9, 0.56, 0.1, mats.screenBody, 0, 0.5, 0.05, { matrix: m });
-    b.plane(0.8, 0.46, mats.screens[variant], 0, 0.5, 0.104, { matrix: m });
+    b.plane(0.8, 0.46, mat, 0, 0.5, 0.104, { matrix: m });
   };
-  monitor(3.4, Math.PI - 0.35, 2);
-  monitor(-2.6, Math.PI + 0.25, 1);
+  monitor(3.4, Math.PI - 0.35, sMat('bayWeather', mats.screens[2]));
+  monitor(-2.6, Math.PI + 0.25, sMat('bayVehicles', mats.screens[1]));
 
   // --- wall dressing
   const left = { matrix: wallFrame(new THREE.Vector3(-hw, 0, 0), Math.PI / 2), uMin: -hd + 0.2, uMax: hd - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[-DOOR.z1 - 0.6, -DOOR.z0 + 0.6, 0, DOOR.h + 0.5]] };
@@ -105,10 +106,10 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene }) {
   const front = { matrix: wallFrame(new THREE.Vector3(0, 0, -hd), 0), uMin: -hw + 0.2, uMax: hw - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[win.x0 - 0.6, win.x1 + 0.6, 0.3, win.y1 + 0.6]] };
 
   // feature screens on the window piers, like a control room
-  screen(b, mats, r, front, -7.7, 3.9, 1.1, 0.8, 0);
-  screen(b, mats, r, front, 7.7, 2.9, 1.1, 0.9, 1);
-  screen(b, mats, r, left, 6.0, 2.6, 1.2, 0.9, 2);
-  screen(b, mats, r, right, -6.0, 2.6, 1.2, 0.9, 0);
+  screen(b, mats, r, front, -7.7, 3.9, 1.1, 0.8, 0, sMat('bayStatus', mats.screens[0]));
+  screen(b, mats, r, front, 7.7, 2.9, 1.1, 0.9, 1, sMat('bayWeather', mats.screens[1]));
+  screen(b, mats, r, left, 6.0, 2.6, 1.2, 0.9, 2, sMat('bayVehicles', mats.screens[2]));
+  screen(b, mats, r, right, -6.0, 2.6, 1.2, 0.9, 0, sMat('bayStatus', mats.screens[0]));
   pipeH(b, mats, r, front, 0, H - 0.75, 12);
   front.exclude.push([-9, -6.4, 0, AIRLOCK.h + 0.5], [-8.4, -7.0, 3.3, 4.5], [7.0, 8.4, 2.3, 3.5]);
   left.exclude.push([5.3, 6.7, 2.0, 3.2]);
@@ -123,7 +124,7 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene }) {
   b.box(1.3, 0.9, 2.8, mats.panelDark, hw - 0.75, 0.45, -5.0);
   b.box(1.4, 0.08, 2.9, mats.ledge, hw - 0.75, 0.92, -5.0);
   for (let i = 0; i < 3; i++) b.box(0.12, 0.05, 0.6, mats.frame, hw - 0.6, 0.98, -5.9 + i * 0.9, { ink: false });
-  b.plane(0.9, 0.7, mats.screens[1], hw - 0.4, 1.45, -5.0, { rotY: -Math.PI / 2 });
+  b.plane(0.9, 0.7, sMat('bayStatus', mats.screens[1]), hw - 0.4, 1.45, -5.0, { rotY: -Math.PI / 2 });
   b.box(1.0, 0.8, 0.1, mats.screenBody, hw - 0.33, 1.45, -5.0);
   obstacles.push({ x0: hw - 1.5, x1: hw, z0: -6.6, z1: -3.4 });
   b.box(0.6, 0.45, 2.4, mats.ledge, hw - 0.4, 0.225, 3.1);
@@ -227,12 +228,14 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene }) {
   };
 
   // --- lights
+  const bayLights = [];
   for (const x of [-4.5, 4.5]) for (const z of [-4, 4]) {
     const l = new THREE.PointLight(0xe3f1ff, 20, 18, 2);
     l.position.set(x, H - 0.4, z);
     lights.add(l);
+    bayLights.push(l);
   }
 
   doors.unshift({ mesh: door, baseY: DOOR.h / 2, center: new THREE.Vector3(DOOR.x, 0, dz), slide: 2.6 });
-  return { doors, obstacles, outdoor };
+  return { doors, obstacles, outdoor, bayLights };
 }

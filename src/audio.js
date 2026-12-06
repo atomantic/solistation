@@ -312,12 +312,15 @@ export class Sound {
     this.compressor = null;
     this.volume = 0.6;
     this.muted = false;
+    this.musicEnabled = true;
     this.unlocked = false;
     this.disabled = false;
     this._warned = false;
     this._lastTime = 0;
     this._lastLanded = null;
     this._bedMix = { station: 0, wind: 0, cabin: 0 };
+    this._musicStep = 0;
+    this._musicNextAt = 0;
     this._noise = null;
     this._nodes = null;
     this._prepared = null;
@@ -664,12 +667,64 @@ export class Sound {
     this._reverbSend = reverbSend;
     this._reverbZones = reverbZones;
 
+    // --- Engineering Harmonic Drive Core spatial drone (audible aboard near core)
+    const coreBus = ctx.createGain();
+    coreBus.gain.value = 0;
+    coreBus.connect(master);
+    const coreFilter = ctx.createBiquadFilter();
+    coreFilter.type = 'lowpass';
+    coreFilter.frequency.value = 260;
+    coreFilter.connect(coreBus);
+    const coreOsc1 = ctx.createOscillator();
+    coreOsc1.type = 'sine';
+    coreOsc1.frequency.value = 65.4;
+    const coreOsc2 = ctx.createOscillator();
+    coreOsc2.type = 'triangle';
+    coreOsc2.frequency.value = 130.8;
+    const coreOsc2Gain = ctx.createGain();
+    coreOsc2Gain.gain.value = 0.35;
+    coreOsc1.connect(coreFilter);
+    coreOsc2.connect(coreOsc2Gain).connect(coreFilter);
+    coreOsc1.start();
+    coreOsc2.start();
+
+    // --- Generative Space-Ambient Pad Synthesizer (subtle, adaptive, toggleable)
+    const musicBus = ctx.createGain();
+    musicBus.gain.value = 0;
+    musicBus.connect(master);
+    const musicFilter = ctx.createBiquadFilter();
+    musicFilter.type = 'lowpass';
+    musicFilter.frequency.value = 620;
+    musicFilter.Q.value = 0.7;
+    musicFilter.connect(musicBus);
+
+    const padVoices = [220, 277.18, 329.63, 440].map((hz, i) => {
+      const o = ctx.createOscillator();
+      o.type = i % 2 === 0 ? 'sine' : 'triangle';
+      o.frequency.value = hz;
+      o.detune.value = (i - 1.5) * 4.5;
+      const g = ctx.createGain();
+      g.gain.value = i === 0 ? 0.28 : 0.16;
+      o.connect(g).connect(musicFilter);
+      o.start();
+      return o;
+    });
+    const musicLfo = ctx.createOscillator();
+    musicLfo.type = 'sine';
+    musicLfo.frequency.value = 0.06;
+    const musicLfoGain = ctx.createGain();
+    musicLfoGain.gain.value = 210;
+    musicLfo.connect(musicLfoGain).connect(musicFilter.frequency);
+    musicLfo.start();
+
     return {
       stationBus, stationFilter, stBuzzGain,
       windBus, windFilter,
       cabinBus,
       roverBus, roverFilter, roverOsc1, roverOsc2, roverNoiseFilter,
       thrusterBus, thrusterLP, thrusterHP,
+      coreBus, coreFilter, coreOsc1, coreOsc2,
+      musicBus, musicFilter, padVoices,
     };
   }
 
@@ -705,6 +760,10 @@ export class Sound {
     this._syncContextState();
   }
 
+  setMusic(on) {
+    this.musicEnabled = Boolean(on);
+  }
+
   _updateListener(camera, now) {
     if (!camera || !this.ctx) return;
     const m = camera.matrixWorld?.elements;
@@ -720,7 +779,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0 } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -810,9 +869,37 @@ export class Sound {
       }
       this._lastLanded = landed;
     }
+
+    // --- Engineering Harmonic Drive Core resonant drone
+    if (n.coreBus) {
+      const coreZoneGain = !aboard ? 0 : (zone === 'engineering' ? 0.24 : zone === 'concourse' || zone === 'hangar' ? 0.09 : 0.015);
+      const modeFreq = coreMode === 'OVERDRIVE' ? 82.4 : coreMode === 'STANDBY' ? 55.0 : 65.4;
+      const modeMult = coreMode === 'OVERDRIVE' ? 1.35 : coreMode === 'STANDBY' ? 0.55 : 1.0;
+      n.coreOsc1.frequency.setTargetAtTime(modeFreq, now, 0.35);
+      n.coreOsc2.frequency.setTargetAtTime(modeFreq * 2.0, now, 0.35);
+      n.coreFilter.frequency.setTargetAtTime(coreMode === 'OVERDRIVE' ? 520 : 240, now, 0.35);
+      n.coreBus.gain.setTargetAtTime(coreZoneGain * modeMult, now, 0.25);
+    }
+
+    // --- Generative Space-Ambient Synth Pad (slow pentatonic harmonic breathing)
+    if (n.musicBus) {
+      const wantMusic = this.musicEnabled ? 0.075 : 0;
+      n.musicBus.gain.setTargetAtTime(wantMusic, now, 0.8);
+      if (this.musicEnabled && now >= this._musicNextAt) {
+        this._musicNextAt = now + 9.5;
+        this._musicStep = (this._musicStep + 1) % 4;
+        const chords = spaceMix > 0.5
+          ? [[146.83, 220.0, 293.66, 440.0], [164.81, 246.94, 329.63, 493.88], [130.81, 196.0, 293.66, 392.0], [146.83, 220.0, 329.63, 493.88]]
+          : aboard
+            ? [[130.81, 196.0, 246.94, 329.63], [146.83, 220.0, 261.63, 392.0], [110.0, 164.81, 246.94, 329.63], [130.81, 196.0, 293.66, 392.0]]
+            : [[174.61, 220.0, 261.63, 392.0], [146.83, 220.0, 293.66, 349.23], [130.81, 196.0, 261.63, 329.63], [164.81, 220.0, 293.66, 392.0]];
+        const ch = chords[this._musicStep];
+        n.padVoices.forEach((osc, idx) => osc.frequency.setTargetAtTime(ch[idx], now, 2.2));
+      }
+    }
   }
 
-  play(name, { at, gain = 1 } = {}) {
+  play(name, { at, gain = 1, pitch = 1 } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
@@ -924,6 +1011,130 @@ export class Sound {
       src.start(now, 1.1, 0.24);
 
       osc.onended = () => cleanup([osc, oEnv, src, filt, nEnv]);
+    } else if (name === 'scan' || name === 'gate') {
+      const notes = name === 'gate' ? [392, 587.33, 784, 1174.66] : [330, 440, 554.37, 659.25];
+      const nodes = [];
+      notes.forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+        const st = now + i * 0.065;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0005, st);
+        env.gain.linearRampToValueAtTime(0.16 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0005, st + 0.52);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.55);
+        nodes.push(osc, env);
+        if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+      });
+    } else if (name === 'chime' || name === 'alert' || name === 'coreShift') {
+      const osc = ctx.createOscillator();
+      osc.type = name === 'coreShift' ? 'sawtooth' : 'triangle';
+      const f0 = name === 'coreShift' ? 110 * pitch : name === 'alert' ? 440 : 620 * pitch;
+      const f1 = name === 'coreShift' ? 220 * pitch : name === 'alert' ? 554.37 : 880 * pitch;
+      const dur = name === 'coreShift' ? 0.55 : 0.24;
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + dur * 0.7);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = name === 'coreShift' ? 520 : 2400;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.22 * vol, now + 0.015);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+      osc.onended = () => cleanup([osc, filt, env]);
+    } else if (name === 'drone') {
+      const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
+      const seq = phrases[Math.floor(Math.random() * phrases.length)];
+      const nodes = [];
+      seq.forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        const st = now + i * 0.075;
+        osc.frequency.setValueAtTime(hz, st);
+        osc.frequency.exponentialRampToValueAtTime(hz * 1.18, st + 0.06);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.001, st);
+        env.gain.linearRampToValueAtTime(0.18 * vol, st + 0.01);
+        env.gain.exponentialRampToValueAtTime(0.0008, st + 0.075);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.085);
+        nodes.push(osc, env);
+        if (i === seq.length - 1) osc.onended = () => cleanup(nodes);
+      });
+    } else if (name === 'radar') {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.6);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.28 * vol, now + 0.02);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + 0.72);
+      osc.connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + 0.76);
+      osc.onended = () => cleanup([osc, env]);
+    } else if (name === 'coffee' || name === 'bioscan' || name === 'assay' || name === 'dockDoor') {
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      const dur = name === 'dockDoor' ? 1.1 : 0.85;
+      filt.Q.value = name === 'coffee' ? 1.8 : 4.2;
+      filt.frequency.setValueAtTime(name === 'dockDoor' ? 150 : name === 'coffee' ? 2400 : 420, now);
+      filt.frequency.exponentialRampToValueAtTime(name === 'dockDoor' ? 420 : name === 'coffee' ? 1600 : 1480, now + dur * 0.6);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.28 * vol, now + 0.08);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+      src.connect(filt).connect(env);
+      connectOut(env);
+      src.onended = () => cleanup([src, filt, env]);
+      src.start(now, Math.random() * 2, dur + 0.05);
+    } else if (name === 'knock') {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(62, now + 0.14);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.42 * vol, now + 0.008);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+      osc.connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + 0.18);
+      osc.onended = () => cleanup([osc, env]);
+    } else if (name === 'relay') {
+      const seq = [440, 523.25, 659.25, 523.25, 783.99];
+      const nodes = [];
+      seq.forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        const st = now + i * 0.14;
+        osc.frequency.setValueAtTime(hz, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.001, st);
+        env.gain.linearRampToValueAtTime(0.2 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0008, st + 0.36);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.4);
+        nodes.push(osc, env);
+        if (i === seq.length - 1) osc.onended = () => cleanup(nodes);
+      });
     } else if (panner) {
       panner.disconnect();
     }

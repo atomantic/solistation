@@ -116,10 +116,17 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     pb.box(0.5, 0.2, 0.5, mats.frame, x, -2.75 + hgt * 0.7, z);
     pb.box(0.3, 0.3, 0.3, mats.redLamp, x, -2.75 + hgt + 0.2, z, { ink: false });
   }
-  const dishGeo = new THREE.SphereGeometry(2.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3);
-  dishGeo.rotateX(-Math.PI / 2 + 0.6); dishGeo.translate(12, -1.2, -16);
-  pb.add(dishGeo, mats.wall2, { angle: 60 });
   pb.cyl(0.25, 0.35, 2.2, 8, mats.frame, 12, -2.0, -16);
+  const dishPivot = new THREE.Group();
+  dishPivot.position.set(12, -1.2, -16);
+  const dishGeo = new THREE.SphereGeometry(2.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3);
+  dishGeo.rotateX(-Math.PI / 2 + 0.6);
+  const dishMesh = new THREE.Mesh(dishGeo, mats.wall2);
+  const dishFeed = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.4, 8), mats.shipTeal);
+  dishFeed.rotation.x = 0.6;
+  dishFeed.position.set(0, 0.7, 0.55);
+  dishPivot.add(dishMesh, dishFeed);
+  group.add(dishPivot);
 
   // dust motes drifting in the window light
   const moteCount = 360;
@@ -201,12 +208,14 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   blockers.push({ x: camp.x, z: camp.z, r: 3.2 }, { x: camp.x - 11, z: camp.z + 6, r: 5 }, { x: camp.x + 12, z: camp.z - 8, r: 5 }, { x: camp.x + 11, z: camp.z + 11, r: 3 });
 
   // --- crystal fields and boulders
+  const crystals = [];
   for (let i = 0; i < 46; i++) {
     const a = r.range(0, Math.PI * 2), dist = r.range(70, 520);
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
     const gy = groundHeight(x, z);
-    const mat = r.chance(0.7) ? mats.crystal : mats.crystalCyan;
+    const isCyan = !r.chance(0.7);
+    const mat = isCyan ? mats.crystalCyan : mats.crystal;
     const n = r.int(3, 6);
     for (let k = 0; k < n; k++) {
       const cg = new THREE.ConeGeometry(r.range(0.25, 0.7), r.range(1.2, 3.4), 6);
@@ -216,6 +225,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
     pb.cyl(1.6, 2.2, 0.8, 7, mats.rock, x, gy + 0.2, z, { angle: 50 });
     blockers.push({ x, z, r: 2.0 });
+    crystals.push({ index: crystals.length, x, y: gy, z, isCyan, typeIndex: isCyan ? (1 + (crystals.length % 4)) : (crystals.length % 5) });
   }
   for (let i = 0; i < 36; i++) {
     const a = r.range(0, Math.PI * 2), dist = r.range(60, 560);
@@ -294,24 +304,46 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   scene.add(group);
 
-  const topLow = new THREE.Color(0x8aa0e0), topHigh = new THREE.Color(0x6f94ec);
-  const horLow = new THREE.Color(0xe2c4e6), horHigh = new THREE.Color(0xcdc2ee);
+  const topNight = new THREE.Color(0x211b44), topLow = new THREE.Color(0x8aa0e0), topHigh = new THREE.Color(0x6f94ec);
+  const horNight = new THREE.Color(0x52376e), horLow = new THREE.Color(0xe2c4e6), horHigh = new THREE.Color(0xcdc2ee);
+  const gndNight = new THREE.Color(0x3a2a50), gndDay = new THREE.Color(0xe4d9ee);
+  const sunNight = new THREE.Color(0xd2a8ff), sunDay = new THREE.Color(0xffeaf3);
   const dir = new THREE.Vector3();
 
   function setSun(t) {
-    const elev = lerp(0.03, 0.45, t);
-    const az = 0.14;
+    const elev = lerp(-0.02, 0.48, t);
+    const az = lerp(-0.22, 0.34, t);
     dir.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
     sunGroup.position.copy(dir).multiplyScalar(900);
     sunGroup.lookAt(0, 0, 0);
     sun.position.copy(dir).multiplyScalar(80);
     skyUniforms.uSunDir.value.copy(dir);
-    skyUniforms.uTop.value.copy(topLow).lerp(topHigh, t);
-    skyUniforms.uHorizon.value.copy(horLow).lerp(horHigh, t);
-    sun.intensity = lerp(1.6, 2.4, t);
+    if (t < 0.22) {
+      const u = clamp(t / 0.22, 0, 1);
+      skyUniforms.uTop.value.copy(topNight).lerp(topLow, u);
+      skyUniforms.uHorizon.value.copy(horNight).lerp(horLow, u);
+      skyUniforms.uGround.value.copy(gndNight).lerp(gndDay, u);
+      sun.color.copy(sunNight).lerp(sunDay, u);
+      sun.intensity = lerp(0.55, 1.6, u);
+      hemi.intensity = lerp(0.72, 1.35, u);
+    } else {
+      const u = clamp((t - 0.22) / 0.78, 0, 1);
+      skyUniforms.uTop.value.copy(topLow).lerp(topHigh, u);
+      skyUniforms.uHorizon.value.copy(horLow).lerp(horHigh, u);
+      skyUniforms.uGround.value.copy(gndDay);
+      sun.color.copy(sunDay);
+      sun.intensity = lerp(1.6, 2.4, u);
+      hemi.intensity = 1.35;
+    }
     return skyUniforms.uHorizon.value;
   }
 
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
-  return { group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, motes, blockers, horizon: skyUniforms.uHorizon.value };
+  return {
+    group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, motes, blockers,
+    horizon: skyUniforms.uHorizon.value,
+    crystals,
+    camp: { x: camp.x, y: cy, z: camp.z },
+    dishPivot,
+  };
 }
