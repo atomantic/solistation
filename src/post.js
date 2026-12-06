@@ -27,6 +27,8 @@ export class ToonPost {
       uGrain: { value: 0.02 },
       uTime: { value: 0 },
       uInk: { value: new THREE.Color(0x1d1626) },
+      uFade: { value: 0 },
+      uFadeColor: { value: new THREE.Color(0xd9c4ef) },
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -41,8 +43,8 @@ export class ToonPost {
         #include <packing>
         uniform sampler2D tScene, tNormal, tDepth;
         uniform vec2 uTexel;
-        uniform float uNear, uFar, uOutline, uThickness, uExposure, uGrain, uTime;
-        uniform vec3 uInk;
+        uniform float uNear, uFar, uOutline, uThickness, uExposure, uGrain, uTime, uFade;
+        uniform vec3 uInk, uFadeColor;
         varying vec2 vUv;
         float linDepth(vec2 uv) {
           float z = texture2D(tDepth, uv).r;
@@ -76,6 +78,7 @@ export class ToonPost {
           col *= exp2(uExposure);
           float g = hash21(floor(gl_FragCoord.xy * 0.5) + fract(uTime) * 17.0);
           col += (g - 0.5) * uGrain;
+          col = mix(col, uFadeColor, uFade);
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
         }`,

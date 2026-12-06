@@ -43,6 +43,7 @@ export class Controls {
     this.lookDX = 0;
     this.lookDY = 0;
     this.vehicle = null;
+    this.frozen = false;
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
     this.onJoystick = () => {};
@@ -62,7 +63,7 @@ export class Controls {
   _bind() {
     const canvas = this.canvas;
     window.addEventListener('keydown', (e) => {
-      if (isEditable(e.target)) return;
+      if (isEditable(e.target) || this.frozen) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
       this.keys.add(e.code);
@@ -91,6 +92,7 @@ export class Controls {
 
     canvas.addEventListener('pointerdown', (e) => {
       canvas.focus();
+      if (this.frozen) return;
       if (e.pointerType === 'touch') {
         const rect = canvas.getBoundingClientRect();
         if (this.mode === 'walk' && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
@@ -142,7 +144,7 @@ export class Controls {
   }
 
   _look(dx, dy, sens) {
-    if (this.mode === 'cinematic') return;
+    if (this.frozen || this.mode === 'cinematic') return;
     if (this.mode === 'drive' || this.mode === 'fly') { this.lookDX += dx; this.lookDY += dy; return; }
     if (this.mode === 'gaze') {
       this.gazeYaw = clamp(this.gazeYaw - dx * sens, -0.75, 0.75);
@@ -199,23 +201,47 @@ export class Controls {
     return x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m;
   }
 
-  floorAt(x, z, { vehicle = false } = {}) {
+  // Storey-aware floor query. Without `near`, returns the first matching region's
+  // floor (used by vehicle queries and callers without a reference height). When
+  // `near` (the walker's feet height) is given, every containing region is tested:
+  // if any candidate lies in (near + 0.7, near + 2.0) — too high to step onto and
+  // too low to walk under — returns the lowest such blocker so _free rejects the
+  // move; otherwise returns the highest floor <= near + 0.7, or null if none.
+  floorAt(x, z, { vehicle = false, near } = {}) {
+    const checkHeight = near !== undefined && near !== null;
+    let best = null;
+    let blocker = null;
     for (const s of this.allowed) {
       if (vehicle && (s.frame || s.indoor)) continue;
       if (!Controls.inRegion(s, x, z)) continue;
       const [lx, lz] = Controls.toLocal(s, x, z);
       const base = s.frame ? s.frame.position.y : 0;
-      if (typeof s.y === 'function') return base + s.y(lx, lz);
-      return base + (s.y || 0);
+      const h = base + (typeof s.y === 'function' ? s.y(lx, lz) : (s.y || 0));
+      if (!checkHeight) return h;
+      if (h > near + 0.7 && h < near + 2.0) {
+        if (blocker === null || h < blocker) blocker = h;
+      } else if (h <= near + 0.7) {
+        if (best === null || h > best) best = h;
+      }
     }
-    return null;
+    return blocker !== null ? blocker : best;
+  }
+
+  static _obstacleOverlapsY(o, y, height) {
+    if (o.y0 === undefined && o.y1 === undefined) return true;
+    const base = o.frame ? o.frame.position.y : 0;
+    const oy0 = o.y0 !== undefined ? base + o.y0 : -Infinity;
+    const oy1 = o.y1 !== undefined ? base + o.y1 : Infinity;
+    return y + height > oy0 && y < oy1;
   }
 
   // Obstacle test for vehicles: bigger margin, skips the vehicle's own frame.
   free(x, z, margin = 1.5, skipFrame = null) {
-    if (this.floorAt(x, z, { vehicle: true }) === null) return false;
+    const floor = this.floorAt(x, z, { vehicle: true });
+    if (floor === null) return false;
     for (const o of this.obstacles) {
       if (o.frame && o.frame === skipFrame) continue;
+      if (!Controls._obstacleOverlapsY(o, floor, 3.0)) continue;
       if (o.except && Controls.inRegion(o.except, x, z)) continue;
       if (Controls.inRegion(o, x, z, margin)) return false;
     }
@@ -223,23 +249,36 @@ export class Controls {
   }
 
   _free(x, z) {
-    const floor = this.floorAt(x, z);
+    const floor = this.floorAt(x, z, { near: this.pos.y });
     if (floor === null) return false;
     if (floor - this.pos.y > 0.7) return false; // too tall a step
-    const here = this.floorAt(this.pos.x, this.pos.z) ?? this.pos.y;
+    const here = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
     if (here - floor > 1.0) return false; // never step onto a floor a storey below (gaps between regions)
     for (const o of this.obstacles) {
       if (o.vehicleOnly) continue;
+      if (!Controls._obstacleOverlapsY(o, this.pos.y, 1.8)) continue;
       if (o.except && Controls.inRegion(o.except, x, z)) continue;
       if (Controls.inRegion(o, x, z, 0.35)) return false;
     }
     return true;
   }
 
-  jump() { this.jumpQueued = true; }
+  jump() { if (!this.frozen) this.jumpQueued = true; }
 
   update(dt) {
     const cam = this.camera;
+    if (this.frozen) {
+      if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
+        this.vehicle.update(0, { keys: new Set(), lookDX: 0, lookDY: 0, jump: false }, cam);
+        this.pos.copy(this.vehicle.group.position);
+      } else if (this.mode === 'walk') {
+        cam.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
+        cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+      }
+      cam.fov = this.fov;
+      cam.updateProjectionMatrix();
+      return;
+    }
     if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
       const input = { keys: this.keys, lookDX: this.lookDX, lookDY: this.lookDY, jump: this.jumpQueued };
       if (this.joy) { if (this.joy.y > 0.3) input.keys = new Set([...this.keys, 'KeyW']); if (this.joy.y < -0.3) input.keys = new Set([...input.keys, 'KeyS']); if (this.joy.x > 0.3) input.keys = new Set([...input.keys, 'KeyD']); if (this.joy.x < -0.3) input.keys = new Set([...input.keys, 'KeyA']); }
@@ -270,7 +309,7 @@ export class Controls {
       else if (this._free(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
       else this.vel.set(0, 0, 0);
 
-      const floorY = this.floorAt(this.pos.x, this.pos.z) ?? this.pos.y;
+      const floorY = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
       if (this.jumpQueued && this.grounded) { this.vy = 4.4; this.grounded = false; }
       this.jumpQueued = false;
       if (!this.grounded) {

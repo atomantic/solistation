@@ -271,9 +271,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   );
   sky.layers.set(1);
   sky.frustumCulled = false;
+  sky.renderOrder = -3;
   const skyRig = new THREE.Group();
   skyRig.add(sky);
-  group.add(skyRig);
+  scene.add(skyRig);
 
   // sun disc and halo
   const sunGroup = new THREE.Group();
@@ -281,15 +282,15 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const halo = new THREE.Mesh(new THREE.CircleGeometry(52, 48), new THREE.MeshBasicMaterial({ color: 0xf4def2, transparent: true, opacity: 0.22, depthWrite: false, fog: false }));
   halo.position.z = -1;
   sunGroup.add(disc, halo);
-  sunGroup.traverse((o) => { o.layers.set(1); o.frustumCulled = false; });
+  sunGroup.traverse((o) => { o.layers.set(1); o.frustumCulled = false; o.renderOrder = -2; });
   skyRig.add(sunGroup);
 
-  // light rig
+  // light rig stays in scene independently of terrain so orbit still receives sun and hemi
   const sun = new THREE.DirectionalLight(0xffeaf3, 2.1);
   sun.target.position.set(0, 0, 0);
-  group.add(sun, sun.target);
+  scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfc0ea, 0x8a7399, 1.35);
-  group.add(hemi);
+  scene.add(hemi);
 
   scene.add(group);
 

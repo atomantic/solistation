@@ -5,7 +5,7 @@ export const ROOM = { W: 18, D: 16, H: 5.2, T: 0.4 };
 export const DOOR = { z0: 1.0, z1: 3.4, h: 2.8, x: -9 };
 export const AIRLOCK = { x0: -8.6, x1: -6.8, h: 2.8, zIn: -8, zOut: -10.9, rampEnd: -18.9 };
 
-export function buildRoom(scene, { builder: b, mats, rng: r }) {
+export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene }) {
   const { W, D, H, T } = ROOM;
   const hw = W / 2, hd = D / 2;
   const obstacles = [];
@@ -230,7 +230,7 @@ export function buildRoom(scene, { builder: b, mats, rng: r }) {
   for (const x of [-4.5, 4.5]) for (const z of [-4, 4]) {
     const l = new THREE.PointLight(0xe3f1ff, 20, 18, 2);
     l.position.set(x, H - 0.4, z);
-    scene.add(l);
+    lights.add(l);
   }
 
   doors.unshift({ mesh: door, baseY: DOOR.h / 2, center: new THREE.Vector3(DOOR.x, 0, dz), slide: 2.6 });

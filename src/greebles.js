@@ -83,6 +83,27 @@ export function stripes(b, mats, r, wall, u, v, w) {
   b.box(w, 0.1, 0.02, mats.stripes, u, v, 0.01, { matrix: wall.matrix, ink: false });
 }
 
+// Glowing 1.2 m transit pad ring with an adjacent pedestal console facing the pad.
+// Returns the console world/local (x, z) so callers can register its obstacle.
+export function transitPad(b, mats, x, z, consoleAngle, { ringMat = mats.crystalCyan, accentMat = mats.panelDark, screenVariant = 2 } = {}) {
+  b.cyl(1.36, 1.42, 0.04, 32, accentMat, x, 0.02, z, { angle: 60 });
+  b.cyl(1.12, 1.12, 0.02, 32, mats.dark, x, 0.045, z, { ink: false, angle: 60 });
+  const ring = new THREE.TorusGeometry(1.2, 0.055, 8, 48);
+  ring.rotateX(Math.PI / 2);
+  ring.translate(x, 0.05, z);
+  b.add(ring, ringMat, { ink: false });
+
+  const dist = 1.45;
+  const cx = x + Math.cos(consoleAngle) * dist;
+  const cz = z + Math.sin(consoleAngle) * dist;
+  const m = wallFrame(new THREE.Vector3(cx, 0, cz), Math.atan2(x - cx, z - cz));
+  b.cyl(0.14, 0.22, 1.05, 10, mats.frame, 0, 0.525, 0, { matrix: m });
+  b.box(0.68, 0.44, 0.14, mats.screenBody, 0, 1.2, 0.02, { matrix: m, rotX: -0.45 });
+  b.plane(0.56, 0.34, mats.screens[screenVariant % mats.screens.length], 0, 1.23, 0.09, { matrix: m, rotX: -0.45 });
+  b.box(0.24, 0.05, 0.05, ringMat, 0, 0.96, 0.1, { matrix: m, ink: false });
+  return { x: cx, z: cz };
+}
+
 export function decorateWall(b, mats, r, wall, { density = 0.72, cell = 1.25 } = {}) {
   for (let u = wall.uMin + cell / 2; u < wall.uMax; u += cell) {
     for (let v = wall.vMin + cell / 2; v < wall.vMax; v += cell) {

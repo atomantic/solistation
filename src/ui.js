@@ -57,6 +57,7 @@ export class UI {
     this.$('enterPod').addEventListener('click', () => handlers.onGo('pod'));
     this.$('boardShip').addEventListener('click', () => handlers.onGo('ship'));
     this.$('driveRover').addEventListener('click', () => handlers.onGo('rover'));
+    this.$('transitShip').addEventListener('click', () => handlers.onGo('starship'));
     this.$('flyShip').addEventListener('click', () => handlers.onGo('fly'));
     this.hud = this.$('hud');
     this.$('resetPos').addEventListener('click', () => handlers.onResetPos());
