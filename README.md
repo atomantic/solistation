@@ -43,6 +43,7 @@ it at <http://localhost:5573/>.
 | E | Enter the rover when next to it | Get out | |
 | F | Take the pilot seat when in the cockpit | | Leave the seat (when landed) |
 | T | Transit between the pod and the Shearwater (on a pad) | | |
+| O | Toggle outside view of the Shearwater (while aboard; Esc also returns) | | |
 | V | | | Toggle cockpit and chase view |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | |
@@ -70,8 +71,9 @@ derelict relay are solid, so fly around them.
   bay), *Window gaze* (fixed at the window, drag to pan, scroll to zoom).
 - **Walking pace**, **Exposure**, **Sun height**.
 - **Enter hallway**, **Visit the pod**, **Board the shuttle**, **Fly the
-  shuttle**, **Drive the rover**, **Transit to the Shearwater**, **Back to the
-  bay**, **Reset all**.
+  shuttle**, **Drive the rover**, **Transit to the Shearwater**, **Outside
+  view** (enabled while aboard; drag to orbit, scroll or pinch to zoom),
+  **Back to the bay**, **Reset all**.
 - **Style**: outline strength, line weight, toon steps, halftone amount, grain.
 - **Sound**: master volume and mute (or press **M**).
 - **Advanced**: field of view, render scale, frame-rate and draw-call readout.

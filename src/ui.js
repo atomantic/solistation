@@ -86,6 +86,8 @@ export class UI {
     this.$('boardShip').addEventListener('click', () => handlers.onGo('ship'));
     this.$('driveRover').addEventListener('click', () => handlers.onGo('rover'));
     this.$('transitShip').addEventListener('click', () => handlers.onGo('starship'));
+    this.outsideBtn = this.$('outsideView');
+    this.outsideBtn?.addEventListener('click', () => handlers.onOutside?.());
     this.$('flyShip').addEventListener('click', () => handlers.onGo('fly'));
     this.hud = this.$('hud');
     this.$('resetPos').addEventListener('click', () => handlers.onResetPos());
@@ -212,6 +214,14 @@ export class UI {
     }
     if (this.actionBtn.hidden) this.actionBtn.hidden = false;
     if (this.actionBtn.textContent !== action.label) this.actionBtn.textContent = action.label;
+  }
+
+  setOutsideState(enabled, active) {
+    if (!this.outsideBtn) return;
+    const wantDisabled = !enabled;
+    if (this.outsideBtn.disabled !== wantDisabled) this.outsideBtn.disabled = wantDisabled;
+    const label = active ? 'Back inside' : 'Outside view';
+    if (this.outsideBtn.textContent !== label) this.outsideBtn.textContent = label;
   }
 
   resetTouchButtons() {

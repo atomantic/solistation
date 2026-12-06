@@ -157,7 +157,20 @@ function setRealm(camY) {
 
   orbitBackdrop.visible = aboard;
   starship.group.visible = camY > SPACE_AT;
-  starship.interior.visible = aboard;
+  starship.interior.visible = aboard && controls?.mode !== 'outside';
+}
+
+function toggleOutsideView() {
+  if (!controls || fade) return;
+  if (controls.mode === 'outside') {
+    controls.setMode('walk');
+    ui.setHint(hintText());
+    return;
+  }
+  if (camera.position.y > ABOARD_AT && controls.mode === 'walk') {
+    controls.setMode('outside');
+    ui.setHint(hintText());
+  }
 }
 
 function hintText() {
@@ -168,6 +181,7 @@ function hintText() {
     if (shuttle.landed) return isTouch ? 'JUMP to lift off · LEAVE to exit the pilot seat' : 'Space to lift off · F to leave the pilot seat';
     return isTouch ? 'Left thumb to thrust and turn · right thumb to pitch · hold JUMP up · hold DOWN to descend' : 'W/S thrust · mouse pitches and turns · A/D turn · Space up · Shift down · V view · slow down and touch the ground to land';
   }
+  if (m === 'outside') return 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
   const pad = activePad();
@@ -282,6 +296,7 @@ export function actionFor() {
   if (!controls || fade) return null;
   if (controls.mode === 'drive') return { label: 'EXIT', run: leaveVehicle };
   if (controls.mode === 'fly') return shuttle.landed ? { label: 'LEAVE', run: leaveVehicle } : null;
+  if (controls.mode === 'outside') return { label: 'INSIDE', run: toggleOutsideView };
   if (controls.mode !== 'walk') return null;
   const pad = activePad();
   if (pad === 'pod') return { label: 'TRANSIT', run: () => goTo('starship') };
@@ -328,6 +343,7 @@ async function build() {
   ui = new UI(settings, {
     onChange: (k, v) => { userSet.add(k); apply(k, v); },
     onGo: goTo,
+    onOutside: toggleOutsideView,
     onHintExpire: () => ui.setHint(hintText()),
     onJump: () => {
       if (controls.mode === 'drive') leaveVehicle();
@@ -435,6 +451,7 @@ async function build() {
     gaze: { pos: new THREE.Vector3(0, 0, -5.4), yaw: 0, pitch: 0.02 },
     cinematic: CINEMATIC,
     spaceAt: SPACE_AT,
+    outsideCenter: starship.center,
   });
   controls.onStateChange = () => {
     ui.setHint(hintText());
@@ -465,6 +482,8 @@ async function build() {
     if (e.code === 'KeyE') toggleVehicle('rover');
     if (e.code === 'KeyF') toggleVehicle('ship');
     if (e.code === 'KeyV' && controls.mode === 'fly') { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
+    if (e.code === 'KeyO' && !e.repeat) toggleOutsideView();
+    if (e.code === 'Escape' && !e.repeat && controls.mode === 'outside') toggleOutsideView();
     if (e.code === 'KeyT') {
       if (controls.mode === 'drive' || controls.mode === 'fly') {
         ui.flash(controls.mode === 'drive' ? 'Leave the rover first' : 'Land and leave the pilot seat first');
@@ -552,10 +571,15 @@ function loop(now) {
     const aboard = camera.position.y > ABOARD_AT;
     setRealm(camera.position.y);
 
-    // lamps pulse in both realms
+    // lamps, strobes, and drive nozzles animate in both realms
     const pulse = 0.65 + 0.35 * Math.sin(t * 2.5);
     mats.redLamp.color.setRGB(1, 0.25 + 0.2 * pulse, 0.25 + 0.2 * pulse);
     mats.greenLamp.color.setRGB(0.3 + 0.2 * pulse, 1, 0.45);
+    const strobePhase = (t % 1.6) / 1.6;
+    const strobeOn = strobePhase < 0.08 || (strobePhase > 0.14 && strobePhase < 0.2);
+    mats.strobeLamp.color.setRGB(strobeOn ? 1 : 0.14, strobeOn ? 1 : 0.15, strobeOn ? 1 : 0.2);
+    const engPulse = 0.8 + 0.2 * Math.sin(t * 1.4);
+    mats.engineGlow.color.setRGB(engPulse, 0.66 * engPulse, 0.39 * engPulse);
 
     if (!aboard) {
       // doors slide up as you approach
@@ -601,6 +625,7 @@ function loop(now) {
 
     hudAcc += dt;
     ui.setAction(actionFor());
+    ui.setOutsideState(aboard && !fade && (controls.mode === 'walk' || controls.mode === 'outside'), controls.mode === 'outside');
     const pad = activePad();
     if (controls.mode === 'walk' && pad !== lastPad) { lastPad = pad; ui.setHint(hintText()); }
     if (controls.mode === 'fly' && shuttle.landed !== lastLanded) { lastLanded = shuttle.landed; ui.setHint(hintText()); }

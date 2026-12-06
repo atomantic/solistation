@@ -123,3 +123,144 @@ export function moteTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+// Hull lettering decal: ship name and registry stencil in crisp ink-and-teal style.
+export function shipNameTexture(name = 'SHEARWATER', registry = 'KSO-1') {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  // subtle accent bars
+  ctx.fillStyle = '#49b2aa';
+  ctx.fillRect(36, 46, 952, 10);
+  ctx.fillRect(36, 200, 952, 10);
+
+  // main vessel name
+  ctx.fillStyle = '#241c2e';
+  ctx.font = '700 104px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, 44, 126);
+
+  // registry tag on the right
+  ctx.fillStyle = '#4f5c73';
+  ctx.fillRect(772, 82, 210, 86);
+  ctx.fillStyle = '#e6edf7';
+  ctx.font = '700 54px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(registry, 877, 127);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Compact registry stencil for dorsal / bow hull markings.
+export function shipRegistryTexture(registry = 'KSO-1') {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 192;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  ctx.strokeStyle = '#241c2e';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(18, 22, c.width - 36, c.height - 44);
+  ctx.fillStyle = '#49b2aa';
+  ctx.fillRect(18, 22, 22, c.height - 44);
+
+  ctx.fillStyle = '#241c2e';
+  ctx.font = '700 96px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(registry, c.width / 2 + 12, c.height / 2 + 4);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Original Shearwater emblem: stylised seabird soaring over Serath's arc.
+export function shipEmblemTexture() {
+  const tex = canvasTexture(512, (ctx, s) => {
+    const cx = s / 2, cy = s / 2;
+    ctx.clearRect(0, 0, s, s);
+
+    // circular crest background
+    ctx.fillStyle = '#241c2e';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 228, 0, Math.PI * 2);
+    ctx.fill();
+
+    // teal outer ring
+    ctx.strokeStyle = '#49b2aa';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 206, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // clip inside inner disc for Serath's arc
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 194, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Serath planetary arc rising from bottom
+    ctx.fillStyle = '#9c7eb8';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 225, 250, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.closePath();
+    ctx.fill();
+
+    // lilac atmospheric rim along Serath's limb
+    ctx.strokeStyle = '#d9c4ef';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 225, 250, Math.PI * 1.12, Math.PI * 1.88);
+    ctx.stroke();
+
+    // tiny orbital star glint
+    ctx.fillStyle = '#9df3ff';
+    ctx.beginPath();
+    ctx.arc(cx + 92, cy - 96, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // stylised shearwater seabird silhouette with swept gull wings
+    ctx.fillStyle = '#e6edf7';
+    ctx.beginPath();
+    ctx.moveTo(cx - 156, cy - 34);
+    ctx.quadraticCurveTo(cx - 72, cy - 116, cx - 4, cy - 38);
+    ctx.quadraticCurveTo(cx + 34, cy - 68, cx + 150, cy - 84);
+    ctx.quadraticCurveTo(cx + 70, cy - 10, cx + 18, cy + 6);
+    ctx.lineTo(cx + 42, cy + 32);
+    ctx.lineTo(cx - 22, cy + 16);
+    ctx.quadraticCurveTo(cx - 88, cy - 36, cx - 156, cy - 34);
+    ctx.closePath();
+    ctx.fill();
+
+    // ink accent line along wing crest
+    ctx.strokeStyle = '#49b2aa';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 118, cy - 42);
+    ctx.quadraticCurveTo(cx - 56, cy - 86, cx - 2, cy - 26);
+    ctx.quadraticCurveTo(cx + 48, cy - 52, cx + 112, cy - 62);
+    ctx.stroke();
+
+    // subtle registry caption at bottom of crest
+    ctx.fillStyle = '#e6edf7';
+    ctx.font = '700 32px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KSO-1', cx, cy + 132);
+  });
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}

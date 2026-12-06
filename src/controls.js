@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { clamp, damp } from './util.js';
 
 const TWO_PI = Math.PI * 2;
+const OUTSIDE_MAX_PITCH = (80 * Math.PI) / 180;
+const OUTSIDE_MIN_DIST = 40;
+const OUTSIDE_MAX_DIST = 180;
+const OUTSIDE_IDLE_DELAY = 3;
 const isEditable = (el) => el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName);
 
 export class Controls {
   static _tmp = new THREE.Vector3();
 
-  constructor(camera, canvas, { allowed, obstacles, start, gaze, cinematic, spaceAt = 300 }) {
+  constructor(camera, canvas, { allowed, obstacles, start, gaze, cinematic, spaceAt = 300, outsideCenter = null }) {
     this.camera = camera;
     this.canvas = canvas;
     this.allowed = allowed;
@@ -15,6 +19,7 @@ export class Controls {
     this.start = start;
     this.gazeSpot = gaze;
     this.spaceAt = spaceAt;
+    this.outsideCenter = outsideCenter ? outsideCenter.clone() : new THREE.Vector3(0, 3000, 0);
 
     this.pos = start.pos.clone();
     this.yaw = start.yaw;
@@ -36,6 +41,13 @@ export class Controls {
     this.gazeZoom = 1;
     this.gazeYaw = 0;
     this.gazePitch = 0;
+    this.outsideYaw = 0.72;
+    this.outsidePitch = 0.28;
+    this.outsideDist = 88;
+    this.outsideIdle = 0;
+    this.outsideSaved = null;
+    this.pinchPointers = new Map();
+    this.pinchDist = null;
     this.cinT = 0;
     this.moving = false;
     this.vy = 0;
@@ -100,13 +112,24 @@ export class Controls {
       canvas.focus();
       if (this.frozen) return;
       if (e.pointerType === 'touch') {
-        const rect = canvas.getBoundingClientRect();
-        const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly';
-        if (controllable && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
-          this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
-          this.onJoystick('show', e.clientX, e.clientY, 0, 0);
-        } else if (!this.touchLook) {
-          this.touchLook = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+        if (this.mode === 'outside') {
+          this.pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          if (this.pinchPointers.size === 1) {
+            this.touchLook = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+          } else if (this.pinchPointers.size === 2) {
+            this.touchLook = null;
+            const [a, b] = [...this.pinchPointers.values()];
+            this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+          }
+        } else {
+          const rect = canvas.getBoundingClientRect();
+          const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly';
+          if (controllable && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
+            this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+            this.onJoystick('show', e.clientX, e.clientY, 0, 0);
+          } else if (!this.touchLook) {
+            this.touchLook = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+          }
         }
       } else if (!this.locked) {
         this.drag = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
@@ -114,6 +137,19 @@ export class Controls {
       try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (this.mode === 'outside' && this.pinchPointers.has(e.pointerId)) {
+        this.pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this.pinchPointers.size >= 2) {
+          const [a, b] = [...this.pinchPointers.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (this.pinchDist && d > 1) {
+            this.outsideDist = clamp(this.outsideDist * (this.pinchDist / d), OUTSIDE_MIN_DIST, OUTSIDE_MAX_DIST);
+            this.outsideIdle = 0;
+          }
+          this.pinchDist = d;
+          return;
+        }
+      }
       if (this.joy && e.pointerId === this.joy.id) {
         const R = 48;
         let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
@@ -130,6 +166,14 @@ export class Controls {
       }
     });
     const end = (e) => {
+      if (this.pinchPointers.has(e.pointerId)) {
+        this.pinchPointers.delete(e.pointerId);
+        this.pinchDist = null;
+        if (this.mode === 'outside' && this.pinchPointers.size === 1) {
+          const [id, pt] = [...this.pinchPointers.entries()][0];
+          this.touchLook = { id, lx: pt.x, ly: pt.y };
+        }
+      }
       if (this.joy && e.pointerId === this.joy.id) { this.joy = null; this.onJoystick('hide'); }
       if (this.touchLook && e.pointerId === this.touchLook.id) this.touchLook = null;
       if (this.drag && e.pointerId === this.drag.id) this.drag = null;
@@ -137,9 +181,14 @@ export class Controls {
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('wheel', (e) => {
-      if (this.mode !== 'gaze') return;
-      e.preventDefault();
-      this.gazeZoom = clamp(this.gazeZoom * Math.exp(-e.deltaY * 0.0012), 1, 2.6);
+      if (this.mode === 'gaze') {
+        e.preventDefault();
+        this.gazeZoom = clamp(this.gazeZoom * Math.exp(-e.deltaY * 0.0012), 1, 2.6);
+      } else if (this.mode === 'outside') {
+        e.preventDefault();
+        this.outsideDist = clamp(this.outsideDist * Math.exp(e.deltaY * 0.0012), OUTSIDE_MIN_DIST, OUTSIDE_MAX_DIST);
+        this.outsideIdle = 0;
+      }
     }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -153,6 +202,12 @@ export class Controls {
   _look(dx, dy, sens) {
     if (this.frozen || this.mode === 'cinematic') return;
     if (this.mode === 'drive' || this.mode === 'fly') { this.lookDX += dx; this.lookDY += dy; return; }
+    if (this.mode === 'outside') {
+      this.outsideYaw -= dx * sens;
+      this.outsidePitch = clamp(this.outsidePitch + dy * sens, -OUTSIDE_MAX_PITCH, OUTSIDE_MAX_PITCH);
+      this.outsideIdle = 0;
+      return;
+    }
     if (this.mode === 'gaze') {
       this.gazeYaw = clamp(this.gazeYaw - dx * sens, -0.75, 0.75);
       this.gazePitch = clamp(this.gazePitch - dy * sens, -0.45, 0.45);
@@ -164,10 +219,28 @@ export class Controls {
 
   setMode(mode, vehicle = null) {
     if (mode === this.mode && vehicle === this.vehicle) return;
+    const prev = this.mode;
+    if (mode === 'outside' && prev !== 'outside') {
+      this.outsideSaved = { pos: this.pos.clone(), yaw: this.yaw, pitch: this.pitch };
+      this.outsideYaw = 0.72;
+      this.outsidePitch = 0.28;
+      this.outsideDist = 88;
+      this.outsideIdle = 0;
+    } else if (prev === 'outside' && mode === 'walk' && this.outsideSaved) {
+      this.pos.copy(this.outsideSaved.pos);
+      this.yaw = this.outsideSaved.yaw;
+      this.pitch = this.outsideSaved.pitch;
+      this.outsideSaved = null;
+    } else if (prev === 'outside') {
+      this.outsideSaved = null;
+    }
     this.mode = mode;
     this.vehicle = vehicle;
     this.lookDX = 0; this.lookDY = 0;
     this.touchLook = null;
+    this.drag = null;
+    this.pinchPointers.clear();
+    this.pinchDist = null;
     this.touchClimb = false;
     this.touchDescend = false;
     if (vehicle?.cam) vehicle.cam.reset();
@@ -183,6 +256,8 @@ export class Controls {
     if (this.joy) { this.joy = null; this.onJoystick('hide'); }
     this.touchLook = null;
     this.drag = null;
+    this.pinchPointers.clear();
+    this.pinchDist = null;
     this.lookDX = 0;
     this.lookDY = 0;
     this.jumpQueued = false;
@@ -322,6 +397,8 @@ export class Controls {
       if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
         this.vehicle.update(0, { keys: new Set(), lookDX: 0, lookDY: 0, jump: false }, cam);
         this.pos.copy(this.vehicle.group.position);
+      } else if (this.mode === 'outside') {
+        this._placeOutsideCam(cam);
       } else if (this.mode === 'walk') {
         cam.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
         cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
@@ -390,6 +467,18 @@ export class Controls {
       cam.position.set(this.pos.x, this.pos.y + this.eye + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
       cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
       cam.fov = this.fov;
+    } else if (this.mode === 'outside') {
+      this.jumpQueued = false;
+      this.outsideIdle += dt;
+      if (this.outsideIdle > OUTSIDE_IDLE_DELAY && !this.drag && !this.touchLook && this.pinchPointers.size === 0) {
+        this.outsideYaw += dt * 0.12;
+      }
+      this._placeOutsideCam(cam);
+      cam.fov = this.fov;
+      this.moving = false;
+      this.zone = 'space';
+      cam.updateProjectionMatrix();
+      return;
     } else if (this.mode === 'cinematic') {
       this.cinT = (this.cinT + (dt * 0.9) / this.cinLength) % 1;
       const p = this.cinPos.getPointAt(this.cinT);
@@ -412,5 +501,18 @@ export class Controls {
     }
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     cam.updateProjectionMatrix();
+  }
+
+  _placeOutsideCam(cam) {
+    const cp = Math.cos(this.outsidePitch);
+    const sp = Math.sin(this.outsidePitch);
+    const sy = Math.sin(this.outsideYaw);
+    const cy = Math.cos(this.outsideYaw);
+    cam.position.set(
+      this.outsideCenter.x + this.outsideDist * cp * sy,
+      this.outsideCenter.y + this.outsideDist * sp,
+      this.outsideCenter.z + this.outsideDist * cp * cy,
+    );
+    cam.lookAt(this.outsideCenter);
   }
 }

@@ -55,6 +55,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 }
 .btn:hover { background: #262230; }
 .btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn:disabled:hover { background: var(--panel-2); }
 .note { color: var(--muted); text-transform: none; letter-spacing: 0; line-height: 1.6; font-size: 11px; }
 kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin: 0 1px; font: inherit; }
 
