@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { HALL } from './hallway.js';
-import { wallFrame, screen, decorateWall } from './greebles.js';
+import { wallFrame, screen, decorateWall, transitPad } from './greebles.js';
 
 // A round observation pod at the end of the hallway: wraparound windows on the
 // far side, solid instrument walls near the entrance, a holo table in the middle.
 const R = 6.5, H = 5.0, N = 12, T = 0.4;
 export const POD = { R, H, N, cx: HALL.x0 - R - 0.2, cz: (HALL.z0 + HALL.z1) / 2 };
 
-export function buildPod(scene, { builder: b, mats, rng: r }) {
+export function buildPod(scene, { builder: b, mats, rng: r, lights = scene }) {
   const { cx, cz } = POD;
   const obstacles = [];
   const seg = (Math.PI * 2) / N;
@@ -103,14 +103,21 @@ export function buildPod(scene, { builder: b, mats, rng: r }) {
   holo.traverse((o) => o.layers.set(1));
   scene.add(holo);
 
+  // transit pad on the solid-wall side, 3.6 m from centre, clear of holo table, benches, and doorway
+  const padAngle = -Math.PI / 3;
+  const px = cx + Math.cos(padAngle) * 3.6;
+  const pz = cz + Math.sin(padAngle) * 3.6;
+  const ped = transitPad(b, mats, px, pz, padAngle, { ringMat: mats.crystalCyan, accentMat: mats.panelDark, screenVariant: 2 });
+  obstacles.push({ x: ped.x, z: ped.z, r: 0.45 });
+
   for (const dx of [-2.6, 2.6]) {
     const l = new THREE.PointLight(0xe8f2ff, 14, 14, 2);
     l.position.set(cx + dx, H - 0.5, cz);
-    scene.add(l);
+    lights.add(l);
   }
   const glow = new THREE.PointLight(0x7fe3c8, 4, 6, 2);
   glow.position.set(cx, 1.6, cz);
-  scene.add(glow);
+  lights.add(glow);
 
-  return { obstacles, holo, allowed: { x: cx, z: cz, r: R - 0.55 } };
+  return { obstacles, holo, allowed: { x: cx, z: cz, r: R - 0.55 }, pad: { x: px, z: pz, r: 1.5 } };
 }

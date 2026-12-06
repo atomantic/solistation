@@ -4,7 +4,7 @@ import { ROOM, DOOR } from './room.js';
 
 export const HALL = { x0: -25.6, x1: -ROOM.W / 2, z0: DOOR.z0, z1: DOOR.z1, h: 3.0 };
 
-export function buildHallway(scene, { builder: b, mats, rng: r }) {
+export function buildHallway(scene, { builder: b, mats, rng: r, lights = scene }) {
   const { x0, x1, z0, z1, h } = HALL;
   const zc = (z0 + z1) / 2, w = z1 - z0, len = x1 - x0, xc = (x0 + x1) / 2;
   const T = 0.4;
@@ -58,6 +58,6 @@ export function buildHallway(scene, { builder: b, mats, rng: r }) {
   for (const x of [x1 - 3.5, x1 - 9.5, x0 + 2]) {
     const l = new THREE.PointLight(0xe8f2ff, 9, 10, 2);
     l.position.set(x, h - 0.5, zc);
-    scene.add(l);
+    lights.add(l);
   }
 }

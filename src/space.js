@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { noise2 } from './util.js';
+import { noise2, rng as makeRng } from './util.js';
 
 function rock(r, radius, detail, index) {
   let g = new THREE.IcosahedronGeometry(radius, detail);
@@ -65,11 +65,15 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
 }
 
 // Stars that live inside the sky rig so they follow the camera.
+// Skips stars within ~40 deg of the nadir so none ever draw over Serath.
 export function buildStars(rng) {
   const n = 2600;
   const pos = new Float32Array(n * 3);
+  const nadirCut = -0.75; // ~41.4 deg from nadir
   for (let i = 0; i < n; i++) {
-    const u = rng.range(-1, 1), t = rng.range(0, Math.PI * 2), rr = Math.sqrt(1 - u * u) * 880;
+    let u;
+    do { u = rng.range(-1, 1); } while (u < nadirCut);
+    const t = rng.range(0, Math.PI * 2), rr = Math.sqrt(1 - u * u) * 880;
     pos[i * 3] = Math.cos(t) * rr; pos[i * 3 + 1] = u * 880; pos[i * 3 + 2] = Math.sin(t) * rr;
   }
   const g = new THREE.BufferGeometry();
@@ -77,5 +81,126 @@ export function buildStars(rng) {
   const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xf2ecff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false }));
   stars.layers.set(1);
   stars.frustumCulled = false;
+  stars.renderOrder = -2;
   return stars;
+}
+
+function planetTexture(r) {
+  const w = 512, h = 256;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#9c7eb8';
+  ctx.fillRect(0, 0, w, h);
+
+  const blotch = (x, y, rx, ry, rot, fill) => {
+    for (const ox of [0, -w, w]) {
+      ctx.save();
+      ctx.translate(x + ox, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  };
+
+  // mesa blotches in violet, mauve, and rose tones
+  const mesaColors = ['#7c5b99', '#b996d4', '#d4a3d4', '#8966a8', '#e0b4dc'];
+  for (let i = 0; i < 90; i++) {
+    blotch(
+      r.range(0, w),
+      r.range(16, h - 16),
+      r.range(10, 44),
+      r.range(5, 18),
+      r.range(-0.5, 0.5),
+      r.pick(mesaColors),
+    );
+  }
+
+  // pink crystal specks and sparse cyan glints
+  for (let i = 0; i < 160; i++) {
+    const x = r.range(0, w), y = r.range(14, h - 14);
+    const rad = r.range(0.8, 2.2);
+    ctx.fillStyle = r.chance(0.82) ? '#ffa6e6' : '#9df3ff';
+    for (const ox of [0, -w, w]) {
+      ctx.beginPath();
+      ctx.arc(x + ox, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+// Orbit backdrop added to skyRig: Serath 700 m below the camera with radius 430 m
+// (~38 deg angular radius), toon-lit crescent, lilac-blue rim, and ink limb.
+export function buildOrbitBackdrop(r = makeRng(73)) {
+  const group = new THREE.Group();
+  const uniforms = {
+    tMap: { value: planetTexture(r) },
+    uSunDir: { value: new THREE.Vector3(0.14, 0.16, -0.98).normalize() },
+    uRimColor: { value: new THREE.Color(0xb6c6ff) },
+    uInkColor: { value: new THREE.Color(0x1d1626) },
+  };
+  const planet = new THREE.Mesh(
+    new THREE.SphereGeometry(430, 64, 48),
+    new THREE.ShaderMaterial({
+      uniforms,
+      fog: false,
+      depthWrite: false,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tMap;
+        uniform vec3 uSunDir;
+        uniform vec3 uRimColor;
+        uniform vec3 uInkColor;
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        void main() {
+          vec3 N = normalize(vNormalW);
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float ndv = clamp(dot(N, V), 0.0, 1.0);
+          float ndl = dot(N, normalize(uSunDir));
+
+          vec3 surf = texture2D(tMap, vUv).rgb;
+          float band = smoothstep(-0.12, -0.04, ndl) * 0.55 + smoothstep(0.18, 0.26, ndl) * 0.45;
+          vec3 lit = mix(vec3(0.22, 0.17, 0.32), vec3(1.12, 1.02, 1.15), band);
+          vec3 col = surf * lit;
+
+          float fresnel = pow(1.0 - ndv, 2.7);
+          float dayRim = smoothstep(-0.3, 0.45, ndl);
+          col = mix(col, uRimColor, clamp(fresnel * (0.28 + 0.72 * dayRim) * 0.92, 0.0, 0.85));
+
+          float limb = smoothstep(0.11, 0.035, ndv);
+          col = mix(col, uInkColor, limb);
+
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    })
+  );
+  planet.position.set(0, -700, 0);
+  planet.layers.set(1);
+  planet.frustumCulled = false;
+  planet.renderOrder = -1;
+  group.add(planet);
+  group.userData.uSunDir = uniforms.uSunDir;
+  return group;
 }

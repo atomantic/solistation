@@ -3,9 +3,10 @@
 Kestrel Outpost, a survey station on the violet world of Serath. An explorable,
 toon-shaded three.js world with ink outlines and halftone shadow bands. Walk the
 observation bay, the hallway, and the round pod; step out through the airlock
-onto the apron; drive the rover down the road to the mining camp; or climb into
-the Ibis-7 shuttle, lift off through the atmosphere into an asteroid belt, and
-land back on the pad (or anywhere else).
+onto the apron; transit between the pod and the *Shearwater* in orbit above
+Serath; drive the rover down the road to the mining camp; or climb into the
+Ibis-7 shuttle, lift off through the atmosphere into an asteroid belt, and land
+back on the pad (or anywhere else).
 
 Everything in the scene is generated procedurally at load time. The visual
 style takes inspiration from cel-shaded games such as Rollerdrome and from the
@@ -41,6 +42,7 @@ it at <http://localhost:5573/>.
 | Shift | Hurry | Boost | Descend |
 | E | Enter the rover when next to it | Get out | |
 | F | Take the pilot seat when in the cockpit | | Leave the seat (when landed) |
+| T | Transit between the pod and the Shearwater (on a pad) | | |
 | V | | | Toggle cockpit and chase view |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | |
@@ -68,7 +70,8 @@ derelict relay are solid, so fly around them.
   bay), *Window gaze* (fixed at the window, drag to pan, scroll to zoom).
 - **Walking pace**, **Exposure**, **Sun height**.
 - **Enter hallway**, **Visit the pod**, **Board the shuttle**, **Fly the
-  shuttle**, **Drive the rover**, **Back to the bay**, **Reset all**.
+  shuttle**, **Drive the rover**, **Transit to the Shearwater**, **Back to the
+  bay**, **Reset all**.
 - **Style**: outline strength, line weight, toon steps, halftone amount, grain.
 - **Sound**: master volume and mute (or press **M**).
 - **Advanced**: field of view, render scale, frame-rate and draw-call readout.
@@ -114,7 +117,8 @@ src/ship.js       the Ibis-7: hollow hull, canopy, wings, cabin, cockpit
 src/rover.js      the six-wheel rover with spinning wheels
 src/vehicles.js   rover driving, shuttle flight, chase camera
 src/outside.js    terrain, mesas, road, mining camp, crystals, sky rig, motes
-src/space.js      asteroid belt, derelict relay, star field
+src/space.js      asteroid belt, derelict relay, star field, orbit backdrop
+src/starship.js   the Shearwater in orbit: hull shell, arrival concourse, transit pad
 src/post.js       normal and depth pass plus the ink, exposure, and grain composite
 src/controls.js   walking with gravity and jumps, vehicle modes, region solver
 src/ui.js         panel bindings, hints, HUD, loading screen, settings
@@ -125,8 +129,12 @@ src/util.js       seeded RNG and value noise
 Rendering is three passes per frame: a normal and depth pass of the solid world
 (layer 0), the lit scene with `MeshToonMaterial`, and a full-screen composite
 that draws outlines where depth or normals jump, applies exposure, and adds
-grain. Collision uses simple regions (rectangles, circles, rings) with floor
-heights; regions can carry a frame so they move with the shuttle.
+grain. Collision uses simple regions (rectangles, circles, rings) with floor heights;
+regions can carry a frame so they move with the shuttle. Overlapping regions at
+different storeys are resolved by height `near` (feet height): candidate floors
+in `(near + 0.7, near + 2.0)` block the move as too tall a step, while otherwise
+the highest floor `<= near + 0.7` wins; obstacles accept optional vertical
+`y0`/`y1` spans so upper decks never block storeys below.
 
 ## License
 
