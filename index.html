@@ -116,7 +116,7 @@
         <label class="row check">
           <input id="fps" type="checkbox" /><span>Show frame rate</span>
         </label>
-        <p class="note">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> rover · <kbd>F</kbd> pilot seat · <kbd>V</kbd> cockpit view · <kbd>I</kbd> panel · <kbd>M</kbd> mute · <kbd>R</kbd> back to the bay. Flying: <kbd>W</kbd>/<kbd>S</kbd> thrust, mouse pitches and turns, <kbd>Space</kbd> up, <kbd>Shift</kbd> down, touch down gently to land. On touch screens, left thumb walks and right thumb looks.</p>
+        <p class="note">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> rover · <kbd>F</kbd> pilot seat · <kbd>V</kbd> cockpit view · <kbd>I</kbd> panel · <kbd>M</kbd> mute · <kbd>R</kbd> back to the bay. Flying: <kbd>W</kbd>/<kbd>S</kbd> thrust, mouse pitches and turns, <kbd>Space</kbd> up, <kbd>Shift</kbd> down, touch down gently to land. On touch screens, left thumb walks, drives, or flies; right thumb looks or pitches; use JUMP, DOWN, HURRY, and the contextual action button.</p>
       </details>
     </aside>
 
@@ -131,12 +131,28 @@
     <div id="hud" class="hud" hidden></div>
 
     <div id="joystick" class="joystick" hidden><div class="knob"></div></div>
-    <button id="jumpBtn" class="jump" type="button" hidden>JUMP</button>
+    <button id="jumpBtn" class="touch-btn jump" type="button" hidden>JUMP</button>
+    <button id="downBtn" class="touch-btn down" type="button" hidden>DOWN</button>
+    <button id="hurryBtn" class="touch-btn hurry" type="button" aria-pressed="false" hidden>HURRY</button>
+    <button id="actionBtn" class="touch-btn action" type="button" hidden></button>
 
     <div id="loading" class="loading">
       <div class="loading-title">SOLISTATION</div>
       <div class="loading-sub" id="loadingText">Waking Kestrel Outpost…</div>
       <div class="bar"><i id="loadingBar"></i></div>
+    </div>
+
+    <div id="fault" class="fault" role="alertdialog" aria-modal="true" aria-labelledby="faultTitle" hidden>
+      <div class="fault-card">
+        <div class="fault-kicker">SOLISTATION</div>
+        <h2 id="faultTitle" class="fault-title"></h2>
+        <p id="faultMessage" class="fault-message"></p>
+        <pre id="faultDetail" class="fault-detail"></pre>
+        <div class="fault-actions">
+          <button id="faultReload" class="btn" type="button">Reload</button>
+          <button id="faultCopy" class="btn" type="button">Copy details</button>
+        </div>
+      </div>
     </div>
   </div>
   <script type="module" src="./src/main.js"></script>
