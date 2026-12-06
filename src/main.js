@@ -12,7 +12,7 @@ import { buildSpace, buildStars } from './space.js';
 import { Rover, Shuttle } from './vehicles.js';
 import { ToonPost } from './post.js';
 import { Controls } from './controls.js';
-import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings } from './ui.js';
+import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings, showFaultOverlay } from './ui.js';
 
 const canvas = document.getElementById('scene');
 const settings = loadSettings();
@@ -24,7 +24,73 @@ const SPACE_AT = 300;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, post, controls, ui;
 let rover, shuttle, exhaust = [];
+let stage = 'init';
+let rafId = 0;
+let faulted = false;
+let contextLost = false;
 const userSet = new Set();
+
+function progress(p, label) {
+  stage = label;
+  ui.setProgress(p, label);
+}
+
+function hasWebGL2() {
+  try {
+    if (renderer?.capabilities) return Boolean(renderer.capabilities.isWebGL2);
+    if (typeof WebGL2RenderingContext === 'undefined') return false;
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (gl) {
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function formatDiagnostics(err) {
+  const dpr = window.devicePixelRatio || 1;
+  const lines = [
+    `stage: ${stage}`,
+    `viewport: ${window.innerWidth}x${window.innerHeight} @ ${dpr}x (render scale ${settings.resolution.toFixed(2)})`,
+    `webgl2: ${hasWebGL2() ? 'yes' : 'no'}`,
+    `userAgent: ${navigator.userAgent}`,
+  ];
+  if (err) {
+    const isObj = typeof err === 'object';
+    const name = isObj && err.name ? String(err.name) : 'Error';
+    const message = isObj && err.message ? String(err.message) : String(err);
+    const header = `${name}: ${message}`;
+    const stack = isObj && err.stack ? String(err.stack) : '';
+    lines.push('');
+    if (stack && stack.startsWith(header)) lines.push(stack);
+    else {
+      lines.push(header);
+      if (stack) lines.push(stack);
+    }
+  }
+  return lines.join('\n');
+}
+
+function showFault(title, err, message) {
+  const detail = formatDiagnostics(err);
+  if (ui) ui.fault(title, detail, message);
+  else showFaultOverlay(title, detail, message);
+}
+
+function scheduleLoop() {
+  if (rafId || faulted || contextLost) return;
+  rafId = requestAnimationFrame(loop);
+}
+
+function stopLoop() {
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
+}
 
 const CINEMATIC = [
   [3, 0, 6, 0.25, 0.04],
@@ -103,6 +169,7 @@ function apply(key, value) {
 }
 
 function resize() {
+  if (!renderer || !post || contextLost) return;
   const w = window.innerWidth, h = window.innerHeight;
   const dpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
   renderer.setPixelRatio(dpr);
@@ -195,7 +262,7 @@ async function build() {
     },
   });
 
-  ui.setProgress(0.05, 'Warming up the renderer…');
+  progress(0.05, 'Warming up the renderer…');
   await nextFrame();
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -206,25 +273,25 @@ async function build() {
   camera = new THREE.PerspectiveCamera(settings.fov, 1, parseFloat(params.get('near')) || 0.1, 2600);
   camera.layers.enable(1);
 
-  ui.setProgress(0.14, 'Mixing violet pigments…');
+  progress(0.14, 'Mixing violet pigments…');
   await nextFrame();
   toon = new Toon({ stock: params.get('stocktoon') === '1' });
   mats = createMaterials(toon);
 
-  ui.setProgress(0.26, 'Assembling the observation bay…');
+  progress(0.26, 'Assembling the observation bay…');
   await nextFrame();
   const rb = new Builder();
   room = buildRoom(scene, { builder: rb, mats, rng: rng(1337) });
   rb.finish(scene);
 
-  ui.setProgress(0.38, 'Running the hallway and pod…');
+  progress(0.38, 'Running the hallway and pod…');
   await nextFrame();
   const hb = new Builder();
   buildHallway(scene, { builder: hb, mats, rng: rng(99) });
   pod = buildPod(scene, { builder: hb, mats, rng: rng(777) });
   hb.finish(scene);
 
-  ui.setProgress(0.5, 'Fuelling the shuttle and the rover…');
+  progress(0.5, 'Fuelling the shuttle and the rover…');
   await nextFrame();
   ship = buildShip(scene, { builder: new Builder(), mats, rng: rng(2024) }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
   roverParts = buildRover(scene, mats, new THREE.Vector3(8, -2.25, -22));
@@ -238,18 +305,18 @@ async function build() {
     exhaust.push(e);
   }
 
-  ui.setProgress(0.64, 'Raising the mesas and laying the road…');
+  progress(0.64, 'Raising the mesas and laying the road…');
   await nextFrame();
   const props = new Builder();
   outside = buildOutside(scene, { mats, rng: rng(4242), props });
   props.finish(scene);
   outside.skyRig.add(buildStars(rng(55)));
 
-  ui.setProgress(0.78, 'Scattering the asteroid belt…');
+  progress(0.78, 'Scattering the asteroid belt…');
   await nextFrame();
   space = buildSpace(scene, { mats, rng: rng(9001), floor: SPACE_AT + 180, ceiling: SPACE_AT + 700 });
 
-  ui.setProgress(0.9, 'Inking the outlines…');
+  progress(0.9, 'Inking the outlines…');
   await nextFrame();
   post = new ToonPost(renderer, scene, camera, { samples: params.get('nomsaa') === '1' ? 0 : 4, stencil: params.get('depth') === '24' });
 
@@ -282,6 +349,7 @@ async function build() {
   shuttle = new Shuttle(ship.group, world, { asteroids: space.asteroids, spaceAt: SPACE_AT });
 
   window.addEventListener('keydown', (e) => {
+    if (faulted || contextLost) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
     if (e.code === 'KeyE') toggleVehicle('rover');
     if (e.code === 'KeyF') toggleVehicle('ship');
@@ -294,11 +362,15 @@ async function build() {
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
   if (params.get('debug') === '1') window.__lilac = { controls, renderer, scene, settings, mats, toon, post, outside, THREE, rover, shuttle, ship, goTo };
-  ui.setProgress(1, 'Ready');
+  progress(1, 'Ready');
   await nextFrame();
-  loop(performance.now());
-  ui.finishLoading();
-  canvas.focus();
+  stage = 'running';
+  last = performance.now();
+  loop(last);
+  if (!faulted && !contextLost) {
+    ui.finishLoading();
+    canvas.focus();
+  }
 }
 
 let lastLanded = true;
@@ -308,83 +380,130 @@ const darkSky = new THREE.Color(0x0b0914);
 const fogColor = new THREE.Color();
 
 function loop(now) {
-  requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  const t = now / 1000;
-  controls.update(dt);
+  rafId = 0;
+  if (faulted || contextLost) return;
+  try {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const t = now / 1000;
+    controls.update(dt);
 
-  // doors slide up as you approach
-  for (const dr of room.doors) {
-    const d = Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z);
-    dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (d < 3.2 ? dr.slide : 0), 6, dt);
-  }
-
-  // lamps, hologram, dust, exhaust, asteroids
-  const pulse = 0.65 + 0.35 * Math.sin(t * 2.5);
-  mats.redLamp.color.setRGB(1, 0.25 + 0.2 * pulse, 0.25 + 0.2 * pulse);
-  mats.greenLamp.color.setRGB(0.3 + 0.2 * pulse, 1, 0.45);
-  pod.holo.rotation.y = t * 0.25;
-  pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
-  const mp = outside.motes.geometry.attributes.position;
-  if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
-  for (let i = 0; i < mp.count; i++) {
-    const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
-    mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
-  }
-  mp.needsUpdate = true;
-  for (const e of exhaust) { const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z)); e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8)); e.visible = s > 0.05; }
-  for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
-
-  // the sky follows the camera; above the atmosphere it turns to stars
-  outside.skyRig.position.copy(camera.position);
-  const spaceMix = clamp((camera.position.y - SPACE_AT) / 250, 0, 1);
-  const sm = spaceMix * spaceMix * (3 - 2 * spaceMix);
-  outside.setSpace(sm);
-  outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = sm; });
-  fogColor.copy(outside.horizon).lerp(darkSky, sm);
-  scene.fog.color.copy(fogColor);
-  post.clearScene.copy(fogColor);
-  scene.fog.near = lerp(180, 1200, sm);
-  scene.fog.far = lerp(820, 4000, sm);
-
-  renderer.info.reset();
-  post.render(t);
-
-  hudAcc += dt;
-  if (controls.mode === 'fly' && shuttle.landed !== lastLanded) { lastLanded = shuttle.landed; ui.setHint(hintText()); }
-  if (controls.mode === 'fly' && hudAcc > 0.2) {
-    hudAcc = 0;
-    ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${shuttle.landed ? ' · LANDED' : sm > 0.5 ? ' · ORBIT' : ''}`);
-  } else if (controls.mode !== 'fly') ui.setHud('');
-
-  fpsAcc += dt; fpsFrames++;
-  if (fpsAcc >= 0.5) {
-    if (settings.fps) ui.setFps(fpsFrames / fpsAcc, renderer.info.render.calls);
-    qualityAcc += fpsAcc; qualityFrames += fpsFrames;
-    fpsAcc = 0; fpsFrames = 0;
-  }
-  if (autoQuality && qualityAcc >= 3 && qualityChecks < 3) {
-    const fps = qualityFrames / qualityAcc;
-    qualityAcc = 0; qualityFrames = 0; qualityChecks++;
-    if (fps < 40 && !userSet.has('resolution') && settings.resolution > 0.55) {
-      settings.resolution = Math.round((settings.resolution - 0.15) * 100) / 100;
-      ui.sync();
-      apply('resolution', settings.resolution);
-      ui.flash(`Render scale lowered to ${settings.resolution.toFixed(2)} to keep things smooth`);
+    // doors slide up as you approach
+    for (const dr of room.doors) {
+      const d = Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z);
+      dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (d < 3.2 ? dr.slide : 0), 6, dt);
     }
+
+    // lamps, hologram, dust, exhaust, asteroids
+    const pulse = 0.65 + 0.35 * Math.sin(t * 2.5);
+    mats.redLamp.color.setRGB(1, 0.25 + 0.2 * pulse, 0.25 + 0.2 * pulse);
+    mats.greenLamp.color.setRGB(0.3 + 0.2 * pulse, 1, 0.45);
+    pod.holo.rotation.y = t * 0.25;
+    pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
+    const mp = outside.motes.geometry.attributes.position;
+    if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
+    for (let i = 0; i < mp.count; i++) {
+      const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
+      mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
+    }
+    mp.needsUpdate = true;
+    for (const e of exhaust) { const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z)); e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8)); e.visible = s > 0.05; }
+    for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
+
+    // the sky follows the camera; above the atmosphere it turns to stars
+    outside.skyRig.position.copy(camera.position);
+    const spaceMix = clamp((camera.position.y - SPACE_AT) / 250, 0, 1);
+    const sm = spaceMix * spaceMix * (3 - 2 * spaceMix);
+    outside.setSpace(sm);
+    outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = sm; });
+    fogColor.copy(outside.horizon).lerp(darkSky, sm);
+    scene.fog.color.copy(fogColor);
+    post.clearScene.copy(fogColor);
+    scene.fog.near = lerp(180, 1200, sm);
+    scene.fog.far = lerp(820, 4000, sm);
+
+    renderer.info.reset();
+    post.render(t);
+
+    hudAcc += dt;
+    if (controls.mode === 'fly' && shuttle.landed !== lastLanded) { lastLanded = shuttle.landed; ui.setHint(hintText()); }
+    if (controls.mode === 'fly' && hudAcc > 0.2) {
+      hudAcc = 0;
+      ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${shuttle.landed ? ' · LANDED' : sm > 0.5 ? ' · ORBIT' : ''}`);
+    } else if (controls.mode !== 'fly') ui.setHud('');
+
+    fpsAcc += dt; fpsFrames++;
+    if (fpsAcc >= 0.5) {
+      if (settings.fps) ui.setFps(fpsFrames / fpsAcc, renderer.info.render.calls);
+      qualityAcc += fpsAcc; qualityFrames += fpsFrames;
+      fpsAcc = 0; fpsFrames = 0;
+    }
+    if (autoQuality && qualityAcc >= 3 && qualityChecks < 3) {
+      const fps = qualityFrames / qualityAcc;
+      qualityAcc = 0; qualityFrames = 0; qualityChecks++;
+      if (fps < 40 && !userSet.has('resolution') && settings.resolution > 0.55) {
+        settings.resolution = Math.round((settings.resolution - 0.15) * 100) / 100;
+        ui.sync();
+        apply('resolution', settings.resolution);
+        ui.flash(`Render scale lowered to ${settings.resolution.toFixed(2)} to keep things smooth`);
+      }
+    }
+  } catch (err) {
+    faulted = true;
+    stopLoop();
+    console.error(err);
+    showFault(
+      'The scene stopped after an error',
+      err,
+      'Rendering stopped unexpectedly. Reload the page to restart.',
+    );
+    return;
   }
+  scheduleLoop();
+}
+
+canvas?.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  contextLost = true;
+  stopLoop();
+  if (faulted) return;
+  showFault(
+    'The graphics device was lost',
+    new Error(e.statusMessage || 'WebGL context lost'),
+    'Your browser or GPU reset the graphics context. Waiting to restore, or reload the page.',
+  );
+});
+
+canvas?.addEventListener('webglcontextrestored', () => {
+  contextLost = false;
+  if (faulted) return;
+  ui?.clearFault();
+  if (stage === 'running') {
+    resize();
+    last = performance.now();
+    scheduleLoop();
+  }
+});
+
+function handleStartupFault(err) {
+  console.error(err);
+  if (stage === 'running' || faulted) return;
+  faulted = true;
+  stopLoop();
+  showFault(
+    'SoliStation could not start',
+    err,
+    'SoliStation hit a problem while loading. Reload to try again.',
+  );
 }
 
 window.addEventListener('error', (e) => {
-  if (ui) ui.fail(`Error: ${e.message}`);
-  console.error(e.error || e.message);
+  handleStartupFault(e.error || new Error(e.message || 'Unknown error'));
 });
 window.addEventListener('unhandledrejection', (e) => {
-  if (ui) ui.fail(`Error: ${e.reason?.message || e.reason}`);
+  handleStartupFault(e.reason instanceof Error ? e.reason : new Error(e.reason?.message || String(e.reason)));
 });
 
 build().catch((err) => {
-  console.error(err);
-  if (ui) ui.fail(`Failed to build the scene: ${err.message}`);
+  handleStartupFault(err);
 });
