@@ -28,6 +28,31 @@ export function clearSettings() {
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
 }
 
+export function showFaultOverlay(title, detail, message = 'Reload the page to try again.') {
+  try {
+    const byId = (id) => document.getElementById(id);
+    const loading = byId('loading');
+    if (loading) loading.hidden = true;
+    for (const id of ['joystick', 'jumpBtn', 'downBtn', 'hurryBtn', 'actionBtn']) {
+      const el = byId(id);
+      if (el) el.hidden = true;
+    }
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    const titleEl = byId('faultTitle');
+    if (titleEl) titleEl.textContent = title || 'SoliStation encountered an error';
+    const msgEl = byId('faultMessage');
+    if (msgEl) msgEl.textContent = message || '';
+    const detailEl = byId('faultDetail');
+    if (detailEl) detailEl.textContent = detail || '';
+    const copyBtn = byId('faultCopy');
+    if (copyBtn) copyBtn.textContent = 'Copy details';
+    const faultEl = byId('fault');
+    if (faultEl) faultEl.hidden = false;
+  } catch {
+    /* never throw from fault path */
+  }
+}
+
 export class UI {
   constructor(settings, handlers) {
     this.settings = settings;
@@ -40,6 +65,8 @@ export class UI {
     this.fpsBox = this.$('fpsBox');
     this.joystick = this.$('joystick');
     this.loading = this.$('loading');
+    this.faultEl = this.$('fault');
+    this.isCoarse = matchMedia('(pointer: coarse)').matches;
 
     this.inputs = {};
     for (const key of Object.keys(DEFAULTS)) {
@@ -69,6 +96,7 @@ export class UI {
     this.actionBtn = this.$('actionBtn');
     this._hurry = false;
     this._action = null;
+    this._mode = 'walk';
     this._releaseJump = this._bindHold(this.jumpBtn, () => { handlers.onClimb?.(true); handlers.onJump?.(); }, () => handlers.onClimb?.(false));
     this._releaseDown = this._bindHold(this.downBtn, () => handlers.onDescend?.(true), () => handlers.onDescend?.(false));
     this.hurryBtn.addEventListener('pointerdown', (e) => {
@@ -80,7 +108,35 @@ export class UI {
       this._action?.run();
     });
     this.setMode('walk');
+    this.$('faultReload')?.addEventListener('click', () => location.reload());
+    const faultCopy = this.$('faultCopy');
+    if (faultCopy) {
+      faultCopy.addEventListener('click', () => {
+        const pre = this.$('faultDetail');
+        const text = pre?.textContent || '';
+        const flashBtn = (label) => {
+          faultCopy.textContent = label;
+          clearTimeout(this._copyTimer);
+          this._copyTimer = setTimeout(() => { faultCopy.textContent = 'Copy details'; }, 2000);
+        };
+        const selectFallback = () => {
+          if (!pre) return;
+          const range = document.createRange();
+          range.selectNodeContents(pre);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+          flashBtn('Selected');
+        };
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).then(() => flashBtn('Copied'), selectFallback);
+        } else {
+          selectFallback();
+        }
+      });
+    }
     window.addEventListener('keydown', (e) => {
+      if (this.faultEl && !this.faultEl.hidden) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
       if (e.code === 'KeyI') this.togglePanel();
       if (e.code === 'KeyR') handlers.onResetPos();
@@ -130,6 +186,7 @@ export class UI {
   }
 
   setMode(mode) {
+    this._mode = mode;
     this._releaseJump();
     this._releaseDown();
     const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly';
@@ -194,15 +251,24 @@ export class UI {
   }
 
   setProgress(p, text) {
-    this.$('loadingBar').style.width = `${Math.round(p * 100)}%`;
-    if (text) this.$('loadingText').textContent = text;
+    const bar = this.$('loadingBar');
+    if (bar) bar.style.width = `${Math.round(p * 100)}%`;
+    const sub = this.$('loadingText');
+    if (text && sub) sub.textContent = text;
   }
   finishLoading() {
+    if (!this.loading) return;
     this.loading.classList.add('done');
-    setTimeout(() => this.loading.remove(), 800);
+    const el = this.loading;
+    setTimeout(() => el.remove(), 800);
   }
-  fail(message) {
-    this.$('loadingText').textContent = message;
-    this.$('loadingBar').style.background = '#ff8d8d';
+  fault(title, detail, message) {
+    showFaultOverlay(title, detail, message);
+  }
+  clearFault() {
+    const faultEl = this.$?.('fault') || this.faultEl;
+    if (faultEl) faultEl.hidden = true;
+    this.setMode(this._mode || 'walk');
+    this.setAction(this._action);
   }
 }
