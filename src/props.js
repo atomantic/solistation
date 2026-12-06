@@ -187,3 +187,92 @@ export function pottedPlant(b, mats, x, y, z, { scale = 1, seed = 1, origin = nu
   b.add(crown, mats.plantLight, { angle: 35 });
   return bounds(x, y, z, 0.48 * s, 0.9 * s, 0.48 * s, 0, origin);
 }
+
+// Tiered hydroponics grow rack with UV light bars and stylised violet/emerald foliage.
+export function growRack(b, mats, x, y, z, { rotY = 0, w = 2.0, h = 2.2, d = 0.68, tiers = 3, seed = 1, origin = null } = {}) {
+  const m = propMatrix(x, y, z, rotY);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      b.box(0.08, h, 0.08, mats.frame, sx * (w / 2 - 0.04), h / 2, sz * (d / 2 - 0.04), { matrix: m });
+    }
+  }
+  const step = (h - 0.28) / tiers;
+  for (let i = 0; i < tiers; i++) {
+    const ty = 0.24 + i * step;
+    // Grow bed trough + soil
+    b.box(w - 0.08, 0.12, d - 0.08, mats.shipHullDark, 0, ty, 0, { matrix: m });
+    b.box(w - 0.18, 0.04, d - 0.18, mats.dark, 0, ty + 0.06, 0, { matrix: m, ink: false });
+    // Overhead UV grow-light strip
+    b.box(w - 0.22, 0.04, 0.09, mats.growLight, 0, ty + step - 0.08, 0, { matrix: m, ink: false });
+    // Lush foliage tufts along the trough
+    const tufts = Math.max(3, Math.floor(w / 0.45));
+    for (let k = 0; k < tufts; k++) {
+      const tx = -w / 2 + 0.28 + (k * (w - 0.56)) / Math.max(1, tufts - 1);
+      const tz = ((k + i + seed) % 2 - 0.5) * 0.14;
+      const mat = (k + i) % 3 === 0 ? mats.plantLight : (k + i) % 3 === 1 ? mats.plant : mats.mesa;
+      const cone = new THREE.ConeGeometry(0.14, 0.26 + ((k + i) % 2) * 0.08, 6);
+      cone.translate(tx, ty + 0.2, tz);
+      cone.applyMatrix4(m);
+      b.add(cone, mat, { angle: 40 });
+    }
+  }
+  return bounds(x, y, z, w, h, d, rotY, origin);
+}
+
+// Stenciled cargo crate rack with crystal-ore containers.
+export function crateRack(b, mats, x, y, z, { rotY = 0, w = 2.0, h = 2.25, d = 0.72, origin = null } = {}) {
+  const m = propMatrix(x, y, z, rotY);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      b.box(0.09, h, 0.09, mats.frame, sx * (w / 2 - 0.05), h / 2, sz * (d / 2 - 0.05), { matrix: m });
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    const sy = 0.16 + i * 0.72;
+    b.box(w - 0.06, 0.06, d - 0.06, mats.shipHullDark, 0, sy, 0, { matrix: m });
+    for (const side of [-0.48, 0.48]) {
+      const cw = w * 0.4;
+      b.box(cw, 0.48, d * 0.76, (i + (side > 0 ? 1 : 0)) % 2 === 0 ? mats.rust : mats.shipHull, side * (w * 0.52), sy + 0.28, 0, { matrix: m });
+      b.box(cw * 0.8, 0.07, d * 0.78, i === 1 ? mats.crystal : mats.stripes, side * (w * 0.52), sy + 0.3, 0, { matrix: m, ink: false });
+    }
+  }
+  return bounds(x, y, z, w, h, d, rotY, origin);
+}
+
+// EVA suit locker with hanging procedural pressure suit (built from boxes/cylinders).
+export function suitLocker(b, mats, x, y, z, { rotY = 0, accentMat = mats.shipTeal, origin = null } = {}) {
+  const m = propMatrix(x, y, z, rotY);
+  const w = 0.86, h = 2.15, d = 0.64;
+  // Open-front alcove frame
+  b.box(w, h, 0.08, mats.shipHullDark, 0, h / 2, -d / 2 + 0.04, { matrix: m });
+  b.box(0.07, h, d, mats.frame, -w / 2 + 0.035, h / 2, 0, { matrix: m });
+  b.box(0.07, h, d, mats.frame, w / 2 - 0.035, h / 2, 0, { matrix: m });
+  b.box(w, 0.1, d, mats.shipHullDark, 0, h - 0.05, 0, { matrix: m });
+  b.box(w - 0.14, 0.05, 0.06, accentMat, 0, h - 0.12, d / 2 - 0.04, { matrix: m, ink: false });
+  // Hanging EVA suit
+  b.cyl(0.16, 0.17, 0.28, 10, mats.suitWhite, 0, 1.72, -0.02, { matrix: m });
+  b.box(0.24, 0.16, 0.12, mats.suitVisor, 0, 1.73, 0.12, { matrix: m, ink: false }); // gold visor
+  b.box(0.42, 0.52, 0.24, mats.suitWhite, 0, 1.28, -0.02, { matrix: m }); // torso
+  b.box(0.26, 0.14, 0.08, accentMat, 0, 1.32, 0.12, { matrix: m, ink: false }); // chest pack
+  for (const sx of [-1, 1]) {
+    b.cyl(0.075, 0.065, 0.46, 8, mats.suitWhite, sx * 0.27, 1.24, 0, { matrix: m }); // arms
+    b.cyl(0.085, 0.075, 0.62, 8, mats.suitWhite, sx * 0.12, 0.68, 0, { matrix: m }); // legs
+    b.box(0.14, 0.12, 0.22, mats.shipHullDark, sx * 0.12, 0.32, 0.04, { matrix: m }); // boots
+  }
+  return bounds(x, y, z, w, h, d, rotY, origin);
+}
+
+// Life-support atmospheric scrubber & water-reclaim tower.
+export function scrubber(b, mats, x, y, z, { rotY = 0, origin = null } = {}) {
+  const m = propMatrix(x, y, z, rotY);
+  b.box(1.1, 0.24, 0.72, mats.shipHullDark, 0, 0.12, 0, { matrix: m });
+  for (const sx of [-0.28, 0.28]) {
+    b.cyl(0.22, 0.22, 1.9, 12, mats.shipHull, sx, 1.18, 0, { matrix: m });
+    b.cyl(0.24, 0.24, 0.14, 12, mats.shipTeal, sx, 1.7, 0, { matrix: m, ink: false });
+    b.cyl(0.24, 0.24, 0.14, 12, mats.frame, sx, 0.68, 0, { matrix: m, ink: false });
+  }
+  b.box(0.7, 0.26, 0.36, mats.panelDark, 0, 2.24, 0, { matrix: m });
+  b.box(0.14, 0.06, 0.06, mats.greenLamp, -0.2, 2.24, 0.2, { matrix: m, ink: false });
+  b.box(0.14, 0.06, 0.06, mats.crystalCyan, 0.2, 2.24, 0.2, { matrix: m, ink: false });
+  return bounds(x, y, z, 1.15, 2.4, 0.78, rotY, origin);
+}

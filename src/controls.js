@@ -46,6 +46,7 @@ export class Controls {
     this.outsideDist = 88;
     this.outsideIdle = 0;
     this.outsideSaved = null;
+    this.sitState = null;
     this.pinchPointers = new Map();
     this.pinchDist = null;
     this.cinT = 0;
@@ -91,7 +92,7 @@ export class Controls {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
     canvas.addEventListener('click', () => {
-      if (this.mode !== 'walk' || this.isTouch || this.locked) return;
+      if ((this.mode !== 'walk' && this.mode !== 'sit') || this.isTouch || this.locked) return;
       try {
         const p = canvas.requestPointerLock();
         if (p && typeof p.catch === 'function') p.catch(() => this._lockFailed());
@@ -185,7 +186,20 @@ export class Controls {
       if (this.mode === 'gaze') {
         e.preventDefault();
         this.gazeZoom = clamp(this.gazeZoom * Math.exp(-e.deltaY * 0.0012), 1, 2.6);
-      } else if (this.mode === 'outside') {
+      } else if (this.mode === 'sit' && this.sitState) {
+      const k = this.keys;
+      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
+        this.jumpQueued = false;
+        this.standUp();
+      } else {
+        cam.position.lerp(this.sitState.eyePos, 1 - Math.exp(-10 * dt));
+        this.yaw = this.sitState.baseYaw + this.sitState.lookYaw;
+        this.pitch = this.sitState.lookPitch;
+        cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+        cam.fov = this.fov;
+        this.moving = false;
+      }
+    } else if (this.mode === 'outside') {
         e.preventDefault();
         this.outsideDist = clamp(this.outsideDist * Math.exp(e.deltaY * 0.0012), OUTSIDE_MIN_DIST, OUTSIDE_MAX_DIST);
         this.outsideIdle = 0;
@@ -214,6 +228,11 @@ export class Controls {
       this.gazePitch = clamp(this.gazePitch - dy * sens, -0.45, 0.45);
       return;
     }
+    if (this.mode === 'sit' && this.sitState) {
+      this.sitState.lookYaw = clamp(this.sitState.lookYaw - dx * sens, -1.45, 1.45);
+      this.sitState.lookPitch = clamp(this.sitState.lookPitch - dy * sens, -0.75, 0.75);
+      return;
+    }
     this.yaw -= dx * sens;
     this.pitch = clamp(this.pitch - dy * sens, -1.45, 1.45);
   }
@@ -235,6 +254,14 @@ export class Controls {
     } else if (prev === 'outside') {
       this.outsideSaved = null;
     }
+    if (prev === 'sit' && mode === 'walk' && this.sitState) {
+      this.pos.copy(this.sitState.returnPos);
+      this.yaw = this.sitState.baseYaw + this.sitState.lookYaw;
+      this.pitch = this.sitState.lookPitch;
+      this.sitState = null;
+    } else if (prev === 'sit') {
+      this.sitState = null;
+    }
     this.mode = mode;
     this.vehicle = vehicle;
     this.lookDX = 0; this.lookDY = 0;
@@ -245,7 +272,7 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     if (vehicle?.cam) vehicle.cam.reset();
-    if (mode !== 'walk' && this.locked && document.exitPointerLock) document.exitPointerLock();
+    if (mode !== 'walk' && mode !== 'sit' && this.locked && document.exitPointerLock) document.exitPointerLock();
     if (mode === 'walk') this.vel.set(0, 0, 0);
     if (mode === 'gaze') { this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; }
     if (this.joy) { this.joy = null; this.onJoystick('hide'); }
@@ -265,6 +292,21 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     this.hurry = false;
+  }
+
+  sitAt(seatEyePos, baseYaw, returnPos = null) {
+    this.sitState = {
+      eyePos: seatEyePos.clone(),
+      baseYaw,
+      lookYaw: 0,
+      lookPitch: 0,
+      returnPos: (returnPos || this.pos).clone(),
+    };
+    this.setMode('sit');
+  }
+
+  standUp() {
+    if (this.mode === 'sit') this.setMode('walk');
   }
 
   teleport(pos, yaw, pitch = 0) {
@@ -311,11 +353,16 @@ export class Controls {
     let best = null;
     let blocker = null;
     for (const s of this.allowed) {
-      if (vehicle && (s.frame || s.indoor)) continue;
+      if (vehicle && (s.frame || (s.indoor && !s.vehicleFloor))) continue;
       if (!Controls.inRegion(s, x, z)) continue;
       const [lx, lz] = Controls.toLocal(s, x, z);
       const base = s.frame ? s.frame.position.y : 0;
       const h = base + (typeof s.y === 'function' ? s.y(lx, lz) : (s.y || 0));
+      if (vehicle) {
+        if (s.vehicleFloor && checkHeight && Math.abs(h - near) > 80) continue;
+        if (s.vehicleFloor && !checkHeight && h > 100) continue;
+        return h;
+      }
       if (!checkHeight) return h;
       if (h > near + 0.7 && h < near + 2.0) {
         if (blocker === null || h < blocker) blocker = h;
@@ -389,7 +436,20 @@ export class Controls {
       if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
         this.vehicle.update(0, { keys: new Set(), lookDX: 0, lookDY: 0, jump: false }, cam);
         this.pos.copy(this.vehicle.group.position);
-      } else if (this.mode === 'outside') {
+      } else if (this.mode === 'sit' && this.sitState) {
+      const k = this.keys;
+      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
+        this.jumpQueued = false;
+        this.standUp();
+      } else {
+        cam.position.lerp(this.sitState.eyePos, 1 - Math.exp(-10 * dt));
+        this.yaw = this.sitState.baseYaw + this.sitState.lookYaw;
+        this.pitch = this.sitState.lookPitch;
+        cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+        cam.fov = this.fov;
+        this.moving = false;
+      }
+    } else if (this.mode === 'outside') {
         this._placeOutsideCam(cam);
       } else if (this.mode === 'walk') {
         cam.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
@@ -478,6 +538,19 @@ export class Controls {
       cam.position.set(this.pos.x, this.pos.y + this.eye + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
       cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
       cam.fov = this.fov;
+    } else if (this.mode === 'sit' && this.sitState) {
+      const k = this.keys;
+      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
+        this.jumpQueued = false;
+        this.standUp();
+      } else {
+        cam.position.lerp(this.sitState.eyePos, 1 - Math.exp(-10 * dt));
+        this.yaw = this.sitState.baseYaw + this.sitState.lookYaw;
+        this.pitch = this.sitState.lookPitch;
+        cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+        cam.fov = this.fov;
+        this.moving = false;
+      }
     } else if (this.mode === 'outside') {
       this.jumpQueued = false;
       this.outsideIdle += dt;

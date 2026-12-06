@@ -1,0 +1,733 @@
+import * as THREE from 'three';
+import { clamp, damp, lerp } from './util.js';
+import { moteTexture } from './textures.js';
+import { ORBIT } from './starship.js';
+
+// Living world layer: autonomous drones, 4-mode interactive Pod Hologram,
+// animated Mining Camp extractor, cosmic planetary ring & twin moon, drifting
+// toon clouds, shooting stars, orbital telemetry gates, rover dust puffs, and
+// animated scan/mist effects.
+
+function buildDroneMesh(mats, accentMat) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 1), mats.shipHull);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.045, 8, 24), mats.shipHullDark);
+  ring.rotation.x = Math.PI / 2;
+  const eyeSocket = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.08, 12), mats.screenBody);
+  eyeSocket.rotation.x = Math.PI / 2;
+  eyeSocket.position.set(0, 0.02, 0.28);
+  const eye = new THREE.Mesh(new THREE.CircleGeometry(0.11, 14), accentMat);
+  eye.position.set(0, 0.02, 0.33);
+  eye.layers.set(1);
+
+  const finL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.26), mats.rust);
+  finL.position.set(-0.36, 0.04, -0.05);
+  const finR = finL.clone();
+  finR.position.x = 0.36;
+
+  // Soft downward scanner cone
+  const coneGeo = new THREE.ConeGeometry(0.55, 1.5, 12, 1, true);
+  coneGeo.translate(0, -0.85, 0);
+  const cone = new THREE.Mesh(coneGeo, mats.scanBeam);
+  cone.layers.set(1);
+  cone.visible = false;
+
+  const ink = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry, 25), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  ink.layers.set(1);
+  body.add(ink);
+
+  g.add(body, ring, eyeSocket, eye, finL, finR, cone);
+  g.userData = { ring, eye, cone, greetT: 0, baseYaw: 0 };
+  return g;
+}
+
+// Build 4 switchable 3D holographic models for the Observation Pod holo table.
+export function buildInteractiveHolo(podHoloGroup, r) {
+  // Mode 0: Keep the existing mesa topography inside sub-group 0
+  const modes = [];
+  const mode0 = new THREE.Group();
+  while (podHoloGroup.children.length) mode0.add(podHoloGroup.children[0]);
+  modes.push(mode0);
+
+  const holoMat = new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: 0.45, depthWrite: false });
+  const holoWire = new THREE.MeshBasicMaterial({ color: 0xc8fff2, wireframe: true, transparent: true, opacity: 0.55 });
+  const holoPink = new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.7, depthWrite: false });
+
+  // Mode 1: Serath Orbital System (planet + ring + orbiting Shearwater dot)
+  const mode1 = new THREE.Group();
+  const pGeo = new THREE.SphereGeometry(0.42, 16, 12);
+  const planet = new THREE.Mesh(pGeo, holoMat);
+  planet.position.y = 0.55;
+  const pWire = new THREE.Mesh(pGeo, holoWire);
+  pWire.position.y = 0.55;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.015, 6, 36), holoPink);
+  ring.rotation.x = Math.PI / 2 - 0.35;
+  ring.position.y = 0.55;
+  const shipDot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.07), holoPink);
+  shipDot.position.set(0.74, 0.72, 0);
+  mode1.add(planet, pWire, ring, shipDot);
+  mode1.userData.shipDot = shipDot;
+  modes.push(mode1);
+
+  // Mode 2: Ibis-7 Shuttle Wireframe Schematic
+  const mode2 = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 0.36), holoWire);
+  hull.position.y = 0.5;
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.38, 4), holoWire);
+  nose.rotation.z = -Math.PI / 2;
+  nose.position.set(0.65, 0.48, 0);
+  const wings = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 1.1), holoMat);
+  wings.position.set(0.18, 0.52, 0);
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.04), holoPink);
+  fin.position.set(-0.34, 0.72, 0);
+  mode2.add(hull, nose, wings, fin);
+  modes.push(mode2);
+
+  // Mode 3: Resonant Crystal Lattice
+  const mode3 = new THREE.Group();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const rad = i === 0 ? 0 : 0.38;
+    const h = i === 0 ? 0.85 : 0.42 + (i % 3) * 0.14;
+    const cg = new THREE.ConeGeometry(0.11, h, 6);
+    const cm = new THREE.Mesh(cg, i % 2 === 0 ? holoPink : holoMat);
+    cm.position.set(Math.cos(a) * rad, h / 2 + 0.08, Math.sin(a) * rad);
+    cm.rotation.z = (i === 0 ? 0 : Math.cos(a) * 0.25);
+    cm.rotation.x = (i === 0 ? 0 : Math.sin(a) * 0.25);
+    const cw = new THREE.Mesh(cg, holoWire);
+    cw.position.copy(cm.position);
+    cw.rotation.copy(cm.rotation);
+    mode3.add(cm, cw);
+  }
+  modes.push(mode3);
+
+  const NAMES = [
+    'SERATH MESA TOPOGRAPHY',
+    'SERATH ORBITAL TELEMETRY',
+    'IBIS-7 SHUTTLE SCHEMATIC',
+    'CRYSTAL HARMONIC LATTICE',
+  ];
+
+  modes.forEach((m, idx) => {
+    m.visible = idx === 0;
+    m.traverse((o) => o.layers.set(1));
+    podHoloGroup.add(m);
+  });
+
+  let activeIndex = 0;
+  return {
+    get name() { return NAMES[activeIndex]; },
+    cycle() {
+      modes[activeIndex].visible = false;
+      activeIndex = (activeIndex + 1) % modes.length;
+      modes[activeIndex].visible = true;
+      return NAMES[activeIndex];
+    },
+    update(t) {
+      if (activeIndex === 1 && mode1.userData.shipDot) {
+        const a = t * 1.4;
+        mode1.userData.shipDot.position.set(Math.cos(a) * 0.74, 0.55 + Math.sin(a) * 0.24, Math.sin(a) * 0.74);
+        mode1.userData.shipDot.rotation.y = -a;
+      }
+    },
+  };
+}
+
+// Build cosmic sky vistas added directly to skyRig (Serath planetary ring, twin crescent moon,
+// drifting toon cloud wisps, and occasional shooting stars).
+export function buildCosmicSky(skyRig, r) {
+  const surfaceVista = new THREE.Group();
+
+  // Painterly planetary ring arching gracefully high across Serath's lilac sky
+  const ringGeo = new THREE.RingGeometry(460, 565, 64, 1, 0, Math.PI * 1.15);
+  const ringMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+    uniforms: {
+      uOpacity: { value: 0.34 },
+      uColorA: { value: new THREE.Color(0xf6d8f7) },
+      uColorB: { value: new THREE.Color(0x9bc4f6) },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying float vRad;
+      void main() {
+        vUv = uv;
+        vRad = length(position.xy);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uOpacity;
+      uniform vec3 uColorA, uColorB;
+      varying float vRad;
+      void main() {
+        float t = clamp((vRad - 460.0) / 105.0, 0.0, 1.0);
+        float bands = step(0.18, fract(t * 6.0)) * (1.0 - smoothstep(0.85, 1.0, t)) * smoothstep(0.0, 0.12, t);
+        float gap = 1.0 - (smoothstep(0.45, 0.48, t) - smoothstep(0.55, 0.58, t));
+        vec3 col = mix(uColorA, uColorB, t);
+        gl_FragColor = vec4(col, bands * gap * uOpacity);
+      }`,
+  });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.set(40, -140, -240);
+  ring.rotation.set(1.18, 0.32, 0.25);
+  ring.layers.set(1);
+  ring.frustumCulled = false;
+  ring.renderOrder = -2;
+  surfaceVista.add(ring);
+
+  // Twin companion moon high in the western sky with cel-shaded crescent shader
+  const moonMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uSunDir: { value: new THREE.Vector3(0.14, 0.25, -0.95).normalize() },
+      uAlpha: { value: 0.85 },
+    },
+    vertexShader: `
+      varying vec3 vN;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uSunDir;
+      uniform float uAlpha;
+      varying vec3 vN;
+      void main() {
+        float d = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, d) * 0.6 + step(0.45, d) * 0.4;
+        vec3 col = mix(vec3(0.38, 0.31, 0.52), vec3(0.95, 0.88, 0.99), lit);
+        gl_FragColor = vec4(col, mix(0.28, uAlpha, lit));
+      }`,
+  });
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(48, 24, 16), moonMat);
+  moon.position.set(-410, 310, -680);
+  moon.layers.set(1);
+  moon.frustumCulled = false;
+  moon.renderOrder = -2;
+  surfaceVista.add(moon);
+
+  // Soft cel-shaded high cloud wisps drifting slowly above the mesas
+  const clouds = new THREE.Group();
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf4e8fa, transparent: true, opacity: 0.26, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + r.range(-0.15, 0.15);
+    const dist = r.range(520, 760);
+    const y = r.range(95, 220);
+    const cg = new THREE.PlaneGeometry(r.range(110, 240), r.range(14, 30));
+    const cm = new THREE.Mesh(cg, cloudMat);
+    cm.position.set(Math.cos(a) * dist, y, Math.sin(a) * dist);
+    cm.lookAt(0, y * 0.6, 0);
+    cm.layers.set(1);
+    cm.renderOrder = -2;
+    clouds.add(cm);
+  }
+  surfaceVista.add(clouds);
+
+  // Shooting star streak (periodically arcs across high sky / space!)
+  const meteorGeo = new THREE.PlaneGeometry(42, 1.4);
+  const meteorMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const meteor = new THREE.Mesh(meteorGeo, meteorMat);
+  meteor.layers.set(1);
+  meteor.renderOrder = -1;
+  skyRig.add(meteor);
+
+  skyRig.add(surfaceVista);
+
+  let meteorState = { timer: 4, active: false, age: 0, dur: 1.1, start: new THREE.Vector3(), dir: new THREE.Vector3() };
+
+  return {
+    update(dt, t, spaceMix, sunHeight) {
+      clouds.rotation.y = t * 0.004;
+      cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
+      ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
+      moonMat.uniforms.uAlpha.value = lerp(0.95, 0.72, sunHeight);
+      surfaceVista.visible = spaceMix < 0.98;
+
+      // Occasional shooting star (especially magical in twilight or orbit)
+      if (!meteorState.active) {
+        meteorState.timer -= dt;
+        if (meteorState.timer <= 0) {
+          meteorState.active = true;
+          meteorState.age = 0;
+          meteorState.dur = 0.85 + Math.random() * 0.55;
+          const az = Math.random() * Math.PI * 2;
+          const el = 0.28 + Math.random() * 0.45;
+          const rad = 760;
+          meteorState.start.set(Math.cos(az) * Math.cos(el) * rad, Math.sin(el) * rad, Math.sin(az) * Math.cos(el) * rad);
+          meteorState.dir.set(-Math.sin(az) * 260, -90 - Math.random() * 70, Math.cos(az) * 260);
+        }
+      } else {
+        meteorState.age += dt;
+        const u = meteorState.age / meteorState.dur;
+        if (u >= 1) {
+          meteorState.active = false;
+          meteorMat.opacity = 0;
+          meteorState.timer = 6 + Math.random() * 11;
+        } else {
+          meteor.position.copy(meteorState.start).addScaledVector(meteorState.dir, u);
+          meteor.lookAt(0, 0, 0);
+          const visBoost = Math.max(spaceMix, 1 - sunHeight * 0.85);
+          meteorMat.opacity = Math.sin(u * Math.PI) * clamp(0.35 + visBoost * 0.65, 0.25, 1.0);
+        }
+      }
+    },
+  };
+}
+
+// 6 luminous holographic Orbital Telemetry Gates rising through the asteroid belt toward the Shearwater!
+export function buildOrbitalGates(scene, mats) {
+  const group = new THREE.Group();
+  const gates = [];
+  const coords = [
+    [10, 560, -110],
+    [120, 740, -210],
+    [210, 960, -280],
+    [130, 1280, -170],
+    [40, 1780, -60],
+    [0, 2420, 20],
+  ];
+
+  const ringGeo = new THREE.TorusGeometry(22, 0.85, 8, 32);
+  const innerGeo = new THREE.TorusGeometry(19.5, 0.35, 6, 32);
+  for (let i = 0; i < coords.length; i++) {
+    const [x, y, z] = coords[i];
+    const g = new THREE.Group();
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: 0.72, fog: false });
+    const innerMat = new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.55, fog: false });
+    const outer = new THREE.Mesh(ringGeo, ringMat);
+    const inner = new THREE.Mesh(innerGeo, innerMat);
+    outer.layers.set(1);
+    inner.layers.set(1);
+    g.add(outer, inner);
+    g.position.set(x, y, z);
+    // Tilt slightly along ascent path
+    g.rotation.set(Math.PI * 0.38, i * 0.45, 0);
+    group.add(g);
+    gates.push({
+      index: i,
+      group: g,
+      pos: g.position,
+      outerMat: ringMat,
+      innerMat,
+      passed: false,
+      flash: 0,
+      cooldown: 0,
+    });
+  }
+  scene.add(group);
+  return { group, gates };
+}
+
+// Complete Living World manager: drones, mining extractor, dust puffs, crystal motes,
+// brewing props, orbital gates, and kinetic animations.
+export class LivingWorld {
+  constructor(scene, { mats, outside, pod, starship, skyRig, rng: r }) {
+    this.scene = scene;
+    this.mats = mats;
+    this.outside = outside;
+    this.starship = starship;
+
+    // 1. Cosmic sky (ring, moon, clouds, meteors)
+    this.cosmicSky = buildCosmicSky(skyRig, r);
+
+    // 2. Interactive 4-mode Pod Hologram
+    this.podHolo = buildInteractiveHolo(pod.holo, r);
+
+    // 3. Orbital Telemetry Gates leading up to the Shearwater
+    this.orbitalGates = buildOrbitalGates(scene, mats);
+
+    // 4. Three Autonomous Drones
+    this.surfaceGroup = new THREE.Group();
+    scene.add(this.surfaceGroup);
+    this.aboardGroup = new THREE.Group();
+    starship.interior.add(this.aboardGroup);
+
+    // PIP-1: Observation Bay helper drone
+    const pip = buildDroneMesh(mats, mats.crystalCyan);
+    pip.position.set(-2.5, 2.35, 1.5);
+    this.surfaceGroup.add(pip);
+
+    // TERN-2: Apron Scout Drone patrolling around landing pad & rover
+    const tern = buildDroneMesh(mats, mats.amberLamp);
+    tern.position.set(-4, 0.8, -22);
+    tern.userData.cone.visible = true;
+    this.surfaceGroup.add(tern);
+
+    // GULL-3: Shearwater Main Spine / Concourse drone (ship-local coords)
+    const gull = buildDroneMesh(mats, mats.greenLamp);
+    gull.position.set(4.5, 2.35, 0);
+    this.aboardGroup.add(gull);
+
+    this.drones = [
+      { id: 'pip', name: 'PIP-1', mesh: pip, realm: 'surface', greetT: 0, worldPos: new THREE.Vector3() },
+      { id: 'tern', name: 'TERN-2', mesh: tern, realm: 'surface', greetT: 0, worldPos: new THREE.Vector3() },
+      { id: 'gull', name: 'GULL-3', mesh: gull, realm: 'aboard', greetT: 0, worldPos: new THREE.Vector3() },
+    ];
+
+    // 5. Animated Mining Camp Deep-Core Extractor
+    this.miningActive = false;
+    const camp = outside.camp;
+    const drillGroup = new THREE.Group();
+    drillGroup.position.set(camp.x, camp.y, camp.z);
+    // Spinning auger shaft inside the tower
+    const auger = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.12, 8.5, 8), mats.rust);
+    auger.position.y = 6.0;
+    const laser = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.45, 7.5, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    laser.position.y = 3.8;
+    laser.layers.set(1);
+    laser.visible = false;
+    // Moving ore chunks gliding up the conveyor
+    const oreBlocks = [];
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), i % 2 === 0 ? mats.crystal : mats.crystalCyan);
+      m.layers.set(1);
+      drillGroup.add(m);
+      oreBlocks.push(m);
+    }
+    drillGroup.add(auger, laser);
+    this.surfaceGroup.add(drillGroup);
+    this.miningRig = { group: drillGroup, auger, laser, oreBlocks, phase: 0 };
+
+    // 6. Floating Crystal Shimmer Motes over Serath crystal clusters
+    const cList = outside.crystals || [];
+    const sparkCount = cList.length * 4;
+    const sparkPos = new Float32Array(sparkCount * 3);
+    this._sparkBase = [];
+    for (let i = 0; i < cList.length; i++) {
+      const c = cList[i];
+      for (let k = 0; k < 4; k++) {
+        const idx = i * 4 + k;
+        const bx = c.x + (r.next() - 0.5) * 2.6;
+        const by = c.y + 1.0 + r.next() * 2.4;
+        const bz = c.z + (r.next() - 0.5) * 2.6;
+        sparkPos[idx * 3] = bx;
+        sparkPos[idx * 3 + 1] = by;
+        sparkPos[idx * 3 + 2] = bz;
+        this._sparkBase.push(bx, by, bz);
+      }
+    }
+    const sparkGeo = new THREE.BufferGeometry();
+    sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+    this.crystalSparks = new THREE.Points(
+      sparkGeo,
+      new THREE.PointsMaterial({ color: 0xffc6f4, size: 0.22, map: moteTexture(), transparent: true, opacity: 0.72, depthWrite: false, alphaTest: 0.02 }),
+    );
+    this.crystalSparks.layers.set(1);
+    this.crystalSparks.frustumCulled = false;
+    this.surfaceGroup.add(this.crystalSparks);
+
+    // 7. Rover Wheel Dust Puff Pool (lightweight pooled spheres)
+    this.dustPuffs = [];
+    const puffGeo = new THREE.IcosahedronGeometry(0.42, 0);
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Mesh(
+        puffGeo,
+        new THREE.MeshBasicMaterial({ color: 0xe6d6f2, transparent: true, opacity: 0, depthWrite: false }),
+      );
+      m.layers.set(1);
+      m.visible = false;
+      this.surfaceGroup.add(m);
+      this.dustPuffs.push({ mesh: m, age: 99, dur: 0.75, vel: new THREE.Vector3() });
+    }
+    this._dustIdx = 0;
+    this._dustTimer = 0;
+
+    // 8. Wardroom Steaming Coffee Mug (appears when player brews Serath Roast!)
+    this.coffeeMug = new THREE.Group();
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.11, 10), mats.shipTeal);
+    cup.position.y = 0.055;
+    const steam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.02, 0.28, 8, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    steam.position.y = 0.22;
+    steam.layers.set(1);
+    this.coffeeMug.add(cup, steam);
+    this.coffeeMug.position.set(7.64, 0.94, -2.45);
+    this.coffeeMug.visible = false;
+    this.aboardGroup.add(this.coffeeMug);
+    this._coffeeSteam = steam;
+
+    // 9. Survey Lab Assay Scanner Bar & Medbay Bioscan Holo-Curtain
+    this.assayBeam = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.04, 0.55),
+      new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0.55, depthWrite: false }),
+    );
+    this.assayBeam.position.set(17.0, 1.35, -3.65);
+    this.assayBeam.layers.set(1);
+    this.assayBeam.visible = false;
+    this.aboardGroup.add(this.assayBeam);
+    this.assayTimer = 0;
+
+    this.bioscanBeam = new THREE.Mesh(
+      new THREE.BoxGeometry(0.96, 0.65, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0x7fe3c8, transparent: true, opacity: 0.42, depthWrite: false }),
+    );
+    this.bioscanBeam.position.set(8.15, 0.95, 3.55);
+    this.bioscanBeam.layers.set(1);
+    this.bioscanBeam.visible = false;
+    this.aboardGroup.add(this.bioscanBeam);
+    this.bioscanTimer = 0;
+
+    // 10. Hydroponics Botanical Mist Cloud (Lower Deck Hydroponics)
+    const mistCount = 60;
+    const mistPos = new Float32Array(mistCount * 3);
+    this._mistBase = [];
+    for (let i = 0; i < mistCount; i++) {
+      const mx = 13.8 + r.next() * 5.2;
+      const my = -4.3 + r.next() * 2.6;
+      const mz = -3.6 + r.next() * 2.1;
+      mistPos[i * 3] = mx;
+      mistPos[i * 3 + 1] = my;
+      mistPos[i * 3 + 2] = mz;
+      this._mistBase.push(mx, my, mz);
+    }
+    const mistGeo = new THREE.BufferGeometry();
+    mistGeo.setAttribute('position', new THREE.BufferAttribute(mistPos, 3));
+    this.hydroMist = new THREE.Points(
+      mistGeo,
+      new THREE.PointsMaterial({ color: 0xc2ffe8, size: 0.22, map: moteTexture(), transparent: true, opacity: 0.22, depthWrite: false, alphaTest: 0.02 }),
+    );
+    this.hydroMist.layers.set(1);
+    this.hydroMist.frustumCulled = false;
+    this.aboardGroup.add(this.hydroMist);
+    this.mistTimer = 0;
+  }
+
+  greetDrone(id, playerPos) {
+    const d = this.drones.find((x) => x.id === id);
+    if (!d) return;
+    d.greetT = 2.0;
+    const localPlayer = d.realm === 'aboard'
+      ? new THREE.Vector3(playerPos.x - ORBIT.x, playerPos.y - ORBIT.y, playerPos.z - ORBIT.z)
+      : playerPos;
+    d.mesh.userData.greetYaw = Math.atan2(localPlayer.x - d.mesh.position.x, localPlayer.z - d.mesh.position.z);
+  }
+
+  toggleMining() {
+    this.miningActive = !this.miningActive;
+    this.miningRig.laser.visible = this.miningActive;
+    return this.miningActive;
+  }
+
+  spawnCoffee() {
+    this.coffeeMug.visible = true;
+  }
+
+  triggerAssay() {
+    this.assayTimer = 4.2;
+    this.assayBeam.visible = true;
+  }
+
+  triggerBioscan() {
+    this.bioscanTimer = 4.0;
+    this.bioscanBeam.visible = true;
+  }
+
+  triggerHydroMist() {
+    this.mistTimer = 8.0;
+  }
+
+  spawnRoverDust(rover) {
+    const p = this.dustPuffs[this._dustIdx];
+    this._dustIdx = (this._dustIdx + 1) % this.dustPuffs.length;
+    const f = rover.forward;
+    const side = (this._dustIdx % 2 === 0 ? 1 : -1) * 0.95;
+    p.mesh.position.set(
+      rover.x - f.x * 1.5 - f.z * side,
+      rover.group.position.y - 0.3,
+      rover.z - f.z * 1.5 + f.x * side,
+    );
+    p.mesh.scale.setScalar(0.5);
+    p.mesh.visible = true;
+    p.age = 0;
+    p.vel.set(-f.x * 1.5 + (Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 0.8, -f.z * 1.5 + (Math.random() - 0.5) * 1.2);
+  }
+
+  update(dt, t, { aboard, spaceMix, sunHeight, rover, shuttle, visibleZones, onGatePass }) {
+    this.surfaceGroup.visible = !aboard;
+    this.orbitalGates.group.visible = !aboard || spaceMix > 0.4;
+
+    // 1. Cosmic sky
+    this.cosmicSky.update(dt, t, spaceMix, sunHeight);
+
+    // 2. Pod hologram animation
+    if (!aboard) this.podHolo.update(t);
+
+    // 3. Rotating comm / survey dishes
+    if (this.outside.dishPivot && !aboard) {
+      this.outside.dishPivot.rotation.y = Math.sin(t * 0.25) * 0.65;
+    }
+    if (this.starship.dishPivot) {
+      this.starship.dishPivot.rotation.y = t * 0.35;
+    }
+
+    // 4. Drones
+    for (const d of this.drones) {
+      const m = d.mesh;
+      const active = (d.realm === 'aboard') === aboard;
+      if (!active) continue;
+
+      if (d.id === 'pip') {
+        const px = Math.sin(t * 0.32) * 4.4;
+        const pz = Math.sin(t * 0.64) * 2.8 + 0.8;
+        const py = 2.35 + Math.sin(t * 2.1) * 0.16;
+        if (d.greetT <= 0) {
+          const vx = Math.cos(t * 0.32) * 4.4 * 0.32;
+          const vz = Math.cos(t * 0.64) * 2.8 * 0.64;
+          m.position.set(px, py, pz);
+          m.rotation.y = Math.atan2(vx, vz);
+        } else {
+          m.position.y = py + Math.sin(d.greetT * 10) * 0.12;
+        }
+        d.worldPos.copy(m.position);
+      } else if (d.id === 'tern') {
+        const ang = t * 0.18;
+        const tx = -4 + Math.cos(ang) * 16;
+        const tz = -26 + Math.sin(ang) * 13;
+        const ty = 1.4 + Math.sin(t * 1.7) * 0.35;
+        if (d.greetT <= 0) {
+          m.position.set(tx, ty, tz);
+          m.rotation.y = Math.atan2(-Math.sin(ang) * 16, Math.cos(ang) * 13);
+        } else {
+          m.position.y = ty + Math.sin(d.greetT * 10) * 0.15;
+        }
+        d.worldPos.copy(m.position);
+      } else if (d.id === 'gull') {
+        const u = 0.5 + 0.5 * Math.sin(t * 0.16);
+        const gx = lerp(-2.5, 18.2, u);
+        const gz = Math.sin(t * 0.7) * 0.38;
+        const gy = 2.35 + Math.sin(t * 2.3) * 0.14;
+        const show = !visibleZones || visibleZones.has('concourse') || visibleZones.has('spineAft') || visibleZones.has('spineFore');
+        m.visible = show;
+        if (d.greetT <= 0) {
+          m.position.set(gx, gy, gz);
+          m.rotation.y = Math.cos(t * 0.16) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+        } else {
+          m.position.y = gy + Math.sin(d.greetT * 10) * 0.12;
+        }
+        d.worldPos.set(ORBIT.x + m.position.x, ORBIT.y + m.position.y, ORBIT.z + m.position.z);
+      }
+
+      if (d.greetT > 0) {
+        d.greetT = Math.max(0, d.greetT - dt);
+        const targetYaw = (m.userData.greetYaw ?? 0) + (d.greetT > 1.2 ? (2.0 - d.greetT) * Math.PI * 2.5 : 0);
+        m.rotation.y = damp(m.rotation.y, targetYaw, 10, dt);
+      }
+      m.userData.ring.rotation.z = t * (d.greetT > 0 ? 5.5 : 1.4);
+    }
+
+    // 5. Surface kinetics (Mining Camp, Crystal Sparks, Rover Dust)
+    if (!aboard) {
+      if (this.miningActive) {
+        this.miningRig.phase += dt;
+        this.miningRig.auger.rotation.y += dt * 4.5;
+        const s = 0.8 + 0.3 * Math.sin(t * 14);
+        this.miningRig.laser.scale.set(s, 1, s);
+      }
+      // Ore chunks on conveyor (move when mining active)
+      for (let i = 0; i < this.miningRig.oreBlocks.length; i++) {
+        const u = ((this.miningRig.phase * 0.22 + i * 0.25) % 1);
+        const m = this.miningRig.oreBlocks[i];
+        m.position.set(lerp(0.8, 10.6, u), lerp(1.0, 5.1, u), lerp(2.6, 10.4, u));
+        m.rotation.y = t * 0.9 + i;
+      }
+
+      // Shimmering crystal sparks (brighter in twilight!)
+      const sp = this.crystalSparks.geometry.attributes.position;
+      for (let i = 0; i < sp.count; i++) {
+        const bx = this._sparkBase[i * 3];
+        const by = this._sparkBase[i * 3 + 1];
+        const bz = this._sparkBase[i * 3 + 2];
+        const rise = ((t * 0.45 + i * 0.37) % 1);
+        sp.setXYZ(i, bx + Math.sin(t * 1.2 + i) * 0.22, by + rise * 2.2, bz + Math.cos(t * 1.1 + i) * 0.22);
+      }
+      sp.needsUpdate = true;
+      this.crystalSparks.material.opacity = lerp(0.95, 0.55, sunHeight);
+
+      // Rover dust puffs
+      if (rover && Math.abs(rover.speed) > 3.5) {
+        this._dustTimer -= dt;
+        if (this._dustTimer <= 0) {
+          this.spawnRoverDust(rover);
+          this._dustTimer = clamp(0.16 - Math.abs(rover.speed) * 0.004, 0.05, 0.16);
+        }
+      }
+      for (const p of this.dustPuffs) {
+        if (!p.mesh.visible) continue;
+        p.age += dt;
+        const u = p.age / p.dur;
+        if (u >= 1) { p.mesh.visible = false; continue; }
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.mesh.scale.setScalar(0.5 + u * 1.6);
+        p.mesh.material.opacity = (1 - u) * 0.45;
+      }
+    }
+
+    // 6. Aboard animated effects (Coffee steam, Assay beam, Bioscan, Hydro Mist)
+    if (aboard) {
+      if (this.coffeeMug.visible) {
+        this._coffeeSteam.position.y = 0.2 + Math.sin(t * 3.5) * 0.03;
+        this._coffeeSteam.rotation.y = t * 1.2;
+        this.coffeeMug.visible = !visibleZones || visibleZones.has('wardroom');
+      }
+      if (this.assayTimer > 0) {
+        this.assayTimer = Math.max(0, this.assayTimer - dt);
+        this.assayBeam.visible = (!visibleZones || visibleZones.has('surveyLab')) && this.assayTimer > 0;
+        this.assayBeam.position.y = 0.96 + (0.5 + 0.5 * Math.sin(t * 4.5)) * 0.65;
+      }
+      if (this.bioscanTimer > 0) {
+        this.bioscanTimer = Math.max(0, this.bioscanTimer - dt);
+        this.bioscanBeam.visible = (!visibleZones || visibleZones.has('medbay')) && this.bioscanTimer > 0;
+        this.bioscanBeam.position.z = 3.55 + Math.sin(t * 2.8) * 0.85;
+      }
+      const hydroVis = !visibleZones || visibleZones.has('hydroponics');
+      this.hydroMist.visible = hydroVis;
+      if (hydroVis) {
+        if (this.mistTimer > 0) this.mistTimer = Math.max(0, this.mistTimer - dt);
+        const mp = this.hydroMist.geometry.attributes.position;
+        const spd = this.mistTimer > 0 ? 0.65 : 0.18;
+        for (let i = 0; i < mp.count; i++) {
+          const bx = this._mistBase[i * 3];
+          const by = this._mistBase[i * 3 + 1];
+          const bz = this._mistBase[i * 3 + 2];
+          mp.setXYZ(i, bx + Math.sin(t * spd + i) * 0.25, by + Math.sin(t * spd * 1.3 + i * 2) * 0.2, bz + Math.cos(t * spd + i) * 0.2);
+        }
+        mp.needsUpdate = true;
+        this.hydroMist.material.opacity = damp(this.hydroMist.material.opacity, this.mistTimer > 0 ? 0.72 : 0.2, 3, dt);
+      }
+    }
+
+    // 7. Orbital Telemetry Gates (check shuttle pass-through!)
+    for (const gate of this.orbitalGates.gates) {
+      gate.group.rotation.z += dt * (gate.passed ? 0.9 : 0.35);
+      if (gate.cooldown > 0) gate.cooldown = Math.max(0, gate.cooldown - dt);
+      if (gate.flash > 0) {
+        gate.flash = Math.max(0, gate.flash - dt);
+        const sc = 1 + gate.flash * 0.35;
+        gate.group.scale.setScalar(sc);
+      } else {
+        gate.group.scale.setScalar(1);
+      }
+      if (shuttle && !shuttle.landed && gate.cooldown <= 0) {
+        const d = shuttle.group.position.distanceTo(gate.pos);
+        if (d < 24) {
+          gate.passed = true;
+          gate.flash = 1.0;
+          gate.cooldown = 4.0;
+          gate.outerMat.color.setHex(0x6cff8a);
+          gate.innerMat.color.setHex(0x8ef4ff);
+          onGatePass?.(gate);
+        }
+      }
+    }
+  }
+}

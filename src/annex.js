@@ -7,7 +7,7 @@ import { wallFrame, screen, decorateWall, transitPad } from './greebles.js';
 const R = 6.5, H = 5.0, N = 12, T = 0.4;
 export const POD = { R, H, N, cx: HALL.x0 - R - 0.2, cz: (HALL.z0 + HALL.z1) / 2 };
 
-export function buildPod(scene, { builder: b, mats, rng: r, lights = scene }) {
+export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, screens = null }) {
   const { cx, cz } = POD;
   const obstacles = [];
   const seg = (Math.PI * 2) / N;
@@ -107,7 +107,12 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene }) {
   const padAngle = -Math.PI / 3;
   const px = cx + Math.cos(padAngle) * 3.6;
   const pz = cz + Math.sin(padAngle) * 3.6;
-  const ped = transitPad(b, mats, px, pz, padAngle, { ringMat: mats.crystalCyan, accentMat: mats.panelDark, screenVariant: 2 });
+  const ped = transitPad(b, mats, px, pz, padAngle, {
+    ringMat: mats.crystalCyan,
+    accentMat: mats.panelDark,
+    screenVariant: 2,
+    screenMat: screens?.transit?.material || null,
+  });
   obstacles.push({ x: ped.x, z: ped.z, r: 0.45 });
 
   for (const dx of [-2.6, 2.6]) {

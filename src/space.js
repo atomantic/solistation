@@ -51,17 +51,27 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
     arm.position.set(s * 8, 0, 0);
     relay.add(arm);
   }
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mats.redLamp);
+  const lampMat = mats.redLamp.clone();
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), lampMat);
   lamp.position.y = 7;
   relay.add(lamp);
+  const beaconRing = new THREE.Mesh(
+    new THREE.TorusGeometry(6.5, 0.25, 6, 24),
+    new THREE.MeshBasicMaterial({ color: 0xff6a6a, transparent: true, opacity: 0.45, fog: false }),
+  );
+  beaconRing.rotation.x = Math.PI / 2;
+  beaconRing.layers.set(1);
+  relay.add(beaconRing);
   relay.position.set(260, floor + 220, -340);
   relay.rotation.set(0.4, 0.3, 0.2);
   relay.userData.r = 18;
   relay.userData.spin = new THREE.Vector3(0.02, 0.05, 0);
+  relay.userData.lampMat = lampMat;
+  relay.userData.beaconRing = beaconRing;
   group.add(relay);
   asteroids.push(relay);
   scene.add(group);
-  return { group, asteroids };
+  return { group, asteroids, relay };
 }
 
 // Stars that live inside the sky rig so they follow the camera.
@@ -202,5 +212,6 @@ export function buildOrbitBackdrop(r = makeRng(73)) {
   planet.renderOrder = -1;
   group.add(planet);
   group.userData.uSunDir = uniforms.uSunDir;
+  group.userData.planet = planet;
   return group;
 }

@@ -47,7 +47,25 @@ export function buildRover(scene, mats, at) {
     group.add(w);
     wheels.push(w);
   }
+  // Toggleable volumetric twin headlight beams + warm pool (L key while driving)
+  const headlights = new THREE.Group();
+  const beamGeo = new THREE.ConeGeometry(2.4, 14, 12, 1, true);
+  beamGeo.rotateZ(Math.PI / 2);
+  beamGeo.translate(7.0, 0, 0);
+  for (const z of [-0.65, 0.65]) {
+    const beam = new THREE.Mesh(beamGeo, mats.beam);
+    beam.position.set(1.85, 1.0, z);
+    beam.rotation.z = -0.1;
+    beam.layers.set(1);
+    headlights.add(beam);
+  }
+  const headLight = new THREE.PointLight(0xfff1d2, 26, 26, 1.8);
+  headLight.position.set(5.5, 1.4, 0);
+  headlights.add(headLight);
+  headlights.visible = false;
+  group.add(headlights);
+
   group.position.copy(at);
   const obstacle = { x0: -2.1, x1: 2.1, z0: -1.5, z1: 1.5, frame: group };
-  return { group, wheels, obstacle };
+  return { group, wheels, obstacle, headlights };
 }

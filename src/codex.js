@@ -1,0 +1,256 @@
+// Field Survey Codex, original world lore, discovery persistence, and waypoint tracker.
+
+const CODEX_KEY = 'solistation-codex-v1';
+
+export const CRYSTAL_TYPES = [
+  {
+    id: 'lilac-quartz',
+    name: 'Serath Lilac Quartz',
+    band: '412 Hz · Piezo-Violet',
+    note: 'Crystalline lattice resonates faintly in Serath twilight wind. Primary ore processed at Mining Camp 04.',
+  },
+  {
+    id: 'cyan-beryl',
+    name: 'Harmonic Cyan Beryl',
+    band: '528 Hz · Coherent-Teal',
+    note: 'Naturally phase-locked silicate prisms. Used aboard the Shearwater to stabilize the harmonic drive core.',
+  },
+  {
+    id: 'rose-selenite',
+    name: 'Mesa Rose Selenite',
+    band: '349 Hz · Sub-Acoustic',
+    note: 'Forms along wind-carved mesa basins; emits faint bioluminescence when solar elevation drops below 12 degrees.',
+  },
+  {
+    id: 'indigo-fulgurite',
+    name: 'Atmospheric Fulgurite',
+    band: '659 Hz · Ion-Glass',
+    note: 'Vitrified sand tubes fused by upper-atmosphere violet discharges. Retains magnetic charge for decades.',
+  },
+  {
+    id: 'singing-spire',
+    name: 'Resonant Choir Spire',
+    band: '784 Hz · Tri-Harmonic',
+    note: 'Rare triple-axis crystal cluster whose acoustic overtones were first detected from orbit by relay KSO-R4.',
+  },
+];
+
+export const CREW_LOGS = {
+  cabin1: {
+    id: 'cabin1',
+    author: 'Cmdr. H. Okafor',
+    role: 'Mission Commander · Cabin 1',
+    title: 'Sol 114 — Station Keeping',
+    body: 'Kestrel Outpost reports clear skies and steady dust drift across the northern mesas. Keep the Ibis-7 topped off on the Flight Deck or surface pad; orbital transit pads are calibrated, though half the crew still prefers flying the approach manually through the belt.',
+  },
+  cabin2: {
+    id: 'cabin2',
+    author: 'Dr. S. Vane',
+    role: 'Lead Xenogeologist · Cabin 2',
+    title: 'Sol 118 — The Singing Crystals',
+    body: 'Every time Serath slips into twilight, the crystal fields hum in sympathetic fifths. Bring fresh scans back to the Survey Lab assay arch — the harmonic spectrum matches the carrier wave recorded on the derelict KSO-R4 relay before it drifted out of geosync.',
+  },
+  cabin3: {
+    id: 'cabin3',
+    author: 'Ch. Eng. M. Lindqvist',
+    role: 'Chief Engineer · Cabin 3',
+    title: 'Sol 121 — Core Containment Notes',
+    body: 'Replaced the port coolant manifold on Deck 02. The Harmonic Drive Core purrs like a sleeping cat at Cruise, and you can watch the whole column through the Concourse aft viewport now. Please do not leave it on Overdrive overnight — the deck plates hum through my bunk.',
+  },
+  cabin4: {
+    id: 'cabin4',
+    author: 'Pilot R. Tenzin',
+    role: 'Ibis-7 Flight Lead · Cabin 4',
+    title: 'Sol 124 — Belt Corridor Markers',
+    body: 'Dropped six glowing telemetry gates along the ascent lane through the asteroid belt up to the Shearwater. Line up the Flight Deck approach chevrons below 30 m/s and let the docking autopilot catch you — smoothest landing in the sector. Also: PIP-1 in the bay likes it when you say hello.',
+  },
+  relay: {
+    id: 'relay',
+    author: 'KSO-R4 Black Box',
+    role: 'Orbital Telemetry Relay · Belt Sector',
+    title: 'Recovered Burst Transmission',
+    body: 'ARCHIVE 04-OMEGA // AUTOMATIC SURVEY BEACON // Deep-mantle piezo-crystal cavity detected beneath Kestrel basin. Resonance peaks during low-sun passes. Signal handed off to orbital tender SHEARWATER (KSO-1). Welcome back, pilot.',
+  },
+};
+
+export const ZONE_TITLES = {
+  bay: { title: 'OBSERVATION BAY', sub: 'Kestrel Outpost · Serath Surface' },
+  hallway: { title: 'ACCESS CORRIDOR', sub: 'Kestrel Outpost · West Wing' },
+  pod: { title: 'OBSERVATION POD', sub: 'Kestrel Outpost · Orbital Transit' },
+  airlock: { title: 'AIRLOCK VESTIBULE', sub: 'Kestrel Outpost · Surface Egress' },
+  outdoors: { title: 'SERATH FRONTIER', sub: 'Kestrel Apron & Violet Plains' },
+  miningCamp: { title: 'MINING CAMP 04', sub: 'Serath Deep-Core Extraction Site' },
+  cabin: { title: 'IBIS-7 CABIN', sub: 'Orbital Utility Lander' },
+  cockpit: { title: 'IBIS-7 FLIGHT DECK', sub: 'Orbital Utility Lander' },
+  space: { title: 'SERATH ORBITAL BELT', sub: 'Exosphere · Microgravity' },
+  concourse: { title: 'ARRIVAL CONCOURSE', sub: 'Shearwater KSO-1 · Deck 01' },
+  spineAft: { title: 'MAIN SPINE · AFT', sub: 'Shearwater KSO-1 · Deck 01' },
+  spineFore: { title: 'MAIN SPINE · FORE', sub: 'Shearwater KSO-1 · Deck 01' },
+  wardroom: { title: 'WARDROOM & GALLEY', sub: 'Shearwater KSO-1 · Deck 01 Port' },
+  surveyLab: { title: 'SURVEY LAB', sub: 'Shearwater KSO-1 · Deck 01 Port' },
+  medbay: { title: 'MEDBAY', sub: 'Shearwater KSO-1 · Deck 01 Starboard' },
+  stairwell: { title: 'STAIRWELL HEAD', sub: 'Shearwater KSO-1 · Deck 01 -> 02' },
+  quarters: { title: 'CREW QUARTERS', sub: 'Shearwater KSO-1 · Deck 01 Starboard' },
+  cabin1: { title: 'CABIN 1 · CMDR. OKAFOR', sub: 'Shearwater KSO-1 · Crew Quarters' },
+  cabin2: { title: 'CABIN 2 · DR. VANE', sub: 'Shearwater KSO-1 · Crew Quarters' },
+  cabin3: { title: 'CABIN 3 · CH. ENG. LINDQVIST', sub: 'Shearwater KSO-1 · Crew Quarters' },
+  cabin4: { title: 'CABIN 4 · PILOT TENZIN', sub: 'Shearwater KSO-1 · Crew Quarters' },
+  bridge: { title: 'COMMAND BRIDGE', sub: 'Shearwater KSO-1 · Forward Canopy' },
+  stairLower: { title: 'STAIRWELL LANDING', sub: 'Shearwater KSO-1 · Deck 02' },
+  lowerSpine: { title: 'LOWER UTILITY SPINE', sub: 'Shearwater KSO-1 · Deck 02' },
+  engineering: { title: 'ENGINEERING · DRIVE CORE', sub: 'Shearwater KSO-1 · Deck 02 Aft' },
+  hangar: { title: 'HANGAR PREP BAY', sub: 'Shearwater KSO-1 · Deck 02 Ventral' },
+  flightDeck: { title: 'ORBITAL FLIGHT DECK', sub: 'Shearwater KSO-1 · Starboard Cradle' },
+  cargoHold: { title: 'CARGO HOLD', sub: 'Shearwater KSO-1 · Deck 02 Port' },
+  hydroponics: { title: 'HYDROPONICS BAY', sub: 'Shearwater KSO-1 · Deck 02 Port' },
+  evaBay: { title: 'LIFE SUPPORT & EVA', sub: 'Shearwater KSO-1 · Deck 02 Starboard' },
+};
+
+export const MILESTONES = {
+  liftoff: { title: 'Atmospheric Ascent', desc: 'Lifted off from Serath in the Ibis-7 shuttle.' },
+  orbit: { title: 'Into the Belt', desc: 'Crossed the Karman line into Serath orbit.' },
+  relay: { title: 'Signal Recovered', desc: 'Downloaded the black-box telemetry from derelict relay KSO-R4.' },
+  dock: { title: 'Orbital Docking', desc: 'Flew the Ibis-7 to orbit and docked at the Shearwater Flight Deck.' },
+  mining: { title: 'Deep Core Online', desc: 'Activated the Mining Camp 04 extractor rig.' },
+  drone: { title: 'Friendly Signal', desc: 'Greeted one of Kestrel Outpost\'s autonomous drones.' },
+  assay: { title: 'Harmonic Assay', desc: 'Analyzed a Serath crystal specimen in the Shearwater Survey Lab.' },
+  overdrive: { title: 'Harmonic Resonance', desc: 'Modulated the Shearwater Drive Core on Deck 02.' },
+};
+
+export class Codex {
+  constructor() {
+    this.zones = new Set();
+    this.crystals = new Set(); // crystal indices scanned
+    this.crystalTypes = new Set(); // type ids discovered
+    this.logs = new Set(); // crew/relay log ids read
+    this.milestones = new Set(); // milestone keys
+    this.gates = new Set(); // orbital gate indices flown through
+    this.lastCrystal = null;
+    this.pinnedWaypoint = null;
+    this.onNotify = () => {};
+    this.onChange = () => {};
+    this._load();
+  }
+
+  _load() {
+    try {
+      const raw = localStorage.getItem(CODEX_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (Array.isArray(d.zones)) d.zones.forEach((v) => this.zones.add(v));
+      if (Array.isArray(d.crystals)) d.crystals.forEach((v) => this.crystals.add(v));
+      if (Array.isArray(d.crystalTypes)) d.crystalTypes.forEach((v) => this.crystalTypes.add(v));
+      if (Array.isArray(d.logs)) d.logs.forEach((v) => this.logs.add(v));
+      if (Array.isArray(d.milestones)) d.milestones.forEach((v) => this.milestones.add(v));
+      if (Array.isArray(d.gates)) d.gates.forEach((v) => this.gates.add(v));
+      if (d.lastCrystal) this.lastCrystal = d.lastCrystal;
+    } catch { /* ignore storage errors */ }
+  }
+
+  _save() {
+    try {
+      localStorage.setItem(CODEX_KEY, JSON.stringify({
+        zones: [...this.zones],
+        crystals: [...this.crystals],
+        crystalTypes: [...this.crystalTypes],
+        logs: [...this.logs],
+        milestones: [...this.milestones],
+        gates: [...this.gates],
+        lastCrystal: this.lastCrystal,
+      }));
+    } catch { /* ignore */ }
+  }
+
+  reset() {
+    this.zones.clear();
+    this.crystals.clear();
+    this.crystalTypes.clear();
+    this.logs.clear();
+    this.milestones.clear();
+    this.gates.clear();
+    this.lastCrystal = null;
+    this.pinnedWaypoint = null;
+    try { localStorage.removeItem(CODEX_KEY); } catch { /* ignore */ }
+    this.onChange();
+  }
+
+  visitZone(zoneId) {
+    if (!zoneId || this.zones.has(zoneId)) return false;
+    this.zones.add(zoneId);
+    this._save();
+    this.onChange();
+    return true;
+  }
+
+  scanCrystal(index, typeIndex) {
+    const type = CRYSTAL_TYPES[typeIndex % CRYSTAL_TYPES.length];
+    const isNewCluster = !this.crystals.has(index);
+    const isNewType = !this.crystalTypes.has(type.id);
+    this.crystals.add(index);
+    this.crystalTypes.add(type.id);
+    this.lastCrystal = type;
+    this._save();
+    if (isNewType) {
+      this.onNotify('NEW SPECIMEN CATALOGUED', `${type.name} · ${type.band}`);
+    } else if (isNewCluster) {
+      this.onNotify('CRYSTAL RESONANCE LOGGED', `${type.name} (#${this.crystals.size} scanned)`);
+    }
+    this.onChange();
+    return { type, isNewCluster, isNewType };
+  }
+
+  unlockLog(id) {
+    const entry = CREW_LOGS[id];
+    if (!entry) return null;
+    const isNew = !this.logs.has(id);
+    if (isNew) {
+      this.logs.add(id);
+      this._save();
+      this.onNotify('LOG RECOVERED', `${entry.title} — ${entry.author}`);
+      this.onChange();
+    }
+    return { entry, isNew };
+  }
+
+  unlockMilestone(key) {
+    const m = MILESTONES[key];
+    if (!m || this.milestones.has(key)) return false;
+    this.milestones.add(key);
+    this._save();
+    this.onNotify('SURVEY MILESTONE', m.title);
+    this.onChange();
+    return true;
+  }
+
+  passGate(idx) {
+    const isNew = !this.gates.has(idx);
+    this.gates.add(idx);
+    this._save();
+    if (isNew) {
+      this.onNotify('TELEMETRY GATE LOGGED', `Belt Gate ${idx + 1} · ${this.gates.size}/6 passed`);
+      this.onChange();
+    }
+    return isNew;
+  }
+
+  summary() {
+    const totalZones = Object.keys(ZONE_TITLES).length;
+    const score = this.zones.size + this.crystalTypes.size + this.logs.size + this.milestones.size + this.gates.size;
+    const maxScore = totalZones + CRYSTAL_TYPES.length + Object.keys(CREW_LOGS).length + Object.keys(MILESTONES).length + 6;
+    return {
+      zones: this.zones.size,
+      totalZones,
+      crystals: this.crystals.size,
+      crystalTypes: this.crystalTypes.size,
+      totalCrystalTypes: CRYSTAL_TYPES.length,
+      logs: this.logs.size,
+      totalLogs: Object.keys(CREW_LOGS).length,
+      milestones: this.milestones.size,
+      totalMilestones: Object.keys(MILESTONES).length,
+      gates: this.gates.size,
+      totalGates: 6,
+      score,
+      maxScore,
+    };
+  }
+}

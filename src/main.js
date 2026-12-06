@@ -9,12 +9,16 @@ import { buildShip } from './ship.js';
 import { buildRover } from './rover.js';
 import { buildOutside, groundHeight, PAD } from './outside.js';
 import { buildSpace, buildStars, buildOrbitBackdrop } from './space.js';
-import { buildStarship, ORBIT, ZONES } from './starship.js';
+import { buildStarship, ORBIT, DECK, ZONES } from './starship.js';
 import { Rover, Shuttle } from './vehicles.js';
 import { ToonPost } from './post.js';
 import { Controls } from './controls.js';
 import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings, showFaultOverlay } from './ui.js';
 import { Sound } from './audio.js';
+import { Codex, ZONE_TITLES, CREW_LOGS } from './codex.js';
+import { ScreenManager, createWorldScreens } from './screens.js';
+import { Interactables } from './interact.js';
+import { LivingWorld } from './life.js';
 
 const canvas = document.getElementById('scene');
 const settings = loadSettings();
@@ -27,13 +31,16 @@ const ABOARD_AT = 2000;
 const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
+let codex, screenMgr, screens, interactables, life;
 let roomGroup, hallGroup, propsGroup, stationLights;
 let rover, shuttle, exhaust = [];
-let fade = null, lastPad = null;
+let fade = null, lastPad = null, lastDockReady = false;
+let lastZoneId = null;
 let stage = 'init';
 let rafId = 0;
 let faulted = false;
 let contextLost = false;
+let dayPhase = 0;
 const userSet = new Set();
 
 function progress(p, label) {
@@ -110,8 +117,6 @@ const CINEMATIC = [
   [3, 0, 6, 0.25 - Math.PI * 2, 0.04],
 ];
 
-// Thin strips around the station's outer walls and the outlying props, so the
-// insides stay free while the apron walk is blocked by the buildings.
 function stationExterior(hw, hd) {
   const o = [];
   o.push({ x0: -hw - 1.2, x1: AIRLOCK.x0, z0: -hd - 1.4, z1: -hd + 0.2 });
@@ -125,7 +130,6 @@ function stationExterior(hw, hd) {
   o.push({ x: POD.cx, z: POD.cz, rIn: POD.R + 0.1, rOut: POD.R + 1.5, except: { x0: HALL.x0 - 2.5, x1: HALL.x0 + 2.8, z0: HALL.z0 - 0.2, z1: HALL.z1 + 0.2 } });
   for (const [x, z, r] of [[-22, -22, 5.3], [20, -26, 4.4], [-46, 12, 6.0], [17, -13, 1.6], [20, -11, 1.6], [23, -13, 1.6], [-12.5, -13, 0.4], [11, -14.5, 0.4], [-40, -12, 0.4], [12, -16, 1.2]]) o.push({ x, z, r });
   o.push({ x0: -33.6, x1: -26.4, z0: -2.8, z1: -1.2 });
-  // vehicles may not drive through the doors or up the airlock ramp
   o.push({ x0: AIRLOCK.x0 - 0.6, x1: AIRLOCK.x1 + 0.6, z0: AIRLOCK.rampEnd - 1, z1: -hd + 0.4, vehicleOnly: true });
   o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z0 - 0.4, z1: HALL.z1 + 0.4, vehicleOnly: true });
   return o;
@@ -134,7 +138,7 @@ function stationExterior(hw, hd) {
 function activePad() {
   if (!controls || controls.mode !== 'walk' || fade) return null;
   if (controls.pos.y > ABOARD_AT && starship) {
-    if (Math.hypot(controls.pos.x - starship.pad.x, controls.pos.z - starship.pad.z) <= starship.pad.r) return 'starship';
+    if (Math.abs(controls.pos.y - ORBIT.y) < 1.2 && Math.hypot(controls.pos.x - starship.pad.x, controls.pos.z - starship.pad.z) <= starship.pad.r) return 'starship';
   } else if (Math.abs(controls.pos.y) < 1.0 && pod) {
     if (Math.hypot(controls.pos.x - pod.pad.x, controls.pos.z - pod.pad.z) <= pod.pad.r) return 'pod';
   }
@@ -152,12 +156,14 @@ function setRealm(camY) {
   pod.holo.visible = surfaceVis;
   outside.group.visible = surfaceVis;
   roverParts.group.visible = surfaceVis;
-  ship.group.visible = surfaceVis;
   space.group.visible = surfaceVis;
+
+  const shuttleHigh = ship.group.position.y > ABOARD_AT;
+  ship.group.visible = controls?.mode === 'fly' || (aboard ? shuttleHigh : !shuttleHigh);
 
   orbitBackdrop.visible = aboard;
   starship.group.visible = camY > SPACE_AT;
-  starship.interior.visible = aboard && controls?.mode !== 'outside';
+  starship.interior.visible = aboard && controls?.mode !== 'outside' && controls?.mode !== 'fly';
 }
 
 function toggleOutsideView() {
@@ -173,24 +179,43 @@ function toggleOutsideView() {
   }
 }
 
+function applyStationMood(mood) {
+  if (!room?.bayLights) return;
+  const presets = {
+    standard: { color: 0xe3f1ff, power: 20, strip: 0xd8f6ff },
+    amber: { color: 0xffcf8a, power: 18, strip: 0xffe4a8 },
+    night: { color: 0xa488ff, power: 12, strip: 0x9988ff },
+  };
+  const p = presets[mood] || presets.standard;
+  for (const l of room.bayLights) {
+    l.color.setHex(p.color);
+    l.intensity = p.power;
+  }
+  mats.light.color.setHex(p.strip);
+  screenMgr?.markAllDirty();
+}
+
 function hintText() {
   if (!controls) return '';
   const m = controls.mode;
-  if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · JUMP or EXIT to get out' : 'W/S drive · A/D steer · Shift boost · drag to look around · E to get out';
+  if (m === 'sit') return 'Command Chair · drag or move mouse to look · WASD or E to stand up';
+  if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · PING radar · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
   if (m === 'fly') {
-    if (shuttle.landed) return isTouch ? 'JUMP to lift off · LEAVE to exit the pilot seat' : 'Space to lift off · F to leave the pilot seat';
-    return isTouch ? 'Left thumb to thrust and turn · right thumb to pitch · hold JUMP up · hold DOWN to descend' : 'W/S thrust · mouse pitches and turns · A/D turn · Space up · Shift down · V view · slow down and touch the ground to land';
+    if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
+    if (shuttle.landed) return isTouch ? 'JUMP to lift off · LEAVE to exit pilot seat' : (shuttle.docked ? 'Docked aboard Shearwater · Space to undock · F to disembark onto Flight Deck' : 'Space to lift off · F to leave the pilot seat');
+    if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
+    return isTouch ? 'Left thumb thrust · right thumb pitch · JUMP up · DOWN descend · PING scan' : 'W/S thrust · mouse pitch/turn · Space/Shift climb/descend · Q scan · L spotlight · V view · fly up to dock with Shearwater';
   }
   if (m === 'outside') return 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
   const pad = activePad();
-  if (pad === 'pod') return 'T to transit to the Shearwater';
-  if (pad === 'starship') return 'T to return to Kestrel Outpost';
-  if (isTouch) return 'Left thumb to walk · right thumb to look · JUMP to hop · HURRY to run';
-  if (controls.locked) return 'WASD to move · Space to jump · Shift to hurry · E near the rover to drive · F in the cockpit to fly · Esc to release the mouse';
-  if (controls.lockUnavailable) return 'Mouse capture unavailable · hold and drag to look · WASD to move · click to retry';
-  return 'Click the scene to explore · WASD + mouse · Esc to release';
+  if (pad === 'pod') return 'T to transit to the Shearwater · Tab for Field Survey Codex';
+  if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
+  if (isTouch) return 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
+  if (controls.locked) return 'WASD move · E interact / rover · Q radar pulse · F cockpit · Tab codex · P photo · Esc release';
+  if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q scan pulse · Tab codex';
+  return 'Click to explore · WASD + mouse · E interact · Q radar pulse · Tab survey codex';
 }
 
 function apply(key, value) {
@@ -198,8 +223,11 @@ function apply(key, value) {
   switch (key) {
     case 'mode':
       if (controls.mode === 'drive' || controls.mode === 'fly') leaveVehicle();
+      if (controls.mode === 'sit') controls.standUp();
       controls.setMode(value);
       break;
+    case 'stationMood': applyStationMood(value); break;
+    case 'dayCycle': break;
     case 'pace': controls.pace = value; break;
     case 'exposure': post.uniforms.uExposure.value = value; break;
     case 'sun': {
@@ -215,6 +243,7 @@ function apply(key, value) {
     case 'halftone': toon.uniforms.uHalftone.value = value; break;
     case 'grain': post.uniforms.uGrain.value = value; break;
     case 'volume': sound.setVolume(value); break;
+    case 'music': sound.setMusic(value); break;
     case 'muted': sound.setMuted(value); break;
     case 'fov': controls.fov = value; break;
     case 'resolution': resize(); break;
@@ -262,26 +291,75 @@ function enterRover() {
 function leaveVehicle() {
   if (controls.mode === 'drive') {
     const spot = rover.exitSpot();
-    spot.y = controls.floorAt(spot.x, spot.z, { vehicle: true }) ?? rover.group.position.y;
+    spot.y = controls.floorAt(spot.x, spot.z, { vehicle: true, near: rover.group.position.y }) ?? rover.group.position.y;
     rover.speed = 0;
     rover.throttle = 0;
     controls.setMode('walk');
     controls.teleport(spot, yawFacing(rover.forward), 0);
   } else if (controls.mode === 'fly') {
-    if (!shuttle.landed) { ui.flash('Land first: slow down and settle onto the ground'); return; }
+    if (shuttle.autopilot) return;
+    if (!shuttle.landed) { ui.flash('Land first: slow down and settle onto the pad or dock at the Shearwater'); return; }
     controls.setMode('walk');
     boardShip();
   }
   ui.setHint(hintText());
 }
+
 function toggleVehicle(kind) {
-  if (controls.mode === 'drive' || controls.mode === 'fly') { leaveVehicle(); return; }
+  if (controls.mode === 'sit') { controls.standUp(); return; }
+  if (controls.mode === 'drive') { leaveVehicle(); return; }
+  if (controls.mode === 'fly') {
+    if (kind === 'ship' && shuttle.inDockCorridor()) {
+      shuttle.startDock();
+      return;
+    }
+    leaveVehicle();
+    return;
+  }
   if (controls.mode !== 'walk') return;
   if (kind === 'rover') {
     const d = controls.pos.distanceTo(rover.group.position);
-    if (d < 5) enterRover(); else ui.flash('Walk up to the rover first (it is parked on the apron)');
+    if (d < 5 && controls.pos.y < ABOARD_AT) enterRover();
+    else ui.flash('Walk up to the rover first (it is parked on the apron)');
   } else if (kind === 'ship') {
-    if (inCockpit()) takeControls(); else ui.flash('Take a seat in the cockpit first');
+    if (inCockpit()) takeControls();
+    else ui.flash('Step into the Ibis-7 cockpit first');
+  }
+}
+
+function triggerRadarPulse() {
+  if (!controls || fade) return;
+  const aboard = camera.position.y > ABOARD_AT;
+  const isSpace = controls.mode === 'fly' && shuttle.space > 0.35;
+  sound.play('radar', { gain: 0.9 });
+
+  if (aboard && controls.mode !== 'fly') {
+    interactables.triggerPulse(controls.pos, { space: false });
+    ui.flash(`Deck scan: ${ZONE_TITLES[controls.zone]?.title || controls.zone}`);
+    return;
+  }
+
+  if (isSpace) {
+    interactables.triggerPulse(shuttle.group.position, { space: true });
+    const dShip = Math.round(shuttle.group.position.distanceTo(starship.docking.corridorCenter));
+    const dRelay = Math.round(shuttle.group.position.distanceTo(space.relay.position));
+    ui.flash(`Orbital pulse · Shearwater ${dShip} m · Relay KSO-R4 ${dRelay} m`);
+    return;
+  }
+
+  // On Serath: ping up to 6 nearest unscanned crystal clusters with temporary sky pillars!
+  const origin = controls.mode === 'drive' ? rover.group.position : controls.pos;
+  const unscanned = outside.crystals
+    .filter((c) => !codex.crystals.has(c.index))
+    .map((c) => ({ ...c, dist: Math.hypot(c.x - origin.x, c.z - origin.z) }))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, 6);
+
+  interactables.triggerPulse(origin, { space: false, pingTargets: unscanned });
+  if (unscanned.length) {
+    ui.flash(`Radar pulse · ${unscanned.length} crystal signatures marked · nearest ${Math.round(unscanned[0].dist)} m`);
+  } else {
+    ui.flash('Radar pulse · all Serath crystal signatures catalogued!');
   }
 }
 
@@ -294,36 +372,58 @@ function startFade(teleport) {
 
 export function actionFor() {
   if (!controls || fade) return null;
-  if (controls.mode === 'drive') return { label: 'EXIT', run: leaveVehicle };
-  if (controls.mode === 'fly') return shuttle.landed ? { label: 'LEAVE', run: leaveVehicle } : null;
+  if (controls.mode === 'sit') return { label: 'STAND', run: () => controls.standUp() };
+  if (controls.mode === 'drive') {
+    if (interactables?.active) return { label: interactables.active.action || 'SCAN', run: () => interactables.triggerActive() };
+    return { label: 'EXIT', run: leaveVehicle };
+  }
+  if (controls.mode === 'fly') {
+    if (shuttle.autopilot) return null;
+    if (shuttle.inDockCorridor()) return { label: 'DOCK', run: () => shuttle.startDock() };
+    if (interactables?.active) return { label: interactables.active.action || 'SCAN', run: () => interactables.triggerActive() };
+    return shuttle.landed ? { label: 'LEAVE', run: leaveVehicle } : null;
+  }
   if (controls.mode === 'outside') return { label: 'INSIDE', run: toggleOutsideView };
   if (controls.mode !== 'walk') return null;
+  if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
   const pad = activePad();
   if (pad === 'pod') return { label: 'TRANSIT', run: () => goTo('starship') };
   if (pad === 'starship') return { label: 'TRANSIT', run: () => goTo('podPad') };
-  if (controls.pos.distanceTo(rover.group.position) < 5) return { label: 'ENTER', run: () => toggleVehicle('rover') };
+  if (controls.pos.y < ABOARD_AT && controls.pos.distanceTo(rover.group.position) < 5) return { label: 'ENTER', run: () => toggleVehicle('rover') };
   if (inCockpit()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
   return null;
 }
 
 function goTo(dest) {
   if (fade) return;
+  if (controls.mode === 'sit') controls.standUp();
+  const shipIsAboard = ship.group.position.y > ABOARD_AT;
   if ((dest === 'starship' || dest === 'bay') && (controls.mode === 'drive' || controls.mode === 'fly')) {
-    ui.flash(controls.mode === 'drive' ? 'Leave the rover first' : 'Land and leave the pilot seat first');
-    return;
+    if (controls.mode === 'fly' && !shuttle.landed) {
+      ui.flash('Land or dock the shuttle first');
+      return;
+    }
+    leaveVehicle();
   }
   if (controls.mode === 'fly' && !shuttle.landed && dest !== 'fly') { ui.flash('Land the shuttle first'); return; }
   if (controls.mode === 'drive') { rover.speed = 0; rover.throttle = 0; }
 
   const aboard = controls.pos.y > ABOARD_AT;
-  const targetAboard = dest === 'starship';
+  const aboardDests = new Set(['starship', 'bridge', 'engineering', 'hydroponics', 'flightDeck']);
+  const targetAboard = aboardDests.has(dest) || ((dest === 'ship' || dest === 'fly') && shipIsAboard);
+
   const teleport = () => {
     if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
     settings.mode = 'walk';
     ui.sync();
     apply('mode', 'walk');
     const zc = (HALL.z0 + HALL.z1) / 2;
-    if (dest === 'starship') controls.teleport(starship.arrival.pos, starship.arrival.yaw, -0.55);
+    if (dest === 'starship') controls.teleport(starship.arrival.pos, starship.arrival.yaw, -0.4);
+    else if (dest === 'bridge') controls.teleport(new THREE.Vector3(ORBIT.x + 21.2, ORBIT.y, ORBIT.z), -Math.PI / 2, 0);
+    else if (dest === 'engineering') controls.teleport(new THREE.Vector3(ORBIT.x - 8.2, ORBIT.y + DECK.lower, ORBIT.z), Math.PI / 2, 0.12);
+    else if (dest === 'hydroponics') controls.teleport(new THREE.Vector3(ORBIT.x + 15.8, ORBIT.y + DECK.lower, ORBIT.z - 2.0), 0, 0);
+    else if (dest === 'flightDeck') controls.teleport(new THREE.Vector3(ORBIT.x - 1.0, ORBIT.y + DECK.lower, ORBIT.z + 5.6), Math.PI, 0);
+    else if (dest === 'camp') controls.teleport(new THREE.Vector3(outside.camp.x - 14, outside.camp.y + 0.2, outside.camp.z - 8), -Math.PI * 0.72, 0.08);
     else if (dest === 'hall') controls.teleport(new THREE.Vector3(-ROOM.W / 2 - 1.6, 0, zc), Math.PI / 2, 0);
     else if (dest === 'pod') controls.teleport(new THREE.Vector3(POD.cx + 3.2, 0, POD.cz), Math.PI / 2, 0.05);
     else if (dest === 'podPad') controls.teleport(new THREE.Vector3(pod.pad.x, 0, pod.pad.z), Math.atan2(pod.pad.x - POD.cx, pod.pad.z - POD.cz), 0);
@@ -339,12 +439,304 @@ function goTo(dest) {
   else teleport();
 }
 
+function getWaypoints() {
+  const pts = [
+    { id: 'outpost', label: 'KESTREL PAD', pos: new THREE.Vector3(PAD.x, PAD.top, PAD.z), kind: 'poi', realm: 'surface' },
+    { id: 'camp', label: 'CAMP 04', pos: new THREE.Vector3(outside.camp.x, outside.camp.y, outside.camp.z), kind: 'poi', realm: 'surface' },
+    { id: 'rover', label: 'ROVER', pos: rover.group.position, kind: 'poi', realm: 'surface' },
+    { id: 'shuttle', label: 'IBIS-7', pos: ship.group.position, kind: 'poi', realm: 'both' },
+    { id: 'relay', label: 'RELAY R4', pos: space.relay.position, kind: 'crystal', realm: 'space' },
+    { id: 'shearwater', label: 'SHEARWATER', pos: starship.docking.corridorCenter, kind: 'poi', realm: 'space' },
+  ];
+  // Add nearest unscanned crystal cluster on Serath
+  const ref = controls.mode === 'drive' ? rover.group.position : controls.pos;
+  let best = null, bestD = Infinity;
+  for (const c of outside.crystals) {
+    if (codex.crystals.has(c.index)) continue;
+    const d = Math.hypot(c.x - ref.x, c.z - ref.z);
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  if (best) {
+    pts.push({ id: 'crystal', label: `CRYSTAL ${Math.round(bestD)}m`, pos: new THREE.Vector3(best.x, best.y, best.z), kind: 'crystal', realm: 'surface' });
+  }
+  return pts;
+}
+
+function registerWorldInteractables() {
+  const hw = ROOM.W / 2, hd = ROOM.D / 2;
+
+  // 1. Bay Command Console -> Cycle Station Lighting Mood
+  interactables.add({
+    id: 'bayConsole',
+    pos: new THREE.Vector3(hw - 0.85, 1.3, -5.0),
+    radius: 1.2, maxDist: 4.0, realm: 'surface',
+    label: 'CYCLE STATION LIGHTING MOOD', action: 'MOOD',
+    onInteract: () => {
+      const order = ['standard', 'amber', 'night'];
+      const next = order[(order.indexOf(settings.stationMood) + 1) % order.length];
+      settings.stationMood = next;
+      ui.sync();
+      apply('stationMood', next);
+      sound.play('alert', { gain: 0.7 });
+      ui.showToast('STATION LIGHTING', `Outpost shifted to ${next.toUpperCase()} mode`);
+    },
+  });
+
+  // 2. Bay Sealed Bulkhead Hatch
+  interactables.add({
+    id: 'bayHatch',
+    pos: new THREE.Vector3(0, 1.7, hd - 0.35),
+    radius: 1.2, maxDist: 3.6, realm: 'surface',
+    label: 'INSPECT SEALED BULKHEAD', action: 'KNOCK',
+    onInteract: () => {
+      sound.play('knock', { gain: 0.9 });
+      ui.flash('Bulkhead sealed · Sub-level core storage pressurized');
+    },
+  });
+
+  // 3. Observation Pod Interactive Holo Table (4 switchable 3D models!)
+  interactables.add({
+    id: 'podHolo',
+    pos: new THREE.Vector3(POD.cx, 1.35, POD.cz),
+    radius: 1.4, maxDist: 4.2, realm: 'surface',
+    label: 'CYCLE HOLOGRAPHIC PROJECTION', action: 'HOLO',
+    onInteract: () => {
+      const name = life.podHolo.cycle();
+      sound.play('chime', { gain: 0.85, pitch: 1.1 });
+      ui.showToast('HOLOGRAPHIC TABLE', `Displaying: ${name}`);
+    },
+  });
+
+  // 4. Mining Camp 04 Deep-Core Extractor Toggle
+  interactables.add({
+    id: 'miningRig',
+    pos: new THREE.Vector3(outside.camp.x, outside.camp.y + 2.4, outside.camp.z),
+    radius: 3.4, maxDist: 16.0, realm: 'surface', modes: ['walk', 'drive'],
+    label: 'TOGGLE DEEP-CORE EXTRACTOR', action: 'RIG',
+    onInteract: () => {
+      const active = life.toggleMining();
+      sound.play('coreShift', { gain: 0.9, pitch: active ? 1.25 : 0.75 });
+      if (active) codex.unlockMilestone('mining');
+      screenMgr.markAllDirty();
+      ui.showToast('MINING CAMP 04', active ? 'Deep-core laser extractor ONLINE · ore conveyor moving' : 'Deep-core extractor placed on STANDBY');
+    },
+  });
+
+  // 5. All Serath Crystal Clusters (Interactive Field Sampling!)
+  for (const c of outside.crystals) {
+    interactables.add({
+      id: `crystal-${c.index}`,
+      pos: new THREE.Vector3(c.x, c.y + 1.4, c.z),
+      radius: 2.2, maxDist: 11.5, realm: 'surface', modes: ['walk', 'drive'],
+      get label() { return codex.crystals.has(c.index) ? 'RE-SCAN CRYSTAL RESONANCE' : 'SCAN CRYSTAL SPECIMEN'; },
+      action: 'SCAN',
+      onInteract: () => {
+        const res = codex.scanCrystal(c.index, c.typeIndex);
+        const pitch = 0.85 + (c.typeIndex % 5) * 0.12;
+        sound.play('scan', { gain: 0.85, pitch });
+        interactables.triggerScanBeam(new THREE.Vector3(c.x, c.y, c.z), c.isCyan ? 0x8ef4ff : 0xffa6e6);
+        screenMgr.markAllDirty();
+        if (!res.isNewType && !res.isNewCluster) {
+          ui.flash(`Harmonic signature confirmed: ${res.type.name} (${res.type.band})`);
+        }
+      },
+    });
+  }
+
+  // 6. Autonomous Drones (PIP-1, TERN-2, GULL-3)
+  for (const d of life.drones) {
+    interactables.add({
+      id: `drone-${d.id}`,
+      pos: () => d.worldPos,
+      radius: 1.2, maxDist: 6.5, realm: d.realm,
+      label: `GREET ${d.name} DRONE`, action: 'WAVE',
+      onInteract: () => {
+        life.greetDrone(d.id, controls.pos);
+        sound.play('drone', { at: d.worldPos, gain: 0.9 });
+        codex.unlockMilestone('drone');
+        ui.flash(`${d.name} chirps happily and tilts its optical ring at you!`);
+      },
+    });
+  }
+
+  // 7. Derelict Relay KSO-R4 in the Asteroid Belt (scannable while flying!)
+  interactables.add({
+    id: 'derelictRelay',
+    pos: () => space.relay.position,
+    radius: 36, maxDist: 110, minDot: 0.45, realm: 'surface', modes: ['fly'],
+    label: 'DOWNLOAD KSO-R4 BLACK-BOX TELEMETRY', action: 'LINK',
+    onInteract: () => {
+      sound.play('relay', { gain: 1.0 });
+      space.relay.userData.lampMat.color.setHex(0x8ef4ff);
+      space.relay.userData.beaconRing.material.color.setHex(0x8ef4ff);
+      codex.unlockLog('relay');
+      codex.unlockMilestone('relay');
+      screenMgr.markAllDirty();
+      ui.showToast('KSO-R4 SIGNAL RECOVERED', 'Black-box archive decoded — read full entry in Codex (Tab)');
+    },
+  });
+
+  // 8. Shearwater Bridge Command Chair (Sit down!)
+  interactables.add({
+    id: 'commandChair',
+    pos: new THREE.Vector3(ORBIT.x + 22.1, ORBIT.y + 1.1, ORBIT.z),
+    radius: 1.0, maxDist: 3.4, realm: 'aboard', zone: 'bridge',
+    label: 'TAKE COMMAND CHAIR', action: 'SIT',
+    onInteract: () => {
+      sound.play('chime', { gain: 0.55 });
+      controls.sitAt(
+        new THREE.Vector3(ORBIT.x + 22.25, ORBIT.y + 1.58, ORBIT.z),
+        -Math.PI / 2,
+        new THREE.Vector3(ORBIT.x + 21.1, ORBIT.y, ORBIT.z),
+      );
+      ui.setHint(hintText());
+    },
+  });
+
+  // 9. Shearwater Bridge Astrogation Table
+  interactables.add({
+    id: 'astrogation',
+    pos: new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 1.25, ORBIT.z),
+    radius: 1.2, maxDist: 3.6, realm: 'aboard', zone: 'bridge',
+    label: 'PULSE ORBITAL SURVEY PLOT', action: 'PLOT',
+    onInteract: () => {
+      sound.play('radar', { gain: 0.75 });
+      interactables.triggerScanBeam(new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 0.6, ORBIT.z), 0x8ef4ff);
+      screenMgr.markAllDirty();
+      const s = codex.summary();
+      ui.showToast('ASTROGATION SUMMARY', `Serath survey ${s.crystals} clusters · ${s.gates}/6 belt gates · Ibis-7 ${shuttle.docked ? 'DOCKED' : 'SURFACE'}`);
+    },
+  });
+
+  // 10. Wardroom Galley: Coffee Machine & Food Printer
+  interactables.add({
+    id: 'coffeeStation',
+    pos: new THREE.Vector3(ORBIT.x + 7.55, ORBIT.y + 1.15, ORBIT.z - 2.45),
+    radius: 0.9, maxDist: 3.2, realm: 'aboard', zone: 'wardroom',
+    label: 'BREW SERATH ROAST', action: 'BREW',
+    onInteract: () => {
+      life.spawnCoffee();
+      sound.play('coffee', { gain: 0.85 });
+      ui.showToast('WARDROOM GALLEY', 'Fresh steaming mug of Serath Roast poured on the counter');
+    },
+  });
+  interactables.add({
+    id: 'foodPrinter',
+    pos: new THREE.Vector3(ORBIT.x + 7.55, ORBIT.y + 1.2, ORBIT.z - 3.85),
+    radius: 0.9, maxDist: 3.2, realm: 'aboard', zone: 'wardroom',
+    label: 'PRINT VIOLET-ALGAE RATION', action: 'PRINT',
+    onInteract: () => {
+      sound.play('chime', { gain: 0.75, pitch: 0.9 });
+      ui.showToast('GALLEY PRINTER', 'Warm hydroponic violet-kale & citrus flatbread dispensed');
+    },
+  });
+
+  // 11. Survey Lab Assay Scanner Arch
+  interactables.add({
+    id: 'assayArch',
+    pos: new THREE.Vector3(ORBIT.x + 17.0, ORBIT.y + 1.25, ORBIT.z - 3.65),
+    radius: 1.2, maxDist: 3.8, realm: 'aboard', zone: 'surveyLab',
+    label: 'RUN HARMONIC CRYSTAL ASSAY', action: 'ASSAY',
+    onInteract: () => {
+      life.triggerAssay();
+      sound.play('assay', { gain: 0.85 });
+      codex.unlockMilestone('assay');
+      screenMgr.markAllDirty();
+      const sp = codex.lastCrystal;
+      ui.showToast('CRYSTAL ASSAY COMPLETE', sp ? `${sp.name}: ${sp.band}` : 'Baseline Lilac Quartz verified · scan outdoor clusters for new spectra!');
+    },
+  });
+
+  // 12. Medbay Overhead Bioscan Arch
+  interactables.add({
+    id: 'medBioscan',
+    pos: new THREE.Vector3(ORBIT.x + 8.15, ORBIT.y + 1.2, ORBIT.z + 3.55),
+    radius: 1.2, maxDist: 3.8, realm: 'aboard', zone: 'medbay',
+    label: 'ACTIVATE MEDBAY BIOSCAN', action: 'SCAN',
+    onInteract: () => {
+      life.triggerBioscan();
+      sound.play('bioscan', { gain: 0.8 });
+      screenMgr.markAllDirty();
+      ui.showToast('MEDBAY BIOSCAN', 'Vitals nominal · 0.72 G acclimation 100% · radiation clear');
+    },
+  });
+
+  // 13. Crew Cabins 1–4 Personal Log Terminals
+  const cabinZones = ['cabin1', 'cabin2', 'cabin3', 'cabin4'];
+  cabinZones.forEach((cid, i) => {
+    const z = ZONES.find((x) => x.id === cid);
+    interactables.add({
+      id: `log-${cid}`,
+      pos: new THREE.Vector3(ORBIT.x + z.bounds.x1 - 0.25, ORBIT.y + 1.32, ORBIT.z + z.bounds.z0 + 1.55),
+      radius: 0.9, maxDist: 3.2, realm: 'aboard', zone: cid,
+      label: `READ ${CREW_LOGS[cid].author.toUpperCase()} LOG`, action: 'READ',
+      onInteract: () => {
+        sound.play('chime', { gain: 0.8, pitch: 1.0 + i * 0.08 });
+        const { entry } = codex.unlockLog(cid);
+        ui.showToast(entry.title, `${entry.author}: "${entry.body.slice(0, 118)}…" (Full log in Tab Codex)`);
+      },
+    });
+  });
+
+  // 14. Engineering Harmonic Drive Core Console (Deck 02)
+  interactables.add({
+    id: 'driveCoreConsole',
+    pos: new THREE.Vector3(ORBIT.x - 9.4, ORBIT.y + DECK.lower + 1.15, ORBIT.z),
+    radius: 1.2, maxDist: 3.8, realm: 'aboard', zone: 'engineering',
+    label: 'MODULATE HARMONIC DRIVE CORE', action: 'CORE',
+    onInteract: () => {
+      const mode = starship.cycleCoreMode();
+      const pitch = mode === 'OVERDRIVE' ? 1.4 : mode === 'STANDBY' ? 0.7 : 1.0;
+      sound.play('coreShift', { gain: 0.95, pitch });
+      codex.unlockMilestone('overdrive');
+      screenMgr.markAllDirty();
+      ui.showToast('HARMONIC DRIVE CORE', `Containment field shifted to ${mode}`);
+    },
+  });
+
+  // 15. Hydroponics Botanical Mist System (Deck 02)
+  interactables.add({
+    id: 'hydroMist',
+    pos: new THREE.Vector3(ORBIT.x + 13.72, ORBIT.y + DECK.lower + 1.15, ORBIT.z - 2.95),
+    radius: 1.1, maxDist: 3.6, realm: 'aboard', zone: 'hydroponics',
+    label: 'ACTIVATE BOTANICAL MIST', action: 'MIST',
+    onInteract: () => {
+      life.triggerHydroMist();
+      sound.play('coffee', { gain: 0.75 });
+      screenMgr.markAllDirty();
+      ui.showToast('HYDROPONICS BAY', 'Nutrient mist sprayers engaged · humidity rising to 88%');
+    },
+  });
+
+  // 16. EVA Bay Airlock Hatch (Deck 02)
+  interactables.add({
+    id: 'evaHatch',
+    pos: new THREE.Vector3(ORBIT.x + 8.6, ORBIT.y + DECK.lower + 1.5, ORBIT.z + 3.7),
+    radius: 1.1, maxDist: 3.4, realm: 'aboard', zone: 'evaBay',
+    label: 'CHECK EVA HATCH VACUUM SEAL', action: 'SEAL',
+    onInteract: () => {
+      sound.play('knock', { gain: 0.8 });
+      ui.showToast('EVA AIRLOCK', 'Exterior vacuum 0.00 kPa · dual EVA suits charged & ready');
+    },
+  });
+}
+
 async function build() {
+  codex = new Codex();
   ui = new UI(settings, {
     onChange: (k, v) => { userSet.add(k); apply(k, v); },
     onGo: goTo,
     onOutside: toggleOutsideView,
+    onScanPulse: triggerRadarPulse,
     onHintExpire: () => ui.setHint(hintText()),
+    onCodexToggle: (open) => {
+      if (open) {
+        ui.renderCodex(codex, getWaypoints(), (wpId) => {
+          codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
+          ui.renderCodex(codex, getWaypoints());
+        });
+      }
+    },
     onJump: () => {
       if (controls.mode === 'drive') leaveVehicle();
       else controls.jump();
@@ -357,14 +749,19 @@ async function build() {
       if (fade) return;
       Object.assign(settings, DEFAULTS);
       clearSettings();
+      codex.reset();
       userSet.clear();
       ui.sync();
       if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
+      if (controls.mode === 'sit') controls.standUp();
       for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
       if (controls.pos.y > ABOARD_AT) goTo('bay');
       else controls.reset();
     },
   });
+
+  codex.onNotify = (kicker, body) => ui.showToast(kicker, body);
+  codex.onChange = () => ui.renderCodex(codex, controls ? getWaypoints() : []);
 
   progress(0.05, 'Warming up the renderer…');
   await nextFrame();
@@ -377,58 +774,65 @@ async function build() {
   camera = new THREE.PerspectiveCamera(settings.fov, 1, parseFloat(params.get('near')) || 0.1, 2600);
   camera.layers.enable(1);
 
-  progress(0.14, 'Mixing violet pigments…');
+  progress(0.14, 'Mixing violet pigments & live displays…');
   await nextFrame();
   toon = new Toon({ stock: params.get('stocktoon') === '1' });
   mats = createMaterials(toon);
+  screenMgr = new ScreenManager({ maxRedrawsPerSec: 4 });
+  screens = createWorldScreens(screenMgr, ZONES);
 
-  progress(0.26, 'Assembling the observation bay…');
+  progress(0.24, 'Assembling the observation bay…');
   await nextFrame();
   stationLights = new THREE.Group();
   scene.add(stationLights);
   const rb = new Builder();
-  room = buildRoom(scene, { builder: rb, mats, rng: rng(1337), lights: stationLights });
+  room = buildRoom(scene, { builder: rb, mats, rng: rng(1337), lights: stationLights, screens });
   roomGroup = rb.finish(scene);
 
-  progress(0.38, 'Running the hallway and pod…');
+  progress(0.35, 'Running the hallway and pod…');
   await nextFrame();
   const hb = new Builder();
   buildHallway(scene, { builder: hb, mats, rng: rng(99), lights: stationLights });
-  pod = buildPod(scene, { builder: hb, mats, rng: rng(777), lights: stationLights });
+  pod = buildPod(scene, { builder: hb, mats, rng: rng(777), lights: stationLights, screens });
   hallGroup = hb.finish(scene);
 
-  progress(0.5, 'Fuelling the shuttle and the rover…');
+  progress(0.46, 'Fuelling the Ibis-7 shuttle and rover…');
   await nextFrame();
-  ship = buildShip(scene, { builder: new Builder(), mats, rng: rng(2024) }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
+  ship = buildShip(scene, { builder: new Builder(), mats, rng: rng(2024), screens }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
   roverParts = buildRover(scene, mats, new THREE.Vector3(8, -2.25, -22));
   const exhaustGeo = new THREE.ConeGeometry(0.7, 4, 10);
   exhaustGeo.rotateZ(Math.PI / 2);
   for (const z of [-1.7, 1.7]) {
-    const e = new THREE.Mesh(exhaustGeo, new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.75, fog: false }));
+    const e = new THREE.Mesh(exhaustGeo, new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.78, fog: false }));
     e.position.set(-12.6, 1.8, z);
     e.layers.set(1);
     ship.group.add(e);
     exhaust.push(e);
   }
 
-  progress(0.64, 'Raising the mesas and laying the road…');
+  progress(0.58, 'Raising the mesas and crystal fields…');
   await nextFrame();
   const props = new Builder();
   outside = buildOutside(scene, { mats, rng: rng(4242), props });
   propsGroup = props.finish(scene);
   outside.skyRig.add(buildStars(rng(55)));
 
-  progress(0.76, 'Scattering the asteroid belt…');
+  progress(0.68, 'Scattering the asteroid belt…');
   await nextFrame();
   space = buildSpace(scene, { mats, rng: rng(9001), floor: SPACE_AT + 180, ceiling: SPACE_AT + 700 });
 
-  progress(0.84, "Plotting the Shearwater's orbit…");
+  progress(0.78, 'Constructing the two-deck Shearwater…');
   await nextFrame();
-  starship = buildStarship(scene, { mats, rng: rng(4040) }, ORBIT);
+  starship = buildStarship(scene, { mats, rng: rng(4040), screens }, ORBIT);
   orbitBackdrop = buildOrbitBackdrop(rng(73));
   outside.skyRig.add(orbitBackdrop);
 
-  progress(0.9, 'Inking the outlines…');
+  progress(0.86, 'Waking drones & cosmic atmosphere…');
+  await nextFrame();
+  interactables = new Interactables(scene);
+  life = new LivingWorld(scene, { mats, outside, pod, starship, skyRig: outside.skyRig, rng: rng(8080) });
+
+  progress(0.91, 'Inking the outlines…');
   await nextFrame();
   post = new ToonPost(renderer, scene, camera, { samples: params.get('nomsaa') === '1' ? 0 : 4, stencil: params.get('depth') === '24' });
 
@@ -440,7 +844,6 @@ async function build() {
 
   const hw = ROOM.W / 2, hd = ROOM.D / 2;
   controls = new Controls(camera, canvas, {
-    // order matters: specific regions first, the open terrain last
     allowed: [
       ...starship.allowed,
       ...ship.allowed,
@@ -450,6 +853,7 @@ async function build() {
       { x0: HALL.x0 - 0.8, x1: -hw + 0.9, z0: HALL.z0 + 0.4, z1: HALL.z1 - 0.4, y: 0, indoor: true, zone: 'hallway', surface: 'deck' },
       { ...pod.allowed, y: 0, indoor: true, zone: 'pod', surface: 'deck' },
       { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75, zone: 'outdoors', surface: 'dust' },
+      { x: outside.camp.x, z: outside.camp.z, r: 22, y: (x, z) => groundHeight(x, z), zone: 'miningCamp', surface: 'pad' },
       { all: true, y: (x, z) => groundHeight(x, z), zone: 'outdoors', surface: 'dust' },
     ],
     obstacles: [...room.obstacles, ...pod.obstacles, ...ship.obstacles, ...starship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers],
@@ -467,11 +871,42 @@ async function build() {
   controls.onStep = (surface, kind, opts) => sound.playFootstep(surface, kind, opts);
 
   const world = {
-    floorAt: (x, z) => controls.floorAt(x, z, { vehicle: true }),
+    floorAt: (x, z, near) => controls.floorAt(x, z, { vehicle: true, near }),
     free: (x, z, m, skip) => controls.free(x, z, m, skip),
   };
-  rover = new Rover(roverParts.group, roverParts.wheels, world);
-  shuttle = new Shuttle(ship.group, world, { asteroids: space.asteroids, spaceAt: SPACE_AT });
+  rover = new Rover(roverParts.group, roverParts.wheels, world, { headlightGroup: roverParts.headlights });
+  shuttle = new Shuttle(ship.group, world, {
+    asteroids: space.asteroids,
+    bumpers: starship.bumpers,
+    docking: starship.docking,
+    spaceAt: SPACE_AT,
+    maxAlt: ORBIT.y + 450,
+    spotlightGroup: ship.spotlight,
+    onDockEvent: (ev) => {
+      if (ev === 'dockStart') {
+        starship.setDockOpen(true);
+        sound.play('dockDoor', { gain: 0.9 });
+        ui.flash('Docking autopilot engaged · lowering mag-field barrier…');
+      } else if (ev === 'dockComplete') {
+        starship.setDockOpen(false);
+        sound.play('landing', { gain: 1.0 });
+        codex.unlockMilestone('dock');
+        screenMgr.markAllDirty();
+        ui.showToast('DOCKED · SHEARWATER FLIGHT DECK', 'Press F to disembark and walk aboard Deck 02!');
+      } else if (ev === 'undockStart') {
+        starship.setDockOpen(true);
+        sound.play('dockDoor', { gain: 0.9 });
+        sound.play('liftoff', { gain: 0.9 });
+      } else if (ev === 'undockComplete') {
+        starship.setDockOpen(false);
+        ui.flash('Cleared Flight Deck · full flight controls restored');
+      }
+      ui.setHint(hintText());
+    },
+  });
+
+  registerWorldInteractables();
+
   const unlockSound = () => {
     sound.unlock();
     if (sound.unlocked || sound.disabled) {
@@ -485,12 +920,29 @@ async function build() {
   window.addEventListener('keydown', (e) => {
     if (faulted || contextLost) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || fade) return;
-    if (e.code === 'KeyE') toggleVehicle('rover');
-    if (e.code === 'KeyF') toggleVehicle('ship');
-    if (e.code === 'KeyV' && controls.mode === 'fly') { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
+    if (ui.codexModal && !ui.codexModal.hidden) return;
+    if (e.code === 'KeyE' && !e.repeat) {
+      if (controls.mode === 'sit') { controls.standUp(); return; }
+      if (interactables.active) { interactables.triggerActive(); return; }
+      toggleVehicle('rover');
+    }
+    if (e.code === 'KeyF' && !e.repeat) toggleVehicle('ship');
+    if (e.code === 'KeyQ' && !e.repeat) triggerRadarPulse();
+    if (e.code === 'KeyL' && !e.repeat) {
+      if (controls.mode === 'drive') {
+        const on = rover.toggleHeadlights();
+        sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
+        ui.flash(on ? 'Rover headlights ON' : 'Rover headlights OFF');
+      } else if (controls.mode === 'fly') {
+        const on = shuttle.toggleSpotlight();
+        sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
+        ui.flash(on ? 'Ibis-7 spotlight ON' : 'Ibis-7 spotlight OFF');
+      }
+    }
+    if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
     if (e.code === 'KeyO' && !e.repeat) toggleOutsideView();
     if (e.code === 'Escape' && !e.repeat && controls.mode === 'outside') toggleOutsideView();
-    if (e.code === 'KeyT') {
+    if (e.code === 'KeyT' && !e.repeat) {
       if (controls.mode === 'drive' || controls.mode === 'fly') {
         ui.flash(controls.mode === 'drive' ? 'Leave the rover first' : 'Land and leave the pilot seat first');
         return;
@@ -503,24 +955,41 @@ async function build() {
 
   for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
   ui.setMode(controls.mode);
+  ui.renderCodex(codex, getWaypoints());
   resize();
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-  // precompile the aboard light configuration so the first transit has no shader hitch
+  // Precompile BOTH aboard light config AND orbital flight light config so no hitch occurs
   camera.position.copy(starship.arrival.pos);
-  camera.rotation.set(-0.55, starship.arrival.yaw, 0, 'YXZ');
+  camera.rotation.set(-0.4, starship.arrival.yaw, 0, 'YXZ');
   camera.updateMatrixWorld(true);
   outside.skyRig.position.copy(camera.position);
   outside.setSpace(1);
   setRealm(camera.position.y);
   renderer.compile(scene, camera);
+
+  // Precompile orbital flight with shuttle visible at y = 2400
+  const savedShipVis = ship.group.visible;
+  ship.group.visible = true;
+  camera.position.set(0, 2400, 60);
+  camera.lookAt(0, ORBIT.y, 0);
+  camera.updateMatrixWorld(true);
+  renderer.compile(scene, camera);
+  ship.group.visible = savedShipVis;
+
   outside.setSpace(0);
   controls.update(0);
   outside.skyRig.position.copy(camera.position);
   setRealm(camera.position.y);
 
-  if (params.get('debug') === '1') window.__lilac = { controls, renderer, scene, settings, mats, toon, post, outside, THREE, rover, shuttle, ship, starship, pod, sound, goTo, actionFor };
+  if (params.get('debug') === '1') {
+    window.__lilac = {
+      controls, renderer, scene, settings, mats, toon, post, outside, THREE,
+      rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
+      goTo, actionFor, triggerRadarPulse,
+    };
+  }
   progress(1, 'Ready');
   await nextFrame();
   stage = 'running';
@@ -537,6 +1006,7 @@ let last = performance.now(), fpsAcc = 0, fpsFrames = 0, qualityAcc = 0, quality
 const motePos = [];
 const darkSky = new THREE.Color(0x0b0914);
 const fogColor = new THREE.Color();
+const _camFwd = new THREE.Vector3();
 
 function loop(now) {
   rafId = 0;
@@ -573,11 +1043,34 @@ function loop(now) {
       }
     }
 
+    // Living day/night cycle if enabled
+    if (settings.dayCycle) {
+      dayPhase += dt * 0.055;
+      const sunVal = 0.04 + 0.88 * (0.5 + 0.5 * Math.sin(dayPhase));
+      settings.sun = Math.round(sunVal * 100) / 100;
+      outside.setSun(sunVal);
+      if (orbitBackdrop) orbitBackdrop.userData.uSunDir.value.copy(outside.sun.position).normalize();
+    }
+
     controls.update(dt);
     const aboard = camera.position.y > ABOARD_AT;
     setRealm(camera.position.y);
 
-    // lamps, strobes, and drive nozzles animate in both realms
+    // Zone transitions & Codex discovery tracking
+    if (controls.zone !== lastZoneId && !fade) {
+      lastZoneId = controls.zone;
+      codex.visitZone(controls.zone);
+      const zt = ZONE_TITLES[controls.zone];
+      if (zt) ui.setZoneBanner(zt.title, zt.sub);
+    }
+
+    // Flight milestones
+    if (controls.mode === 'fly' && !shuttle.landed) {
+      codex.unlockMilestone('liftoff');
+      if (shuttle.group.position.y > SPACE_AT + 120) codex.unlockMilestone('orbit');
+    }
+
+    // Animated lamps, strobes, nozzles
     const pulse = 0.65 + 0.35 * Math.sin(t * 2.5);
     mats.redLamp.color.setRGB(1, 0.25 + 0.2 * pulse, 0.25 + 0.2 * pulse);
     mats.greenLamp.color.setRGB(0.3 + 0.2 * pulse, 1, 0.45);
@@ -587,7 +1080,7 @@ function loop(now) {
     const engPulse = 0.8 + 0.2 * Math.sin(t * 1.4);
     mats.engineGlow.color.setRGB(engPulse, 0.66 * engPulse, 0.39 * engPulse);
 
-    // doors slide up as you approach (station and Shearwater alike)
+    // Automatic sliding doors (station & Shearwater Deck 01 + Deck 02!)
     const activeDoors = aboard ? starship.doors : room.doors;
     for (const dr of activeDoors) {
       const sameStorey = Math.abs(controls.pos.y - dr.center.y) < 2.2;
@@ -598,10 +1091,22 @@ function loop(now) {
       dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
     }
 
+    // Update shuttle exhaust plumes in BOTH surface and orbital flight!
+    for (const e of exhaust) {
+      const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z));
+      e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8));
+      e.visible = s > 0.05;
+    }
+
+    // Update Shearwater (active whenever visible above SPACE_AT so chevrons/core animate on approach!)
+    if (starship.group.visible) {
+      starship.setDockChevronsVisible(controls.mode === 'fly' && !shuttle.docked);
+      starship.update(dt, controls.pos, controls.zone, t);
+    }
+
     if (aboard) {
-      starship.update(dt, controls.pos, controls.zone);
+      if (orbitBackdrop.userData.planet) orbitBackdrop.userData.planet.rotation.y += dt * 0.008;
     } else {
-      // hologram, dust, exhaust, asteroids
       pod.holo.rotation.y = t * 0.25;
       pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
       const mp = outside.motes.geometry.attributes.position;
@@ -611,38 +1116,137 @@ function loop(now) {
         mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
       }
       mp.needsUpdate = true;
-      for (const e of exhaust) { const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z)); e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8)); e.visible = s > 0.05; }
       for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
     }
 
-    // the sky follows the camera; above the atmosphere it turns to stars
+    // Sky, twilight stars, and seamless 1000..2000m atmospheric-to-orbital fog handoff
     outside.skyRig.position.copy(camera.position);
     const spaceMix = clamp((camera.position.y - SPACE_AT) / 250, 0, 1);
     const sm = spaceMix * spaceMix * (3 - 2 * spaceMix);
     outside.setSpace(sm);
-    outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = sm; });
+    const twilightStars = clamp((0.24 - settings.sun) / 0.22, 0, 1) * 0.72;
+    outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = Math.max(sm, twilightStars); });
+
+    // Smooth surface-fade fog pull between 1200m and 1980m so crossing ABOARD_AT never pops!
+    const highFade = (!aboard && camera.position.y > 1200) ? clamp((camera.position.y - 1200) / 760, 0, 1) : 0;
     fogColor.copy(outside.horizon).lerp(darkSky, sm);
     scene.fog.color.copy(fogColor);
     post.clearScene.copy(fogColor);
-    scene.fog.near = lerp(180, 1200, sm);
-    scene.fog.far = lerp(820, 4000, sm);
+    scene.fog.near = lerp(lerp(180, 1200, sm), 400, highFade);
+    scene.fog.far = lerp(lerp(820, 4000, sm), 1250, highFade);
+
+    // Living world update (drones, cosmic sky, mining rig, sparks, dust, orbital gates!)
+    life.update(dt, t, {
+      aboard,
+      spaceMix: sm,
+      sunHeight: settings.sun,
+      rover,
+      shuttle,
+      visibleZones: starship.visibleZones,
+      onGatePass: (gate) => {
+        shuttle.boost();
+        sound.play('gate', { gain: 0.9, pitch: 0.92 + gate.index * 0.08 });
+        codex.passGate(gate.index);
+        screenMgr.markAllDirty();
+      },
+    });
+
+    // Gaze interactables & center reticle prompt
+    const activeTarget = interactables.update(dt, t, camera, {
+      mode: controls.mode,
+      aboard,
+      visibleZones: starship.visibleZones,
+    });
+    ui.setInteractPrompt(activeTarget);
+
+    // Live throttled canvas displays (<= 4 uploads/sec total, visibility-gated!)
+    screenMgr.update(t, {
+      aboard,
+      zone: controls.zone,
+      visibleZones: starship.visibleZones,
+      shuttle,
+      rover,
+      sun: settings.sun,
+      stationMood: settings.stationMood,
+      coreMode: starship.coreMode,
+      miningActive: life.miningActive,
+      mistActive: life.mistTimer > 0,
+      assayActive: life.assayTimer > 0,
+      bioscanActive: life.bioscanTimer > 0,
+      crystalsScanned: codex.crystals.size,
+      lastCrystal: codex.lastCrystal,
+      gatesPassed: codex.gates.size,
+      relayRecovered: codex.logs.has('relay'),
+    });
 
     camera.updateMatrixWorld();
-    sound.update({ zone: controls.zone, camera, rover, shuttle, spaceMix: sm });
+    sound.update({
+      zone: controls.zone,
+      camera,
+      rover,
+      shuttle,
+      spaceMix: sm,
+      coreMode: starship.coreMode,
+      aboard,
+    });
 
     renderer.info.reset();
     post.render(t);
 
+    // HUD, Compass & contextual prompts
     hudAcc += dt;
     ui.setAction(actionFor());
     ui.setOutsideState(aboard && !fade && (controls.mode === 'walk' || controls.mode === 'outside'), controls.mode === 'outside');
+
     const pad = activePad();
     if (controls.mode === 'walk' && pad !== lastPad) { lastPad = pad; ui.setHint(hintText()); }
-    if (controls.mode === 'fly' && shuttle.landed !== lastLanded) { lastLanded = shuttle.landed; ui.setHint(hintText()); }
-    if (controls.mode === 'fly' && hudAcc > 0.2) {
+    if (controls.mode === 'fly') {
+      const dockReady = shuttle.inDockCorridor();
+      if (shuttle.landed !== lastLanded || dockReady !== lastDockReady) {
+        lastLanded = shuttle.landed;
+        lastDockReady = dockReady;
+        ui.setHint(hintText());
+      }
+    }
+
+    if (hudAcc > 0.14) {
       hudAcc = 0;
-      ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${shuttle.landed ? ' · LANDED' : sm > 0.5 ? ' · ORBIT' : ''}`);
-    } else if (controls.mode !== 'fly') ui.setHud('');
+      // Compass (outdoors, driving, or flying)
+      const showCompass = controls.mode === 'drive' || controls.mode === 'fly'
+        || (controls.mode === 'walk' && !aboard && (controls.zone === 'outdoors' || controls.zone === 'miningCamp'));
+      if (showCompass) {
+        camera.getWorldDirection(_camFwd);
+        const heading = Math.atan2(_camFwd.x, -_camFwd.z);
+        const wps = getWaypoints().filter((w) => {
+          if (controls.mode === 'fly' && shuttle.space > 0.35) return w.realm === 'space' || w.id === codex.pinnedWaypoint;
+          return w.realm !== 'space' || w.id === codex.pinnedWaypoint;
+        }).map((w) => ({
+          label: w.label,
+          kind: codex.pinnedWaypoint === w.id ? 'pinned' : w.kind,
+          bearing: Math.atan2(w.pos.x - camera.position.x, -(w.pos.z - camera.position.z)),
+        }));
+        ui.updateCompass(true, heading, wps);
+      } else {
+        ui.updateCompass(false, 0);
+      }
+
+      if (controls.mode === 'fly') {
+        const tag = shuttle.autopilot
+          ? (shuttle.autopilot.kind === 'dock' ? ' · DOCKING' : ' · UNDOCKING')
+          : shuttle.docked
+            ? ' · DOCKED'
+            : shuttle.inDockCorridor()
+              ? ' · [F] DOCK READY'
+              : shuttle.landed
+                ? ' · LANDED'
+                : sm > 0.5 ? ' · ORBIT' : '';
+        ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${tag}`);
+      } else if (controls.mode === 'drive') {
+        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : '[L] LIGHTS'} · [Q] RADAR`);
+      } else {
+        ui.setHud('');
+      }
+    }
 
     fpsAcc += dt; fpsFrames++;
     if (fpsAcc >= 0.5) {
