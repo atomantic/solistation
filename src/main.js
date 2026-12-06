@@ -9,7 +9,7 @@ import { buildShip } from './ship.js';
 import { buildRover } from './rover.js';
 import { buildOutside, groundHeight, PAD } from './outside.js';
 import { buildSpace, buildStars, buildOrbitBackdrop } from './space.js';
-import { buildStarship, ORBIT } from './starship.js';
+import { buildStarship, ORBIT, ZONES } from './starship.js';
 import { Rover, Shuttle } from './vehicles.js';
 import { ToonPost } from './post.js';
 import { Controls } from './controls.js';
@@ -435,6 +435,7 @@ async function build() {
   progress(0.95, 'Tuning the acoustics…');
   await nextFrame();
   sound = new Sound();
+  sound.registerZones(ZONES);
   sound.prepare();
 
   const hw = ROOM.W / 2, hd = ROOM.D / 2;
@@ -586,16 +587,20 @@ function loop(now) {
     const engPulse = 0.8 + 0.2 * Math.sin(t * 1.4);
     mats.engineGlow.color.setRGB(engPulse, 0.66 * engPulse, 0.39 * engPulse);
 
-    if (!aboard) {
-      // doors slide up as you approach
-      for (const dr of room.doors) {
-        const d = Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z);
-        const wantOpen = d < 3.2;
-        if (dr.open !== undefined && dr.open !== wantOpen) sound.play('door', { at: dr.mesh.position, gain: 0.7 });
-        dr.open = wantOpen;
-        dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
-      }
+    // doors slide up as you approach (station and Shearwater alike)
+    const activeDoors = aboard ? starship.doors : room.doors;
+    for (const dr of activeDoors) {
+      const sameStorey = Math.abs(controls.pos.y - dr.center.y) < 2.2;
+      const d = sameStorey ? Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z) : Infinity;
+      const wantOpen = d < 3.2;
+      if (dr.open !== undefined && dr.open !== wantOpen) sound.play('door', { at: dr.worldPos || dr.mesh.position, gain: 0.7 });
+      dr.open = wantOpen;
+      dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
+    }
 
+    if (aboard) {
+      starship.update(dt, controls.pos, controls.zone);
+    } else {
       // hologram, dust, exhaust, asteroids
       pod.holo.rotation.y = t * 0.25;
       pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;

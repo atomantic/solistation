@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node serve.js",
-    "check": "node --check src/main.js && node --check src/room.js && node --check src/hallway.js && node --check src/outside.js && node --check src/post.js && node --check src/controls.js && node --check src/ui.js && node --check src/audio.js && node --check src/builder.js && node --check src/textures.js && node --check src/util.js && node --check src/greebles.js && node --check src/materials.js && node --check src/annex.js && node --check src/ship.js && node --check src/vehicles.js && node --check src/rover.js && node --check src/space.js && node --check src/starship.js"
+    "check": "node --check src/main.js && node --check src/room.js && node --check src/hallway.js && node --check src/outside.js && node --check src/post.js && node --check src/controls.js && node --check src/ui.js && node --check src/audio.js && node --check src/builder.js && node --check src/textures.js && node --check src/util.js && node --check src/greebles.js && node --check src/props.js && node --check src/materials.js && node --check src/annex.js && node --check src/ship.js && node --check src/vehicles.js && node --check src/rover.js && node --check src/space.js && node --check src/starship.js"
   },
   "engines": { "node": ">=18" },
   "license": "MIT"

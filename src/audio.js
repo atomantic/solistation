@@ -332,6 +332,20 @@ export class Sound {
     }
   }
 
+  // Register additional room zones (e.g. Shearwater compartments from ZONES)
+  // so their ambient hum and Sabine reverb IRs are synthesized during prepare().
+  registerZones(zones = []) {
+    for (const z of zones) {
+      if (!z?.id) continue;
+      if (!(z.id in STATION_ZONES)) {
+        STATION_ZONES[z.id] = { freq: 290, buzz: 0.009, level: 0.48 };
+      }
+      if (z.acoustics && !(z.id in ZONE_ACOUSTICS)) {
+        ZONE_ACOUSTICS[z.id] = z.acoustics;
+      }
+    }
+  }
+
   // Synthesize zone IRs and footstep PCM banks ahead of AudioContext unlock
   // so loading handles the CPU work with zero autoplay side effects.
   prepare(sampleRate = DEFAULT_SAMPLE_RATE) {
