@@ -109,11 +109,11 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   allowed.push({ x0: 0.5, x1: 2.1, z0: 2.2, z1: 3.0, y: 0.4, zone: 'cabin', surface: 'hull' });
   allowed.push({ x0: 0.5, x1: 2.1, z0: 3.0, z1: 6.9, y: (x, z) => 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4)), zone: 'outdoors', surface: 'grate' });
   // hull exterior as thin strips so the inside stays free
-  obstacles.push({ x0: -11.5, x1: 14.8, z0: -3.7, z1: -2.55 });
-  obstacles.push({ x0: -11.5, x1: 0.3, z0: 2.55, z1: 4.5 });
-  obstacles.push({ x0: 2.3, x1: 14.8, z0: 2.55, z1: 3.7 });
-  obstacles.push({ x0: -11.5, x1: -8.6, z0: -3.7, z1: 3.7 });
-  obstacles.push({ x0: 8.9, x1: 14.8, z0: -3.7, z1: 3.7 });
+  obstacles.push({ x0: -11.5, x1: 14.8, z0: -3.7, z1: -2.55, y0: -2.0, y1: 4.6 });
+  obstacles.push({ x0: -11.5, x1: 0.3, z0: 2.55, z1: 4.5, y0: -2.0, y1: 4.6 });
+  obstacles.push({ x0: 2.3, x1: 14.8, z0: 2.55, z1: 3.7, y0: -2.0, y1: 4.6 });
+  obstacles.push({ x0: -11.5, x1: -8.6, z0: -3.7, z1: 3.7, y0: -2.0, y1: 4.6 });
+  obstacles.push({ x0: 8.9, x1: 14.8, z0: -3.7, z1: 3.7, y0: -2.0, y1: 4.6 });
 
   // --- wings with thruster pods, tail fin, nav lights
   for (const side of [-1, 1]) {
@@ -154,14 +154,14 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
     b.box(2.6, 0.08, 0.9, mats.panelDark, -6, y + 0.15, -2.1);
   }
   b.box(0.1, 2.2, 0.9, mats.frame, -7.35, 1.5, -2.1);
-  obstacles.push({ x0: -7.4, x1: -4.6, z0: -2.6, z1: -1.6 });
+  obstacles.push({ x0: -7.4, x1: -4.6, z0: -2.6, z1: -1.6, y0: 0.2, y1: 3.2 });
   // lockers at the rear
   for (let i = 0; i < 4; i++) b.box(0.5, 2.2, 1.0, mats.panelDark, -8.3, 1.5, -1.8 + i * 1.2);
-  obstacles.push({ x0: -8.6, x1: -8.0, z0: -2.6, z1: 2.6 });
+  obstacles.push({ x0: -8.6, x1: -8.0, z0: -2.6, z1: 2.6, y0: 0.2, y1: 3.2 });
   // galley table
   b.box(1.4, 0.08, 0.9, mats.ledge, -2.5, 1.2, 1.9);
   b.box(0.12, 0.8, 0.12, mats.frame, -2.5, 0.8, 1.9);
-  obstacles.push({ x0: -3.2, x1: -1.8, z0: 1.4, z1: 2.6 });
+  obstacles.push({ x0: -3.2, x1: -1.8, z0: 1.4, z1: 2.6, y0: 0.2, y1: 3.2 });
   // cockpit console and seats
   b.box(1.1, 0.9, 5.0, mats.panelDark, 8.1, 0.85, 0);
   b.box(1.3, 0.08, 5.2, mats.ledge, 8.1, 1.32, 0);
@@ -174,12 +174,12 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
     b.box(0.1, 0.55, 1.1, mats.screenBody, 7.55, 1.75, -1.5 + i * 1.5);
     b.plane(1.0, 0.45, cockpitScreens[i], 7.49, 1.75, -1.5 + i * 1.5, { rotY: -Math.PI / 2 });
   }
-  obstacles.push({ x0: 7.4, x1: 8.8, z0: -2.6, z1: 2.6 });
+  obstacles.push({ x0: 7.4, x1: 8.8, z0: -2.6, z1: 2.6, y0: 0.2, y1: 3.2 });
   for (const z of [-1.1, 1.1]) {
     b.box(0.7, 0.12, 0.7, mats.rust, 6.3, 0.95, z);
     b.box(0.2, 0.6, 0.7, mats.rust, 5.95, 1.35, z);
     b.cyl(0.08, 0.1, 0.5, 8, mats.frame, 6.3, 0.65, z);
-    obstacles.push({ x: 6.3, z, r: 0.35 });
+    obstacles.push({ x: 6.3, z, r: 0.35, y0: 0.2, y1: 3.2 });
   }
   allowed.unshift(
     { x0: -7.9, x1: 3.2, z0: -2.3, z1: 2.3, y: 0.4, zone: 'cabin', surface: 'hull' },

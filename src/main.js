@@ -129,10 +129,10 @@ function stationExterior(hw, hd) {
   o.push({ x0: HALL.x0 - 0.8, x1: -hw + 0.2, z0: HALL.z1 + 0.1, z1: HALL.z1 + 0.9 });
   o.push({ x: POD.cx, z: POD.cz, rIn: POD.R + 0.1, rOut: POD.R + 1.5, except: { x0: HALL.x0 - 2.5, x1: HALL.x0 + 2.8, z0: HALL.z0 - 0.2, z1: HALL.z1 + 0.2 } });
   for (const [x, z, r] of [[-22, -22, 5.3], [20, -26, 4.4], [-46, 12, 6.0], [17, -13, 1.6], [20, -11, 1.6], [23, -13, 1.6], [-12.5, -13, 0.4], [11, -14.5, 0.4], [-40, -12, 0.4], [12, -16, 1.2]]) o.push({ x, z, r });
-  o.push({ x0: -33.6, x1: -26.4, z0: -2.8, z1: -1.2 });
+  o.push({ x0: -33.6, x1: -26.4, z0: -2.8, z1: -1.2, y0: -4, y1: -1.4 });
   o.push({ x0: AIRLOCK.x0 - 0.6, x1: AIRLOCK.x1 + 0.6, z0: AIRLOCK.rampEnd - 1, z1: -hd + 0.4, vehicleOnly: true });
   o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z0 - 0.4, z1: HALL.z1 + 0.4, vehicleOnly: true });
-  return o;
+  return o.map((item) => ({ y0: -20, y1: 60, ...item }));
 }
 
 function activePad() {
@@ -983,30 +983,193 @@ async function build() {
   outside.skyRig.position.copy(camera.position);
   setRealm(camera.position.y);
 
+  const speedrunCtx = () => ({
+    controls, camera, starship, room, pod, ship, rover, shuttle,
+    outside, space, interactables, life, codex, ui, settings, groundHeight,
+    goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
+    setRealm,
+    tickWorld: (dt) => {
+      simTime += dt;
+      stepSimulation(dt, dt, simTime);
+    },
+    isFading: () => Boolean(fade),
+  });
+
   if (params.get('debug') === '1') {
     window.__lilac = {
-      controls, renderer, scene, settings, mats, toon, post, outside, THREE,
+      controls, renderer, scene, camera, settings, mats, toon, post, outside, space, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      goTo, actionFor, triggerRadarPulse,
+      goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
+      runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
     };
   }
   progress(1, 'Ready');
   await nextFrame();
   stage = 'running';
   last = performance.now();
+  simTime = last / 1000;
   loop(last);
   if (!faulted && !contextLost) {
     ui.finishLoading();
     canvas.focus();
+    const srMode = params.get('speedrun');
+    if (srMode === '1' || srMode === 'fast') {
+      import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), { fast: srMode === 'fast', overlay: true }));
+    }
   }
 }
 
 let lastLanded = true;
-let last = performance.now(), fpsAcc = 0, fpsFrames = 0, qualityAcc = 0, qualityFrames = 0, qualityChecks = 0, hudAcc = 0;
+let last = performance.now(), simTime = last / 1000, fpsAcc = 0, fpsFrames = 0, qualityAcc = 0, qualityFrames = 0, qualityChecks = 0, hudAcc = 0;
 const motePos = [];
 const darkSky = new THREE.Color(0x0b0914);
 const fogColor = new THREE.Color();
 const _camFwd = new THREE.Vector3();
+
+function stepSimulation(dt, fadeDt, t) {
+  if (fade) {
+    if (fade.phase === 'hold') {
+      fade.phase = 'in';
+      fade.t = 0;
+    }
+    if (fade.phase === 'out') {
+      fade.t += fadeDt;
+      const p = Math.min(1, fade.t / FADE_DUR);
+      post.uniforms.uFade.value = p;
+      if (p >= 1) {
+        fade.teleport();
+        fade.phase = 'hold';
+      }
+    } else if (fade.phase === 'in') {
+      fade.t += fadeDt;
+      const p = Math.min(1, fade.t / FADE_DUR);
+      post.uniforms.uFade.value = 1 - p;
+      if (p >= 1) {
+        post.uniforms.uFade.value = 0;
+        fade = null;
+        controls.frozen = false;
+      }
+    }
+  }
+
+  // Living day/night cycle if enabled
+  if (settings.dayCycle) {
+    dayPhase += dt * 0.055;
+    const sunVal = 0.04 + 0.88 * (0.5 + 0.5 * Math.sin(dayPhase));
+    settings.sun = Math.round(sunVal * 100) / 100;
+    outside.setSun(sunVal);
+    if (orbitBackdrop) orbitBackdrop.userData.uSunDir.value.copy(outside.sun.position).normalize();
+  }
+
+  controls.update(dt);
+  const aboard = camera.position.y > ABOARD_AT;
+  setRealm(camera.position.y);
+
+  // Zone transitions & Codex discovery tracking
+  if (controls.zone !== lastZoneId && !fade) {
+    lastZoneId = controls.zone;
+    codex.visitZone(controls.zone);
+    const zt = ZONE_TITLES[controls.zone];
+    if (zt) ui.setZoneBanner(zt.title, zt.sub);
+  }
+
+  // Flight milestones
+  if (controls.mode === 'fly' && !shuttle.landed) {
+    codex.unlockMilestone('liftoff');
+    if (shuttle.group.position.y > SPACE_AT + 120) codex.unlockMilestone('orbit');
+  }
+
+  // Animated lamps, strobes, nozzles
+  const pulse = 0.65 + 0.35 * Math.sin(t * 2.5);
+  mats.redLamp.color.setRGB(1, 0.25 + 0.2 * pulse, 0.25 + 0.2 * pulse);
+  mats.greenLamp.color.setRGB(0.3 + 0.2 * pulse, 1, 0.45);
+  const strobePhase = (t % 1.6) / 1.6;
+  const strobeOn = strobePhase < 0.08 || (strobePhase > 0.14 && strobePhase < 0.2);
+  mats.strobeLamp.color.setRGB(strobeOn ? 1 : 0.14, strobeOn ? 1 : 0.15, strobeOn ? 1 : 0.2);
+  const engPulse = 0.8 + 0.2 * Math.sin(t * 1.4);
+  mats.engineGlow.color.setRGB(engPulse, 0.66 * engPulse, 0.39 * engPulse);
+
+  // Automatic sliding doors (station & Shearwater Deck 01 + Deck 02!)
+  const activeDoors = aboard ? starship.doors : room.doors;
+  for (const dr of activeDoors) {
+    const sameStorey = Math.abs(controls.pos.y - dr.center.y) < 2.2;
+    const d = sameStorey ? Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z) : Infinity;
+    const wantOpen = d < 3.2;
+    if (dr.open !== undefined && dr.open !== wantOpen) sound.play('door', { at: dr.worldPos || dr.mesh.position, gain: 0.7 });
+    dr.open = wantOpen;
+    dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
+  }
+
+  // Update shuttle exhaust plumes in BOTH surface and orbital flight!
+  for (const e of exhaust) {
+    const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z));
+    e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8));
+    e.visible = s > 0.05;
+  }
+
+  // Update Shearwater (active whenever visible above SPACE_AT so chevrons/core animate on approach!)
+  if (starship.group.visible) {
+    starship.setDockChevronsVisible(controls.mode === 'fly' && !shuttle.docked);
+    starship.update(dt, controls.pos, controls.zone, t);
+  }
+
+  if (aboard) {
+    if (orbitBackdrop.userData.planet) orbitBackdrop.userData.planet.rotation.y += dt * 0.008;
+  } else {
+    pod.holo.rotation.y = t * 0.25;
+    pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
+    const mp = outside.motes.geometry.attributes.position;
+    if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
+    for (let i = 0; i < mp.count; i++) {
+      const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
+      mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
+    }
+    mp.needsUpdate = true;
+    for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
+  }
+
+  // Sky, twilight stars, and seamless 1000..2000m atmospheric-to-orbital fog handoff
+  outside.skyRig.position.copy(camera.position);
+  const spaceMix = clamp((camera.position.y - SPACE_AT) / 250, 0, 1);
+  const sm = spaceMix * spaceMix * (3 - 2 * spaceMix);
+  outside.setSpace(sm);
+  const twilightStars = clamp((0.24 - settings.sun) / 0.22, 0, 1) * 0.72;
+  outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = Math.max(sm, twilightStars); });
+
+  // Smooth surface-fade fog pull between 1200m and 1980m so crossing ABOARD_AT never pops!
+  const highFade = (!aboard && camera.position.y > 1200) ? clamp((camera.position.y - 1200) / 760, 0, 1) : 0;
+  fogColor.copy(outside.horizon).lerp(darkSky, sm);
+  scene.fog.color.copy(fogColor);
+  post.clearScene.copy(fogColor);
+  scene.fog.near = lerp(lerp(180, 1200, sm), 400, highFade);
+  scene.fog.far = lerp(lerp(820, 4000, sm), 1250, highFade);
+
+  // Living world update (drones, cosmic sky, mining rig, sparks, dust, orbital gates!)
+  life.update(dt, t, {
+    aboard,
+    spaceMix: sm,
+    sunHeight: settings.sun,
+    rover,
+    shuttle,
+    visibleZones: starship.visibleZones,
+    onGatePass: (gate) => {
+      shuttle.boost();
+      sound.play('gate', { gain: 0.9, pitch: 0.92 + gate.index * 0.08 });
+      codex.passGate(gate.index);
+      screenMgr.markAllDirty();
+    },
+  });
+
+  // Gaze interactables & center reticle prompt
+  camera.updateMatrixWorld();
+  const activeTarget = interactables.update(dt, t, camera, {
+    mode: controls.mode,
+    aboard,
+    visibleZones: starship.visibleZones,
+  });
+  ui.setInteractPrompt(activeTarget);
+  return { aboard, sm };
+}
 
 function loop(now) {
   rafId = 0;
@@ -1016,148 +1179,10 @@ function loop(now) {
     const dt = Math.min(0.05, rawDt);
     const fadeDt = Math.min(0.1, rawDt);
     last = now;
-    const t = now / 1000;
+    simTime += dt;
+    const t = simTime;
 
-    if (fade) {
-      if (fade.phase === 'hold') {
-        fade.phase = 'in';
-        fade.t = 0;
-      }
-      if (fade.phase === 'out') {
-        fade.t += fadeDt;
-        const p = Math.min(1, fade.t / FADE_DUR);
-        post.uniforms.uFade.value = p;
-        if (p >= 1) {
-          fade.teleport();
-          fade.phase = 'hold';
-        }
-      } else if (fade.phase === 'in') {
-        fade.t += fadeDt;
-        const p = Math.min(1, fade.t / FADE_DUR);
-        post.uniforms.uFade.value = 1 - p;
-        if (p >= 1) {
-          post.uniforms.uFade.value = 0;
-          fade = null;
-          controls.frozen = false;
-        }
-      }
-    }
-
-    // Living day/night cycle if enabled
-    if (settings.dayCycle) {
-      dayPhase += dt * 0.055;
-      const sunVal = 0.04 + 0.88 * (0.5 + 0.5 * Math.sin(dayPhase));
-      settings.sun = Math.round(sunVal * 100) / 100;
-      outside.setSun(sunVal);
-      if (orbitBackdrop) orbitBackdrop.userData.uSunDir.value.copy(outside.sun.position).normalize();
-    }
-
-    controls.update(dt);
-    const aboard = camera.position.y > ABOARD_AT;
-    setRealm(camera.position.y);
-
-    // Zone transitions & Codex discovery tracking
-    if (controls.zone !== lastZoneId && !fade) {
-      lastZoneId = controls.zone;
-      codex.visitZone(controls.zone);
-      const zt = ZONE_TITLES[controls.zone];
-      if (zt) ui.setZoneBanner(zt.title, zt.sub);
-    }
-
-    // Flight milestones
-    if (controls.mode === 'fly' && !shuttle.landed) {
-      codex.unlockMilestone('liftoff');
-      if (shuttle.group.position.y > SPACE_AT + 120) codex.unlockMilestone('orbit');
-    }
-
-    // Animated lamps, strobes, nozzles
-    const pulse = 0.65 + 0.35 * Math.sin(t * 2.5);
-    mats.redLamp.color.setRGB(1, 0.25 + 0.2 * pulse, 0.25 + 0.2 * pulse);
-    mats.greenLamp.color.setRGB(0.3 + 0.2 * pulse, 1, 0.45);
-    const strobePhase = (t % 1.6) / 1.6;
-    const strobeOn = strobePhase < 0.08 || (strobePhase > 0.14 && strobePhase < 0.2);
-    mats.strobeLamp.color.setRGB(strobeOn ? 1 : 0.14, strobeOn ? 1 : 0.15, strobeOn ? 1 : 0.2);
-    const engPulse = 0.8 + 0.2 * Math.sin(t * 1.4);
-    mats.engineGlow.color.setRGB(engPulse, 0.66 * engPulse, 0.39 * engPulse);
-
-    // Automatic sliding doors (station & Shearwater Deck 01 + Deck 02!)
-    const activeDoors = aboard ? starship.doors : room.doors;
-    for (const dr of activeDoors) {
-      const sameStorey = Math.abs(controls.pos.y - dr.center.y) < 2.2;
-      const d = sameStorey ? Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z) : Infinity;
-      const wantOpen = d < 3.2;
-      if (dr.open !== undefined && dr.open !== wantOpen) sound.play('door', { at: dr.worldPos || dr.mesh.position, gain: 0.7 });
-      dr.open = wantOpen;
-      dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
-    }
-
-    // Update shuttle exhaust plumes in BOTH surface and orbital flight!
-    for (const e of exhaust) {
-      const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z));
-      e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8));
-      e.visible = s > 0.05;
-    }
-
-    // Update Shearwater (active whenever visible above SPACE_AT so chevrons/core animate on approach!)
-    if (starship.group.visible) {
-      starship.setDockChevronsVisible(controls.mode === 'fly' && !shuttle.docked);
-      starship.update(dt, controls.pos, controls.zone, t);
-    }
-
-    if (aboard) {
-      if (orbitBackdrop.userData.planet) orbitBackdrop.userData.planet.rotation.y += dt * 0.008;
-    } else {
-      pod.holo.rotation.y = t * 0.25;
-      pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
-      const mp = outside.motes.geometry.attributes.position;
-      if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
-      for (let i = 0; i < mp.count; i++) {
-        const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
-        mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
-      }
-      mp.needsUpdate = true;
-      for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
-    }
-
-    // Sky, twilight stars, and seamless 1000..2000m atmospheric-to-orbital fog handoff
-    outside.skyRig.position.copy(camera.position);
-    const spaceMix = clamp((camera.position.y - SPACE_AT) / 250, 0, 1);
-    const sm = spaceMix * spaceMix * (3 - 2 * spaceMix);
-    outside.setSpace(sm);
-    const twilightStars = clamp((0.24 - settings.sun) / 0.22, 0, 1) * 0.72;
-    outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = Math.max(sm, twilightStars); });
-
-    // Smooth surface-fade fog pull between 1200m and 1980m so crossing ABOARD_AT never pops!
-    const highFade = (!aboard && camera.position.y > 1200) ? clamp((camera.position.y - 1200) / 760, 0, 1) : 0;
-    fogColor.copy(outside.horizon).lerp(darkSky, sm);
-    scene.fog.color.copy(fogColor);
-    post.clearScene.copy(fogColor);
-    scene.fog.near = lerp(lerp(180, 1200, sm), 400, highFade);
-    scene.fog.far = lerp(lerp(820, 4000, sm), 1250, highFade);
-
-    // Living world update (drones, cosmic sky, mining rig, sparks, dust, orbital gates!)
-    life.update(dt, t, {
-      aboard,
-      spaceMix: sm,
-      sunHeight: settings.sun,
-      rover,
-      shuttle,
-      visibleZones: starship.visibleZones,
-      onGatePass: (gate) => {
-        shuttle.boost();
-        sound.play('gate', { gain: 0.9, pitch: 0.92 + gate.index * 0.08 });
-        codex.passGate(gate.index);
-        screenMgr.markAllDirty();
-      },
-    });
-
-    // Gaze interactables & center reticle prompt
-    const activeTarget = interactables.update(dt, t, camera, {
-      mode: controls.mode,
-      aboard,
-      visibleZones: starship.visibleZones,
-    });
-    ui.setInteractPrompt(activeTarget);
+    const { aboard, sm } = stepSimulation(dt, fadeDt, t);
 
     // Live throttled canvas displays (<= 4 uploads/sec total, visibility-gated!)
     screenMgr.update(t, {

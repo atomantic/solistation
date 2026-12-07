@@ -144,11 +144,25 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   group.add(motes);
 
   // mesas: a near ring across the window's field of view, a far hazy ring all round
+  const camp = { x: 162, z: -290 };
+  const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
+  const distToRoad = (px, pz) => {
+    let best = Infinity;
+    for (let i = 0; i < road.length - 1; i++) {
+      const [x0, z0] = road[i], [x1, z1] = road[i + 1];
+      const dx = x1 - x0, dz = z1 - z0;
+      const t = clamp(((px - x0) * dx + (pz - z0) * dz) / (dx * dx + dz * dz), 0, 1);
+      best = Math.min(best, Math.hypot(px - (x0 + dx * t), pz - (z0 + dz * t)));
+    }
+    return best;
+  };
   const blockers = [];
   const placeMesa = (m, x, z, scale = 1) => {
+    const foot = m.userData.foot * Math.max(m.scale.x, m.scale.z);
+    if (Math.hypot(x - camp.x, z - camp.z) < foot + 28 || distToRoad(x, z) < foot + 10) return;
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     group.add(m);
-    blockers.push({ x, z, r: m.userData.foot * Math.max(m.scale.x, m.scale.z) });
+    blockers.push({ x, z, r: foot });
   };
   for (let i = 0; i < 34; i++) {
     const a = Math.PI + r.range(-2.1, 2.1), dist = r.range(140, 360);
@@ -168,7 +182,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
 
   // --- a road out to the mining camp, with beacons
-  const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   for (let i = 0; i < road.length - 1; i++) {
     const [x0, z0] = road[i], [x1, z1] = road[i + 1];
     const len = Math.hypot(x1 - x0, z1 - z0), ang = Math.atan2(-(z1 - z0), x1 - x0);
@@ -187,7 +200,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
 
   // --- mining camp
-  const camp = { x: 162, z: -290 };
   const cy = groundHeight(camp.x, camp.z);
   pb.cyl(16, 17, 0.6, 24, mats.base, camp.x, cy + 0.2, camp.z, { angle: 60 });
   const tower = (x, z) => {
@@ -213,6 +225,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const a = r.range(0, Math.PI * 2), dist = r.range(70, 520);
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
+    if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -231,6 +244,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const a = r.range(0, Math.PI * 2), dist = r.range(60, 560);
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue;
+    if (Math.hypot(x - camp.x, z - camp.z) < 24) continue;
     const rad = r.range(1.2, 4.5);
     let bg = new THREE.IcosahedronGeometry(rad, 1).toNonIndexed();
     const bp = bg.attributes.position;
@@ -340,7 +354,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
   return {
-    group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, motes, blockers,
+    group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, motes,
+    blockers: blockers.map((o) => ({ y0: -20, y1: 80, ...o })),
     horizon: skyUniforms.uHorizon.value,
     crystals,
     camp: { x: camp.x, y: cy, z: camp.z },

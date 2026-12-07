@@ -87,7 +87,7 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   for (let x = -6; x <= 6; x += 2) b.cyl(0.035, 0.035, 0.55, 8, mats.frame, x, win.y0 + 0.3, rz);
   b.box(12.2, 0.06, 0.06, mats.frame, 0, win.y0 + 0.57, rz);
   b.box(12.2, 0.04, 0.04, mats.frame, 0, win.y0 + 0.3, rz);
-  obstacles.push({ x0: -6.5, x1: 7, z0: -hd, z1: -hd + 1.25 });
+  obstacles.push({ x0: -6.5, x1: 7, z0: -hd, z1: -hd + 1.25, y0: -0.5, y1: H });
 
   // ledge monitors (live outpost telemetry!)
   const monitor = (x, rot, mat) => {
@@ -126,10 +126,10 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   for (let i = 0; i < 3; i++) b.box(0.12, 0.05, 0.6, mats.frame, hw - 0.6, 0.98, -5.9 + i * 0.9, { ink: false });
   b.plane(0.9, 0.7, sMat('bayStatus', mats.screens[1]), hw - 0.4, 1.45, -5.0, { rotY: -Math.PI / 2 });
   b.box(1.0, 0.8, 0.1, mats.screenBody, hw - 0.33, 1.45, -5.0);
-  obstacles.push({ x0: hw - 1.5, x1: hw, z0: -6.6, z1: -3.4 });
+  obstacles.push({ x0: hw - 1.5, x1: hw, z0: -6.6, z1: -3.4, y0: -0.5, y1: H });
   b.box(0.6, 0.45, 2.4, mats.ledge, hw - 0.4, 0.225, 3.1);
   b.box(0.7, 0.06, 2.5, mats.panelDark, hw - 0.4, 0.48, 3.1);
-  obstacles.push({ x0: hw - 0.8, x1: hw, z0: 1.8, z1: 4.4 });
+  obstacles.push({ x0: hw - 0.8, x1: hw, z0: 1.8, z1: 4.4, y0: -0.5, y1: H });
 
   // sealed bulkhead hatch on the back wall
   b.cyl(1.25, 1.25, 0.18, 24, mats.frame, 0, 1.7, hd - 0.09, { rotX: Math.PI / 2 });
@@ -220,10 +220,10 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
       { x0: AIRLOCK.x0 - 0.4, x1: AIRLOCK.x1 + 0.4, z0: AIRLOCK.rampEnd - 6.2, z1: AIRLOCK.rampEnd, y: -drop - 0.01, zone: 'outdoors', surface: 'dust' },
     ],
     obstacles: [
-      { x0: AIRLOCK.x0 - 1.0, x1: AIRLOCK.x0, z0: AIRLOCK.zOut - 0.3, z1: -hd },
-      { x0: AIRLOCK.x1, x1: AIRLOCK.x1 + 1.0, z0: AIRLOCK.zOut - 0.3, z1: -hd },
-      { x0: AIRLOCK.x0 - 0.7, x1: AIRLOCK.x0 - 0.4, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut },
-      { x0: AIRLOCK.x1 + 0.4, x1: AIRLOCK.x1 + 0.7, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut },
+      { x0: AIRLOCK.x0 - 1.0, x1: AIRLOCK.x0, z0: AIRLOCK.zOut - 0.3, z1: -hd, y0: -4, y1: H + 1 },
+      { x0: AIRLOCK.x1, x1: AIRLOCK.x1 + 1.0, z0: AIRLOCK.zOut - 0.3, z1: -hd, y0: -4, y1: H + 1 },
+      { x0: AIRLOCK.x0 - 0.7, x1: AIRLOCK.x0 - 0.4, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y0: -4, y1: H + 1 },
+      { x0: AIRLOCK.x1 + 0.4, x1: AIRLOCK.x1 + 0.7, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y0: -4, y1: H + 1 },
     ],
   };
 

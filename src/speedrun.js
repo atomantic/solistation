@@ -1,0 +1,777 @@
+import * as THREE from 'three';
+import { ROOM, DOOR, AIRLOCK } from './room.js';
+import { HALL } from './hallway.js';
+import { POD } from './annex.js';
+import { ORBIT, DECK, ZONES } from './starship.js';
+import { PAD } from './outside.js';
+
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+function yawPitchTo(fromPos, toPos) {
+  const dx = toPos.x - fromPos.x;
+  const dy = toPos.y - fromPos.y;
+  const dz = toPos.z - fromPos.z;
+  const horiz = Math.hypot(dx, dz) || 1e-6;
+  const yaw = Math.atan2(-dx, -dz);
+  const pitch = Math.max(-1.42, Math.min(1.42, Math.atan2(dy, horiz)));
+  return { yaw, pitch };
+}
+
+function getItemPos(item, out) {
+  if (typeof item.pos === 'function') return out.copy(item.pos());
+  return out.copy(item.pos);
+}
+
+// Create optional live on-screen speedrun HUD when running visibly in the browser.
+function createOverlay() {
+  const existing = document.getElementById('speedrunHud');
+  if (existing) existing.remove();
+  const el = document.createElement('div');
+  el.id = 'speedrunHud';
+  Object.assign(el.style, {
+    position: 'fixed',
+    right: '14px',
+    bottom: '56px',
+    width: '340px',
+    maxHeight: '62vh',
+    overflowY: 'auto',
+    padding: '12px 14px',
+    borderRadius: '10px',
+    background: 'rgba(16, 13, 26, 0.88)',
+    border: '1px solid rgba(127, 227, 200, 0.45)',
+    color: '#ece7f2',
+    font: '12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace',
+    zIndex: '9999',
+    boxShadow: '0 8px 28px rgba(0,0,0,0.45)',
+    pointerEvents: 'auto',
+  });
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-weight:700;color:#8ef4ff">
+    <span>SOLISTATION SPEEDRUN</span><span id="srSummary">RUNNING…</span>
+  </div><div id="srList"></div>`;
+  document.body.appendChild(el);
+  return {
+    el,
+    summary: el.querySelector('#srSummary'),
+    list: el.querySelector('#srList'),
+    add(check) {
+      const row = document.createElement('div');
+      row.style.color = check.ok ? '#8ef4c8' : '#ff8a9e';
+      row.style.marginBottom = '2px';
+      row.textContent = `${check.ok ? '✓' : '✗'} ${check.name}${check.detail ? ` — ${check.detail}` : ''}`;
+      this.list.appendChild(row);
+      this.el.scrollTop = this.el.scrollHeight;
+    },
+    finish(passed, failed, ms) {
+      this.summary.textContent = `${passed}/${passed + failed} PASS (${(ms / 1000).toFixed(1)}s)`;
+      this.summary.style.color = failed ? '#ff8a9e' : '#8ef4c8';
+    },
+  };
+}
+
+/**
+ * Full-world automated speedrun verifier.
+ * Walks through every connected room/corridor/stairwell using real Controls collision,
+ * tests every travel mode (transit pads, rover, shuttle flight + docking, fast travel,
+ * outside view), and aims at & triggers every interactable in the game.
+ */
+export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
+  const {
+    controls, camera, starship, room, pod, ship, rover, shuttle,
+    outside, space, interactables, life, codex, ui,
+    goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
+    setRealm, tickWorld, isFading,
+  } = ctx;
+
+  const hud = overlay ? createOverlay() : null;
+  const started = performance.now();
+  const checks = [];
+  const interactedIds = new Set();
+  const visitedZones = new Set();
+
+  function record(name, ok, detail = '') {
+    const entry = { name, ok: Boolean(ok), detail };
+    checks.push(entry);
+    if (hud) hud.add(entry);
+    return entry.ok;
+  }
+
+  // Advance simulation + doors + starship culling + interactables by dt.
+  function simStep(dt) {
+    tickWorld(dt);
+  }
+
+  async function waitFadeClear(maxMs = 6000) {
+    const t0 = performance.now();
+    while (isFading()) {
+      if (fast) simStep(0.05);
+      await nextFrame();
+      if (performance.now() - t0 > maxMs) throw new Error('Fade did not clear in time');
+    }
+    simStep(0.02);
+    await nextFrame();
+  }
+
+  // Real physical walking along a sequence of [x, z] waypoints using Controls + KeyW!
+  // Never bypasses Controls._free — any invisible wall or floor gap causes a stall failure.
+  async function walkRoute(name, waypoints, { expectZone = null, tol = 0.55, maxStepsPerLeg = 450 } = {}) {
+    if (controls.mode !== 'walk') controls.setMode('walk');
+    controls.resetInput();
+    controls.hurry = true;
+
+    const dt = 0.04;
+    let totalDist = 0;
+
+    for (let i = 0; i < waypoints.length; i++) {
+      const [tx, tz] = waypoints[i];
+      let stalled = 0;
+      let reached = false;
+      let prevX = controls.pos.x;
+      let prevZ = controls.pos.z;
+
+      for (let step = 0; step < maxStepsPerLeg; step++) {
+        const dx = tx - controls.pos.x;
+        const dz = tz - controls.pos.z;
+        const dist = Math.hypot(dx, dz);
+        visitedZones.add(controls.zone);
+
+        if (dist <= tol) {
+          reached = true;
+          break;
+        }
+
+        // Aim directly toward waypoint and hold W
+        controls.yaw = Math.atan2(-dx, -dz);
+        controls.pitch = 0;
+        controls.keys.add('KeyW');
+        simStep(dt);
+
+        const moved = Math.hypot(controls.pos.x - prevX, controls.pos.z - prevZ);
+        totalDist += moved;
+        prevX = controls.pos.x;
+        prevZ = controls.pos.z;
+
+        if (moved < 0.005) {
+          stalled++;
+          if (stalled >= 18) break;
+        } else {
+          stalled = 0;
+        }
+
+        if (!fast && step % 2 === 0) await nextFrame();
+      }
+
+      controls.keys.delete('KeyW');
+      if (!reached) {
+        controls.hurry = false;
+        controls.vel.set(0, 0, 0);
+        const p = controls.pos;
+        record(
+          name,
+          false,
+          `blocked at (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) in zone "${controls.zone}" heading to (${tx.toFixed(2)}, ${tz.toFixed(2)})`,
+        );
+        return false;
+      }
+    }
+
+    controls.hurry = false;
+    controls.vel.set(0, 0, 0);
+    simStep(0.02);
+    visitedZones.add(controls.zone);
+    await nextFrame();
+
+    if (expectZone && controls.zone !== expectZone) {
+      record(name, false, `reached end but zone="${controls.zone}" (expected "${expectZone}")`);
+      return false;
+    }
+    record(name, true, `${totalDist.toFixed(1)}m · zone=${controls.zone}`);
+    return true;
+  }
+
+  // Aim the live camera at a registered interactable, verify Interactables selects it, and trigger it.
+  async function interactWith(id, { verify = null, label = null } = {}) {
+    const name = label || `Interact: ${id}`;
+    const item = interactables.items.find((it) => it.id === id);
+    if (!item) {
+      record(name, false, 'interactable not registered');
+      return false;
+    }
+    const target = getItemPos(item, new THREE.Vector3());
+    const eye = camera.position.clone();
+    const { yaw, pitch } = yawPitchTo(eye, target);
+
+    if (controls.mode === 'walk') {
+      controls.yaw = yaw;
+      controls.pitch = pitch;
+      simStep(0.016);
+    } else {
+      camera.lookAt(target);
+      camera.updateMatrixWorld(true);
+      interactables.update(0.016, performance.now() / 1000, camera, {
+        mode: controls.mode,
+        aboard: camera.position.y > 2000,
+        visibleZones: starship.visibleZones,
+      });
+    }
+
+    const active = interactables.active;
+    if (!active || active.id !== id) {
+      const dist = eye.distanceTo(target);
+      record(
+        name,
+        false,
+        `not targeted (active=${active ? active.id : 'none'}, dist=${dist.toFixed(2)}m, maxDist=${item.maxDist ?? 4.2}m, mode=${controls.mode}, zone=${controls.zone})`,
+      );
+      return false;
+    }
+
+    const triggered = interactables.triggerActive();
+    simStep(0.02);
+    await nextFrame();
+
+    if (!triggered) {
+      record(name, false, 'triggerActive returned false');
+      return false;
+    }
+    if (verify) {
+      const res = verify();
+      if (res !== true) {
+        record(name, false, typeof res === 'string' ? res : 'post-interaction verification failed');
+        return false;
+      }
+    }
+    interactedIds.add(id);
+    record(name, true, active.action || 'OK');
+    return true;
+  }
+
+  // Walk close enough to a dynamic moving target (like a drone) inside the current zone and interact.
+  async function greetDrone(droneId) {
+    const d = life.drones.find((x) => x.id === droneId);
+    if (!d) {
+      record(`Interact: drone-${droneId}`, false, 'drone missing');
+      return false;
+    }
+    // Stand 2.0m away on an open spot (prefer current side toward drone)
+    const target = d.worldPos.clone();
+    const dx = target.x - controls.pos.x;
+    const dz = target.z - controls.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 4.8) {
+      const ratio = (dist - 2.2) / dist;
+      await walkRoute(`Approach ${d.name}`, [[controls.pos.x + dx * ratio, controls.pos.z + dz * ratio]], { tol: 0.9 });
+    }
+    return interactWith(`drone-${droneId}`, {
+      verify: () => d.greetT > 0 || 'drone did not react',
+    });
+  }
+
+  try {
+    // =========================================================================
+    // 0. STRUCTURAL INVARIANTS (Catch unbounded cross-realm obstacles immediately)
+    // =========================================================================
+    const unbounded = controls.obstacles.filter((o) => o.y0 === undefined || o.y1 === undefined);
+    record(
+      'Invariant: all obstacles have vertical (y0/y1) bounds',
+      unbounded.length === 0,
+      unbounded.length ? `${unbounded.length} obstacle(s) missing y0/y1` : `${controls.obstacles.length} bounded obstacles`,
+    );
+
+    // Reset codex & start position cleanly
+    codex.reset();
+    goTo('bay');
+    await waitFadeClear();
+
+    // =========================================================================
+    // 1. KESTREL OUTPOST (SURFACE) — WALKING & INTERACTIONS
+    // =========================================================================
+    const hw = ROOM.W / 2;
+    const hd = ROOM.D / 2;
+    const hallZ = (DOOR.z0 + DOOR.z1) / 2;
+    const airX = (AIRLOCK.x0 + AIRLOCK.x1) / 2;
+
+    // Observation Bay interactables
+    await walkRoute('Walk: Bay start -> Sealed Bulkhead', [[0, hd - 2.0]], { expectZone: 'bay' });
+    await interactWith('bayHatch');
+
+    await walkRoute('Walk: Bay -> Command Console', [[hw - 2.4, -5.0]], { expectZone: 'bay' });
+    const moodBefore = ctx.settings.stationMood;
+    await interactWith('bayConsole', { verify: () => ctx.settings.stationMood !== moodBefore || 'lighting mood did not cycle' });
+
+    await walkRoute('Walk: Bay -> PIP-1 Drone', [[-2.5, 1.5]], { expectZone: 'bay', tol: 1.8 });
+    await greetDrone('pip');
+
+    // Bay -> Hallway -> Observation Pod
+    await walkRoute(
+      'Walk: Bay -> West Hallway -> Observation Pod',
+      [
+        [-hw + 1.2, hallZ],
+        [-hw - 1.5, hallZ],
+        [HALL.x0 - 0.5, hallZ],
+        [POD.cx + 3.0, POD.cz],
+      ],
+      { expectZone: 'pod' },
+    );
+
+    // Pod Holo Table
+    await walkRoute('Walk: Pod -> Holo Table', [[POD.cx + 2.2, POD.cz]], { expectZone: 'pod' });
+    const holoBefore = life.podHolo.name;
+    await interactWith('podHolo', { verify: () => life.podHolo.name !== holoBefore || 'holo mode did not change' });
+
+    // Pod Transit Pad (step right onto pad center & verify walking off works too)
+    await walkRoute('Walk: Pod -> Orbital Transit Pad', [[pod.pad.x, pod.pad.z]], { expectZone: 'pod', tol: 0.25 });
+    controls.yaw = Math.PI / 2;
+    controls.pitch = 0;
+    simStep(0.02);
+    const podAct = actionFor();
+    record('Action: Pod Transit Pad ready', podAct?.label === 'TRANSIT', podAct ? podAct.label : 'none');
+
+    // Pod -> Hallway -> Bay -> Airlock -> Ramp -> Apron
+    await walkRoute(
+      'Walk: Pod -> Hallway -> Bay -> Airlock -> Ramp -> Apron',
+      [
+        [POD.cx + 3.0, POD.cz],
+        [HALL.x0 - 0.5, hallZ],
+        [-hw + 1.2, hallZ],
+        [airX, -hd + 1.5],
+        [airX, AIRLOCK.zIn - 1.2],
+        [airX, AIRLOCK.zOut - 0.8],
+        [airX, AIRLOCK.rampEnd - 2.0],
+      ],
+      { expectZone: 'outdoors' },
+    );
+    record('Elevation: descended airlock ramp to apron', controls.pos.y < -2.0, `y=${controls.pos.y.toFixed(2)}`);
+
+    // TERN-2 Scout Drone on Apron (wait until it orbits over the clear apron in front of the airlock ramp)
+    const tern = life.drones.find((x) => x.id === 'tern');
+    if (tern) {
+      for (let i = 0; i < 800 && !(tern.worldPos.z > -18 && tern.worldPos.x < 4 && tern.worldPos.x > -14); i++) simStep(0.05);
+      await walkRoute('Walk: Apron -> TERN-2 Drone', [[tern.worldPos.x, tern.worldPos.z + 2.0]], { expectZone: 'outdoors', tol: 2.5 });
+    }
+    await greetDrone('tern');
+
+    // Board Ibis-7 Shuttle on foot via its ramp!
+    const rampBottomX = PAD.x + 1.3;
+    const rampBottomZ = PAD.z + 6.4;
+    await walkRoute(
+      'Walk: Apron -> Ibis-7 Ramp -> Cabin -> Cockpit',
+      [
+        [rampBottomX, rampBottomZ + 2.0],
+        [rampBottomX, rampBottomZ],
+        [rampBottomX, PAD.z + 2.6],
+        [rampBottomX, PAD.z],
+        [PAD.x + 4.8, PAD.z],
+      ],
+      { expectZone: 'cockpit', tol: 0.6 },
+    );
+    const seatAct = actionFor();
+    record('Action: Ibis-7 Cockpit seat ready', seatAct?.label === 'SEAT', seatAct ? seatAct.label : 'none');
+
+    // Walk back down the shuttle ramp to the apron & Rover
+    await walkRoute(
+      'Walk: Ibis-7 Cockpit -> Ramp -> Rover',
+      [
+        [rampBottomX, PAD.z],
+        [rampBottomX, PAD.z + 2.6],
+        [rampBottomX, rampBottomZ + 1.5],
+        [rover.x - 2.8, rover.z],
+      ],
+      { expectZone: 'outdoors', tol: 1.2 },
+    );
+
+    // Board Rover, drive it, toggle headlights, exit
+    const roverAct = actionFor();
+    record('Action: Rover enter ready', roverAct?.label === 'ENTER', roverAct ? roverAct.label : 'none');
+    roverAct?.run();
+    simStep(0.05);
+    record('Vehicle: entered Rover drive mode', controls.mode === 'drive', `mode=${controls.mode}`);
+    const rx0 = rover.x;
+    const rz0 = rover.z;
+    controls.keys.add('KeyW');
+    for (let i = 0; i < 25; i++) simStep(0.04);
+    controls.keys.delete('KeyW');
+    const roverMoved = Math.hypot(rover.x - rx0, rover.z - rz0);
+    record('Vehicle: Rover drives freely on apron', roverMoved > 2.0, `moved ${roverMoved.toFixed(1)}m`);
+    const hlOn = rover.toggleHeadlights();
+    record('Vehicle: Rover headlights toggle', hlOn === true, 'ON');
+    rover.toggleHeadlights();
+    leaveVehicle();
+    simStep(0.05);
+    record('Vehicle: exited Rover cleanly', controls.mode === 'walk', `mode=${controls.mode}`);
+
+    // Mining Camp 04 & Crystal Cluster Sampling + Radar Pulse
+    goTo('camp');
+    await waitFadeClear();
+    await walkRoute(
+      'Walk: Mining Camp 04 -> Deep-Core Rig',
+      [[outside.camp.x - 6.5, outside.camp.z - 4.0]],
+      { expectZone: 'miningCamp', tol: 1.2 },
+    );
+    await interactWith('miningRig', {
+      verify: () => (life.miningActive && codex.milestones.has('mining')) || 'mining rig did not activate',
+    });
+
+    // Scan nearest Serath crystal cluster & trigger Radar Pulse
+    triggerRadarPulse();
+    record('Scanner: Radar pulse triggered on Serath', Boolean(interactables.pulse), 'pulse active');
+    const c0 = outside.crystals[0];
+    if (c0) {
+      const standY = ctx.groundHeight ? ctx.groundHeight(c0.x - 4.2, c0.z) : c0.y;
+      controls.teleport(new THREE.Vector3(c0.x - 4.2, standY, c0.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith(`crystal-${c0.index}`, {
+        label: 'Interact: Serath Crystal Sample',
+        verify: () => codex.crystals.size >= 1 || 'codex crystal count did not increment',
+      });
+    }
+
+    // =========================================================================
+    // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
+    // =========================================================================
+    goTo('podPad');
+    await waitFadeClear();
+    controls.yaw = Math.PI / 2;
+    controls.pitch = 0;
+    simStep(0.02);
+    const transitAct = actionFor();
+    record('Transit: Pod -> Shearwater triggered via pad', transitAct?.label === 'TRANSIT', transitAct ? transitAct.label : 'none');
+    goTo('starship');
+    await waitFadeClear();
+    record('Arrival: aboard Shearwater Concourse', controls.zone === 'concourse' && controls.pos.y > 2990, `zone=${controls.zone}, y=${controls.pos.y.toFixed(1)}`);
+
+    // Concourse transit pad + GULL-3 drone
+    await walkRoute('Walk: Concourse -> Transit Pad', [[starship.pad.x + 0.5, starship.pad.z]], { expectZone: 'concourse', tol: 0.45 });
+    const shipPadAct = actionFor();
+    record('Action: Concourse Transit Pad ready', shipPadAct?.label === 'TRANSIT', shipPadAct ? shipPadAct.label : 'none');
+
+    await walkRoute('Walk: Concourse -> GULL-3 Drone', [[3.5, 0]], { expectZone: 'concourse', tol: 1.5 });
+    await greetDrone('gull');
+
+    // Concourse -> Main Spine (Aft) — THE HALLWAY THAT WAS BLOCKED!
+    await walkRoute(
+      'Walk: Concourse -> Main Spine (Aft) full length',
+      [[6.2, 0], [7.8, 0], [10.3, 0], [12.6, 0]],
+      { expectZone: 'spineAft' },
+    );
+
+    // Main Spine (Aft) -> Wardroom & Galley
+    await walkRoute(
+      'Walk: Main Spine (Aft) -> Wardroom & Galley',
+      [[10.3, 0], [10.3, -1.7], [8.6, -2.2]],
+      { expectZone: 'wardroom' },
+    );
+    await interactWith('coffeeStation', { verify: () => life.coffeeMug.visible || 'coffee mug did not spawn' });
+    await walkRoute('Walk: Wardroom -> Food Printer', [[8.6, -3.7]], { expectZone: 'wardroom' });
+    await interactWith('foodPrinter');
+
+    // Wardroom -> Main Spine (Aft) -> Medbay
+    await walkRoute(
+      'Walk: Wardroom -> Main Spine (Aft) -> Medbay',
+      [[8.6, -2.0], [10.3, -1.7], [10.3, 0], [8.6, 0], [8.6, 2.1]],
+      { expectZone: 'medbay', tol: 0.35 },
+    );
+    await interactWith('medBioscan', { verify: () => life.bioscanTimer > 0 || 'bioscan did not trigger' });
+
+    // Medbay -> Main Spine (Aft) -> Main Spine (Forward)
+    await walkRoute(
+      'Walk: Medbay -> Main Spine (Aft) -> Main Spine (Forward)',
+      [[8.6, 0], [13.0, 0], [15.5, 0], [17.0, 0]],
+      { expectZone: 'spineFore' },
+    );
+
+    // Main Spine (Forward) -> Survey Lab
+    await walkRoute(
+      'Walk: Main Spine (Forward) -> Survey Lab',
+      [[16.7, 0], [16.7, -2.3]],
+      { expectZone: 'surveyLab' },
+    );
+    await interactWith('assayArch', {
+      verify: () => (life.assayTimer > 0 && codex.milestones.has('assay')) || 'assay did not complete',
+    });
+
+    // Survey Lab -> Main Spine (Forward) -> Crew Quarters -> Cabins 1–4
+    await walkRoute(
+      'Walk: Survey Lab -> Main Spine (Forward) -> Crew Quarters',
+      [[16.7, 0], [15.0, 0], [15.0, 1.9]],
+      { expectZone: 'quarters', tol: 0.3 },
+    );
+
+    const cabins = [
+      { id: 'cabin1', doorX: 13.68 },
+      { id: 'cabin2', doorX: 15.57 },
+      { id: 'cabin3', doorX: 17.48 },
+      { id: 'cabin4', doorX: 19.38 },
+    ];
+    for (const c of cabins) {
+      await walkRoute(
+        `Walk: Quarters -> ${c.id}`,
+        [[c.doorX, 1.9], [c.doorX, 3.6]],
+        { expectZone: c.id, tol: 0.45 },
+      );
+      await interactWith(`log-${c.id}`, {
+        verify: () => codex.logs.has(c.id) || `crew log ${c.id} not unlocked`,
+      });
+      await walkRoute(
+        `Walk: ${c.id} -> Quarters`,
+        [[c.doorX, 1.9]],
+        { expectZone: 'quarters', tol: 0.45 },
+      );
+    }
+
+    // Quarters -> Main Spine (Forward) -> Bridge
+    await walkRoute(
+      'Walk: Crew Quarters -> Main Spine (Forward) -> Bridge',
+      [[15.0, 1.9], [15.0, 0], [19.4, 0], [21.1, 0]],
+      { expectZone: 'bridge' },
+    );
+    await interactWith('commandChair', { verify: () => controls.mode === 'sit' || 'did not enter sit mode' });
+    controls.standUp();
+    simStep(0.05);
+    record('Action: stood up from Command Chair', controls.mode === 'walk', `mode=${controls.mode}`);
+
+    await walkRoute('Walk: Bridge -> Astrogation Table', [[22.4, -1.1], [23.4, -1.2]], { expectZone: 'bridge' });
+    await interactWith('astrogation');
+
+    // Bridge -> Main Spine (Fore & Aft) -> L-Shaped Stairwell DOWN to Deck 02!
+    await walkRoute(
+      'Walk: Bridge -> Main Spine -> Stairwell DOWN -> Deck 02 Landing',
+      [
+        [21.1, 0],
+        [19.2, 0],
+        [14.2, 0],
+        [11.3, 0],
+        [11.3, 1.8],
+        [11.3, 4.45],
+        [15.5, 4.45],
+        [15.5, 2.2],
+      ],
+      { expectZone: 'stairLower', tol: 0.55 },
+    );
+    record(
+      'Elevation: descended stairwell to Deck 02',
+      Math.abs(controls.pos.y - (ORBIT.y + DECK.lower)) < 0.3,
+      `y=${controls.pos.y.toFixed(2)}`,
+    );
+
+    // Deck 02: Stairwell Landing -> Lower Spine -> Hydroponics
+    await walkRoute(
+      'Walk: Deck 02 Landing -> Lower Spine -> Hydroponics',
+      [[15.5, 0], [15.9, 0], [15.9, -2.2], [14.9, -2.6]],
+      { expectZone: 'hydroponics' },
+    );
+    await interactWith('hydroMist', { verify: () => life.mistTimer > 0 || 'botanical mist did not trigger' });
+
+    // Hydroponics -> Lower Spine -> Cargo Hold
+    await walkRoute(
+      'Walk: Hydroponics -> Lower Spine -> Cargo Hold',
+      [[15.9, -2.0], [15.9, 0], [9.7, 0], [9.7, -2.2]],
+      { expectZone: 'cargoHold' },
+    );
+
+    // Cargo Hold -> Lower Spine -> Life Support & EVA Bay
+    await walkRoute(
+      'Walk: Cargo Hold -> Lower Spine -> Life Support & EVA',
+      [[9.7, 0], [8.6, 0], [8.6, 2.5]],
+      { expectZone: 'evaBay' },
+    );
+    await interactWith('evaHatch');
+
+    // EVA Bay -> Lower Spine -> Hangar Bay -> Engineering (Drive Core)
+    await walkRoute(
+      'Walk: EVA Bay -> Lower Spine -> Hangar Bay',
+      [[8.6, 0], [6.2, 0], [0, 0]],
+      { expectZone: 'hangar' },
+    );
+    await walkRoute(
+      'Walk: Hangar Bay -> Engineering (Drive Core)',
+      [[-6.2, 0], [-8.0, 0]],
+      { expectZone: 'engineering' },
+    );
+    const coreBefore = starship.coreMode;
+    await interactWith('driveCoreConsole', {
+      verify: () => (starship.coreMode !== coreBefore && codex.milestones.has('overdrive')) || 'core mode did not shift',
+    });
+
+    // Engineering -> Hangar -> Orbital Flight Deck (walk all the way out to cradle!)
+    await walkRoute(
+      'Walk: Engineering -> Hangar -> Orbital Flight Deck cradle',
+      [[-6.2, 0], [-1.0, 0], [-1.0, 3.8], [-1.0, 14.0]],
+      { expectZone: 'flightDeck' },
+    );
+
+    // Walk back UP the Stairwell (Deck 02 -> Deck 01 round trip!)
+    await walkRoute(
+      'Walk: Flight Deck -> Hangar -> Lower Spine -> Stairwell UP -> Main Spine',
+      [
+        [-1.0, 3.8],
+        [-1.0, 0],
+        [7.0, 0],
+        [15.5, 0],
+        [15.5, 2.2],
+        [15.5, 4.45],
+        [11.3, 4.45],
+        [11.3, 1.8],
+        [11.3, 0],
+      ],
+      { expectZone: 'spineAft', tol: 0.55 },
+    );
+    record(
+      'Elevation: ascended stairwell back to Deck 01',
+      Math.abs(controls.pos.y - ORBIT.y) < 0.3,
+      `y=${controls.pos.y.toFixed(2)}`,
+    );
+
+    // Outside orbital view toggle
+    toggleOutsideView();
+    simStep(0.05);
+    record('View: Outside orbital view entered', controls.mode === 'outside', `mode=${controls.mode}`);
+    toggleOutsideView();
+    simStep(0.05);
+    record('View: Returned inside from Outside view', controls.mode === 'walk', `mode=${controls.mode}`);
+
+    // Transit return trip: Shearwater Concourse -> Kestrel Pod Pad -> walk freely off pad into hallway!
+    goTo('podPad');
+    await waitFadeClear();
+    await walkRoute(
+      'Transit Return: Pod Pad -> walk across Pod -> Hallway',
+      [[POD.cx + 2.6, POD.cz], [HALL.x0 - 0.5, hallZ], [HALL.x0 + 3.0, hallZ]],
+      { expectZone: 'hallway' },
+    );
+
+    // =========================================================================
+    // 3. SPACE FLIGHT, RELAY KSO-R4, ORBITAL GATE, & FLIGHT DECK DOCKING
+    // =========================================================================
+    goTo('fly');
+    await waitFadeClear();
+    record('Vehicle: entered Ibis-7 flight mode', controls.mode === 'fly', `mode=${controls.mode}`);
+
+    // Lift off
+    controls.jumpQueued = true;
+    controls.keys.add('Space');
+    for (let i = 0; i < 20; i++) simStep(0.05);
+    controls.keys.delete('Space');
+    record('Flight: Ibis-7 lifted off cleanly', !shuttle.landed && ship.group.position.y > 2, `y=${ship.group.position.y.toFixed(1)}`);
+
+    const spotOn = shuttle.toggleSpotlight();
+    record('Flight: Ibis-7 spotlight toggle', spotOn === true, 'ON');
+    shuttle.toggleSpotlight();
+
+    // Fly through Orbital Telemetry Gate 0
+    const g0 = life.orbitalGates.gates[0];
+    ship.group.position.copy(g0.pos);
+    shuttle.vel.set(0, 20, 0);
+    simStep(0.05);
+    record('Flight: Orbital Telemetry Gate triggers boost & codex', codex.gates.size >= 1, `gates=${codex.gates.size}`);
+
+    // Approach & scan Derelict Relay KSO-R4
+    const relayPos = space.relay.position.clone();
+    ship.group.position.set(relayPos.x - 45, relayPos.y, relayPos.z);
+    shuttle.vel.set(0, 0, 0);
+    shuttle.yaw = 0;
+    shuttle.pitch = 0;
+    ship.group.updateMatrixWorld(true);
+    shuttle.cam.reset();
+    simStep(0.05);
+    await interactWith('derelictRelay', {
+      verify: () => (codex.logs.has('relay') && codex.milestones.has('relay')) || 'relay telemetry not decoded',
+    });
+
+    // Approach Shearwater Flight Deck corridor & run docking autopilot
+    ship.group.position.copy(starship.docking.corridorCenter);
+    shuttle.vel.set(0, 0, 0);
+    shuttle.yaw = Math.PI;
+    ship.group.updateMatrixWorld(true);
+    simStep(0.05);
+    record('Docking: in Shearwater dock corridor', shuttle.inDockCorridor(), `dist=${ship.group.position.distanceTo(starship.docking.corridorCenter).toFixed(1)}m`);
+    shuttle.startDock();
+    for (let i = 0; i < 120 && !shuttle.docked; i++) {
+      simStep(0.05);
+      if (!fast && i % 2 === 0) await nextFrame();
+    }
+    await nextFrame();
+    record('Docking: autopilot docked aboard Flight Deck', shuttle.docked && codex.milestones.has('dock'), `docked=${shuttle.docked}`);
+
+    // Disembark docked shuttle and walk onto Flight Deck & into Hangar!
+    leaveVehicle();
+    simStep(0.05);
+    record('Docking: disembarked inside docked Ibis-7', controls.mode === 'walk' && controls.pos.y > 2990, `zone=${controls.zone}`);
+    // Shuttle docked at (-1, 2996.8, 14) with yaw=PI -> starboard (+local z) points toward -world z (toward Hangar!)
+    // Local hatch x=1.3 -> world x = -1 - 1.3 = -2.3; local ramp z=2.8..6.9 -> world z = 14 - 2.8..14 - 6.9 = 11.2..7.1
+    await walkRoute(
+      'Walk: Docked Ibis-7 Cabin -> Ramp -> Flight Deck -> Hangar',
+      [
+        [-2.3, 14.0],
+        [-2.3, 11.4],
+        [-2.3, 6.8],
+        [-1.0, 3.8],
+        [-1.0, 1.5],
+      ],
+      { expectZone: 'hangar', tol: 0.7 },
+    );
+
+    // Cross-realm regression check: with shuttle DOCKED in orbit, surface at (-1, 14) must stay unobstructed!
+    goTo('bay');
+    await waitFadeClear();
+    controls.teleport(new THREE.Vector3(-1, -2.75, 11), Math.PI, 0);
+    simStep(0.05);
+    await walkRoute(
+      'Regression: surface apron unobstructed beneath docked shuttle',
+      [[-1, 17]],
+      { expectZone: 'outdoors' },
+    );
+
+    // =========================================================================
+    // 4. FAST TRAVEL COVERAGE
+    // =========================================================================
+    const fastTravels = [
+      ['starship', 'concourse'],
+      ['bridge', 'bridge'],
+      ['engineering', 'engineering'],
+      ['hydroponics', 'hydroponics'],
+      ['flightDeck', 'flightDeck'],
+      ['hall', 'hallway'],
+      ['pod', 'pod'],
+      ['bay', 'bay'],
+    ];
+    for (const [dest, expectedZone] of fastTravels) {
+      goTo(dest);
+      await waitFadeClear();
+      record(`Fast Travel: ${dest}`, controls.zone === expectedZone, `zone=${controls.zone}`);
+    }
+
+    // =========================================================================
+    // 5. COVERAGE ASSERTIONS (Every zone & every unique interactable covered!)
+    // =========================================================================
+    const allStarshipZoneIds = ZONES.map((z) => z.id);
+    const missedZones = allStarshipZoneIds.filter((id) => !visitedZones.has(id));
+    record(
+      'Coverage: all 21 Shearwater zones physically walked',
+      missedZones.length === 0,
+      missedZones.length ? `missed: ${missedZones.join(', ')}` : `${allStarshipZoneIds.length}/${allStarshipZoneIds.length} zones`,
+    );
+
+    const uniqueInteractables = interactables.items
+      .map((it) => it.id)
+      .filter((id) => !id.startsWith('crystal-'));
+    const missedInteractables = uniqueInteractables.filter((id) => !interactedIds.has(id));
+    record(
+      'Coverage: all unique world interactables triggered',
+      missedInteractables.length === 0,
+      missedInteractables.length ? `missed: ${missedInteractables.join(', ')}` : `${uniqueInteractables.length}/${uniqueInteractables.length} + crystal`,
+    );
+  } catch (err) {
+    record('Unhandled speedrun exception', false, err?.stack || String(err));
+  } finally {
+    controls.resetInput();
+    controls.hurry = false;
+  }
+
+  const passed = checks.filter((c) => c.ok).length;
+  const failed = checks.length - passed;
+  const elapsedMs = Math.round(performance.now() - started);
+  if (hud) hud.finish(passed, failed, elapsedMs);
+
+  const report = { ok: failed === 0, passed, failed, total: checks.length, elapsedMs, checks };
+  window.__speedrunReport = report;
+  return report;
+}

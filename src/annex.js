@@ -73,14 +73,14 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
     const bx = cx + Math.cos(a) * (R - 0.6), bz = cz + Math.sin(a) * (R - 0.6);
     b.box(2.4, 0.45, 0.55, mats.ledge, bx, 0.225, bz, { rotY: Math.PI / 2 - a });
     b.box(2.5, 0.06, 0.65, mats.panelDark, bx, 0.48, bz, { rotY: Math.PI / 2 - a });
-    obstacles.push({ x: bx, z: bz, r: 1.1 });
+    obstacles.push({ x: bx, z: bz, r: 1.1, y0: -0.5, y1: H });
   }
 
   // holo table
   b.cyl(1.0, 1.2, 0.9, 20, mats.panelDark, cx, 0.45, cz, { angle: 60 });
   b.cyl(1.35, 1.35, 0.1, 24, mats.ledge, cx, 0.95, cz, { angle: 60 });
   b.cyl(1.15, 1.15, 0.03, 24, mats.light, cx, 1.02, cz, { ink: false, angle: 60 });
-  obstacles.push({ x: cx, z: cz, r: 1.4 });
+  obstacles.push({ x: cx, z: cz, r: 1.4, y0: -0.5, y1: H });
 
   const holo = new THREE.Group();
   const holoMat = new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: 0.45, depthWrite: false });
@@ -113,7 +113,7 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
     screenVariant: 2,
     screenMat: screens?.transit?.material || null,
   });
-  obstacles.push({ x: ped.x, z: ped.z, r: 0.45 });
+  obstacles.push({ x: ped.x, z: ped.z, r: 0.45, y0: -0.5, y1: H });
 
   for (const dx of [-2.6, 2.6]) {
     const l = new THREE.PointLight(0xe8f2ff, 14, 14, 2);

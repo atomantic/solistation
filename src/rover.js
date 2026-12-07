@@ -66,6 +66,6 @@ export function buildRover(scene, mats, at) {
   group.add(headlights);
 
   group.position.copy(at);
-  const obstacle = { x0: -2.1, x1: 2.1, z0: -1.5, z1: 1.5, frame: group };
+  const obstacle = { x0: -2.1, x1: 2.1, z0: -1.5, z1: 1.5, y0: -0.8, y1: 3.0, frame: group };
   return { group, wheels, obstacle, headlights };
 }

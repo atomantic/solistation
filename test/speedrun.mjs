@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+// Zero-dependency automated speedrun test runner using headless Chrome + CDP.
+// Usage:
+//   npm test                          # headless fast speedrun
+//   node test/speedrun.mjs --headed   # visible Chrome window (watch it live!)
+//   CHROME_PATH=/path/to/chrome npm test
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize, resolve } from 'node:path';
+
+const ROOT = resolve(process.cwd());
+const HEADED = process.argv.includes('--headed');
+const WATCH = HEADED || process.argv.includes('--watch');
+const TIMEOUT_MS = Number(process.env.SPEEDRUN_TIMEOUT_MS) || 60000;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+function findChrome() {
+  if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) return process.env.CHROME_PATH;
+  const candidates = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ];
+  for (const p of candidates) if (existsSync(p)) return p;
+  throw new Error('Could not find Chrome/Chromium. Set CHROME_PATH=/path/to/chrome and re-run.');
+}
+
+function startServer() {
+  const srv = http.createServer((req, res) => {
+    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path.endsWith('/')) path += 'index.html';
+    const file = normalize(join(ROOT, path));
+    if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end('Forbidden'); }
+    let st;
+    try { st = statSync(file); } catch { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, {
+      'Content-Type': MIME[extname(file).toLowerCase()] || 'application/octet-stream',
+      'Content-Length': st.size,
+      'Cache-Control': 'no-store',
+    });
+    createReadStream(file).pipe(res);
+  });
+  return new Promise((res) => srv.listen(0, '127.0.0.1', () => res({ srv, port: srv.address().port })));
+}
+
+function connectCDP(wsUrl) {
+  return new Promise((resolveConn, rejectConn) => {
+    const ws = new WebSocket(wsUrl);
+    let nextId = 0;
+    const pending = new Map();
+    const listeners = new Map();
+
+    ws.addEventListener('open', () => {
+      resolveConn({
+        send(method, params = {}) {
+          return new Promise((res, rej) => {
+            const id = ++nextId;
+            pending.set(id, { res, rej });
+            ws.send(JSON.stringify({ id, method, params }));
+          });
+        },
+        on(event, fn) {
+          if (!listeners.has(event)) listeners.set(event, []);
+          listeners.get(event).push(fn);
+        },
+        close() {
+          try { ws.close(); } catch { /* ignore */ }
+        },
+      });
+    });
+    ws.addEventListener('error', (err) => rejectConn(err));
+    ws.addEventListener('message', (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && pending.has(msg.id)) {
+        const { res, rej } = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.error) rej(new Error(msg.error.message || JSON.stringify(msg.error)));
+        else res(msg.result);
+      } else if (msg.method && listeners.has(msg.method)) {
+        for (const fn of listeners.get(msg.method)) fn(msg.params);
+      }
+    });
+  });
+}
+
+async function main() {
+  const chromeBin = findChrome();
+  const { srv, port } = await startServer();
+  const profileDir = mkdtempSync(join(tmpdir(), 'solistation-speedrun-'));
+  const url = `http://127.0.0.1:${port}/?debug=1&autoquality=0`;
+
+  const args = [
+    ...(HEADED ? ['--window-size=1280,800'] : ['--headless=new']),
+    '--remote-debugging-port=0',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--autoplay-policy=no-user-gesture-required',
+    '--no-first-run',
+    '--no-default-browser-check',
+    `--user-data-dir=${profileDir}`,
+    url,
+  ];
+
+  const chrome = spawn(chromeBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chromeExited = new Promise((res) => chrome.once('exit', res));
+  let cdp = null;
+
+  const cleanup = async () => {
+    if (cdp) cdp.close();
+    if (chrome.exitCode === null) {
+      chrome.kill('SIGTERM');
+      await Promise.race([chromeExited, new Promise((r) => setTimeout(r, 2000))]);
+      if (chrome.exitCode === null) chrome.kill('SIGKILL');
+    }
+    srv.close();
+    try { rmSync(profileDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  };
+
+  try {
+    const devToolsWs = await new Promise((res, rej) => {
+      let buf = '';
+      const timer = setTimeout(() => rej(new Error(`Chrome DevTools did not start within 10s.\n${buf}`)), 10000);
+      chrome.stderr.on('data', (chunk) => {
+        buf += chunk;
+        const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+        if (m) { clearTimeout(timer); res(m[1]); }
+      });
+      chrome.once('exit', (code) => {
+        clearTimeout(timer);
+        rej(new Error(`Chrome exited early (${code}).\n${buf}`));
+      });
+    });
+
+    const dbgPort = new URL(devToolsWs).port;
+    let pageTarget = null;
+    for (let i = 0; i < 30 && !pageTarget; i++) {
+      const list = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json();
+      pageTarget = list.find((t) => t.type === 'page' && t.url.startsWith(`http://127.0.0.1:${port}`));
+      if (!pageTarget) await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!pageTarget) throw new Error('Could not find SoliStation page target in Chrome');
+
+    cdp = await connectCDP(pageTarget.webSocketDebuggerUrl);
+    await cdp.send('Runtime.enable');
+
+    const pageErrors = [];
+    cdp.on('Runtime.exceptionThrown', (params) => {
+      const ex = params.exceptionDetails;
+      pageErrors.push(ex.exception?.description || ex.text || 'Uncaught exception');
+    });
+    cdp.on('Runtime.consoleAPICalled', (params) => {
+      if (params.type === 'error') {
+        const text = (params.args || []).map((a) => a.value ?? a.description ?? '').join(' ');
+        pageErrors.push(`console.error: ${text}`);
+      }
+    });
+
+    // Wait for SoliStation scene & debug hooks to finish loading
+    const loadStart = Date.now();
+    let ready = false;
+    while (Date.now() - loadStart < 25000) {
+      const res = await cdp.send('Runtime.evaluate', {
+        expression: 'Boolean(window.__lilac && typeof window.__lilac.runSpeedrun === "function")',
+        returnByValue: true,
+      });
+      if (res.result?.value) { ready = true; break; }
+      if (pageErrors.length) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    if (!ready) {
+      throw new Error(`SoliStation failed to initialize.${pageErrors.length ? `\n${pageErrors.join('\n')}` : ''}`);
+    }
+
+    // Run the in-world speedrun
+    const evalPromise = cdp.send('Runtime.evaluate', {
+      expression: `window.__lilac.runSpeedrun({ fast: ${!WATCH}, overlay: ${HEADED} })`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    const timeoutPromise = new Promise((_, rej) =>
+      setTimeout(() => rej(new Error(`Speedrun timed out after ${TIMEOUT_MS}ms`)), TIMEOUT_MS),
+    );
+    const evalRes = await Promise.race([evalPromise, timeoutPromise]);
+    const report = evalRes.result?.value;
+    if (!report || !Array.isArray(report.checks)) {
+      throw new Error(`Speedrun did not return a valid report: ${JSON.stringify(evalRes)}`);
+    }
+
+    // Print full results
+    console.log(`\nSoliStation Speedrun Verification (${report.elapsedMs} ms)\n${'─'.repeat(64)}`);
+    for (const c of report.checks) {
+      const mark = c.ok ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m';
+      console.log(`  [${mark}] ${c.name}${c.detail ? `  (${c.detail})` : ''}`);
+    }
+    if (pageErrors.length) {
+      console.log(`\n\x1b[31mPage/Console Errors (${pageErrors.length}):\x1b[0m`);
+      for (const e of pageErrors) console.log(`  - ${e}`);
+    }
+    console.log(`${'─'.repeat(64)}`);
+    console.log(`Summary: ${report.passed}/${report.total} checks passed, ${report.failed} failed, ${pageErrors.length} page error(s).\n`);
+
+    const allOk = report.ok && pageErrors.length === 0;
+    await cleanup();
+    process.exit(allOk ? 0 : 1);
+  } catch (err) {
+    console.error('\nSpeedrun runner error:', err?.message || err);
+    await cleanup();
+    process.exit(1);
+  }
+}
+
+main();
