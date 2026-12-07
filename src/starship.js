@@ -26,7 +26,7 @@ export const ZONES = [
     height: 4.6,
     surface: 'deck',
     acoustics: { dims: [14, 4.6, 8], absorption: 0.14 },
-    extraVisible: ['engineering'],
+    extraVisible: ['engineering', 'medbay', 'wardroom'],
     doors: [
       { to: 'spineAft', x0: 7.0, x1: 7.0, z0: -1.0, z1: 1.0 },
     ],
@@ -1693,8 +1693,10 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
   }
 
   let activeZoneId = null;
-  let visibleZones = new Set(['concourse', 'spineAft', 'engineering']);
+  let visibleZones = new Set(['concourse', 'spineAft', 'engineering', 'medbay', 'wardroom']);
   let coreMode = 'CRUISE'; // 'STANDBY' | 'CRUISE' | 'OVERDRIVE'
+  let shipMood = 'STANDARD'; // 'STANDARD' | 'AURORA' | 'ALERT'
+  let harmonicDawn = false;
   let dockOpenTarget = 0;
   let dockOpenAmt = 0;
 
@@ -1729,8 +1731,10 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
       const target = targets[i];
       if (target) {
         slot.toPos.set(target.x, target.y, target.z);
-        slot.toColor.setHex(target.color);
-        slot.toPower = target.power;
+        if (shipMood === 'ALERT') slot.toColor.setHex(0xff7878);
+        else if (shipMood === 'AURORA') slot.toColor.setHex(i % 2 === 0 ? 0x9ef8ff : 0xf4b6ff);
+        else slot.toColor.setHex(target.color);
+        slot.toPower = target.power * (shipMood === 'ALERT' ? 1.15 : 1.0);
       } else {
         slot.toPos.copy(slot.light.position);
         slot.toColor.copy(slot.light.color);
@@ -1763,6 +1767,22 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
     return coreMode;
   }
 
+  function cycleShipMood() {
+    const order = ['STANDARD', 'AURORA', 'ALERT'];
+    shipMood = order[(order.indexOf(shipMood) + 1) % order.length];
+    retargetPool(activeZoneId || 'concourse', null, false);
+    return shipMood;
+  }
+
+  function setHarmonicDawn(on) {
+    harmonicDawn = Boolean(on);
+    if (harmonicDawn) {
+      coreMode = 'OVERDRIVE';
+      shipMood = 'AURORA';
+      retargetPool(activeZoneId || 'concourse', null, false);
+    }
+  }
+
   function setDockOpen(open) {
     dockOpenTarget = open ? 1 : 0;
   }
@@ -1791,13 +1811,14 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
       }
 
       // Animate Harmonic Drive Core
-      const spd = coreMode === 'OVERDRIVE' ? 2.8 : coreMode === 'STANDBY' ? 0.45 : 1.2;
+      const spd = harmonicDawn ? 4.2 : coreMode === 'OVERDRIVE' ? 2.8 : coreMode === 'STANDBY' ? 0.45 : 1.2;
       coreAngle += dt * spd;
       coreRingA.rotation.set(Math.sin(coreAngle * 0.7) * 0.55, coreAngle, Math.cos(coreAngle * 0.5) * 0.4);
       coreRingB.rotation.set(Math.cos(coreAngle * 0.6) * 0.55, -coreAngle * 1.15, Math.sin(coreAngle * 0.4) * 0.4);
       driveCore.userData.helix.rotation.y = coreAngle * 0.6;
-      const pulse = 0.8 + 0.2 * Math.sin(t * (coreMode === 'OVERDRIVE' ? 9 : 3.2));
-      if (coreMode === 'OVERDRIVE') coreColumnMat.color.setRGB(1.0 * pulse, 0.55 * pulse, 0.92 * pulse);
+      const pulse = 0.8 + 0.2 * Math.sin(t * (harmonicDawn ? 12 : coreMode === 'OVERDRIVE' ? 9 : 3.2));
+      if (harmonicDawn) coreColumnMat.color.setRGB(0.95 * pulse, 0.92 * pulse, 1.0 * pulse);
+      else if (coreMode === 'OVERDRIVE') coreColumnMat.color.setRGB(1.0 * pulse, 0.55 * pulse, 0.92 * pulse);
       else if (coreMode === 'STANDBY') coreColumnMat.color.setRGB(0.35 * pulse, 0.68 * pulse, 0.92 * pulse);
       else coreColumnMat.color.setRGB(0.5 * pulse, 0.96 * pulse, 1.0 * pulse);
 
@@ -1836,7 +1857,11 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
     pad: { x: ax - 3.8, z: az + 1.4, r: 1.5 },
     get visibleZones() { return visibleZones; },
     get coreMode() { return coreMode; },
+    get shipMood() { return shipMood; },
+    get harmonicDawn() { return harmonicDawn; },
     cycleCoreMode,
+    cycleShipMood,
+    setHarmonicDawn,
     setDockOpen,
     setDockChevronsVisible,
     update,

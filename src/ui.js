@@ -1,4 +1,5 @@
-import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES } from './codex.js';
+import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES, ZONE_TITLES } from './codex.js';
+import { SYNTH_CHANNELS } from './toys.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
@@ -14,6 +15,35 @@ const FORMAT = {
   fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
 };
 const STORAGE_KEY = 'lilac-frontier-settings-v1';
+
+const ZONE_GO_MAP = {
+  bay: 'bay',
+  hallway: 'hall',
+  pod: 'pod',
+  miningCamp: 'camp',
+  cabin: 'ship',
+  cockpit: 'fly',
+  concourse: 'starship',
+  bridge: 'bridge',
+  engineering: 'engineering',
+  hydroponics: 'hydroponics',
+  flightDeck: 'flightDeck',
+};
+
+const ZONE_GROUPS = [
+  {
+    title: 'Kestrel Outpost & Serath Frontier',
+    ids: ['bay', 'hallway', 'pod', 'airlock', 'outdoors', 'miningCamp', 'cabin', 'cockpit', 'space'],
+  },
+  {
+    title: 'Shearwater KSO-1 · Deck 01 (Habitation & Bridge)',
+    ids: ['concourse', 'spineAft', 'spineFore', 'wardroom', 'surveyLab', 'medbay', 'stairwell', 'quarters', 'cabin1', 'cabin2', 'cabin3', 'cabin4', 'bridge'],
+  },
+  {
+    title: 'Shearwater KSO-1 · Deck 02 (Operations & Engineering)',
+    ids: ['stairLower', 'lowerSpine', 'cargoHold', 'hydroponics', 'evaBay', 'hangar', 'engineering', 'flightDeck'],
+  },
+];
 
 export function loadSettings() {
   try {
@@ -83,12 +113,39 @@ export class UI {
     this.toast = this.$('toast');
     this.toastKicker = this.$('toastKicker');
     this.toastBody = this.$('toastBody');
+
     this.codexModal = this.$('codexModal');
     this.codexBadge = this.$('codexBadge');
+    this.codexRankBadge = this.$('codexRankBadge');
     this.codexStats = this.$('codexStats');
     this.codexBody = this.$('codexBody');
+    this.codexTab = 'missions';
+
+    this.missionCard = this.$('missionCard');
+    this.missionBtn = this.$('missionBtn');
+    this.missionBadge = this.$('missionBadge');
+    this.mcKicker = this.$('mcKicker');
+    this.mcTitle = this.$('mcTitle');
+    this.mcBarFill = this.$('mcBarFill');
+    this.mcTasks = this.$('mcTasks');
+    this.mcRank = this.$('mcRank');
+
+    this.synthModal = this.$('synthModal');
+    this.synthWave = this.$('synthWave');
+    this.synthStatus = this.$('synthStatus');
+    this.synthPads = this.$('synthPads');
+
+    this.finaleModal = this.$('finaleModal');
+    this.finaleRankBox = this.$('finaleRankBox');
+    this.finaleStats = this.$('finaleStats');
+
     this.isCoarse = matchMedia('(pointer: coarse)').matches;
     this.photoMode = false;
+    this._toastQueue = [];
+    this._toastActive = false;
+    this._synthRef = null;
+    this._synthPhase = 0;
+    this._lastCodexArgs = null;
 
     this.inputs = {};
     for (const key of Object.keys(DEFAULTS)) {
@@ -117,13 +174,41 @@ export class UI {
     bindClick('goHangar', () => handlers.onGo('flightDeck'));
     this.outsideBtn = this.$('outsideView');
     this.outsideBtn?.addEventListener('click', () => handlers.onOutside?.());
+
+    bindClick('missionBtn', () => this.toggleMissionCard());
+    bindClick('mcCollapse', () => this.toggleMissionCard(false));
+    bindClick('mcOpenCodex', () => { this.setCodexTab('missions'); this.toggleCodex(true); });
+    bindClick('synthBtn', () => this.toggleSynth());
+    bindClick('openSynthPanel', () => { this.togglePanel(false); this.toggleSynth(true); });
+    bindClick('synthClose', () => this.toggleSynth(false));
+    bindClick('synthCalibrateBtn', () => this._synthRef?.startCalibration());
+    bindClick('synthChordBtn', () => {
+      if (!this._synthRef) return;
+      [0, 2, 4].forEach((idx, i) => setTimeout(() => this._synthRef.pressPad(idx), i * 110));
+    });
+    this.synthModal?.addEventListener('click', (e) => {
+      if (e.target === this.synthModal) this.toggleSynth(false);
+    });
+
     bindClick('codexBtn', () => this.toggleCodex());
-    bindClick('openCodexPanel', () => this.toggleCodex(true));
+    bindClick('openCodexPanel', () => { this.togglePanel(false); this.toggleCodex(true); });
     bindClick('codexClose', () => this.toggleCodex(false));
     bindClick('photoBtn', () => this.togglePhotoMode());
     this.codexModal?.addEventListener('click', (e) => {
       if (e.target === this.codexModal) this.toggleCodex(false);
     });
+    document.querySelectorAll('.codex-tab').forEach((btn) => {
+      btn.addEventListener('click', () => this.setCodexTab(btn.getAttribute('data-tab')));
+    });
+
+    bindClick('finaleContinue', () => this.toggleFinale(false));
+    bindClick('finaleReplay', () => handlers.onReplayFinale?.());
+    bindClick('finaleCodex', () => { this.toggleFinale(false); this.setCodexTab('missions'); this.toggleCodex(true); });
+    this.finaleModal?.addEventListener('click', (e) => {
+      if (e.target === this.finaleModal) this.toggleFinale(false);
+    });
+
+    this._buildSynthPads();
 
     this.hud = this.$('hud');
     bindClick('resetPos', () => handlers.onResetPos());
@@ -131,6 +216,7 @@ export class UI {
     this.infoBtn.addEventListener('click', () => this.togglePanel());
 
     this.isTouch = matchMedia('(pointer: coarse)').matches;
+    if (this.isTouch && this.missionCard) this.missionCard.hidden = true;
     this.jumpBtn = this.$('jumpBtn');
     this.downBtn = this.$('downBtn');
     this.hurryBtn = this.$('hurryBtn');
@@ -186,6 +272,28 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       if (this.faultEl && !this.faultEl.hidden) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+
+      // Crystal Synth number key playing (1..5)
+      if (this.synthModal && !this.synthModal.hidden) {
+        if (e.code === 'Escape' || (e.code === 'KeyH' && !e.repeat)) {
+          e.preventDefault();
+          this.toggleSynth(false);
+          return;
+        }
+        const digit = e.code.startsWith('Digit') ? parseInt(e.code.slice(5), 10) : NaN;
+        if (digit >= 1 && digit <= 5 && !e.repeat) {
+          e.preventDefault();
+          this._synthRef?.pressPad(digit - 1);
+          return;
+        }
+        return;
+      }
+
+      if (this.finaleModal && !this.finaleModal.hidden) {
+        if (e.code === 'Escape') this.toggleFinale(false);
+        return;
+      }
+
       if (e.code === 'Tab') {
         e.preventDefault();
         this.toggleCodex();
@@ -195,12 +303,22 @@ export class UI {
         this.toggleCodex(false);
         return;
       }
+      if (this.codexModal && !this.codexModal.hidden) return;
+
+      if (e.code === 'KeyH' && !e.repeat) {
+        this.toggleSynth();
+        return;
+      }
+      if (e.code === 'KeyJ' && !e.repeat) {
+        this.toggleMissionCard();
+        return;
+      }
       if (e.code === 'KeyP' && !e.repeat) {
         this.togglePhotoMode();
         return;
       }
-      if (e.code === 'KeyI') this.togglePanel();
-      if (e.code === 'KeyR') handlers.onResetPos();
+      if (e.code === 'KeyI' && !e.repeat) this.togglePanel();
+      if (e.code === 'KeyR' && !e.repeat) handlers.onResetPos();
       if (e.code === 'KeyM' && !e.repeat) {
         this.settings.muted = !this.settings.muted;
         this.sync();
@@ -221,6 +339,192 @@ export class UI {
     window.addEventListener('blur', resetAll);
     document.addEventListener('visibilitychange', () => { if (document.hidden) resetAll(); });
     this.sync();
+  }
+
+  hasOpenModal() {
+    return Boolean(
+      (this.codexModal && !this.codexModal.hidden)
+      || (this.synthModal && !this.synthModal.hidden)
+      || (this.finaleModal && !this.finaleModal.hidden),
+    );
+  }
+
+  _notifyModal() {
+    this.handlers.onModalChange?.(this.hasOpenModal());
+  }
+
+  _buildSynthPads() {
+    if (!this.synthPads) return;
+    this.synthPads.innerHTML = SYNTH_CHANNELS.map((ch) => `
+      <button class="synth-pad" data-pad="${ch.idx}" style="--pad-color:${ch.color}" type="button">
+        <span class="synth-pad-key">${ch.key}</span>
+        <span class="synth-pad-hz">${ch.label}</span>
+        <span class="synth-pad-name">${ch.name}</span>
+      </button>
+    `).join('');
+    this.synthPads.querySelectorAll('.synth-pad').forEach((btn) => {
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        this._synthRef?.pressPad(parseInt(btn.getAttribute('data-pad'), 10));
+      });
+    });
+  }
+
+  bindSynth(synth) {
+    this._synthRef = synth;
+  }
+
+  updateSynthUI({ highlight = -1 } = {}) {
+    if (!this._synthRef) return;
+    if (this.synthStatus) this.synthStatus.textContent = this._synthRef.status;
+    if (this.synthPads) {
+      this.synthPads.querySelectorAll('.synth-pad').forEach((btn) => {
+        const idx = parseInt(btn.getAttribute('data-pad'), 10);
+        btn.classList.toggle('lit', idx === highlight);
+      });
+      if (highlight >= 0 && this._synthRef.mode !== 'playing') {
+        clearTimeout(this._padUnlitTimer);
+        this._padUnlitTimer = setTimeout(() => {
+          this.synthPads?.querySelectorAll('.synth-pad.lit').forEach((b) => b.classList.remove('lit'));
+        }, 220);
+      }
+    }
+  }
+
+  drawSynthWave(dt) {
+    if (!this.synthModal || this.synthModal.hidden || !this.synthWave || !this._synthRef) return;
+    const c = this.synthWave;
+    const ctx = c.getContext('2d');
+    const w = c.width, h = c.height;
+    this._synthPhase += dt * 7;
+    this._synthRef.waveAmp = Math.max(0.08, this._synthRef.waveAmp * Math.exp(-2.8 * dt));
+
+    ctx.fillStyle = '#0d101c';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(127, 227, 200, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    const freqScale = (this._synthRef.lastHz || 412) / 140;
+    const amp = this._synthRef.waveAmp * (h * 0.36);
+    ctx.strokeStyle = this._synthRef.lastColor || '#8ef4ff';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 4) {
+      const u = x / w;
+      const env = Math.sin(u * Math.PI);
+      const y = h / 2 + Math.sin(u * Math.PI * 2 * freqScale + this._synthPhase) * amp * env
+        + Math.sin(u * Math.PI * 4 * freqScale - this._synthPhase * 1.4) * amp * 0.25 * env;
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  toggleSynth(force) {
+    if (!this.synthModal) return;
+    const open = force ?? this.synthModal.hidden;
+    if (open) {
+      if (this.codexModal) this.codexModal.hidden = true;
+      if (this.finaleModal) this.finaleModal.hidden = true;
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    } else {
+      this._synthRef?.stop();
+    }
+    this.synthModal.hidden = !open;
+    if (open) this.updateSynthUI();
+    this._notifyModal();
+  }
+
+  toggleFinale(force) {
+    if (!this.finaleModal) return;
+    const open = force ?? this.finaleModal.hidden;
+    if (open) {
+      if (this.codexModal) this.codexModal.hidden = true;
+      if (this.synthModal) this.synthModal.hidden = true;
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    }
+    this.finaleModal.hidden = !open;
+    this._notifyModal();
+  }
+
+  showFinale(missionState, codex) {
+    if (!this.finaleModal) return;
+    const sum = codex.summary();
+    if (this.finaleRankBox) {
+      this.finaleRankBox.textContent = `RANK ${missionState.rank.tier} · ${missionState.rank.title} (${sum.score}/${sum.maxScore})`;
+    }
+    if (this.finaleStats) {
+      this.finaleStats.innerHTML = [
+        [sum.zones, sum.totalZones, 'ZONES'],
+        [sum.crystalTypes, sum.totalCrystalTypes, 'SPECIES'],
+        [sum.logs, sum.totalLogs, 'LOGS'],
+        [sum.gates, sum.totalGates, 'GATES'],
+        [sum.milestones, sum.totalMilestones, 'GOALS'],
+      ].map(([a, b, lbl]) => `<div class="stat-box"><div class="stat-num">${a}/${b}</div><div class="stat-lbl">${lbl}</div></div>`).join('');
+    }
+    this.toggleFinale(true);
+  }
+
+  toggleMissionCard(force) {
+    if (!this.missionCard) return;
+    const open = force ?? this.missionCard.hidden;
+    this.missionCard.hidden = !open;
+  }
+
+  renderMission(state) {
+    if (!state) return;
+    if (this.missionBadge) {
+      this.missionBadge.textContent = state.allDone
+        ? '★ COMPLETE'
+        : state.finaleReady
+          ? '★ FINALE READY'
+          : `CH ${state.active.num}/${state.totalChapters}`;
+    }
+    if (this.missionBtn) {
+      this.missionBtn.classList.toggle('ready', state.finaleReady || state.allDone);
+    }
+    if (!this.missionCard) return;
+    this.missionCard.classList.toggle('finale-ready', state.finaleReady);
+    this.missionCard.classList.toggle('completed', state.allDone);
+
+    const ch = state.active;
+    if (this.mcKicker) {
+      this.mcKicker.textContent = state.allDone
+        ? 'EXPEDITION COMPLETE'
+        : state.finaleReady
+          ? 'FINAL OBJECTIVE · BRIDGE'
+          : `CHAPTER ${ch.num} OF ${state.totalChapters}`;
+    }
+    if (this.mcTitle) this.mcTitle.textContent = state.allDone ? 'Serath Aurora Awake' : ch.title;
+    if (this.mcBarFill) {
+      const pct = state.allDone ? 100 : Math.round(((state.completedCount + ch.doneCount / Math.max(1, ch.totalCount)) / state.totalChapters) * 100);
+      this.mcBarFill.style.width = `${pct}%`;
+    }
+    if (this.mcTasks) {
+      this.mcTasks.innerHTML = ch.tasks.map((t) => `
+        <li class="${t.done ? 'done' : ''}">
+          <span class="mc-ico">${t.done ? '✓' : '○'}</span>
+          <span>${t.label}</span>
+          ${t.progress ? `<span class="mc-prog">${t.progress}</span>` : ''}
+        </li>
+      `).join('');
+    }
+    if (this.mcRank) this.mcRank.textContent = `${state.rank.tier} · ${state.rank.title}`;
+  }
+
+  setCodexTab(tab) {
+    this.codexTab = tab || 'missions';
+    document.querySelectorAll('.codex-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-tab') === this.codexTab);
+    });
+    if (this._lastCodexArgs) {
+      const { codex, waypoints, onPin, missionState } = this._lastCodexArgs;
+      this.renderCodex(codex, waypoints, onPin, missionState);
+    }
   }
 
   _bindHold(btn, onDown, onUp) {
@@ -283,9 +587,11 @@ export class UI {
     if (!this.reticle || !this.interactPrompt) return;
     if (!target) {
       this.reticle.classList.remove('targeted');
+      if (this._mode !== 'walk') this.reticle.classList.add('hidden');
       if (!this.interactPrompt.hidden) this.interactPrompt.hidden = true;
       return;
     }
+    this.reticle.classList.remove('hidden');
     this.reticle.classList.add('targeted');
     this.interactPrompt.hidden = false;
     const key = target.key || 'E';
@@ -303,21 +609,44 @@ export class UI {
     clearTimeout(this._zoneTimer);
     this._zoneTimer = setTimeout(() => {
       this.zoneBanner.classList.remove('show');
-      setTimeout(() => { if (!this.zoneBanner.classList.contains('show')) this.zoneBanner.hidden = true; }, 450);
-    }, 2400);
+      setTimeout(() => { if (!this.zoneBanner.classList.contains('show')) this.zoneBanner.hidden = true; }, 420);
+    }, 2200);
   }
 
-  showToast(kicker, body) {
+  showToast(kicker, body, tone = 'default') {
     if (!this.toast) return;
+    // Deduplicate identical queued toasts & cap queue length to avoid stale pile-up
+    if (this._toastQueue.length < 4) {
+      this._toastQueue.push({ kicker, body, tone });
+    } else {
+      this._toastQueue[this._toastQueue.length - 1] = { kicker, body, tone };
+    }
+    if (!this._toastActive) this._pumpToast();
+  }
+
+  _pumpToast() {
+    if (!this._toastQueue.length) {
+      this._toastActive = false;
+      return;
+    }
+    this._toastActive = true;
+    const { kicker, body, tone } = this._toastQueue.shift();
     this.toastKicker.textContent = kicker;
     this.toastBody.textContent = body;
+    this.toast.classList.remove('tone-amber', 'tone-cyan');
+    if (tone === 'amber') this.toast.classList.add('tone-amber');
+    else if (tone === 'cyan') this.toast.classList.add('tone-cyan');
     this.toast.hidden = false;
     requestAnimationFrame(() => this.toast.classList.add('show'));
+    const holdMs = this._toastQueue.length ? 2200 : 3400;
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => {
       this.toast.classList.remove('show');
-      setTimeout(() => { if (!this.toast.classList.contains('show')) this.toast.hidden = true; }, 320);
-    }, 3600);
+      setTimeout(() => {
+        if (!this.toast.classList.contains('show')) this.toast.hidden = true;
+        this._pumpToast();
+      }, 280);
+    }, holdMs);
   }
 
   updateCompass(show, headingRad, markers = []) {
@@ -327,9 +656,7 @@ export class UI {
       return;
     }
     if (this.compass.hidden) this.compass.hidden = false;
-    // headingRad: 0 = North (-Z), +PI/2 = West (-X) in standard yaw, so compute bearing clockwise from North:
-    // Forward direction in world: (-sin(yaw), -cos(yaw)). Bearing clockwise from -Z = atan2(fx, -fz).
-    const span = 1.65; // +/- ~95 deg visible
+    const span = 1.65;
     const norm = (a) => {
       let d = ((a + Math.PI) % (Math.PI * 2)) - Math.PI;
       if (d < -Math.PI) d += Math.PI * 2;
@@ -353,13 +680,12 @@ export class UI {
       const prio = m.kind === 'pinned' ? 3 : m.kind === 'crystal' ? 1 : 0;
       items.push({ pct: 50 + (diff / span) * 46, cls: m.kind || 'poi', text: `◆ ${m.label}`, prio });
     }
-    // De-conflict overlapping labels cleanly: keep highest priority within 16% ribbon slots
     items.sort((a, b) => b.prio - a.prio);
     const placed = [];
     for (const it of items) {
-      const crowded = placed.some((p) => Math.abs(p.pct - it.pct) < (it.cls === 'cardinal' ? 8 : 17));
+      const crowded = placed.some((p) => Math.abs(p.pct - it.pct) < (it.cls === 'cardinal' ? 8 : 18));
       if (crowded) {
-        if (it.cls !== 'cardinal' && !placed.some((p) => Math.abs(p.pct - it.pct) < 4)) {
+        if (it.cls !== 'cardinal' && !placed.some((p) => Math.abs(p.pct - it.pct) < 5)) {
           placed.push({ ...it, text: '◆' });
         }
         continue;
@@ -371,10 +697,14 @@ export class UI {
       .join('');
   }
 
-  renderCodex(codex, waypoints = [], onPin = null) {
+  renderCodex(codex, waypoints = [], onPin = null, missionState = null) {
     if (!codex) return;
+    this._lastCodexArgs = { codex, waypoints, onPin, missionState };
     const sum = codex.summary();
     if (this.codexBadge) this.codexBadge.textContent = `SURVEY ${sum.score}/${sum.maxScore}`;
+    if (missionState && this.codexRankBadge) {
+      this.codexRankBadge.textContent = `RANK ${missionState.rank.tier} · ${missionState.rank.title}`;
+    }
     if (!this.codexModal || this.codexModal.hidden) return;
 
     this.codexStats.innerHTML = [
@@ -385,28 +715,92 @@ export class UI {
       [sum.milestones, sum.totalMilestones, 'GOALS'],
     ].map(([a, b, lbl]) => `<div class="stat-box"><div class="stat-num">${a}/${b}</div><div class="stat-lbl">${lbl}</div></div>`).join('');
 
-    const wpHtml = waypoints.map((w) =>
-      `<button class="wp-btn${codex.pinnedWaypoint === w.id ? ' active' : ''}" data-wp="${w.id}" type="button">${codex.pinnedWaypoint === w.id ? '★ ' : ''}${w.label}</button>`
-    ).join('');
+    if (this.codexTab === 'missions' && missionState) {
+      const chHtml = missionState.chapters.map((ch) => {
+        const cls = ch.done ? 'done' : (ch.id === missionState.active.id ? 'active' : '');
+        const tasksHtml = ch.tasks.map((t) => `
+          <li class="${t.done ? 'done' : ''}">
+            <span class="mc-ico">${t.done ? '✓' : '○'}</span>
+            <span>${t.label}</span>
+            ${t.progress ? `<span class="mc-prog">${t.progress}</span>` : ''}
+          </li>`).join('');
+        return `<div class="chapter-card ${cls}">
+          <div class="ch-top">
+            <div class="ch-name">Chapter ${ch.num}: ${ch.title}</div>
+            <div class="ch-status">${ch.done ? '✓ COMPLETE' : `${ch.doneCount}/${ch.totalCount}`}</div>
+          </div>
+          <div class="ch-hint">${ch.hint}</div>
+          <ul class="mc-tasks">${tasksHtml}</ul>
+        </div>`;
+      }).join('');
+      this.codexBody.innerHTML = `
+        <div class="codex-sec">
+          <h3>Operation Harmonic Dawn (${missionState.completedCount}/${missionState.totalChapters} Chapters)</h3>
+          <div style="display:grid;gap:10px">${chHtml}</div>
+        </div>
+      `;
+      return;
+    }
 
-    const logsHtml = Object.values(CREW_LOGS).map((log) => {
-      const found = codex.logs.has(log.id);
-      return `<div class="codex-item ${found ? 'found' : 'locked'}">
-        <div class="codex-item-title">${found ? log.title : 'ENCRYPTED CREW LOG'}</div>
-        <div class="codex-item-sub">${found ? `${log.author} · ${log.role}` : `Explore ${log.id === 'relay' ? 'the Derelict Relay in the asteroid belt' : 'Shearwater ' + log.id.toUpperCase()} to recover`}</div>
-        <p>${found ? log.body : 'Inspect the terminal screen to unlock this entry.'}</p>
-      </div>`;
-    }).join('');
+    if (this.codexTab === 'zones') {
+      const wpHtml = waypoints.map((w) =>
+        `<button class="wp-btn${codex.pinnedWaypoint === w.id ? ' active' : ''}" data-wp="${w.id}" type="button">${codex.pinnedWaypoint === w.id ? '★ ' : ''}${w.label}</button>`
+      ).join('');
+      const groupsHtml = ZONE_GROUPS.map((grp) => {
+        const chips = grp.ids.map((id) => {
+          const z = ZONE_TITLES[id];
+          if (!z) return '';
+          const vis = codex.zones.has(id);
+          const goKey = ZONE_GO_MAP[id];
+          return `<div class="zone-chip ${vis ? 'visited' : 'unvisited'}">
+            <span>${vis ? '✓ ' : '○ '}${z.title}</span>
+            ${goKey ? `<button class="zone-go" data-go="${goKey}" type="button">GO</button>` : ''}
+          </div>`;
+        }).join('');
+        return `<div class="codex-sec"><h3>${grp.title}</h3><div class="zone-list">${chips}</div></div>`;
+      }).join('');
+      this.codexBody.innerHTML = `
+        <div class="codex-sec"><h3>Pin Compass Waypoint</h3><div class="wp-row">${wpHtml}</div></div>
+        ${groupsHtml}
+      `;
+      this.codexBody.querySelectorAll('[data-wp]').forEach((btn) => {
+        btn.addEventListener('click', () => onPin?.(btn.getAttribute('data-wp')));
+      });
+      this.codexBody.querySelectorAll('[data-go]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const dest = btn.getAttribute('data-go');
+          this.toggleCodex(false);
+          this.handlers.onGo?.(dest);
+        });
+      });
+      return;
+    }
 
-    const crystalsHtml = CRYSTAL_TYPES.map((c) => {
-      const found = codex.crystalTypes.has(c.id);
-      return `<div class="codex-item ${found ? 'found' : 'locked'}">
-        <div class="codex-item-title">${found ? c.name : 'UNSCANNED SIGNATURE'}</div>
-        <div class="codex-item-sub">${found ? c.band : 'Press Q on Serath to ping crystal fields'}</div>
-        <p>${found ? c.note : 'Approach a glowing crystal formation on Serath and press E to scan.'}</p>
-      </div>`;
-    }).join('');
+    if (this.codexTab === 'archive') {
+      const logsHtml = Object.values(CREW_LOGS).map((log) => {
+        const found = codex.logs.has(log.id);
+        return `<div class="codex-item ${found ? 'found' : 'locked'}">
+          <div class="codex-item-title">${found ? log.title : 'ENCRYPTED CREW LOG'}</div>
+          <div class="codex-item-sub">${found ? `${log.author} · ${log.role}` : `Explore ${log.id === 'relay' ? 'Derelict Relay KSO-R4 in the belt' : 'Shearwater ' + log.id.toUpperCase()} to recover`}</div>
+          <p>${found ? log.body : 'Inspect the terminal screen to unlock this entry.'}</p>
+        </div>`;
+      }).join('');
+      const crystalsHtml = CRYSTAL_TYPES.map((c) => {
+        const found = codex.crystalTypes.has(c.id);
+        return `<div class="codex-item ${found ? 'found' : 'locked'}">
+          <div class="codex-item-title">${found ? c.name : 'UNSCANNED SIGNATURE'}</div>
+          <div class="codex-item-sub">${found ? c.band : 'Press Q on Serath to ping crystal fields'}</div>
+          <p>${found ? c.note : 'Approach a glowing crystal formation on Serath and press E to scan.'}</p>
+        </div>`;
+      }).join('');
+      this.codexBody.innerHTML = `
+        <div class="codex-sec"><h3>Crew Logs &amp; Black Box (${sum.logs}/${sum.totalLogs})</h3><div class="codex-grid">${logsHtml}</div></div>
+        <div class="codex-sec"><h3>Crystal Resonance Catalogue (${sum.crystals} clusters · ${sum.crystalTypes}/${sum.totalCrystalTypes} species)</h3><div class="codex-grid">${crystalsHtml}</div></div>
+      `;
+      return;
+    }
 
+    // 'toys' tab
     const mileHtml = Object.entries(MILESTONES).map(([key, m]) => {
       const found = codex.milestones.has(key);
       return `<div class="codex-item ${found ? 'found' : 'locked'}">
@@ -414,34 +808,58 @@ export class UI {
         <p>${m.desc}</p>
       </div>`;
     }).join('');
-
     this.codexBody.innerHTML = `
-      <div class="codex-sec"><h3>Pin Compass Waypoint</h3><div class="wp-row">${wpHtml}</div></div>
-      <div class="codex-sec"><h3>Crew Logs &amp; Black Box (${sum.logs}/${sum.totalLogs})</h3><div class="codex-grid">${logsHtml}</div></div>
-      <div class="codex-sec"><h3>Crystal Resonance Catalogue (${sum.crystals} clusters · ${sum.crystalTypes}/${sum.totalCrystalTypes} species)</h3><div class="codex-grid">${crystalsHtml}</div></div>
+      <div class="codex-sec">
+        <h3>Playable World Toys &amp; Personal Records</h3>
+        <div class="codex-grid">
+          <div class="codex-item found">
+            <div class="codex-item-title">HARMONIC GRAV-ORBS</div>
+            <div class="codex-item-sub">BEST SCORE: ${codex.orbBest} GOAL${codex.orbBest === 1 ? '' : 'S'}</div>
+            <p>Walk into or press E to launch the glowing 0.72G orbs in Kestrel Bay or Shearwater Concourse through the floating holo-hoops.</p>
+          </div>
+          <div class="codex-item found">
+            <div class="codex-item-title">SERATH ROVER CIRCUIT</div>
+            <div class="codex-item-sub">BEST LAP: ${codex.roverBestSec !== null ? `${codex.roverBestSec.toFixed(2)} s` : 'NOT YET SET'}</div>
+            <p>Board the Rover on the apron and drive through the glowing golden Start Gate to race all 5 checkpoint arches.</p>
+          </div>
+          <div class="codex-item found">
+            <div class="codex-item-title">CRYSTAL HARMONIC SYNTH</div>
+            <div class="codex-item-sub">STATUS: ${codex.synthCalibrated ? '✓ CALIBRATED' : 'UNCALIBRATED'}</div>
+            <p>Press H anywhere (or visit Survey Lab) to jam on Serath’s 5 crystal frequencies and lock the 3-round harmonic signal.</p>
+            <button class="btn accent" id="codexOpenSynth" style="margin-top:8px" type="button">Open Crystal Synth</button>
+          </div>
+          <div class="codex-item found">
+            <div class="codex-item-title">ORBITAL BELT GATES</div>
+            <div class="codex-item-sub">LOGGED: ${sum.gates}/${sum.totalGates} GATES</div>
+            <p>Fly the Ibis-7 shuttle through the luminous boost rings ascending through Serath’s asteroid belt toward Shearwater.</p>
+          </div>
+        </div>
+      </div>
       <div class="codex-sec"><h3>Expedition Milestones (${sum.milestones}/${sum.totalMilestones})</h3><div class="codex-grid">${mileHtml}</div></div>
     `;
-
-    this.codexBody.querySelectorAll('[data-wp]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-wp');
-        onPin?.(id);
-      });
+    this.$('codexOpenSynth')?.addEventListener('click', () => {
+      this.toggleCodex(false);
+      this.toggleSynth(true);
     });
   }
 
   toggleCodex(force) {
     if (!this.codexModal) return;
     const open = force ?? this.codexModal.hidden;
+    if (open) {
+      if (this.synthModal) this.synthModal.hidden = true;
+      if (this.finaleModal) this.finaleModal.hidden = true;
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    }
     this.codexModal.hidden = !open;
-    if (open && document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     this.handlers.onCodexToggle?.(open);
+    this._notifyModal();
   }
 
   togglePhotoMode(force) {
     this.photoMode = force ?? !this.photoMode;
     document.body.classList.toggle('photo-mode', this.photoMode);
-    if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · press P to restore interface');
+    if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · press P to restore interface', 'cyan');
   }
 
   setOutsideState(enabled, active) {

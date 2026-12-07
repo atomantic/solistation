@@ -4,6 +4,7 @@ import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { ORBIT, DECK, ZONES } from './starship.js';
 import { PAD } from './outside.js';
+import { CALIBRATION_ROUNDS } from './toys.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
@@ -78,6 +79,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   const {
     controls, camera, starship, room, pod, ship, rover, shuttle,
     outside, space, interactables, life, codex, ui,
+    missions, orbs, circuit, finale, synth,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     setRealm, tickWorld, isFading,
   } = ctx;
@@ -277,10 +279,50 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       unbounded.length ? `${unbounded.length} obstacle(s) missing y0/y1` : `${controls.obstacles.length} bounded obstacles`,
     );
 
-    // Reset codex & start position cleanly
+    // Reset codex, missions & finale cleanly
     codex.reset();
+    missions?.reset();
+    finale?.reset();
+    starship?.setHarmonicDawn(false);
     goTo('bay');
     await waitFadeClear();
+
+    // Verify HUD layout has zero bounding-box overlaps on desktop viewport
+    const hudOverlapCheck = () => {
+      const ids = ['missionCard', 'hint', 'compass', 'keys', 'hud'];
+      const rects = [];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (!el || el.hidden) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) rects.push({ id, r });
+      }
+      const clashes = [];
+      for (let i = 0; i < rects.length; i++) {
+        for (let j = i + 1; j < rects.length; j++) {
+          const a = rects[i].r, b = rects[j].r;
+          const overlap = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          if (overlap) clashes.push(`${rects[i].id}↔${rects[j].id}`);
+        }
+      }
+      return clashes;
+    };
+    const bayClashes = hudOverlapCheck();
+    record('UI: zero HUD overlaps in Bay', bayClashes.length === 0, bayClashes.length ? bayClashes.join(', ') : 'clean layout');
+
+    // Test Grav-Orb toy in Kestrel Bay (launch + goal scoring!)
+    const bayOrb = orbs?.orbs.find((o) => o.id === 'orb-bay');
+    if (bayOrb) {
+      orbs.resetOrb('orb-bay');
+      simStep(0.05);
+      await walkRoute('Walk: Bay -> Grav-Orb toy', [[bayOrb.home.x + 1.5, bayOrb.home.z + 1.2]], { expectZone: 'bay', tol: 0.7 });
+      await interactWith('orb-bay', { verify: () => bayOrb.vel.length() > 3 || 'orb did not launch' });
+      // Aim a clean shot into the floating holo-hoop to verify goal scoring
+      bayOrb.group.position.copy(bayOrb.hoop).add(new THREE.Vector3(0.4, 0, 0.4));
+      bayOrb.vel.set(-4.5, 0.6, -4.5);
+      for (let i = 0; i < 8; i++) simStep(0.03);
+      record('Toy: Grav-Orb scores through holo-hoop', codex.orbBest >= 1 && codex.milestones.has('orb'), `best=${codex.orbBest}`);
+    }
 
     // =========================================================================
     // 1. KESTREL OUTPOST (SURFACE) — WALKING & INTERACTIONS
@@ -395,6 +437,27 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const hlOn = rover.toggleHeadlights();
     record('Vehicle: Rover headlights toggle', hlOn === true, 'ON');
     rover.toggleHeadlights();
+
+    // Test Serath Rover Circuit (drive through all 5 glowing apron gates!)
+    if (circuit) {
+      for (const g of circuit.gates) {
+        rover.x = g.pos.x;
+        rover.z = g.pos.z;
+        rover.speed = 12;
+        rover.place();
+        circuit.cooldown = 0;
+        simStep(0.05);
+      }
+      // Cross Start/Finish gate 0 to finish lap
+      rover.x = circuit.gates[0].pos.x;
+      rover.z = circuit.gates[0].pos.z;
+      rover.speed = 14;
+      rover.place();
+      circuit.cooldown = 0;
+      simStep(0.05);
+      record('Toy: Rover Circuit full 5-gate lap recorded', codex.roverBestSec !== null && codex.milestones.has('circuit'), `best=${codex.roverBestSec}s`);
+    }
+
     leaveVehicle();
     simStep(0.05);
     record('Vehicle: exited Rover cleanly', controls.mode === 'walk', `mode=${controls.mode}`);
@@ -411,18 +474,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       verify: () => (life.miningActive && codex.milestones.has('mining')) || 'mining rig did not activate',
     });
 
-    // Scan nearest Serath crystal cluster & trigger Radar Pulse
+    // Scan 3 distinct Serath crystal species & trigger Radar Pulse (completes Chapter 2!)
     triggerRadarPulse();
     record('Scanner: Radar pulse triggered on Serath', Boolean(interactables.pulse), 'pulse active');
-    const c0 = outside.crystals[0];
-    if (c0) {
-      const standY = ctx.groundHeight ? ctx.groundHeight(c0.x - 4.2, c0.z) : c0.y;
-      controls.teleport(new THREE.Vector3(c0.x - 4.2, standY, c0.z), -Math.PI / 2, 0);
+    const seenTypes = new Set();
+    for (const c of outside.crystals) {
+      if (seenTypes.has(c.typeIndex)) continue;
+      seenTypes.add(c.typeIndex);
+      const standY = ctx.groundHeight ? ctx.groundHeight(c.x - 4.2, c.z) : c.y;
+      controls.teleport(new THREE.Vector3(c.x - 4.2, standY, c.z), -Math.PI / 2, 0);
       simStep(0.05);
-      await interactWith(`crystal-${c0.index}`, {
-        label: 'Interact: Serath Crystal Sample',
-        verify: () => codex.crystals.size >= 1 || 'codex crystal count did not increment',
+      await interactWith(`crystal-${c.index}`, {
+        label: `Interact: Serath Crystal Species #${seenTypes.size}`,
+        verify: () => codex.crystalTypes.size >= seenTypes.size || 'codex species count did not increment',
       });
+      if (seenTypes.size >= 3) break;
     }
 
     // =========================================================================
@@ -439,10 +505,18 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await waitFadeClear();
     record('Arrival: aboard Shearwater Concourse', controls.zone === 'concourse' && controls.pos.y > 2990, `zone=${controls.zone}, y=${controls.pos.y.toFixed(1)}`);
 
-    // Concourse transit pad + GULL-3 drone
+    // Concourse transit pad + Grav-Orb + GULL-3 drone
     await walkRoute('Walk: Concourse -> Transit Pad', [[starship.pad.x + 0.5, starship.pad.z]], { expectZone: 'concourse', tol: 0.45 });
     const shipPadAct = actionFor();
     record('Action: Concourse Transit Pad ready', shipPadAct?.label === 'TRANSIT', shipPadAct ? shipPadAct.label : 'none');
+
+    const shipOrb = orbs?.orbs.find((o) => o.id === 'orb-concourse');
+    if (shipOrb) {
+      orbs.resetOrb('orb-concourse');
+      simStep(0.05);
+      await walkRoute('Walk: Concourse -> Grav-Orb toy', [[shipOrb.home.x - 1.4, shipOrb.home.z + 1.0]], { expectZone: 'concourse', tol: 0.7 });
+      await interactWith('orb-concourse', { verify: () => shipOrb.vel.length() > 3 || 'concourse orb did not launch' });
+    }
 
     await walkRoute('Walk: Concourse -> GULL-3 Drone', [[3.5, 0]], { expectZone: 'concourse', tol: 1.5 });
     await greetDrone('gull');
@@ -479,7 +553,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       { expectZone: 'spineFore' },
     );
 
-    // Main Spine (Forward) -> Survey Lab
+    // Main Spine (Forward) -> Survey Lab (Assay Arch + Crystal Harmonic Synth!)
     await walkRoute(
       'Walk: Main Spine (Forward) -> Survey Lab',
       [[16.7, 0], [16.7, -2.3]],
@@ -488,6 +562,23 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await interactWith('assayArch', {
       verify: () => (life.assayTimer > 0 && codex.milestones.has('assay')) || 'assay did not complete',
     });
+    await walkRoute('Walk: Survey Lab -> Crystal Synth Console', [[18.2, -2.1]], { expectZone: 'surveyLab' });
+    await interactWith('labSynth', {
+      verify: () => (ui.synthModal && !ui.synthModal.hidden) || 'synth modal did not open',
+    });
+    if (synth) {
+      // Complete all 3 calibration rounds through the real synth pressPad state machine!
+      for (let r = 0; r < CALIBRATION_ROUNDS.length; r++) {
+        synth.round = r;
+        synth.inputSeq = [];
+        synth.mode = 'listening';
+        for (const padIdx of CALIBRATION_ROUNDS[r]) synth.pressPad(padIdx);
+      }
+      synth.stop();
+      ui.toggleSynth(false);
+      simStep(0.05);
+      record('Toy: Crystal Synth 3-round Choir Calibration locked', codex.synthCalibrated && codex.milestones.has('synth'), '100% locked');
+    }
 
     // Survey Lab -> Main Spine (Forward) -> Crew Quarters -> Cabins 1–4
     await walkRoute(
@@ -528,6 +619,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     controls.standUp();
     simStep(0.05);
     record('Action: stood up from Command Chair', controls.mode === 'walk', `mode=${controls.mode}`);
+
+    await walkRoute('Walk: Bridge -> Lighting Console', [[21.4, -1.6]], { expectZone: 'bridge' });
+    const mood0 = starship.shipMood;
+    await interactWith('bridgeMood', { verify: () => starship.shipMood !== mood0 || 'ship lighting did not cycle' });
 
     await walkRoute('Walk: Bridge -> Astrogation Table', [[22.4, -1.1], [23.4, -1.2]], { expectZone: 'bridge' });
     await interactWith('astrogation');
@@ -656,12 +751,14 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     record('Flight: Ibis-7 spotlight toggle', spotOn === true, 'ON');
     shuttle.toggleSpotlight();
 
-    // Fly through Orbital Telemetry Gate 0
-    const g0 = life.orbitalGates.gates[0];
-    ship.group.position.copy(g0.pos);
-    shuttle.vel.set(0, 20, 0);
-    simStep(0.05);
-    record('Flight: Orbital Telemetry Gate triggers boost & codex', codex.gates.size >= 1, `gates=${codex.gates.size}`);
+    // Fly through 3 Orbital Telemetry Gates (completes Chapter 3 gate objective!)
+    for (let gi = 0; gi < 3; gi++) {
+      const g = life.orbitalGates.gates[gi];
+      ship.group.position.copy(g.pos);
+      shuttle.vel.set(0, 20, 0);
+      simStep(0.05);
+    }
+    record('Flight: 3 Orbital Telemetry Gates boost & log codex', codex.gates.size >= 3, `gates=${codex.gates.size}/6`);
 
     // Approach & scan Derelict Relay KSO-R4
     const relayPos = space.relay.position.clone();
@@ -721,7 +818,50 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     );
 
     // =========================================================================
-    // 4. FAST TRAVEL COVERAGE
+    // 4. GRAND FINALE: OPERATION HARMONIC DAWN + UI MODALS CHECK
+    // =========================================================================
+    if (missions) {
+      const preState = missions.checkProgress();
+      record(
+        'Campaign: Chapters 1–5 complete & Finale unlocked',
+        preState.finaleReady,
+        `${preState.completedCount}/${preState.totalChapters} chapters · finaleReady=${preState.finaleReady}`,
+      );
+      goTo('bridge');
+      await waitFadeClear();
+      await walkRoute('Walk: Bridge -> Astrogation Finale Ignition', [[20.9, -1.3], [23.4, -1.2]], { expectZone: 'bridge' });
+      await interactWith('astrogation', {
+        label: 'Finale: Initiate Operation Harmonic Dawn',
+        verify: () => (finale?.active && codex.finaleCompleted && ui.finaleModal && !ui.finaleModal.hidden) || 'finale did not ignite',
+      });
+      const postState = missions.evaluate();
+      record(
+        'Campaign: 6/6 Chapters Complete & Aurora Active',
+        postState.allDone && finale?.active,
+        `rank=${postState.rank.tier} (${postState.rank.title})`,
+      );
+      ui.toggleFinale(false);
+      simStep(0.05);
+    }
+
+    // Verify all 4 Codex tabs render cleanly without errors
+    ui.toggleCodex(true);
+    for (const tab of ['missions', 'zones', 'archive', 'toys']) {
+      ui.setCodexTab(tab);
+      await nextFrame();
+    }
+    record('UI: all 4 Codex tabs render cleanly', ui.codexBody.innerHTML.length > 200, 'missions/zones/archive/toys');
+    ui.toggleCodex(false);
+
+    // Verify zero HUD overlap outdoors (with Compass active!)
+    goTo('camp');
+    await waitFadeClear();
+    simStep(0.2);
+    const outdoorClashes = hudOverlapCheck();
+    record('UI: zero HUD overlaps outdoors with Compass', outdoorClashes.length === 0, outdoorClashes.length ? outdoorClashes.join(', ') : 'clean layout');
+
+    // =========================================================================
+    // 5. FAST TRAVEL COVERAGE
     // =========================================================================
     const fastTravels = [
       ['starship', 'concourse'],

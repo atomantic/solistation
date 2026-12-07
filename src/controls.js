@@ -186,20 +186,7 @@ export class Controls {
       if (this.mode === 'gaze') {
         e.preventDefault();
         this.gazeZoom = clamp(this.gazeZoom * Math.exp(-e.deltaY * 0.0012), 1, 2.6);
-      } else if (this.mode === 'sit' && this.sitState) {
-      const k = this.keys;
-      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
-        this.jumpQueued = false;
-        this.standUp();
-      } else {
-        cam.position.lerp(this.sitState.eyePos, 1 - Math.exp(-10 * dt));
-        this.yaw = this.sitState.baseYaw + this.sitState.lookYaw;
-        this.pitch = this.sitState.lookPitch;
-        cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-        cam.fov = this.fov;
-        this.moving = false;
-      }
-    } else if (this.mode === 'outside') {
+      } else if (this.mode === 'outside') {
         e.preventDefault();
         this.outsideDist = clamp(this.outsideDist * Math.exp(e.deltaY * 0.0012), OUTSIDE_MIN_DIST, OUTSIDE_MAX_DIST);
         this.outsideIdle = 0;

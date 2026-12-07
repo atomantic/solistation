@@ -115,6 +115,10 @@ export const MILESTONES = {
   drone: { title: 'Friendly Signal', desc: 'Greeted one of Kestrel Outpost\'s autonomous drones.' },
   assay: { title: 'Harmonic Assay', desc: 'Analyzed a Serath crystal specimen in the Shearwater Survey Lab.' },
   overdrive: { title: 'Harmonic Resonance', desc: 'Modulated the Shearwater Drive Core on Deck 02.' },
+  synth: { title: 'Choir Calibration', desc: 'Tuned all 3 harmonic chord sequences on the Crystal Synth Console.' },
+  orb: { title: 'Zero-G Striker', desc: 'Scored a goal with a Harmonic Grav-Orb through a floating holo-hoop.' },
+  circuit: { title: 'Frontier Drifter', desc: 'Completed a full lap of the Serath Apron Rover Circuit.' },
+  finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
 };
 
 export class Codex {
@@ -127,6 +131,14 @@ export class Codex {
     this.gates = new Set(); // orbital gate indices flown through
     this.lastCrystal = null;
     this.pinnedWaypoint = null;
+    this.orbScore = 0;
+    this.orbBest = 0;
+    this.roverBestSec = null;
+    this.synthCalibrated = false;
+    this.finaleCompleted = false;
+    this.podHoloCycled = false;
+    this.medScanned = false;
+    this.hydroMisted = false;
     this.onNotify = () => {};
     this.onChange = () => {};
     this._load();
@@ -144,6 +156,13 @@ export class Codex {
       if (Array.isArray(d.milestones)) d.milestones.forEach((v) => this.milestones.add(v));
       if (Array.isArray(d.gates)) d.gates.forEach((v) => this.gates.add(v));
       if (d.lastCrystal) this.lastCrystal = d.lastCrystal;
+      if (typeof d.orbBest === 'number') this.orbBest = d.orbBest;
+      if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
+      if (d.synthCalibrated) this.synthCalibrated = true;
+      if (d.finaleCompleted) this.finaleCompleted = true;
+      if (d.podHoloCycled) this.podHoloCycled = true;
+      if (d.medScanned) this.medScanned = true;
+      if (d.hydroMisted) this.hydroMisted = true;
     } catch { /* ignore storage errors */ }
   }
 
@@ -157,6 +176,13 @@ export class Codex {
         milestones: [...this.milestones],
         gates: [...this.gates],
         lastCrystal: this.lastCrystal,
+        orbBest: this.orbBest,
+        roverBestSec: this.roverBestSec,
+        synthCalibrated: this.synthCalibrated,
+        finaleCompleted: this.finaleCompleted,
+        podHoloCycled: this.podHoloCycled,
+        medScanned: this.medScanned,
+        hydroMisted: this.hydroMisted,
       }));
     } catch { /* ignore */ }
   }
@@ -170,8 +196,42 @@ export class Codex {
     this.gates.clear();
     this.lastCrystal = null;
     this.pinnedWaypoint = null;
+    this.orbScore = 0;
+    this.orbBest = 0;
+    this.roverBestSec = null;
+    this.synthCalibrated = false;
+    this.finaleCompleted = false;
+    this.podHoloCycled = false;
+    this.medScanned = false;
+    this.hydroMisted = false;
     try { localStorage.removeItem(CODEX_KEY); } catch { /* ignore */ }
     this.onChange();
+  }
+
+  markFlag(key) {
+    if (this[key]) return false;
+    this[key] = true;
+    this._save();
+    this.onChange();
+    return true;
+  }
+
+  recordOrbGoal() {
+    this.orbScore += 1;
+    if (this.orbScore > this.orbBest) this.orbBest = this.orbScore;
+    this._save();
+    this.unlockMilestone('orb');
+    this.onChange();
+    return { score: this.orbScore, best: this.orbBest };
+  }
+
+  recordRoverLap(sec) {
+    const isBest = this.roverBestSec === null || sec < this.roverBestSec;
+    if (isBest) this.roverBestSec = Math.round(sec * 100) / 100;
+    this._save();
+    this.unlockMilestone('circuit');
+    this.onChange();
+    return { sec, best: this.roverBestSec, isBest };
   }
 
   visitZone(zoneId) {

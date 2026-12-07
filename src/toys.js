@@ -1,0 +1,578 @@
+import * as THREE from 'three';
+import { clamp, damp } from './util.js';
+import { ORBIT, DECK } from './starship.js';
+import { ROOM } from './room.js';
+
+// =============================================================================
+// 1. HARMONIC GRAV-ORB TOY & FLOATING HOLO-HOOPS (Kestrel Bay & Shearwater Concourse)
+// =============================================================================
+export class GravOrbSystem {
+  constructor(scene, starshipInterior, { mats, onBounce = () => {}, onScore = () => {} } = {}) {
+    this.onBounce = onBounce;
+    this.onScore = onScore;
+    this.orbs = [];
+
+    const specs = [
+      {
+        id: 'orb-bay',
+        realm: 'surface',
+        parent: scene,
+        zone: 'bay',
+        home: new THREE.Vector3(-1.2, 0.6, 1.2),
+        bounds: { x0: -ROOM.W / 2 + 0.6, x1: ROOM.W / 2 - 0.6, z0: -ROOM.D / 2 + 1.5, z1: ROOM.D / 2 - 0.6, y0: 0.34, y1: ROOM.H - 0.5 },
+        hoop: new THREE.Vector3(-4.6, 2.55, -2.2),
+        hoopRotY: Math.PI * 0.25,
+        color: 0x8ef4ff,
+      },
+      {
+        id: 'orb-concourse',
+        realm: 'aboard',
+        parent: starshipInterior,
+        zone: 'concourse',
+        offset: new THREE.Vector3(ORBIT.x, ORBIT.y, ORBIT.z),
+        home: new THREE.Vector3(-0.6, 0.55, 0.2),
+        bounds: { x0: -6.4, x1: 6.4, z0: -3.4, z1: 3.1, y0: 0.34, y1: 4.1 },
+        hoop: new THREE.Vector3(3.6, 2.35, -1.6),
+        hoopRotY: -Math.PI * 0.25,
+        color: 0xffa6e6,
+      },
+    ];
+
+    const orbGeo = new THREE.IcosahedronGeometry(0.32, 1);
+    const wireMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.45 });
+    const hoopGeo = new THREE.TorusGeometry(0.95, 0.06, 8, 28);
+    const burstGeo = new THREE.RingGeometry(0.6, 1.05, 24);
+
+    for (const s of specs) {
+      const group = new THREE.Group();
+      const coreMat = new THREE.MeshBasicMaterial({ color: s.color, transparent: true, opacity: 0.88 });
+      const ball = new THREE.Mesh(orbGeo, coreMat);
+      const wire = new THREE.Mesh(orbGeo, wireMat);
+      wire.scale.setScalar(1.06);
+      const equator = new THREE.Mesh(
+        new THREE.TorusGeometry(0.38, 0.025, 6, 20),
+        new THREE.MeshBasicMaterial({ color: 0xffe69c, transparent: true, opacity: 0.85 }),
+      );
+      group.add(ball, wire, equator);
+      group.position.copy(s.home);
+      group.traverse((o) => o.layers.set(1));
+      s.parent.add(group);
+
+      // Floating holographic scoring hoop
+      const hoopMat = new THREE.MeshBasicMaterial({ color: 0x7fe3c8, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+      const hoopMesh = new THREE.Mesh(hoopGeo, hoopMat);
+      hoopMesh.position.copy(s.hoop);
+      hoopMesh.rotation.y = s.hoopRotY;
+      hoopMesh.layers.set(1);
+      s.parent.add(hoopMesh);
+
+      const burstMat = new THREE.MeshBasicMaterial({ color: 0xffe69c, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+      const burstMesh = new THREE.Mesh(burstGeo, burstMat);
+      burstMesh.position.copy(s.hoop);
+      burstMesh.rotation.y = s.hoopRotY;
+      burstMesh.layers.set(1);
+      burstMesh.visible = false;
+      s.parent.add(burstMesh);
+
+      this.orbs.push({
+        ...s,
+        group,
+        equator,
+        hoopMesh,
+        hoopMat,
+        burstMesh,
+        burstMat,
+        vel: new THREE.Vector3(),
+        worldPos: new THREE.Vector3(),
+        scoreCooldown: 0,
+        flashT: 0,
+        prevHoopSide: 0,
+      });
+    }
+    this._syncWorldPositions();
+  }
+
+  _syncWorldPositions() {
+    for (const o of this.orbs) {
+      if (o.offset) o.worldPos.copy(o.group.position).add(o.offset);
+      else o.worldPos.copy(o.group.position);
+    }
+  }
+
+  kick(id, dirVec, power = 9.2) {
+    const o = this.orbs.find((x) => x.id === id);
+    if (!o) return false;
+    const d = dirVec.clone().normalize();
+    o.vel.set(d.x * power, Math.max(4.6, d.y * power + 4.4), d.z * power);
+    this.onBounce(o, 1.0);
+    return true;
+  }
+
+  resetOrb(id) {
+    const o = this.orbs.find((x) => x.id === id);
+    if (!o) return;
+    o.group.position.copy(o.home);
+    o.vel.set(0, 2.2, 0);
+  }
+
+  update(dt, t, { aboard, playerPos, playerVel, visibleZones }) {
+    const grav = -7.2; // playful 0.72G Serath gravity!
+    for (const o of this.orbs) {
+      const isAboard = o.realm === 'aboard';
+      const vis = isAboard ? (aboard && (!visibleZones || visibleZones.has(o.zone))) : !aboard;
+      o.group.visible = vis;
+      o.hoopMesh.visible = vis;
+      if (!vis) { o.burstMesh.visible = false; continue; }
+
+      // Player dribble/bump nudge when walking right into the orb
+      const lp = o.offset
+        ? new THREE.Vector3(playerPos.x - o.offset.x, playerPos.y - o.offset.y, playerPos.z - o.offset.z)
+        : playerPos;
+      const dx = o.group.position.x - lp.x;
+      const dz = o.group.position.z - lp.z;
+      const dy = o.group.position.y - (lp.y + 0.85);
+      const dHoriz = Math.hypot(dx, dz);
+      if (dHoriz < 0.72 && Math.abs(dy) < 1.15 && dHoriz > 0.001) {
+        const push = 4.6 + Math.hypot(playerVel.x, playerVel.z) * 0.65;
+        o.vel.x = (dx / dHoriz) * push;
+        o.vel.z = (dz / dHoriz) * push;
+        o.vel.y = Math.max(o.vel.y, 2.8);
+        this.onBounce(o, 0.55);
+      }
+
+      // Integrate 0.72G physics
+      o.vel.y += grav * dt;
+      o.group.position.addScaledVector(o.vel, dt);
+
+      const b = o.bounds;
+      let bounced = false;
+      if (o.group.position.y < b.y0) {
+        o.group.position.y = b.y0;
+        if (Math.abs(o.vel.y) > 0.8) { o.vel.y = -o.vel.y * 0.78; bounced = true; }
+        else o.vel.y = 0;
+        o.vel.x *= Math.exp(-1.1 * dt);
+        o.vel.z *= Math.exp(-1.1 * dt);
+      } else if (o.group.position.y > b.y1) {
+        o.group.position.y = b.y1;
+        o.vel.y = -Math.abs(o.vel.y) * 0.75;
+        bounced = true;
+      }
+      if (o.group.position.x < b.x0) { o.group.position.x = b.x0; o.vel.x = Math.abs(o.vel.x) * 0.82; bounced = true; }
+      if (o.group.position.x > b.x1) { o.group.position.x = b.x1; o.vel.x = -Math.abs(o.vel.x) * 0.82; bounced = true; }
+      if (o.group.position.z < b.z0) { o.group.position.z = b.z0; o.vel.z = Math.abs(o.vel.z) * 0.82; bounced = true; }
+      if (o.group.position.z > b.z1) { o.group.position.z = b.z1; o.vel.z = -Math.abs(o.vel.z) * 0.82; bounced = true; }
+
+      if (bounced && o.vel.length() > 1.4) {
+        this.onBounce(o, clamp(o.vel.length() / 10, 0.25, 1.0));
+      }
+
+      // Gentle spin + subtle idle float bob when nearly still
+      const spd = o.vel.length();
+      o.group.rotation.y += dt * (1.2 + spd * 0.7);
+      o.equator.rotation.x = t * 1.8;
+
+      // Floating hoop bob & goal detection
+      const hoopY = o.hoop.y + Math.sin(t * 1.4) * 0.14;
+      o.hoopMesh.position.y = hoopY;
+      o.hoopMesh.rotation.z = Math.sin(t * 0.9) * 0.08;
+      if (o.scoreCooldown > 0) o.scoreCooldown = Math.max(0, o.scoreCooldown - dt);
+
+      const dHoop = Math.hypot(o.group.position.x - o.hoop.x, o.group.position.y - hoopY, o.group.position.z - o.hoop.z);
+      if (dHoop < 0.92 && o.scoreCooldown <= 0 && spd > 0.6) {
+        o.scoreCooldown = 1.6;
+        o.flashT = 1.0;
+        o.burstMesh.position.set(o.hoop.x, hoopY, o.hoop.z);
+        o.burstMesh.visible = true;
+        this.onScore(o);
+      }
+
+      if (o.flashT > 0) {
+        o.flashT = Math.max(0, o.flashT - dt * 1.6);
+        const u = 1 - o.flashT;
+        o.burstMesh.scale.setScalar(1 + u * 2.2);
+        o.burstMat.opacity = o.flashT * 0.85;
+        o.hoopMat.color.setHex(o.flashT > 0.2 ? 0xffe69c : 0x7fe3c8);
+        if (o.flashT <= 0) o.burstMesh.visible = false;
+      }
+
+      if (o.offset) o.worldPos.copy(o.group.position).add(o.offset);
+      else o.worldPos.copy(o.group.position);
+    }
+  }
+}
+
+// =============================================================================
+// 2. SERATH APRON ROVER CIRCUIT TIME TRIAL (5 Glowing Checkpoint Arches!)
+// =============================================================================
+export class RoverCircuit {
+  constructor(scene, groundHeight, { onGate = () => {}, onLapComplete = () => {} } = {}) {
+    this.onGate = onGate;
+    this.onLapComplete = onLapComplete;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+
+    // 5 wide checkpoint arches around the open Serath apron (all clear of station, domes, tanks, and pad)
+    const specs = [
+      { x: 10, z: -30, rotY: 0.45 },   // Gate 1: Start / Finish right next to Rover
+      { x: 30, z: -20, rotY: 1.55 },   // Gate 2: East outer apron sweep
+      { x: 26, z: 4, rotY: 2.55 },     // Gate 3: South-east turn
+      { x: -16, z: 18, rotY: 3.7 },    // Gate 4: South apron straight
+      { x: -34, z: -26, rotY: 5.2 },   // Gate 5: West return hairpin back to Start
+    ];
+
+    this.gates = [];
+    const postGeo = new THREE.CylinderGeometry(0.16, 0.22, 4.4, 8);
+    const barGeo = new THREE.BoxGeometry(8.6, 0.28, 0.28);
+    const ringGeo = new THREE.TorusGeometry(3.8, 0.14, 6, 28, Math.PI);
+
+    specs.forEach((s, i) => {
+      const y = -2.75; // flat apron elevation
+      const g = new THREE.Group();
+      g.position.set(s.x, y, s.z);
+      g.rotation.y = s.rotY;
+
+      const mat = new THREE.MeshBasicMaterial({ color: i === 0 ? 0xf5d27a : 0x7fe3c8, transparent: true, opacity: i === 0 ? 0.92 : 0.48 });
+      const postL = new THREE.Mesh(postGeo, mat);
+      postL.position.set(-4.1, 2.2, 0);
+      const postR = new THREE.Mesh(postGeo, mat);
+      postR.position.set(4.1, 2.2, 0);
+      const bar = new THREE.Mesh(barGeo, mat);
+      bar.position.set(0, 4.4, 0);
+      const arch = new THREE.Mesh(ringGeo, mat);
+      arch.position.set(0, 0.4, 0);
+
+      g.add(postL, postR, bar, arch);
+      g.traverse((o) => o.layers.set(1));
+      this.group.add(g);
+
+      this.gates.push({ index: i, pos: g.position, group: g, mat, radius: 5.8 });
+    });
+
+    this.active = false;
+    this.nextIndex = 0;
+    this.elapsed = 0;
+    this.cooldown = 0;
+  }
+
+  get statusText() {
+    if (!this.active) return null;
+    const passed = this.nextIndex === 0 ? this.gates.length : this.nextIndex;
+    return `CIRCUIT GATE ${passed}/${this.gates.length} · ${this.elapsed.toFixed(1)}s`;
+  }
+
+  update(dt, t, { aboard, mode, rover }) {
+    this.group.visible = !aboard;
+    if (aboard) return;
+
+    if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+    if (this.active) {
+      this.elapsed += dt;
+      if (this.elapsed > 180 || mode !== 'drive') {
+        this.active = false;
+        this.nextIndex = 0;
+        this.elapsed = 0;
+      }
+    }
+
+    // Highlight next gate cleanly
+    for (const g of this.gates) {
+      const isNext = g.index === this.nextIndex;
+      const pulse = 0.78 + 0.22 * Math.sin(t * 5.0);
+      g.mat.opacity = isNext ? pulse : 0.26;
+      g.mat.color.setHex(isNext ? (g.index === 0 ? 0xf5d27a : 0x8ef4ff) : 0x62b8aa);
+      g.group.scale.setScalar(isNext ? 1.0 + 0.03 * Math.sin(t * 5.0) : 0.96);
+    }
+
+    if (mode !== 'drive' || !rover || this.cooldown > 0) return;
+
+    const target = this.gates[this.nextIndex];
+    const dist = Math.hypot(rover.x - target.pos.x, rover.z - target.pos.z);
+    if (dist < target.radius) {
+      this.cooldown = 0.5;
+      // Playful speed burst on gate pass
+      rover.speed = Math.min(26, Math.max(rover.speed + 4.5, 12));
+
+      if (!this.active) {
+        // Crossed Start Gate 0 -> begin lap!
+        this.active = true;
+        this.elapsed = 0;
+        this.nextIndex = 1;
+        this.onGate(0, this.gates.length, true);
+      } else if (this.nextIndex === 0) {
+        // Crossed Finish Gate 0 after passing all 5!
+        const finalSec = this.elapsed;
+        this.active = false;
+        this.nextIndex = 0;
+        this.elapsed = 0;
+        this.onLapComplete(finalSec);
+      } else {
+        const hitIdx = this.nextIndex;
+        this.nextIndex = (this.nextIndex + 1) % this.gates.length;
+        this.onGate(hitIdx, this.gates.length, false);
+      }
+    }
+  }
+}
+
+// =============================================================================
+// 3. GRAND FINALE SPECTACLE: OPERATION HARMONIC DAWN (Aurora + Resonance Beam!)
+// =============================================================================
+export class HarmonicFinale {
+  constructor(scene, skyRig) {
+    this.active = false;
+    this.progress = 0;
+    this.time = 0;
+
+    // 1. Shimmering Cel-Shaded Aurora Borealis Dome in skyRig (visible from Serath AND Shearwater!)
+    this.auroraUniforms = {
+      uTime: { value: 0 },
+      uIntensity: { value: 0 },
+    };
+    const auroraGeo = new THREE.CylinderGeometry(720, 760, 440, 64, 1, true);
+    const auroraMat = new THREE.ShaderMaterial({
+      uniforms: this.auroraUniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uIntensity;
+        varying vec2 vUv;
+        void main() {
+          float a = vUv.x * 6.2831853;
+          float wave1 = sin(a * 4.0 + uTime * 0.45) * 0.5 + 0.5;
+          float wave2 = sin(a * 7.0 - uTime * 0.32 + vUv.y * 5.0) * 0.5 + 0.5;
+          float curtain = smoothstep(0.12, 0.48, vUv.y) * (1.0 - smoothstep(0.62, 0.98, vUv.y));
+          float ribbon = smoothstep(0.28, 0.85, wave1 * 0.6 + wave2 * 0.4);
+          // Stepped toon bands for crisp lilac-cyan-gold aurora
+          ribbon = floor(ribbon * 4.0 + 0.5) / 4.0;
+          vec3 c1 = vec3(0.45, 0.95, 0.92);
+          vec3 c2 = vec3(1.0, 0.58, 0.92);
+          vec3 c3 = vec3(0.98, 0.86, 0.52);
+          vec3 col = mix(c1, c2, wave1);
+          col = mix(col, c3, smoothstep(0.65, 1.0, wave2) * 0.55);
+          float alpha = curtain * ribbon * uIntensity * 0.48;
+          gl_FragColor = vec4(col, alpha);
+        }`,
+    });
+    this.aurora = new THREE.Mesh(auroraGeo, auroraMat);
+    this.aurora.position.y = 190;
+    this.aurora.layers.set(1);
+    this.aurora.frustumCulled = false;
+    this.aurora.visible = false;
+    skyRig.add(this.aurora);
+
+    // 2. Massive Orbital Resonance Beam descending from Shearwater toward Serath!
+    this.beamGroup = new THREE.Group();
+    const beamCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.8, 18, 2900, 18, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }),
+    );
+    beamCore.position.set(ORBIT.x - 13, ORBIT.y - 1455, ORBIT.z);
+    const beamHalo = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.5, 34, 2900, 18, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }),
+    );
+    beamHalo.position.copy(beamCore.position);
+
+    // Expanding orbital shockwave rings around Shearwater
+    this.waves = [];
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(
+        new THREE.TorusGeometry(18, 0.65, 8, 48),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x8ef4ff : 0xffa6e6, transparent: true, opacity: 0, depthWrite: false, fog: false }),
+      );
+      m.rotation.x = Math.PI / 2;
+      m.position.set(ORBIT.x, ORBIT.y - 6, ORBIT.z);
+      this.beamGroup.add(m);
+      this.waves.push({ mesh: m, phase: i / 3 });
+    }
+    this.beamGroup.add(beamCore, beamHalo);
+    this.beamGroup.traverse((o) => { o.layers.set(1); o.frustumCulled = false; });
+    this.beamGroup.visible = false;
+    scene.add(this.beamGroup);
+    this._beamCore = beamCore;
+    this._beamHalo = beamHalo;
+  }
+
+  ignite() {
+    this.active = true;
+    this.aurora.visible = true;
+    this.beamGroup.visible = true;
+  }
+
+  reset() {
+    this.active = false;
+    this.progress = 0;
+    this.aurora.visible = false;
+    this.beamGroup.visible = false;
+    this.auroraUniforms.uIntensity.value = 0;
+  }
+
+  update(dt, t) {
+    if (!this.active) return;
+    this.time += dt;
+    this.progress = damp(this.progress, 1, 0.9, dt);
+    this.auroraUniforms.uTime.value = t;
+    this.auroraUniforms.uIntensity.value = this.progress;
+
+    const pulse = 0.8 + 0.2 * Math.sin(t * 3.8);
+    this._beamCore.material.opacity = 0.22 * this.progress * pulse;
+    this._beamHalo.material.opacity = 0.13 * this.progress * pulse;
+    this._beamCore.rotation.y = t * 0.4;
+
+    for (const w of this.waves) {
+      w.phase = (w.phase + dt * 0.22) % 1;
+      const sc = 0.8 + w.phase * 7.5;
+      w.mesh.scale.setScalar(sc);
+      w.mesh.position.y = ORBIT.y - 6 - w.phase * 140;
+      w.mesh.material.opacity = Math.sin(w.phase * Math.PI) * 0.55 * this.progress;
+    }
+  }
+}
+
+// =============================================================================
+// 4. PLAYABLE CRYSTAL HARMONIC SYNTHESIZER & 3-ROUND SIGNAL CALIBRATION GAME
+// =============================================================================
+export const SYNTH_CHANNELS = [
+  { idx: 0, key: '1', hz: 349.23, label: '349 Hz', name: 'Rose Selenite', color: '#ff9bc8' },
+  { idx: 1, key: '2', hz: 412.0, label: '412 Hz', name: 'Lilac Quartz', color: '#d4a6ff' },
+  { idx: 2, key: '3', hz: 528.0, label: '528 Hz', name: 'Cyan Beryl', color: '#7fe3c8' },
+  { idx: 3, key: '4', hz: 659.25, label: '659 Hz', name: 'Fulgurite', color: '#8ef4ff' },
+  { idx: 4, key: '5', hz: 784.0, label: '784 Hz', name: 'Choir Spire', color: '#f5d27a' },
+];
+
+export const CALIBRATION_ROUNDS = [
+  [0, 2, 4],       // Round 1: Serath Triad
+  [1, 2, 4, 3],    // Round 2: Harmonic Fifths
+  [0, 1, 2, 3, 4], // Round 3: Full 5-Crystal Choir Lock
+];
+
+export class HarmonicSynth {
+  constructor({ sound, codex, onCalibrated = () => {}, onState = () => {} }) {
+    this.sound = sound;
+    this.codex = codex;
+    this.onCalibrated = onCalibrated;
+    this.onState = onState;
+
+    this.mode = 'free'; // 'free' | 'playing' | 'listening' | 'done'
+    this.round = 0;
+    this.inputSeq = [];
+    this.status = 'Free Play — press keys 1–5 or click pads, or start Signal Calibration.';
+    this.lastHz = 412;
+    this.lastColor = '#8ef4ff';
+    this.waveAmp = 0;
+    this._timers = [];
+  }
+
+  _clearTimers() {
+    for (const id of this._timers) clearTimeout(id);
+    this._timers.length = 0;
+  }
+
+  stop() {
+    this._clearTimers();
+    if (this.mode === 'playing') this.mode = 'free';
+  }
+
+  startCalibration() {
+    this._clearTimers();
+    this.round = 0;
+    this._playRound(0);
+  }
+
+  _playRound(rIdx) {
+    this._clearTimers();
+    this.round = rIdx;
+    this.inputSeq = [];
+    this.mode = 'playing';
+    const seq = CALIBRATION_ROUNDS[rIdx];
+    this.status = `Round ${rIdx + 1}/${CALIBRATION_ROUNDS.length} — Listen to the Serath carrier wave…`;
+    this.onState({ highlight: -1 });
+
+    seq.forEach((padIdx, i) => {
+      const t1 = setTimeout(() => {
+        const ch = SYNTH_CHANNELS[padIdx];
+        this.sound.playNote(ch.hz, { gain: 0.65, dur: 0.6 });
+        this.lastHz = ch.hz;
+        this.lastColor = ch.color;
+        this.waveAmp = 1;
+        this.onState({ highlight: padIdx });
+      }, 360 + i * 520);
+      const t2 = setTimeout(() => {
+        this.onState({ highlight: -1 });
+      }, 360 + i * 520 + 360);
+      this._timers.push(t1, t2);
+    });
+
+    const tEnd = setTimeout(() => {
+      this.mode = 'listening';
+      this.status = `Round ${rIdx + 1}/${CALIBRATION_ROUNDS.length} — Repeat the ${seq.length}-note harmonic sequence!`;
+      this.onState({ highlight: -1 });
+    }, 420 + seq.length * 520);
+    this._timers.push(tEnd);
+  }
+
+  pressPad(idx) {
+    const ch = SYNTH_CHANNELS[idx];
+    if (!ch) return false;
+    this.sound.playNote(ch.hz, { gain: 0.7, dur: 0.9 });
+    this.lastHz = ch.hz;
+    this.lastColor = ch.color;
+    this.waveAmp = 1;
+
+    if (this.mode !== 'listening') {
+      this.onState({ highlight: idx });
+      return true;
+    }
+
+    const expected = CALIBRATION_ROUNDS[this.round];
+    const step = this.inputSeq.length;
+    if (expected[step] === idx) {
+      this.inputSeq.push(idx);
+      if (this.inputSeq.length === expected.length) {
+        if (this.round + 1 < CALIBRATION_ROUNDS.length) {
+          this.status = `Round ${this.round + 1} LOCKED! Preparing next harmonic band…`;
+          this.sound.play('chime', { gain: 0.7, pitch: 1.15 + this.round * 0.1 });
+          this.onState({ highlight: idx });
+          const t = setTimeout(() => this._playRound(this.round + 1), 850);
+          this._timers.push(t);
+        } else {
+          this.mode = 'done';
+          this.status = 'HARMONIC CHOIR LOCKED (100%) — Bridge Beacon ready for Harmonic Dawn!';
+          this.codex.markFlag('synthCalibrated');
+          this.codex.unlockMilestone('synth');
+          this.sound.play('chapterComplete', { gain: 0.9 });
+          this.onCalibrated();
+          this.onState({ highlight: idx });
+        }
+      } else {
+        this.status = `Round ${this.round + 1}/${CALIBRATION_ROUNDS.length} — Matched ${this.inputSeq.length}/${expected.length}…`;
+        this.onState({ highlight: idx });
+      }
+      return true;
+    }
+
+    // Wrong note: gently replay current round
+    this.inputSeq = [];
+    this.status = `Signal drift — replaying Round ${this.round + 1}…`;
+    this.sound.play('knock', { gain: 0.6 });
+    this.onState({ highlight: idx, error: true });
+    const t = setTimeout(() => this._playRound(this.round), 750);
+    this._timers.push(t);
+    return false;
+  }
+
+  // Programmatic instant-calibration helper for testing/speedrun
+  solveStep(padIdx) {
+    return this.pressPad(padIdx);
+  }
+}

@@ -19,6 +19,8 @@ import { Codex, ZONE_TITLES, CREW_LOGS } from './codex.js';
 import { ScreenManager, createWorldScreens } from './screens.js';
 import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
+import { MissionManager } from './missions.js';
+import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth } from './toys.js';
 
 const canvas = document.getElementById('scene');
 const settings = loadSettings();
@@ -31,7 +33,7 @@ const ABOARD_AT = 2000;
 const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
-let codex, screenMgr, screens, interactables, life;
+let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth;
 let roomGroup, hallGroup, propsGroup, stationLights;
 let rover, shuttle, exhaust = [];
 let fade = null, lastPad = null, lastDockReady = false;
@@ -213,9 +215,9 @@ function hintText() {
   if (pad === 'pod') return 'T to transit to the Shearwater · Tab for Field Survey Codex';
   if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
   if (isTouch) return 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
-  if (controls.locked) return 'WASD move · E interact / rover · Q radar pulse · F cockpit · Tab codex · P photo · Esc release';
-  if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q scan pulse · Tab codex';
-  return 'Click to explore · WASD + mouse · E interact · Q radar pulse · Tab survey codex';
+  if (controls.locked) return 'WASD move · E interact / orb · Q radar · H synth · J missions · F cockpit · Tab codex · P photo · Esc release';
+  if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · H synth · Tab codex';
+  return 'Click to explore · WASD + mouse · E interact · Q radar · H synth · Tab codex';
 }
 
 function apply(key, value) {
@@ -419,7 +421,7 @@ function goTo(dest) {
     apply('mode', 'walk');
     const zc = (HALL.z0 + HALL.z1) / 2;
     if (dest === 'starship') controls.teleport(starship.arrival.pos, starship.arrival.yaw, -0.4);
-    else if (dest === 'bridge') controls.teleport(new THREE.Vector3(ORBIT.x + 21.2, ORBIT.y, ORBIT.z), -Math.PI / 2, 0);
+    else if (dest === 'bridge') controls.teleport(new THREE.Vector3(ORBIT.x + 20.9, ORBIT.y, ORBIT.z), -Math.PI / 2, 0);
     else if (dest === 'engineering') controls.teleport(new THREE.Vector3(ORBIT.x - 8.2, ORBIT.y + DECK.lower, ORBIT.z), Math.PI / 2, 0.12);
     else if (dest === 'hydroponics') controls.teleport(new THREE.Vector3(ORBIT.x + 15.8, ORBIT.y + DECK.lower, ORBIT.z - 2.0), 0, 0);
     else if (dest === 'flightDeck') controls.teleport(new THREE.Vector3(ORBIT.x - 1.0, ORBIT.y + DECK.lower, ORBIT.z + 5.6), Math.PI, 0);
@@ -462,6 +464,33 @@ function getWaypoints() {
   return pts;
 }
 
+function refreshProgress() {
+  if (!missions || !ui || !codex) return;
+  const st = missions.checkProgress();
+  ui.renderMission(st);
+  ui.renderCodex(codex, controls ? getWaypoints() : [], (wpId) => {
+    codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
+    refreshProgress();
+  }, st);
+}
+
+function triggerHarmonicDawn({ showModal = true } = {}) {
+  if (!finale || !starship || !codex) return;
+  finale.ignite();
+  starship.setHarmonicDawn(true);
+  sound.play('finaleFanfare', { gain: 0.95 });
+  interactables.triggerPulse(new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 0.6, ORBIT.z), { space: true });
+  interactables.triggerScanBeam(new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 0.6, ORBIT.z), 0xf5d27a);
+  codex.markFlag('finaleCompleted');
+  codex.unlockMilestone('finale');
+  screenMgr.markAllDirty();
+  refreshProgress();
+  ui.showToast('OPERATION HARMONIC DAWN', 'Serath’s planetary aurora is awake — look out any viewport!', 'amber');
+  if (showModal) {
+    ui.showFinale(missions.evaluate(), codex);
+  }
+}
+
 function registerWorldInteractables() {
   const hw = ROOM.W / 2, hd = ROOM.D / 2;
 
@@ -502,8 +531,9 @@ function registerWorldInteractables() {
     label: 'CYCLE HOLOGRAPHIC PROJECTION', action: 'HOLO',
     onInteract: () => {
       const name = life.podHolo.cycle();
+      codex.markFlag('podHoloCycled');
       sound.play('chime', { gain: 0.85, pitch: 1.1 });
-      ui.showToast('HOLOGRAPHIC TABLE', `Displaying: ${name}`);
+      ui.showToast('HOLOGRAPHIC TABLE', `Displaying: ${name}`, 'cyan');
     },
   });
 
@@ -593,18 +623,51 @@ function registerWorldInteractables() {
     },
   });
 
-  // 9. Shearwater Bridge Astrogation Table
+  // 9. Shearwater Bridge Astrogation Table (also triggers Grand Finale once Chapters 1–5 are complete!)
   interactables.add({
     id: 'astrogation',
     pos: new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 1.25, ORBIT.z),
     radius: 1.2, maxDist: 3.6, realm: 'aboard', zone: 'bridge',
-    label: 'PULSE ORBITAL SURVEY PLOT', action: 'PLOT',
+    get label() {
+      const st = missions?.evaluate();
+      if (st?.finaleReady) return 'INITIATE HARMONIC DAWN (GRAND FINALE)';
+      if (codex?.finaleCompleted) return 'PULSE HARMONIC AURORA BEACON';
+      return 'PULSE ORBITAL SURVEY PLOT';
+    },
+    get action() {
+      const st = missions?.evaluate();
+      if (st?.finaleReady) return 'IGNITE';
+      if (codex?.finaleCompleted) return 'AURORA';
+      return 'PLOT';
+    },
     onInteract: () => {
+      const st = missions?.evaluate();
+      if (st?.finaleReady) {
+        triggerHarmonicDawn({ showModal: true });
+        return;
+      }
+      if (codex?.finaleCompleted) {
+        triggerHarmonicDawn({ showModal: true });
+        return;
+      }
       sound.play('radar', { gain: 0.75 });
       interactables.triggerScanBeam(new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 0.6, ORBIT.z), 0x8ef4ff);
       screenMgr.markAllDirty();
       const s = codex.summary();
-      ui.showToast('ASTROGATION SUMMARY', `Serath survey ${s.crystals} clusters · ${s.gates}/6 belt gates · Ibis-7 ${shuttle.docked ? 'DOCKED' : 'SURFACE'}`);
+      ui.showToast('ASTROGATION SUMMARY', `Serath survey ${s.crystals} clusters · ${s.gates}/6 belt gates · Ibis-7 ${shuttle.docked ? 'DOCKED' : 'SURFACE'}`, 'cyan');
+    },
+  });
+
+  // 9b. Shearwater Bridge Ship Lighting / Alert Mode Console
+  interactables.add({
+    id: 'bridgeMood',
+    pos: new THREE.Vector3(ORBIT.x + 20.6, ORBIT.y + 1.15, ORBIT.z - 2.55),
+    radius: 1.0, maxDist: 3.4, realm: 'aboard', zone: 'bridge',
+    label: 'CYCLE SHEARWATER LIGHTING MODE', action: 'LIGHTS',
+    onInteract: () => {
+      const mode = starship.cycleShipMood();
+      sound.play('alert', { gain: 0.7, pitch: mode === 'ALERT' ? 0.85 : 1.15 });
+      ui.showToast('SHEARWATER LIGHTING', `Deck lighting shifted to ${mode} mode`, mode === 'ALERT' ? 'amber' : 'cyan');
     },
   });
 
@@ -655,6 +718,7 @@ function registerWorldInteractables() {
     label: 'ACTIVATE MEDBAY BIOSCAN', action: 'SCAN',
     onInteract: () => {
       life.triggerBioscan();
+      codex.markFlag('medScanned');
       sound.play('bioscan', { gain: 0.8 });
       screenMgr.markAllDirty();
       ui.showToast('MEDBAY BIOSCAN', 'Vitals nominal · 0.72 G acclimation 100% · radiation clear');
@@ -702,6 +766,7 @@ function registerWorldInteractables() {
     label: 'ACTIVATE BOTANICAL MIST', action: 'MIST',
     onInteract: () => {
       life.triggerHydroMist();
+      codex.markFlag('hydroMisted');
       sound.play('coffee', { gain: 0.75 });
       screenMgr.markAllDirty();
       ui.showToast('HYDROPONICS BAY', 'Nutrient mist sprayers engaged · humidity rising to 88%');
@@ -719,23 +784,63 @@ function registerWorldInteractables() {
       ui.showToast('EVA AIRLOCK', 'Exterior vacuum 0.00 kPa · dual EVA suits charged & ready');
     },
   });
+
+  // 17. Survey Lab Crystal Harmonic Synth Console (opens playable 5-crystal synth & tuner!)
+  interactables.add({
+    id: 'labSynth',
+    pos: new THREE.Vector3(ORBIT.x + 19.45, ORBIT.y + 1.15, ORBIT.z - 2.05),
+    radius: 1.0, maxDist: 3.4, realm: 'aboard', zone: 'surveyLab',
+    label: 'OPEN CRYSTAL HARMONIC SYNTH', action: 'TUNE',
+    onInteract: () => {
+      sound.play('chime', { gain: 0.7, pitch: 1.2 });
+      ui.toggleSynth(true);
+    },
+  });
+
+  // 18. Playable Harmonic Grav-Orbs (Kestrel Bay & Shearwater Concourse)
+  for (const orb of orbs.orbs) {
+    interactables.add({
+      id: orb.id,
+      pos: () => orb.worldPos,
+      radius: 0.9, maxDist: 4.5, realm: orb.realm, zone: orb.realm === 'aboard' ? orb.zone : undefined,
+      label: 'LAUNCH HARMONIC GRAV-ORB', action: 'KICK',
+      onInteract: () => {
+        camera.getWorldDirection(_camFwd);
+        orbs.kick(orb.id, _camFwd, 9.6);
+      },
+    });
+  }
 }
 
 async function build() {
   codex = new Codex();
+  missions = new MissionManager(codex, {
+    onChapterComplete: (ch) => {
+      sound?.play('chapterComplete', { gain: 0.85 });
+      ui?.showToast(`CHAPTER ${ch.num} COMPLETE`, `${ch.title} — next objective updated`, 'amber');
+    },
+    onFinaleReady: () => {
+      ui?.showToast('FINALE UNLOCKED', 'Head to the Shearwater Bridge Astrogation Table to initiate Harmonic Dawn!', 'amber');
+    },
+  });
   ui = new UI(settings, {
     onChange: (k, v) => { userSet.add(k); apply(k, v); },
     onGo: goTo,
     onOutside: toggleOutsideView,
     onScanPulse: triggerRadarPulse,
     onHintExpire: () => ui.setHint(hintText()),
-    onCodexToggle: (open) => {
-      if (open) {
-        ui.renderCodex(codex, getWaypoints(), (wpId) => {
-          codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
-          ui.renderCodex(codex, getWaypoints());
-        });
+    onModalChange: (open) => {
+      if (controls && !fade) {
+        controls.frozen = open;
+        if (open) controls.resetInput();
       }
+    },
+    onReplayFinale: () => {
+      ui.toggleFinale(false);
+      triggerHarmonicDawn({ showModal: false });
+    },
+    onCodexToggle: (open) => {
+      if (open) refreshProgress();
     },
     onJump: () => {
       if (controls.mode === 'drive') leaveVehicle();
@@ -750,8 +855,12 @@ async function build() {
       Object.assign(settings, DEFAULTS);
       clearSettings();
       codex.reset();
+      missions.reset();
+      finale?.reset();
+      starship?.setHarmonicDawn(false);
       userSet.clear();
       ui.sync();
+      refreshProgress();
       if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
       if (controls.mode === 'sit') controls.standUp();
       for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
@@ -760,8 +869,8 @@ async function build() {
     },
   });
 
-  codex.onNotify = (kicker, body) => ui.showToast(kicker, body);
-  codex.onChange = () => ui.renderCodex(codex, controls ? getWaypoints() : []);
+  codex.onNotify = (kicker, body) => ui.showToast(kicker, body, kicker.includes('MILESTONE') ? 'amber' : 'default');
+  codex.onChange = () => refreshProgress();
 
   progress(0.05, 'Warming up the renderer…');
   await nextFrame();
@@ -827,10 +936,35 @@ async function build() {
   orbitBackdrop = buildOrbitBackdrop(rng(73));
   outside.skyRig.add(orbitBackdrop);
 
-  progress(0.86, 'Waking drones & cosmic atmosphere…');
+  progress(0.86, 'Waking drones, toys & cosmic atmosphere…');
   await nextFrame();
   interactables = new Interactables(scene);
   life = new LivingWorld(scene, { mats, outside, pod, starship, skyRig: outside.skyRig, rng: rng(8080) });
+  orbs = new GravOrbSystem(scene, starship.interior, {
+    mats,
+    onBounce: (o, vol) => sound?.play('orbBounce', { at: o.worldPos, gain: 0.55 * vol, pitch: 0.9 + Math.random() * 0.25 }),
+    onScore: () => {
+      const res = codex.recordOrbGoal();
+      sound?.play('goalScore', { gain: 0.9 });
+      ui.showToast('GRAV-ORB GOAL!', `Score ${res.score} · Personal Best: ${res.best}`, 'amber');
+    },
+  });
+  circuit = new RoverCircuit(scene, groundHeight, {
+    onGate: (idx, total, isStart) => {
+      sound?.play('gate', { gain: 0.75, pitch: 0.9 + idx * 0.1 });
+      if (isStart) ui.showToast('ROVER CIRCUIT STARTED', `Race through all ${total} glowing apron gates!`, 'cyan');
+    },
+    onLapComplete: (sec) => {
+      const res = codex.recordRoverLap(sec);
+      sound?.play('goalScore', { gain: 0.95 });
+      ui.showToast(
+        res.isBest ? 'NEW ROVER CIRCUIT RECORD!' : 'ROVER CIRCUIT COMPLETE',
+        `Lap time ${sec.toFixed(2)}s · Best: ${res.best.toFixed(2)}s`,
+        'amber',
+      );
+    },
+  });
+  finale = new HarmonicFinale(scene, outside.skyRig);
 
   progress(0.91, 'Inking the outlines…');
   await nextFrame();
@@ -841,6 +975,21 @@ async function build() {
   sound = new Sound();
   sound.registerZones(ZONES);
   sound.prepare();
+  synth = new HarmonicSynth({
+    sound,
+    codex,
+    onCalibrated: () => {
+      screenMgr.markAllDirty();
+      refreshProgress();
+      ui.showToast('CHOIR CALIBRATION COMPLETE', 'Harmonic Array locked at 100% — Serath resonance ready!', 'amber');
+    },
+    onState: (ev) => ui.updateSynthUI(ev),
+  });
+  ui.bindSynth(synth);
+  if (codex.finaleCompleted) {
+    finale.ignite();
+    starship.setHarmonicDawn(true);
+  }
 
   const hw = ROOM.W / 2, hd = ROOM.D / 2;
   controls = new Controls(camera, canvas, {
@@ -920,7 +1069,7 @@ async function build() {
   window.addEventListener('keydown', (e) => {
     if (faulted || contextLost) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || fade) return;
-    if (ui.codexModal && !ui.codexModal.hidden) return;
+    if (ui.hasOpenModal()) return;
     if (e.code === 'KeyE' && !e.repeat) {
       if (controls.mode === 'sit') { controls.standUp(); return; }
       if (interactables.active) { interactables.triggerActive(); return; }
@@ -955,7 +1104,7 @@ async function build() {
 
   for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
   ui.setMode(controls.mode);
-  ui.renderCodex(codex, getWaypoints());
+  refreshProgress();
   resize();
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -986,6 +1135,7 @@ async function build() {
   const speedrunCtx = () => ({
     controls, camera, starship, room, pod, ship, rover, shuttle,
     outside, space, interactables, life, codex, ui, settings, groundHeight,
+    missions, orbs, circuit, finale, synth, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     setRealm,
     tickWorld: (dt) => {
@@ -999,7 +1149,8 @@ async function build() {
     window.__lilac = {
       controls, renderer, scene, camera, settings, mats, toon, post, outside, space, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
+      missions, orbs, circuit, finale, synth, ui,
+      goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
     };
   }
@@ -1160,6 +1311,11 @@ function stepSimulation(dt, fadeDt, t) {
     },
   });
 
+  // Playable toys & Grand Finale spectacle
+  orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones });
+  circuit.update(dt, t, { aboard, mode: controls.mode, rover });
+  finale.update(dt, t);
+
   // Gaze interactables & center reticle prompt
   camera.updateMatrixWorld();
   const activeTarget = interactables.update(dt, t, camera, {
@@ -1217,6 +1373,7 @@ function loop(now) {
 
     renderer.info.reset();
     post.render(t);
+    ui.drawSynthWave(dt);
 
     // HUD, Compass & contextual prompts
     hudAcc += dt;
@@ -1267,7 +1424,8 @@ function loop(now) {
                 : sm > 0.5 ? ' · ORBIT' : '';
         ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${tag}`);
       } else if (controls.mode === 'drive') {
-        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : '[L] LIGHTS'} · [Q] RADAR`);
+        const circuitTag = circuit.statusText ? ` · ${circuit.statusText}` : '';
+        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : '[L] LIGHTS'} · [Q] RADAR${circuitTag}`);
       } else {
         ui.setHud('');
       }

@@ -6,13 +6,15 @@
 //   CHROME_PATH=/path/to/chrome npm test
 import http from 'node:http';
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const ROOT = resolve(process.cwd());
 const HEADED = process.argv.includes('--headed');
 const WATCH = HEADED || process.argv.includes('--watch');
+const ssIdx = process.argv.indexOf('--screenshots');
+const SCREENSHOT_DIR = ssIdx >= 0 ? resolve(process.argv[ssIdx + 1] || 'screenshots') : null;
 const TIMEOUT_MS = Number(process.env.SPEEDRUN_TIMEOUT_MS) || 60000;
 
 const MIME = {
@@ -107,7 +109,7 @@ async function main() {
   const url = `http://127.0.0.1:${port}/?debug=1&autoquality=0`;
 
   const args = [
-    ...(HEADED ? ['--window-size=1280,800'] : ['--headless=new']),
+    ...(HEADED ? ['--window-size=1280,800'] : ['--headless=new', '--window-size=1280,800']),
     '--remote-debugging-port=0',
     '--use-gl=angle',
     '--use-angle=swiftshader',
@@ -160,6 +162,10 @@ async function main() {
 
     cdp = await connectCDP(pageTarget.webSocketDebuggerUrl);
     await cdp.send('Runtime.enable');
+    if (SCREENSHOT_DIR) {
+      await cdp.send('Page.enable');
+      mkdirSync(SCREENSHOT_DIR, { recursive: true });
+    }
 
     const pageErrors = [];
     cdp.on('Runtime.exceptionThrown', (params) => {
@@ -218,6 +224,61 @@ async function main() {
     console.log(`Summary: ${report.passed}/${report.total} checks passed, ${report.failed} failed, ${pageErrors.length} page error(s).\n`);
 
     const allOk = report.ok && pageErrors.length === 0;
+
+    if (SCREENSHOT_DIR && allOk) {
+      const snap = async (file, setupExpr) => {
+        if (setupExpr) {
+          await cdp.send('Runtime.evaluate', { expression: setupExpr, awaitPromise: true });
+          await new Promise((r) => setTimeout(r, 260));
+        }
+        const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(join(SCREENSHOT_DIR, file), Buffer.from(shot.data, 'base64'));
+      };
+      // 1. Shearwater Main Spine hallway (fixed hallway + fixed Medbay culling + Mission Card!)
+      await snap('01-spine-hallway.png', `(async () => {
+        const l = window.__lilac;
+        l.ui.toggleCodex(false); l.ui.toggleSynth(false); l.ui.toggleFinale(false);
+        l.controls.teleport(new l.THREE.Vector3(7.1, 3000, 0), -Math.PI / 2, 0.06);
+        l.controls.update(0.02);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      // 2. Kestrel Observation Bay + Grav-Orb + Mission HUD
+      await snap('02-bay-orb-hud.png', `(async () => {
+        const l = window.__lilac;
+        l.goTo('bay');
+        await new Promise(r => setTimeout(r, 1200));
+        l.orbs.resetOrb('orb-bay');
+        l.controls.teleport(new l.THREE.Vector3(2.2, 0, 4.4), 0.55, -0.05);
+        l.controls.update(0.02);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      // 3. Tabbed Field Survey Codex (Missions tab)
+      await snap('03-codex-missions.png', `(async () => {
+        const l = window.__lilac;
+        l.ui.setCodexTab('missions');
+        l.ui.toggleCodex(true);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      // 4. Playable Crystal Harmonic Synth
+      await snap('04-crystal-synth.png', `(async () => {
+        const l = window.__lilac;
+        l.ui.toggleCodex(false);
+        l.ui.toggleSynth(true);
+        l.synth.pressPad(2);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      // 5. Grand Finale Victory Modal over Aurora Sky!
+      await snap('05-finale-aurora.png', `(async () => {
+        const l = window.__lilac;
+        l.ui.toggleSynth(false);
+        l.controls.teleport(new l.THREE.Vector3(-4, -2.25, -18), 0, 0.25);
+        l.controls.update(0.02);
+        l.triggerHarmonicDawn({ showModal: true });
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      console.log(`Saved 5 UI verification screenshots to ${SCREENSHOT_DIR}`);
+    }
+
     await cleanup();
     process.exit(allOk ? 0 : 1);
   } catch (err) {

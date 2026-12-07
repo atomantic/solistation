@@ -1135,9 +1135,97 @@ export class Sound {
         nodes.push(osc, env);
         if (i === seq.length - 1) osc.onended = () => cleanup(nodes);
       });
+    } else if (name === 'orbBounce') {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(240 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(110 * pitch, now + 0.14);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(0.28 * vol, now + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.0008, now + 0.15);
+      osc.connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + 0.16);
+      osc.onended = () => cleanup([osc, env]);
+    } else if (name === 'goalScore' || name === 'chapterComplete') {
+      const seq = name === 'chapterComplete'
+        ? [349.23, 440, 523.25, 659.25, 783.99]
+        : [523.25, 659.25, 783.99, 1046.5];
+      const nodes = [];
+      seq.forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+        const st = now + i * (name === 'chapterComplete' ? 0.095 : 0.055);
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0008, st);
+        env.gain.linearRampToValueAtTime(0.2 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.65);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.68);
+        nodes.push(osc, env);
+        if (i === seq.length - 1) osc.onended = () => cleanup(nodes);
+      });
+    } else if (name === 'finaleFanfare') {
+      // Shimmering 5-crystal Serath harmonic chord swell
+      const chord = [174.61, 261.63, 349.23, 412, 528, 659.25, 784];
+      const nodes = [];
+      chord.forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i < 2 ? 'triangle' : 'sine';
+        const st = now + i * 0.12;
+        osc.frequency.setValueAtTime(hz, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0005, st);
+        env.gain.linearRampToValueAtTime(0.14 * vol, st + 0.35);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 3.2);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 3.3);
+        nodes.push(osc, env);
+        if (i === chord.length - 1) osc.onended = () => cleanup(nodes);
+      });
     } else if (panner) {
       panner.disconnect();
     }
+  }
+
+  playNote(hz, { gain = 0.55, dur = 0.85, type = 'sine' } = {}) {
+    if (this.disabled || !this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(hz, now);
+    const overtone = ctx.createOscillator();
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(hz * 2, now);
+    const otGain = ctx.createGain();
+    otGain.gain.value = 0.18;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0008, now);
+    env.gain.linearRampToValueAtTime(0.24 * gain, now + 0.018);
+    env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+
+    osc.connect(env);
+    overtone.connect(otGain).connect(env);
+    env.connect(this.master);
+    if (this._reverbSend) env.connect(this._reverbSend);
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + dur + 0.04);
+    overtone.stop(now + dur + 0.04);
+    osc.onended = () => {
+      for (const nd of [osc, overtone, otGain, env]) {
+        try { nd.disconnect(); } catch { /* ignore */ }
+      }
+    };
   }
 
   playFootstep(surface = 'deck', kind = 'step', { hurry = false, impact = 4.4 } = {}) {
