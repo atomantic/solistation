@@ -328,6 +328,7 @@ export class Sound {
     this._reverbZones = null;
     this._footsteps = null;
     this._lastFootVariant = {};
+    this.crystalHum = null; // { freq, gain, scanned, dist } from the last update()
 
     if (typeof document !== 'undefined') {
       this._onVisibility = () => this._syncContextState();
@@ -750,6 +751,53 @@ export class Sound {
     coreOsc1.start();
     coreOsc2.start();
 
+    // --- Serath crystal resonance hum: quiet spatial hum for nearby clusters.
+    // A sine body + triangle sub through a shimmering lowpass, panned toward
+    // the nearest cluster, so the world's oldest crystals audibly answer for
+    // the player as they walk the plains.
+    const crystalPanner = ctx.createPanner();
+    crystalPanner.panningModel = 'HRTF';
+    crystalPanner.distanceModel = 'inverse';
+    crystalPanner.refDistance = 2.2;
+    crystalPanner.maxDistance = 45;
+    crystalPanner.rolloffFactor = 1.2;
+    const crystalBus = ctx.createGain();
+    crystalBus.gain.value = 0;
+    crystalBus.connect(crystalPanner);
+    crystalPanner.connect(master);
+    if (this._reverbSend) crystalBus.connect(this._reverbSend);
+
+    const crystalFilter = ctx.createBiquadFilter();
+    crystalFilter.type = 'lowpass';
+    crystalFilter.frequency.value = 1050;
+    crystalFilter.Q.value = 1.4;
+    crystalFilter.connect(crystalBus);
+
+    const crystalBody = ctx.createOscillator();
+    crystalBody.type = 'sine';
+    crystalBody.frequency.value = 412;
+    const crystalBodyGain = ctx.createGain();
+    crystalBodyGain.gain.value = 0.7;
+    crystalBody.connect(crystalBodyGain).connect(crystalFilter);
+    crystalBody.start();
+
+    const crystalSub = ctx.createOscillator();
+    crystalSub.type = 'triangle';
+    crystalSub.frequency.value = 206;
+    const crystalSubGain = ctx.createGain();
+    crystalSubGain.gain.value = 0.26;
+    crystalSub.connect(crystalSubGain).connect(crystalFilter);
+    crystalSub.start();
+
+    // Slow shimmer on the filter so the hum reads as light on crystal facets.
+    const crystalShimmer = ctx.createOscillator();
+    crystalShimmer.type = 'sine';
+    crystalShimmer.frequency.value = 0.33;
+    const crystalShimmerGain = ctx.createGain();
+    crystalShimmerGain.gain.value = 240;
+    crystalShimmer.connect(crystalShimmerGain).connect(crystalFilter.frequency);
+    crystalShimmer.start();
+
     // --- Generative Space-Ambient Pad Synthesizer (subtle, adaptive, toggleable)
     const musicBus = ctx.createGain();
     musicBus.gain.value = 0;
@@ -788,6 +836,7 @@ export class Sound {
       thrusterBus, thrusterLP, thrusterHP,
       evaBus, evaFilter, evaHissFilter, evaRumble,
       coreBus, coreFilter, coreOsc1, coreOsc2,
+      crystalPanner, crystalBus, crystalFilter, crystalBody, crystalSub,
       musicBus, musicFilter, padVoices,
     };
   }
@@ -843,7 +892,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0 } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -959,6 +1008,25 @@ export class Sound {
       n.coreOsc2.frequency.setTargetAtTime(modeFreq * 2.0, now, 0.35);
       n.coreFilter.frequency.setTargetAtTime(coreMode === 'OVERDRIVE' ? 520 : 240, now, 0.35);
       n.coreBus.gain.setTargetAtTime(coreZoneGain * modeMult, now, 0.25);
+    }
+
+    // --- Serath crystal resonance hum: quiet spatial hum for the nearest cluster
+    if (n.crystalBus) {
+      if (crystal) {
+        const d = Number.isFinite(crystal.dist) ? crystal.dist : 0;
+        const closeness = clamp(1 - d / 40, 0, 1);
+        const scanned = Boolean(crystal.scanned);
+        const target = closeness * (scanned ? 0.42 : 1) * 0.11;
+        const freq = Number.isFinite(crystal.freq) ? crystal.freq : 412;
+        setNodePos(n.crystalPanner, crystal.x ?? 0, crystal.y ?? 0, crystal.z ?? 0, now);
+        n.crystalBody.frequency.setTargetAtTime(freq, now, 0.12);
+        n.crystalSub.frequency.setTargetAtTime(freq * 0.5, now, 0.12);
+        n.crystalBus.gain.setTargetAtTime(target, now, 0.1);
+        this.crystalHum = { freq: Math.round(freq), gain: target, scanned, dist: d };
+      } else {
+        n.crystalBus.gain.setTargetAtTime(0, now, 0.1);
+        this.crystalHum = null;
+      }
     }
 
     // --- Generative Space-Ambient Synth Pad (slow pentatonic harmonic breathing)

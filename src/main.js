@@ -15,7 +15,7 @@ import { ToonPost } from './post.js';
 import { Controls } from './controls.js';
 import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings, showFaultOverlay } from './ui.js';
 import { Sound } from './audio.js';
-import { Codex, ZONE_TITLES, CREW_LOGS } from './codex.js';
+import { Codex, ZONE_TITLES, CREW_LOGS, CRYSTAL_HZ } from './codex.js';
 import { ScreenManager, createWorldScreens } from './screens.js';
 import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
@@ -1658,6 +1658,27 @@ function loop(now) {
     });
 
     camera.updateMatrixWorld();
+    // Nearest Serath crystal cluster drives a quiet spatial resonance hum (and
+    // its distance gates the level). Scanned clusters hum as a lower shimmer.
+    let crystalHum = null;
+    if (!aboard) {
+      let best = null;
+      let bestD = Infinity;
+      for (const c of outside.crystals) {
+        const d = Math.hypot(c.x - controls.pos.x, c.z - controls.pos.z);
+        if (d < bestD) { bestD = d; best = c; }
+      }
+      if (best && bestD <= 40) {
+        crystalHum = {
+          x: best.x,
+          y: best.y + 2,
+          z: best.z,
+          freq: CRYSTAL_HZ[best.typeIndex % CRYSTAL_HZ.length],
+          scanned: codex.crystals.has(best.index),
+          dist: bestD,
+        };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -1667,6 +1688,7 @@ function loop(now) {
       coreMode: starship.coreMode,
       aboard,
       evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : 0,
+      crystal: crystalHum,
     });
 
     renderer.info.reset();

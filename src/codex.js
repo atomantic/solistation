@@ -2,6 +2,10 @@
 
 const CODEX_KEY = 'solistation-codex-v1';
 
+// Frequency (Hz) of each species' field hum, in the same order as CRYSTAL_TYPES.
+// Unscanned clusters hum louder and scanned clusters settle into a lower shimmer.
+export const CRYSTAL_HZ = [412.0, 528.0, 349.23, 659.25, 784.0];
+
 export const CRYSTAL_TYPES = [
   {
     id: 'lilac-quartz',
