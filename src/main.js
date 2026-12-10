@@ -1393,7 +1393,7 @@ async function build() {
   setRealm(camera.position.y);
 
   const speedrunCtx = () => ({
-    controls, camera, starship, room, pod, ship, rover, shuttle,
+    controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, interactables, life, codex, ui, settings, groundHeight,
     missions, orbs, circuit, finale, synth, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
@@ -1584,7 +1584,11 @@ function stepSimulation(dt, fadeDt, t) {
     },
   });
 
+  const wasTaut = eva.taut;
   eva.update(dt, t, { active: controls.mode === 'eva', camera });
+  if (controls.mode === 'eva' && !wasTaut && eva.taut) {
+    sound.play('alert', { gain: 0.4, pitch: 0.9 });
+  }
 
   // Playable toys & Grand Finale spectacle
   orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones });
@@ -1647,6 +1651,7 @@ function loop(now) {
       spaceMix: sm,
       coreMode: starship.coreMode,
       aboard,
+      evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : 0,
     });
 
     renderer.info.reset();

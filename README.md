@@ -208,8 +208,8 @@ Settings and Codex progress persist in `localStorage` per browser.
 All audio is synthesized procedurally in the browser with Web Audio API
 (`src/audio.js`) and starts after the first click, tap, or key press: room tone
 and Sabine convolution reverb per compartment, surface-specific footsteps,
-Serath wind, rover motor, shuttle thrusters, 3D-panned doors, Engineering Drive
-Core harmonic drone, interactive scan/chime/drone/coffee/bioscan/radar/relay
+Serath wind, rover motor, shuttle thrusters, EVA thruster pack hiss, 3D-panned
+doors, Engineering Drive Core harmonic drone, interactive scan/chime/drone/coffee/bioscan/radar/relay
 cues, and a toggleable generative pentatonic space-ambient synth pad. Audio
 suspends automatically when hidden or muted.
 
@@ -231,7 +231,12 @@ interactable, the rover, the flight to orbit and docking, the spacewalk (hull
 collision, tether, all five sensor nodes) and the campaign finale. It needs a
 local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual. `npm run
 test:headed` shows the run in a window. GitHub Actions runs `npm run check` and
-`npm test` on every push to `main` and every pull request.
+`npm test` on every push to `main` and every pull request. The runner's
+startup and in-world budgets are tunable: `SPEEDRUN_LOAD_MS` (default 120000)
+bounds how long the scene takes to load and `SPEEDRUN_TIMEOUT_MS` (default
+60000) bounds the in-world run; on slow software-rendered machines both are
+worth raising, for example `SPEEDRUN_LOAD_MS=180000 SPEEDRUN_TIMEOUT_MS=600000
+npm test`.
 
 ## How it is built
 
