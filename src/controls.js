@@ -61,6 +61,10 @@ export class Controls {
     this.lookDY = 0;
     this.vehicle = null;
     this.frozen = false;
+    this.sensitivity = 1;
+    this.invertY = false;
+    this.headBob = true;
+    this.pad = null; // gamepad left stick, { x, y } in -1..1
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
@@ -92,7 +96,7 @@ export class Controls {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
     canvas.addEventListener('click', () => {
-      if ((this.mode !== 'walk' && this.mode !== 'sit') || this.isTouch || this.locked) return;
+      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva') || this.isTouch || this.locked) return;
       try {
         const p = canvas.requestPointerLock();
         if (p && typeof p.catch === 'function') p.catch(() => this._lockFailed());
@@ -125,7 +129,7 @@ export class Controls {
           }
         } else {
           const rect = canvas.getBoundingClientRect();
-          const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly';
+          const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly' || this.mode === 'eva';
           if (controllable && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
             this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
             this.onJoystick('show', e.clientX, e.clientY, 0, 0);
@@ -203,6 +207,8 @@ export class Controls {
 
   _look(dx, dy, sens) {
     if (this.frozen || this.mode === 'cinematic') return;
+    dx *= this.sensitivity;
+    dy *= this.sensitivity * (this.invertY ? -1 : 1);
     if (this.mode === 'drive' || this.mode === 'fly') { this.lookDX += dx; this.lookDY += dy; return; }
     if (this.mode === 'outside') {
       this.outsideYaw -= dx * sens;
@@ -259,8 +265,9 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     if (vehicle?.cam) vehicle.cam.reset();
-    if (mode !== 'walk' && mode !== 'sit' && this.locked && document.exitPointerLock) document.exitPointerLock();
-    if (mode === 'walk') this.vel.set(0, 0, 0);
+    if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && this.locked && document.exitPointerLock) document.exitPointerLock();
+    if (mode === 'walk' || mode === 'eva') this.vel.set(0, 0, 0);
+    this.evaRoll = 0;
     if (mode === 'gaze') { this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; }
     if (this.joy) { this.joy = null; this.onJoystick('hide'); }
     this.onStateChange();
@@ -279,6 +286,7 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     this.hurry = false;
+    this.pad = null;
   }
 
   sitAt(seatEyePos, baseYaw, returnPos = null) {
@@ -425,7 +433,7 @@ export class Controls {
         this.pos.copy(this.vehicle.group.position);
       } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
-      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
+      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {
         this.jumpQueued = false;
         this.standUp();
       } else {
@@ -438,6 +446,9 @@ export class Controls {
       }
     } else if (this.mode === 'outside') {
         this._placeOutsideCam(cam);
+      } else if (this.mode === 'eva') {
+        cam.position.copy(this.pos);
+        cam.rotation.set(this.pitch, this.yaw, this.evaRoll || 0, 'YXZ');
       } else if (this.mode === 'walk') {
         cam.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
         cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
@@ -452,7 +463,7 @@ export class Controls {
         lookDX: this.lookDX,
         lookDY: this.lookDY,
         jump: this.jumpQueued,
-        axis: this.joy ? { x: this.joy.x, y: this.joy.y } : { x: 0, y: 0 },
+        axis: this.joy ? { x: this.joy.x, y: this.joy.y } : this.pad ? { x: this.pad.x, y: this.pad.y } : { x: 0, y: 0 },
         climb: this.touchClimb,
         descend: this.touchDescend,
       };
@@ -465,11 +476,45 @@ export class Controls {
       cam.updateProjectionMatrix();
       return;
     }
+    if (this.mode === 'eva') {
+      // Thruster pack: thrust follows the view, Space and Shift go up and down,
+      // and the suit's stabilisers bleed off speed when the sticks are released.
+      const k = this.keys;
+      let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+      let s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+      if (this.joy) { f += this.joy.y; s += this.joy.x; }
+      if (this.pad) { f += this.pad.y; s += this.pad.x; }
+      const u = ((k.has('Space') || this.touchClimb) ? 1 : 0) - ((k.has('ShiftLeft') || k.has('ShiftRight') || this.touchDescend) ? 1 : 0);
+      this.jumpQueued = false;
+      const len = Math.hypot(f, s, u);
+      if (len > 1) { f /= len; s /= len; }
+      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+      const thrust = 6.5;
+      this.vel.x += (-sy * cp * f + cy * s) * thrust * dt;
+      this.vel.y += (sp * f + u) * thrust * dt;
+      this.vel.z += (-cy * cp * f - sy * s) * thrust * dt;
+      this.vel.multiplyScalar(Math.exp(-(len > 0.05 ? 0.35 : 1.3) * dt));
+      const speed = this.vel.length();
+      if (speed > 9) this.vel.multiplyScalar(9 / speed);
+      if (this.eva) this.eva.resolve(this.pos, this.vel, dt);
+      else this.pos.addScaledVector(this.vel, dt);
+      this.evaThrust = Math.min(1, len);
+      this.evaRoll = damp(this.evaRoll || 0, -s * 0.07, 4, dt);
+      cam.position.copy(this.pos);
+      cam.rotation.set(this.pitch, this.yaw, this.evaRoll, 'YXZ');
+      cam.fov = this.fov;
+      this.moving = false;
+      this.zone = 'eva';
+      cam.updateProjectionMatrix();
+      return;
+    }
     if (this.mode === 'walk') {
       const k = this.keys;
       let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
       let s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
       if (this.joy) { f += this.joy.y; s += this.joy.x; }
+      if (this.pad) { f += this.pad.y; s += this.pad.x; }
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
       const hurrying = k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry;
@@ -511,7 +556,7 @@ export class Controls {
       this.moving = v > 0.15 && this.grounded;
       const prevBob = this.bobPhase;
       this.bobPhase += v * dt * 2.1;
-      this.bobAmp = damp(this.bobAmp, this.moving ? 0.035 : 0, 8, dt);
+      this.bobAmp = damp(this.bobAmp, this.moving && this.headBob ? 0.035 : 0, 8, dt);
 
       const region = this.regionAt(this.pos.x, this.pos.z, this.pos.y);
       const surface = region?.surface || 'dust';
@@ -527,7 +572,7 @@ export class Controls {
       cam.fov = this.fov;
     } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
-      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
+      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {
         this.jumpQueued = false;
         this.standUp();
       } else {

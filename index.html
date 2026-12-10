@@ -6,12 +6,14 @@
   <title>SoliStation</title>
   <meta name="description" content="Kestrel Outpost on the violet world of Serath. Explore the living station, complete Operation Harmonic Dawn, play with low-G grav-orbs, a crystal synth, rover circuits, and fly the Ibis-7 up to dock aboard the two-deck Shearwater in orbit. Toon-shaded three.js." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b0a0e%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27%23d9c4ef%27/%3E%3C/svg%3E" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0b0a0e" />
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      "three": "./vendor/three/three.module.min.js",
+      "three/addons/": "./vendor/three/addons/"
     }
   }
   </script>
@@ -38,6 +40,11 @@
         <button id="photoBtn" class="icon-btn" type="button" aria-label="Photo mode" title="Photo mode (P)">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6">
             <rect x="3" y="6" width="18" height="13" rx="2" /><circle cx="12" cy="12.5" r="3.4" /><path d="M8.5 6l1.2-2h4.6l1.2 2" />
+          </svg>
+        </button>
+        <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause menu" title="Pause (Esc)">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M9 6v12M15 6v12" />
           </svg>
         </button>
         <button id="infoBtn" class="icon-btn" type="button" aria-label="Toggle panel" aria-expanded="false" title="Panel (I)">
@@ -152,9 +159,32 @@
           <input id="halftone" type="range" min="0" max="1" step="0.01" value="0.3" />
         </label>
         <label class="row slider">
+          <span>Glow</span><output id="glow-out">0.70</output>
+          <input id="glow" type="range" min="0" max="1.5" step="0.05" value="0.7" />
+        </label>
+        <label class="row slider">
+          <span>Vignette</span><output id="vignette-out">0.22</output>
+          <input id="vignette" type="range" min="0" max="0.6" step="0.01" value="0.22" />
+        </label>
+        <label class="row slider">
           <span>Grain</span><output id="grain-out">0.02</output>
           <input id="grain" type="range" min="0" max="0.12" step="0.005" value="0.02" />
         </label>
+      </details>
+
+      <details class="section">
+        <summary>Controls</summary>
+        <label class="row slider">
+          <span>Look sensitivity</span><output id="sensitivity-out">1.00</output>
+          <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" />
+        </label>
+        <label class="row check">
+          <input id="invertY" type="checkbox" /><span>Invert vertical look</span>
+        </label>
+        <label class="row check">
+          <input id="headBob" type="checkbox" checked /><span>Head bob while walking</span>
+        </label>
+        <p class="note">A gamepad works as soon as you press a button on it. Press <kbd>Esc</kbd> for the pause menu and the full control list.</p>
       </details>
 
       <details class="section">
@@ -284,6 +314,38 @@
     <button id="hurryBtn" class="touch-btn hurry" type="button" aria-pressed="false" hidden>HURRY</button>
     <button id="scanBtn" class="touch-btn scan" type="button" hidden>PING</button>
     <button id="actionBtn" class="touch-btn action" type="button" hidden></button>
+
+    <div id="titleScreen" class="title-screen" role="dialog" aria-modal="true" aria-labelledby="titleName" hidden>
+      <div class="title-inner">
+        <div class="title-kicker">KESTREL OUTPOST · SERATH SECTOR · KSO-1</div>
+        <h1 id="titleName" class="title-name">SOLISTATION</h1>
+        <p id="titleStatus" class="title-status"></p>
+        <div class="title-actions">
+          <button id="titleContinue" class="btn accent menu-btn" type="button" hidden>Continue expedition</button>
+          <button id="titleNew" class="btn menu-btn" type="button">Begin expedition</button>
+          <button id="titleHow" class="btn menu-btn" type="button">Controls</button>
+          <button id="titleFullscreen" class="btn menu-btn" type="button">Full screen</button>
+        </div>
+        <div id="titleControls" class="ctl-table title-controls"></div>
+        <p class="title-foot">Keyboard and mouse, touch, or gamepad · progress saves in this browser · works offline once loaded</p>
+      </div>
+    </div>
+
+    <div id="pauseMenu" class="pause-menu" role="dialog" aria-modal="true" aria-labelledby="pauseTitleText" hidden>
+      <div class="pause-card">
+        <div class="pause-col">
+          <div class="codex-kicker">EXPEDITION PAUSED</div>
+          <h2 id="pauseTitleText">SoliStation</h2>
+          <button id="pauseResume" class="btn accent menu-btn" type="button">Resume</button>
+          <button id="pauseCodex" class="btn menu-btn" type="button">Field Survey Codex</button>
+          <button id="pauseSettings" class="btn menu-btn" type="button">Settings</button>
+          <button id="pauseBay" class="btn menu-btn" type="button">Return to the bay</button>
+          <button id="pauseFullscreen" class="btn menu-btn" type="button">Full screen</button>
+          <button id="pauseTitle" class="btn menu-btn" type="button">Quit to title</button>
+        </div>
+        <div id="pauseControls" class="ctl-table"></div>
+      </div>
+    </div>
 
     <div id="loading" class="loading">
       <div class="loading-title">SOLISTATION</div>

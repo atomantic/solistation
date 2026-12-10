@@ -1,0 +1,140 @@
+// Title screen and pause menu. Both are plain DOM overlays; the world keeps
+// rendering behind them. While either is open the body carries `menu-open`,
+// which the rest of the UI treats like an open modal.
+
+const CONTROL_ROWS = [
+  ['Move', 'W A S D', 'Left stick'],
+  ['Look', 'Mouse', 'Right stick'],
+  ['Jump · lift off · climb', 'Space', 'A'],
+  ['Hurry · boost · descend', 'Shift', 'RT · LT'],
+  ['Interact · scan · rover', 'E', 'X'],
+  ['Pilot seat · dock', 'F', 'Y'],
+  ['Radar pulse', 'Q', 'LB'],
+  ['Lights · transit pad', 'L · T', 'RB'],
+  ['Field Survey Codex', 'Tab', 'View'],
+  ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓'],
+  ['Photo mode · outside view', 'P · O', 'D-pad → ←'],
+  ['Pause', 'Esc', 'Menu'],
+];
+
+export class Menu {
+  constructor(handlers) {
+    this.handlers = handlers;
+    const $ = (id) => document.getElementById(id);
+    this.titleEl = $('titleScreen');
+    this.pauseEl = $('pauseMenu');
+    this.titleStatus = $('titleStatus');
+    this.continueBtn = $('titleContinue');
+    this.newBtn = $('titleNew');
+    this.fullscreenBtns = [$('titleFullscreen'), $('pauseFullscreen')].filter(Boolean);
+    this._confirmNew = false;
+    this._hasSave = false;
+
+    for (const id of ['titleControls', 'pauseControls']) {
+      const el = $(id);
+      if (!el) continue;
+      el.innerHTML = `<div class="ctl-row ctl-head"><span>Action</span><span>Keyboard</span><span>Gamepad</span></div>${
+        CONTROL_ROWS.map(([a, k, g]) => `<div class="ctl-row"><span>${a}</span><span>${k}</span><span>${g}</span></div>`).join('')}`;
+    }
+
+    const on = (id, fn) => $(id)?.addEventListener('click', fn);
+    on('titleContinue', () => handlers.onStart('continue'));
+    on('titleNew', () => {
+      if (this._hasSave && !this._confirmNew) {
+        this._confirmNew = true;
+        this.newBtn.textContent = 'Erase progress and start over?';
+        this.newBtn.classList.add('danger');
+        return;
+      }
+      handlers.onStart('new');
+    });
+    on('titleHow', () => this.titleEl.classList.toggle('show-controls'));
+    on('pauseResume', () => handlers.onResume());
+    on('pauseSettings', () => handlers.onSettings());
+    on('pauseCodex', () => handlers.onCodex());
+    on('pauseBay', () => handlers.onBay());
+    on('pauseTitle', () => handlers.onTitle());
+    for (const btn of this.fullscreenBtns) btn.addEventListener('click', () => this.toggleFullscreen());
+    if (!document.documentElement.requestFullscreen) for (const btn of this.fullscreenBtns) btn.hidden = true;
+    document.addEventListener('fullscreenchange', () => this._syncFullscreen());
+    this.pauseEl?.addEventListener('click', (e) => { if (e.target === this.pauseEl) handlers.onResume(); });
+  }
+
+  get titleOpen() { return Boolean(this.titleEl && !this.titleEl.hidden); }
+  get pauseOpen() { return Boolean(this.pauseEl && !this.pauseEl.hidden); }
+  get open() { return this.titleOpen || this.pauseOpen; }
+
+  _sync() {
+    document.body.classList.toggle('menu-open', this.open);
+    document.body.classList.toggle('title-open', this.titleOpen);
+    this.handlers.onChange?.(this.open);
+  }
+
+  // save: null for a fresh browser, else { chapter, chapterTitle, rank, score, maxScore, complete }
+  showTitle(save) {
+    if (!this.titleEl) return;
+    this._hasSave = Boolean(save);
+    this._confirmNew = false;
+    this.newBtn.classList.remove('danger');
+    this.titleEl.classList.remove('show-controls');
+    if (save) {
+      this.continueBtn.hidden = false;
+      this.newBtn.textContent = 'New expedition';
+      this.newBtn.classList.remove('accent');
+      this.titleStatus.textContent = save.complete
+        ? `Expedition complete · ${save.rank} · ${save.score}/${save.maxScore} surveyed`
+        : `Chapter ${save.chapter} · ${save.chapterTitle} · ${save.score}/${save.maxScore} surveyed`;
+    } else {
+      this.continueBtn.hidden = true;
+      this.newBtn.textContent = 'Begin expedition';
+      this.newBtn.classList.add('accent');
+      this.titleStatus.textContent = 'A survey posting on the violet world of Serath';
+    }
+    if (this.pauseEl) this.pauseEl.hidden = true;
+    this.titleEl.hidden = false;
+    this.titleEl.classList.remove('leaving');
+    this._sync();
+    (save ? this.continueBtn : this.newBtn).focus({ preventScroll: true });
+  }
+
+  hideTitle() {
+    if (!this.titleOpen) return;
+    this.titleEl.hidden = true;
+    this._sync();
+  }
+
+  showPause(on) {
+    if (!this.pauseEl || this.titleOpen || this.pauseOpen === on) return;
+    this.pauseEl.hidden = !on;
+    this._sync();
+    if (on) document.getElementById('pauseResume')?.focus({ preventScroll: true });
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+
+  _syncFullscreen() {
+    for (const btn of this.fullscreenBtns) btn.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  }
+
+  // Gamepad / keyboard focus stepping through the visible buttons of the open menu.
+  moveFocus(dir) {
+    const root = this.titleOpen ? this.titleEl : this.pauseOpen ? this.pauseEl : null;
+    if (!root) return;
+    const items = [...root.querySelectorAll('button')].filter((b) => !b.hidden && !b.disabled && b.offsetParent !== null);
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement);
+    items[(idx + dir + items.length) % items.length].focus({ preventScroll: true });
+  }
+
+  activate() {
+    const root = this.titleOpen ? this.titleEl : this.pauseOpen ? this.pauseEl : null;
+    if (!root) return;
+    const el = root.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON'
+      ? document.activeElement
+      : root.querySelector('button:not([hidden])');
+    el?.click();
+  }
+}

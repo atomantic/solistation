@@ -4,14 +4,16 @@ import { SYNTH_CHANNELS } from './toys.js';
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
   pace: 3.4, exposure: 0, sun: 0.3,
-  outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02,
+  outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
   volume: 0.6, music: true, muted: false,
   fov: 70, resolution: 1, fps: false,
+  sensitivity: 1, invertY: false, headBob: true,
 };
 const FORMAT = {
   pace: (v) => v.toFixed(1), exposure: (v) => v.toFixed(2), sun: (v) => v.toFixed(2),
   outline: (v) => v.toFixed(2), lineWeight: (v) => v.toFixed(1), steps: (v) => String(v),
   halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: (v) => v.toFixed(2),
+  glow: (v) => v.toFixed(2), vignette: (v) => v.toFixed(2), sensitivity: (v) => v.toFixed(2),
   fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
 };
 const STORAGE_KEY = 'lilac-frontier-settings-v1';
@@ -41,7 +43,7 @@ const ZONE_GROUPS = [
   },
   {
     title: 'Shearwater KSO-1 · Deck 02 (Operations & Engineering)',
-    ids: ['stairLower', 'lowerSpine', 'cargoHold', 'hydroponics', 'evaBay', 'hangar', 'engineering', 'flightDeck'],
+    ids: ['stairLower', 'lowerSpine', 'cargoHold', 'hydroponics', 'evaBay', 'eva', 'hangar', 'engineering', 'flightDeck'],
   },
 ];
 
@@ -272,6 +274,7 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       if (this.faultEl && !this.faultEl.hidden) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (document.body.classList.contains('menu-open')) return;
 
       // Crystal Synth number key playing (1..5)
       if (this.synthModal && !this.synthModal.hidden) {
@@ -343,7 +346,8 @@ export class UI {
 
   hasOpenModal() {
     return Boolean(
-      (this.codexModal && !this.codexModal.hidden)
+      document.body.classList.contains('menu-open')
+      || (this.codexModal && !this.codexModal.hidden)
       || (this.synthModal && !this.synthModal.hidden)
       || (this.finaleModal && !this.finaleModal.hidden),
     );
@@ -561,14 +565,15 @@ export class UI {
     this._mode = mode;
     this._releaseJump();
     this._releaseDown();
-    const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly';
+    const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly' || mode === 'eva';
     if (this.jumpBtn) this.jumpBtn.hidden = !this.isTouch || !controllable;
-    if (this.downBtn) this.downBtn.hidden = !this.isTouch || mode !== 'fly';
+    if (this.downBtn) this.downBtn.hidden = !this.isTouch || (mode !== 'fly' && mode !== 'eva');
+    document.body.classList.toggle('eva-active', mode === 'eva');
     if (this.hurryBtn) this.hurryBtn.hidden = !this.isTouch || mode !== 'walk';
     if (this.scanBtn) this.scanBtn.hidden = !this.isTouch || !controllable;
     if (mode !== 'walk' && this._hurry) this.setHurry(false);
     if (this.reticle) {
-      this.reticle.classList.toggle('hidden', mode !== 'walk');
+      this.reticle.classList.toggle('hidden', mode !== 'walk' && mode !== 'eva');
     }
   }
 
@@ -587,14 +592,14 @@ export class UI {
     if (!this.reticle || !this.interactPrompt) return;
     if (!target) {
       this.reticle.classList.remove('targeted');
-      if (this._mode !== 'walk') this.reticle.classList.add('hidden');
+      if (this._mode !== 'walk' && this._mode !== 'eva') this.reticle.classList.add('hidden');
       if (!this.interactPrompt.hidden) this.interactPrompt.hidden = true;
       return;
     }
     this.reticle.classList.remove('hidden');
     this.reticle.classList.add('targeted');
     this.interactPrompt.hidden = false;
-    const key = target.key || 'E';
+    const key = this.padPrompts ? (target.key && target.key !== 'E' ? target.key : 'X') : (target.key || 'E');
     if (this.promptKey.textContent !== key) this.promptKey.textContent = key;
     if (this.promptText.textContent !== target.label) this.promptText.textContent = target.label;
   }
@@ -827,6 +832,11 @@ export class UI {
             <div class="codex-item-sub">STATUS: ${codex.synthCalibrated ? '✓ CALIBRATED' : 'UNCALIBRATED'}</div>
             <p>Press H anywhere (or visit Survey Lab) to jam on Serath’s 5 crystal frequencies and lock the 3-round harmonic signal.</p>
             <button class="btn accent" id="codexOpenSynth" style="margin-top:8px" type="button">Open Crystal Synth</button>
+          </div>
+          <div class="codex-item found">
+            <div class="codex-item-title">HULL SENSOR SPACEWALK</div>
+            <div class="codex-item-sub">ALIGNED: ${codex.hullNodes.size}/5 NODES</div>
+            <p>Cycle the EVA airlock on Deck 02 (Life Support &amp; EVA) to float outside on a tether, then recalibrate the five amber sensor nodes around the hull. Q pings the nearest one.</p>
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">ORBITAL BELT GATES</div>

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { noGlow } from './builder.js';
 import { clamp, damp, lerp } from './util.js';
 import { moteTexture } from './textures.js';
 import { ORBIT } from './starship.js';
@@ -213,7 +214,7 @@ export function buildCosmicSky(skyRig, r) {
 
   // Soft cel-shaded high cloud wisps drifting slowly above the mesas
   const clouds = new THREE.Group();
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xf4e8fa, transparent: true, opacity: 0.26, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const cloudMat = noGlow(new THREE.MeshBasicMaterial({ color: 0xf4e8fa, transparent: true, opacity: 0.26, depthWrite: false, fog: false, side: THREE.DoubleSide }));
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + r.range(-0.15, 0.15);
     const dist = r.range(520, 760);

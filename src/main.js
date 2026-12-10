@@ -21,12 +21,16 @@ import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
 import { MissionManager } from './missions.js';
 import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth } from './toys.js';
+import { Menu } from './menu.js';
+import { GamepadInput } from './gamepad.js';
+import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
 
 const canvas = document.getElementById('scene');
 const settings = loadSettings();
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
 const autoQuality = params.get('autoquality') !== '0';
+const renderScaleParam = clamp(parseFloat(params.get('renderscale')) || 1, 0.1, 1);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const SPACE_AT = 300;
 const ABOARD_AT = 2000;
@@ -34,6 +38,11 @@ const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth;
+let menu, gamepad, eva;
+let titleDrift = false; // title screen is showing over the cinematic bay drift
+let wasLocked = false;
+let saveAcc = 0;
+const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
 let rover, shuttle, exhaust = [];
 let fade = null, lastPad = null, lastDockReady = false;
@@ -165,7 +174,7 @@ function setRealm(camY) {
 
   orbitBackdrop.visible = aboard;
   starship.group.visible = camY > SPACE_AT;
-  starship.interior.visible = aboard && controls?.mode !== 'outside' && controls?.mode !== 'fly';
+  starship.interior.visible = aboard && controls?.mode !== 'outside' && controls?.mode !== 'fly' && controls?.mode !== 'eva';
 }
 
 function toggleOutsideView() {
@@ -200,6 +209,24 @@ function applyStationMood(mood) {
 function hintText() {
   if (!controls) return '';
   const m = controls.mode;
+  if (gamepad?.active) {
+    if (m === 'sit') return 'Command Chair · right stick to look · A or left stick to stand up';
+    if (m === 'drive') return 'Left stick drive · RT boost · LB radar · RB headlights · X to get out';
+    if (m === 'fly') {
+      if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
+      if (shuttle.landed) return shuttle.docked ? 'Docked aboard Shearwater · A to undock · Y to disembark' : 'A to lift off · Y to leave the pilot seat';
+      if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press Y to engage docking autopilot';
+      return 'Left stick thrust and turn · right stick pitch · A or RT climb · LT descend · LB scan · RB spotlight';
+    }
+    if (m === 'eva') return 'Left stick thrust · right stick look · A or RT up · LT down · X calibrate node · LB ping · Y return to the airlock';
+    if (m === 'outside') return 'Outside view · right stick to orbit · B to go back inside';
+    if (m === 'walk') {
+      const padZone = activePad();
+      if (padZone === 'pod') return 'RB to transit to the Shearwater · View for the Field Survey Codex';
+      if (padZone === 'starship') return 'RB to return to Kestrel Outpost · D-pad left for outside view';
+      return 'Left stick move · right stick look · X interact · LB radar · Y cockpit · View codex · Menu pause';
+    }
+  }
   if (m === 'sit') return 'Command Chair · drag or move mouse to look · WASD or E to stand up';
   if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · PING radar · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
   if (m === 'fly') {
@@ -208,6 +235,7 @@ function hintText() {
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
     return isTouch ? 'Left thumb thrust · right thumb pitch · JUMP up · DOWN descend · PING scan' : 'W/S thrust · mouse pitch/turn · Space/Shift climb/descend · Q scan · L spotlight · V view · fly up to dock with Shearwater';
   }
+  if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · JUMP up · DOWN down · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
@@ -224,6 +252,7 @@ function apply(key, value) {
   if (fade && key === 'mode') return;
   switch (key) {
     case 'mode':
+      if (controls.mode === 'eva') endEva({ instant: true });
       if (controls.mode === 'drive' || controls.mode === 'fly') leaveVehicle();
       if (controls.mode === 'sit') controls.standUp();
       controls.setMode(value);
@@ -244,12 +273,17 @@ function apply(key, value) {
     case 'steps': toon.setSteps(value); break;
     case 'halftone': toon.uniforms.uHalftone.value = value; break;
     case 'grain': post.uniforms.uGrain.value = value; break;
+    case 'glow': post.uniforms.uBloom.value = value; break;
+    case 'vignette': post.uniforms.uVignette.value = value; break;
     case 'volume': sound.setVolume(value); break;
     case 'music': sound.setMusic(value); break;
     case 'muted': sound.setMuted(value); break;
     case 'fov': controls.fov = value; break;
     case 'resolution': resize(); break;
     case 'fps': ui.showFps(value); break;
+    case 'sensitivity': controls.sensitivity = value; break;
+    case 'invertY': controls.invertY = value; break;
+    case 'headBob': controls.headBob = value; break;
   }
   ui.setHint(hintText());
   saveSettings(settings);
@@ -263,7 +297,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  const scale = dpr * settings.resolution;
+  const scale = dpr * settings.resolution * renderScaleParam;
   post.setSize(Math.round(w * scale), Math.round(h * scale));
   toon.uniforms.uDotScale.value = 5.5 * scale;
 }
@@ -335,6 +369,15 @@ function triggerRadarPulse() {
   const isSpace = controls.mode === 'fly' && shuttle.space > 0.35;
   sound.play('radar', { gain: 0.9 });
 
+  if (controls.mode === 'eva') {
+    const next = eva.nearestOpenNode(controls.pos);
+    interactables.triggerPulse(controls.pos, { space: true, pingTargets: next ? [{ x: next.node.world.x, y: next.node.world.y - 9, z: next.node.world.z }] : [] });
+    ui.flash(next
+      ? `Suit ping · ${next.node.name} sensor node ${Math.round(next.dist)} m · ${codex.hullNodes.size}/${HULL_NODE_IDS.length} aligned`
+      : 'Suit ping · all hull sensor nodes aligned');
+    return;
+  }
+
   if (aboard && controls.mode !== 'fly') {
     interactables.triggerPulse(controls.pos, { space: false });
     ui.flash(`Deck scan: ${ZONE_TITLES[controls.zone]?.title || controls.zone}`);
@@ -386,6 +429,10 @@ export function actionFor() {
     return shuttle.landed ? { label: 'LEAVE', run: leaveVehicle } : null;
   }
   if (controls.mode === 'outside') return { label: 'INSIDE', run: toggleOutsideView };
+  if (controls.mode === 'eva') {
+    if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
+    return { label: 'AIRLOCK', run: () => endEva() };
+  }
   if (controls.mode !== 'walk') return null;
   if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
   const pad = activePad();
@@ -396,9 +443,145 @@ export function actionFor() {
   return null;
 }
 
+function relock() {
+  if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit' && controls.mode !== 'eva')) return;
+  try {
+    const p = canvas.requestPointerLock();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch { /* the next click on the scene retries */ }
+}
+
+function setPaused(on) {
+  if (!menu || menu.titleOpen || faulted || menu.pauseOpen === on) return;
+  if (on && fade) return;
+  if (on) {
+    savePosition();
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  }
+  menu.showPause(on);
+  if (!on) {
+    canvas.focus();
+    relock();
+  }
+}
+
+// --- where you left off
+function savePosition() {
+  if (!controls || fade || titleDrift || controls.mode !== 'walk' || !controls.grounded) return;
+  if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
+  try {
+    const { x, y, z } = controls.pos;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ x, y, z, yaw: controls.yaw, pitch: controls.pitch }));
+  } catch { /* storage unavailable */ }
+}
+
+function loadPosition() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!d || ![d.x, d.y, d.z, d.yaw, d.pitch].every(Number.isFinite)) return null;
+    const floor = controls.floorAt(d.x, d.z, { near: d.y });
+    if (floor === null || Math.abs(floor - d.y) > 0.6) return null;
+    const zone = controls.regionAt(d.x, d.z, d.y)?.zone;
+    if (!zone || zone === 'cabin' || zone === 'cockpit') return null;
+    return { pos: new THREE.Vector3(d.x, floor, d.z), yaw: d.yaw, pitch: d.pitch };
+  } catch { return null; }
+}
+
+function titleSummary() {
+  const sum = codex.summary();
+  // the bay itself is logged the moment the world loads, so it does not count as progress
+  let hasPosition = false;
+  try { hasPosition = Boolean(localStorage.getItem(SAVE_KEY)); } catch { /* ignore */ }
+  if (sum.score <= 1 && !hasPosition) return null;
+  const st = missions.evaluate();
+  return {
+    chapter: st.active.num,
+    chapterTitle: st.active.title,
+    rank: st.rank.title,
+    score: sum.score,
+    maxScore: sum.maxScore,
+    complete: st.allDone,
+  };
+}
+
+// The boot title drifts through the bay on the cinematic camera; from the pause
+// menu it simply covers the frozen scene.
+function openTitle({ drift = false } = {}) {
+  if (fade || !menu) return;
+  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  if (!drift) savePosition();
+  titleDrift = drift;
+  if (drift) controls.setMode('cinematic');
+  menu.showTitle(titleSummary());
+}
+
+function resetExpedition() {
+  codex.reset();
+  missions.reset();
+  finale?.reset();
+  starship?.setHarmonicDawn(false);
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  eva?.setDone(codex.hullNodes);
+  refreshProgress();
+}
+
+// --- spacewalk
+const EVA_BAY_SPOT = new THREE.Vector3(ORBIT.x + 8.6, ORBIT.y + DECK.lower, ORBIT.z + 2.7);
+function beginEva() {
+  if (fade || controls.mode !== 'walk') return;
+  sound.play('dockDoor', { gain: 0.9 });
+  ui.flash('Airlock cycling · suit sealed · tether clipped');
+  startFade(() => {
+    controls.setMode('eva');
+    controls.teleport(eva.startPos, Math.PI, 0);
+    codex.unlockMilestone('eva');
+    ui.setHint(hintText());
+  });
+}
+function endEva({ instant = false } = {}) {
+  if (controls.mode !== 'eva') return;
+  const back = () => {
+    controls.setMode('walk');
+    controls.teleport(EVA_BAY_SPOT, 0, 0);
+    ui.setHint(hintText());
+  };
+  if (instant) { back(); return; }
+  if (fade) return;
+  sound.play('dockDoor', { gain: 0.9 });
+  ui.flash('Airlock cycling · welcome back aboard');
+  startFade(back);
+}
+
+function startExpedition(kind) {
+  const drift = titleDrift;
+  titleDrift = false;
+  if (kind === 'new') resetExpedition();
+  if (drift) {
+    controls.setMode(settings.mode);
+    if (settings.mode === 'walk') {
+      const saved = kind === 'continue' ? loadPosition() : null;
+      if (saved) controls.teleport(saved.pos, saved.yaw, saved.pitch);
+      else controls.reset();
+    }
+  } else if (kind === 'new') {
+    if (controls.mode === 'sit') controls.standUp();
+    if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
+    if (controls.mode === 'outside') controls.setMode('walk');
+    if (controls.mode === 'eva') endEva({ instant: true });
+    if (controls.pos.y > ABOARD_AT) { menu.hideTitle(); goTo('bay'); }
+    else controls.reset();
+  }
+  menu.hideTitle();
+  lastZoneId = null;
+  canvas.focus();
+  relock();
+  ui.setHint(hintText());
+}
+
 function goTo(dest) {
   if (fade) return;
   if (controls.mode === 'sit') controls.standUp();
+  if (controls.mode === 'eva') endEva({ instant: true });
   const shipIsAboard = ship.group.position.y > ABOARD_AT;
   if ((dest === 'starship' || dest === 'bay') && (controls.mode === 'drive' || controls.mode === 'fly')) {
     if (controls.mode === 'fly' && !shuttle.landed) {
@@ -778,12 +961,42 @@ function registerWorldInteractables() {
     id: 'evaHatch',
     pos: new THREE.Vector3(ORBIT.x + 8.6, ORBIT.y + DECK.lower + 1.5, ORBIT.z + 3.7),
     radius: 1.1, maxDist: 3.4, realm: 'aboard', zone: 'evaBay',
-    label: 'CHECK EVA HATCH VACUUM SEAL', action: 'SEAL',
+    label: 'SUIT UP · BEGIN SPACEWALK', action: 'EVA',
     onInteract: () => {
       sound.play('knock', { gain: 0.8 });
-      ui.showToast('EVA AIRLOCK', 'Exterior vacuum 0.00 kPa · dual EVA suits charged & ready');
+      ui.showToast('EVA AIRLOCK', 'Exterior vacuum 0.00 kPa · suit charged · five hull sensor nodes await recalibration');
+      beginEva();
     },
   });
+
+  // 16b. Spacewalk: the exterior hatch and the five hull sensor nodes
+  interactables.add({
+    id: 'evaReturn',
+    pos: eva.hatchWorld,
+    radius: 1.8, maxDist: 7, modes: ['eva'],
+    label: 'RE-ENTER AIRLOCK', action: 'AIRLOCK',
+    onInteract: () => endEva(),
+  });
+  for (const node of eva.nodes) {
+    interactables.add({
+      id: `hullNode:${node.id}`,
+      pos: node.world,
+      radius: 1.5, maxDist: 6.5, modes: ['eva'],
+      enabled: () => !node.done,
+      label: `RECALIBRATE SENSOR · ${node.name.toUpperCase()}`, action: 'ALIGN',
+      onInteract: () => {
+        if (!codex.calibrateHullNode(node.id, node.name, HULL_NODE_IDS.length)) return;
+        eva.setDone(codex.hullNodes);
+        sound.play('scan', { gain: 0.85 });
+        sound.play('chime', { gain: 0.6, pitch: 0.9 + codex.hullNodes.size * 0.08 });
+        screenMgr.markAllDirty();
+        if (codex.hullNodes.size >= HULL_NODE_IDS.length) {
+          sound.play('goalScore', { gain: 0.9 });
+          ui.showToast('HULL SURVEY COMPLETE', 'All five sensor nodes aligned · head back to the airlock', 'amber');
+        }
+      },
+    });
+  }
 
   // 17. Survey Lab Crystal Harmonic Synth Console (opens playable 5-crystal synth & tuner!)
   interactables.add({
@@ -831,7 +1044,7 @@ async function build() {
     onHintExpire: () => ui.setHint(hintText()),
     onModalChange: (open) => {
       if (controls && !fade) {
-        controls.frozen = open;
+        controls.frozen = open && !titleDrift;
         if (open) controls.resetInput();
       }
     },
@@ -854,19 +1067,25 @@ async function build() {
       if (fade) return;
       Object.assign(settings, DEFAULTS);
       clearSettings();
-      codex.reset();
-      missions.reset();
-      finale?.reset();
-      starship?.setHarmonicDawn(false);
+      resetExpedition();
       userSet.clear();
       ui.sync();
-      refreshProgress();
       if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
       if (controls.mode === 'sit') controls.standUp();
       for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
       if (controls.pos.y > ABOARD_AT) goTo('bay');
       else controls.reset();
     },
+  });
+
+  menu = new Menu({
+    onStart: startExpedition,
+    onResume: () => setPaused(false),
+    onSettings: () => { menu.showPause(false); ui.togglePanel(true); },
+    onCodex: () => { menu.showPause(false); ui.setCodexTab('missions'); ui.toggleCodex(true); },
+    onBay: () => { menu.showPause(false); canvas.focus(); goTo('bay'); },
+    onTitle: () => { menu.showPause(false); openTitle(); },
+    onChange: () => ui._notifyModal(),
   });
 
   codex.onNotify = (kicker, body) => ui.showToast(kicker, body, kicker.includes('MILESTONE') ? 'amber' : 'default');
@@ -1012,6 +1231,9 @@ async function build() {
     spaceAt: SPACE_AT,
     outsideCenter: starship.center,
   });
+  eva = new EvaSystem(starship, { mats, origin: ORBIT, hatchLocal: { x: 8.6, y: DECK.lower + 1.5, z: 4.55 } });
+  eva.setDone(codex.hullNodes);
+  controls.eva = eva;
   controls.onStateChange = () => {
     ui.setHint(hintText());
     ui.setMode(controls.mode);
@@ -1056,6 +1278,41 @@ async function build() {
 
   registerWorldInteractables();
 
+  gamepad = new GamepadInput({
+    controls,
+    menu,
+    ui,
+    onPause: setPaused,
+    onActive: (on) => {
+      ui.padPrompts = on;
+      document.body.classList.toggle('pad-active', on);
+      ui.setHint(hintText());
+    },
+  });
+
+  // Esc pauses. With the mouse captured the browser swallows Esc and only
+  // releases the pointer, so losing the capture pauses too.
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Escape' || e.repeat || faulted || contextLost || !menu || menu.titleOpen) return;
+    if (menu.pauseOpen) { setPaused(false); return; }
+    if (ui.hasOpenModal() || controls.mode === 'outside' || fade) return;
+    if (ui.photoMode) { ui.togglePhotoMode(false); return; }
+    if (!ui.panel.hidden) { ui.togglePanel(false); return; }
+    setPaused(true);
+  }, true);
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas;
+    if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal()
+      && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva')) setPaused(true);
+    wasLocked = locked;
+  });
+  document.getElementById('pauseBtn')?.addEventListener('click', () => {
+    if (ui.hasOpenModal() || fade) return;
+    setPaused(true);
+  });
+  window.addEventListener('pagehide', savePosition);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
+
   const unlockSound = () => {
     sound.unlock();
     if (sound.unlocked || sound.disabled) {
@@ -1075,7 +1332,10 @@ async function build() {
       if (interactables.active) { interactables.triggerActive(); return; }
       toggleVehicle('rover');
     }
-    if (e.code === 'KeyF' && !e.repeat) toggleVehicle('ship');
+    if (e.code === 'KeyF' && !e.repeat) {
+      if (controls.mode === 'eva') endEva();
+      else toggleVehicle('ship');
+    }
     if (e.code === 'KeyQ' && !e.repeat) triggerRadarPulse();
     if (e.code === 'KeyL' && !e.repeat) {
       if (controls.mode === 'drive') {
@@ -1135,7 +1395,7 @@ async function build() {
   const speedrunCtx = () => ({
     controls, camera, starship, room, pod, ship, rover, shuttle,
     outside, space, interactables, life, codex, ui, settings, groundHeight,
-    missions, orbs, circuit, finale, synth, triggerHarmonicDawn,
+    missions, orbs, circuit, finale, synth, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     setRealm,
     tickWorld: (dt) => {
@@ -1149,7 +1409,7 @@ async function build() {
     window.__lilac = {
       controls, renderer, scene, camera, settings, mats, toon, post, outside, space, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      missions, orbs, circuit, finale, synth, ui,
+      missions, orbs, circuit, finale, synth, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
     };
@@ -1167,7 +1427,20 @@ async function build() {
     if (srMode === '1' || srMode === 'fast') {
       import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), { fast: srMode === 'fast', overlay: true }));
     }
+    // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
+    const wantTitle = params.get('title');
+    if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) openTitle({ drift: true });
+    registerServiceWorker();
   }
+}
+
+// Offline play: once the world has loaded, hand the worker the list of files it took.
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || params.get('nosw') === '1' || params.get('debug') === '1') return;
+  navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+    const urls = [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)];
+    reg.active?.postMessage({ precache: urls.filter((u) => u.startsWith(location.origin)) });
+  }).catch(() => { /* offline support is optional */ });
 }
 
 let lastLanded = true;
@@ -1198,7 +1471,7 @@ function stepSimulation(dt, fadeDt, t) {
       if (p >= 1) {
         post.uniforms.uFade.value = 0;
         fade = null;
-        controls.frozen = false;
+        controls.frozen = ui.hasOpenModal() && !titleDrift;
       }
     }
   }
@@ -1311,6 +1584,8 @@ function stepSimulation(dt, fadeDt, t) {
     },
   });
 
+  eva.update(dt, t, { active: controls.mode === 'eva', camera });
+
   // Playable toys & Grand Finale spectacle
   orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones });
   circuit.update(dt, t, { aboard, mode: controls.mode, rover });
@@ -1338,7 +1613,10 @@ function loop(now) {
     simTime += dt;
     const t = simTime;
 
+    gamepad.update(dt);
     const { aboard, sm } = stepSimulation(dt, fadeDt, t);
+    saveAcc += dt;
+    if (saveAcc > 3) { saveAcc = 0; savePosition(); }
 
     // Live throttled canvas displays (<= 4 uploads/sec total, visibility-gated!)
     screenMgr.update(t, {
@@ -1362,7 +1640,7 @@ function loop(now) {
 
     camera.updateMatrixWorld();
     sound.update({
-      zone: controls.zone,
+      zone: controls.zone === 'eva' ? 'space' : controls.zone,
       camera,
       rover,
       shuttle,
@@ -1426,6 +1704,10 @@ function loop(now) {
       } else if (controls.mode === 'drive') {
         const circuitTag = circuit.statusText ? ` · ${circuit.statusText}` : '';
         ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : '[L] LIGHTS'} · [Q] RADAR${circuitTag}`);
+      } else if (controls.mode === 'eva') {
+        const next = eva.nearestOpenNode(controls.pos);
+        const tether = `${Math.round(eva.tetherLength || 0)}/${TETHER_MAX} m${eva.taut ? ' TAUT' : ''}`;
+        ui.setHud(`EVA · TETHER ${tether} · ${controls.vel.length().toFixed(1)} m/s · NODES ${codex.hullNodes.size}/${HULL_NODE_IDS.length}${next ? ` · NEXT ${next.node.name.toUpperCase()} ${Math.round(next.dist)} m` : ' · ALL ALIGNED'}`);
       } else {
         ui.setHud('');
       }

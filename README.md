@@ -17,8 +17,9 @@ project are used.
 
 ## Run
 
-Requires Node.js 18 or newer. There are no dependencies to install; three.js is
-loaded from a CDN through an import map.
+Requires Node.js 18 or newer. There are no dependencies to install and nothing
+is fetched at runtime: three.js is bundled in `vendor/three/` and resolved
+through an import map, so the game runs with no network at all.
 
 ```bash
 npm run dev
@@ -28,7 +29,12 @@ Then open <http://localhost:5173/>. Stop the server with Ctrl+C. Any static file
 server works too, for example `npx serve .`, but the page must be served over
 HTTP rather than opened from `file://` because it uses ES modules.
 
-`npm run check` runs a syntax check over every module.
+`npm run check` runs a syntax check over every module, and `npm test` plays the
+whole game through in headless Chrome (see [Testing](#testing)).
+
+Once it has loaded over HTTPS or from localhost, a service worker keeps a copy
+of every file, so the game keeps working offline and can be installed as an app
+from the browser's install button.
 
 To run it under PM2 instead, use `pm2 start ecosystem.config.cjs`, which serves
 it at <http://localhost:5573/>.
@@ -53,6 +59,7 @@ it at <http://localhost:5573/>.
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | |
+| Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu |
 | Left thumb (touch) | Walk | Drive / steer | Thrust / turn |
 | Right thumb (touch) | Look | Orbit the camera | Pitch and turn |
 | JUMP / DOWN (touch) | Jump | Get out | Lift off / climb / descend |
@@ -60,8 +67,49 @@ it at <http://localhost:5573/>.
 | HURRY (touch) | Toggle hurry | | |
 | ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT) | SCAN or EXIT | DOCK, LINK, or LEAVE |
 
-Click the scene to capture the mouse; Esc releases it. If the browser refuses
-pointer lock, hold and drag to look.
+Click the scene to capture the mouse; Esc releases it and opens the pause menu,
+which also lists every control. If the browser refuses pointer lock, hold and
+drag to look.
+
+### Title screen and saved progress
+
+The game opens on a title screen drifting through the observation bay. Codex
+progress and the spot where you were last standing are saved in the browser, so
+**Continue expedition** puts you back where you left off, on the surface or
+aboard the *Shearwater*. **New expedition** wipes progress after a confirmation.
+
+### Gamepad
+
+Any standard-mapping controller works as soon as you press a button on it, and
+the on-screen hints switch to controller labels while you use it.
+
+| Gamepad | On foot | Rover | Shuttle | Spacewalk |
+| --- | --- | --- | --- | --- |
+| Left stick | Walk | Drive / steer | Thrust / turn | Thrust |
+| Right stick | Look | Orbit the camera | Pitch and turn | Look |
+| A | Jump | | Lift off / climb | Up |
+| X | Interact / enter rover | Scan or get out | Download telemetry | Recalibrate node |
+| Y | Take the pilot seat | | Dock / leave seat | Return to the airlock |
+| LB | Radar pulse | Ground radar pulse | Orbital pulse | Ping nearest node |
+| RB | Transit (on a pad) | Headlights | Searchlight | |
+| RT / LT | Hurry | Boost | Climb / descend | Up / down |
+| View | Field Survey Codex | Codex | Codex | Codex |
+| D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
+| Menu | Pause | Pause | Pause | Pause |
+
+In menus the D-pad or left stick moves the highlight, A selects and B backs out.
+
+### Spacewalk
+
+On Deck 02 of the *Shearwater*, walk into **Life Support & EVA** and use the
+airlock hatch (**E**) to suit up and float out on a 120 m tether. The thruster
+pack follows your view: **W / S** thrust forward and back, **A / D** strafe,
+**Space / Shift** go up and down, and the suit slows itself when you let go. The
+hull is solid. Five amber sensor nodes sit around the ship (dorsal spine, bow,
+port flank, keel and the engineering block); fly up to each and press **E** to
+recalibrate it. **Q** pings the nearest one you have not done, **F** returns you
+to the airlock from anywhere, and aligning all five earns the *Hull Whisperer*
+milestone.
 
 ### Flying & Orbital Docking
 
@@ -98,7 +146,7 @@ Aim the center reticle at objects across both realms and press **E**:
   Survey Lab; activate the Medbay bioscan curtain; read four original crew logs
   in Cabins 1–4; modulate the two-storey **Harmonic Drive Core** (*Standby*,
   *Cruise*, *Overdrive*) in Engineering; trigger **Botanical Mist** in
-  Hydroponics; and inspect the EVA hatch vacuum seal.
+  Hydroponics; and cycle the EVA airlock for a tethered spacewalk around the hull.
 
 Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
@@ -146,7 +194,9 @@ neighbours.
   the bay.
 - **Fast Travel**: direct jumps to Outpost Hallway, Observation Pod, Ibis-7,
   Mining Camp 04, Shearwater Bridge, Drive Core, Hydroponics, and Flight Deck.
-- **Style**: outline strength, line weight, toon steps, halftone amount, grain.
+- **Style**: outline strength, line weight, toon steps, halftone amount, glow
+  (bloom around lamps, screens, holograms, crystals and the sun), vignette, grain.
+- **Controls**: look sensitivity, invert vertical look, head bob.
 - **Sound**: master volume, **Ambient synth** toggle, and mute (**M**).
 - **Advanced**: field of view, render scale, FPS/draw-call readout, Reset all &
   codex.
@@ -166,10 +216,22 @@ suspends automatically when hidden or muted.
 ## Diagnostics
 
 URL parameters for testing: `?autoquality=0` disables automatic render-scale
-step-down, `?debug=1` exposes runtime handles on `window.__lilac`,
+step-down, `?debug=1` exposes runtime handles on `window.__lilac` (and skips the
+title screen and service worker), `?title=1` / `?title=0` force the title screen
+on or off, `?nosw=1` skips the service worker, `?renderscale=0.5` renders fewer pixels,
 `?stocktoon=1` uses unmodified three.js toon shading, `?nomsaa=1` disables
 multisampling, `?depth=24` adds a stencil buffer, and `?near=0.5` overrides the
 camera near plane.
+
+## Testing
+
+`npm test` launches headless Chrome and plays the game end to end with real
+movement and collisions: every zone on the surface and both decks, every
+interactable, the rover, the flight to orbit and docking, the spacewalk (hull
+collision, tether, all five sensor nodes) and the campaign finale. It needs a
+local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual. `npm run
+test:headed` shows the run in a window. GitHub Actions runs `npm run check` and
+`npm test` on every push to `main` and every pull request.
 
 ## How it is built
 
@@ -196,15 +258,24 @@ src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
 src/outside.js    terrain, mesas, road, mining camp, crystals, twilight sky rig
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
-src/post.js       normal/depth pass plus ink, exposure, and grain composite
+src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
 src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, synth pad
+src/menu.js       title screen and pause menu
+src/gamepad.js    controller input, mapped onto the keyboard bindings
+src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
+src/missions.js   Operation Harmonic Dawn campaign chapters and ranks
+src/toys.js       grav-orbs, rover circuit, crystal synth, aurora finale
+src/speedrun.js   in-page automated playthrough used by the test runner
 src/util.js       seeded RNG and value noise
+sw.js             network-first service worker for offline play
+vendor/three/     bundled three.js 0.170 (MIT)
 ```
 
 ## License
 
 Code in this repository is released under the MIT License (see `LICENSE`).
-three.js is MIT licensed and loaded from jsDelivr. No third-party assets are
-bundled; all textures, geometry, and audio are generated in code.
+three.js is MIT licensed and bundled unmodified in `vendor/three/` with its
+license. No other third-party assets are included; all textures, geometry, and
+audio are generated in code.

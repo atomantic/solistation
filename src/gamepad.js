@@ -1,0 +1,149 @@
+// Gamepad support. The standard-mapping buttons are translated into the same
+// key events the keyboard produces, so every existing binding keeps working;
+// only the analogue sticks talk to the controls directly.
+
+const DEAD = 0.18;
+const LOOK_PX_PER_SEC = 1050; // right stick at full tilt, in mouse-pixel equivalents
+
+// button index -> key code, per controls mode. Holdable keys get a keyup on release.
+const COMMON = {
+  2: 'KeyE', // X
+  3: 'KeyF', // Y
+  4: 'KeyQ', // LB
+  8: 'Tab', // View / Back
+  12: 'KeyJ', // d-pad up
+  13: 'KeyH', // d-pad down
+  15: 'KeyP', // d-pad right
+};
+const BY_MODE = {
+  walk: { 0: 'Space', 7: 'ShiftLeft', 5: 'KeyT', 14: 'KeyO' },
+  sit: { 0: 'Space', 14: 'KeyO' },
+  drive: { 0: 'Space', 7: 'ShiftLeft', 5: 'KeyL' },
+  fly: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL', 14: 'KeyV' },
+  outside: { 14: 'KeyO', 1: 'KeyO' },
+  eva: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft' },
+};
+
+const axis = (v) => {
+  const a = Math.abs(v);
+  if (a < DEAD) return 0;
+  return Math.sign(v) * ((a - DEAD) / (1 - DEAD));
+};
+
+export class GamepadInput {
+  constructor({ controls, menu, ui, onPause, onActive }) {
+    this.controls = controls;
+    this.menu = menu;
+    this.ui = ui;
+    this.onPause = onPause;
+    this.onActive = onActive;
+    this.active = false; // true while the pad is the most recently used input
+    this.connected = false;
+    this._prev = [];
+    this._held = new Map(); // button index -> key code currently held down
+    this._navCooldown = 0;
+    this._index = null;
+
+    window.addEventListener('gamepadconnected', (e) => {
+      this.connected = true;
+      this._index = e.gamepad.index;
+      ui.flash(`Gamepad connected · ${e.gamepad.id.split('(')[0].trim().slice(0, 40)}`);
+    });
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (e.gamepad.index === this._index) this._index = null;
+      this._releaseAll();
+      this.controls.pad = null;
+      this._setActive(false);
+    });
+    const yieldToKeys = (e) => { if (e.isTrusted) this._setActive(false); };
+    window.addEventListener('keydown', yieldToKeys);
+    window.addEventListener('mousedown', yieldToKeys);
+  }
+
+  _setActive(on) {
+    if (this.active === on) return;
+    this.active = on;
+    this.onActive?.(on);
+  }
+
+  _key(type, code) {
+    // dispatched on the body, not the window, so capture-phase listeners on the
+    // window run before bubble-phase ones exactly as they do for a real key
+    document.body.dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true, cancelable: true }));
+  }
+
+  _releaseAll() {
+    for (const code of this._held.values()) this._key('keyup', code);
+    this._held.clear();
+  }
+
+  _pad() {
+    if (!navigator.getGamepads) return null;
+    const pads = navigator.getGamepads();
+    if (this._index !== null && pads[this._index]?.connected) return pads[this._index];
+    for (const p of pads) if (p && p.connected && p.mapping === 'standard') { this._index = p.index; return p; }
+    for (const p of pads) if (p && p.connected) { this._index = p.index; return p; }
+    return null;
+  }
+
+  update(dt) {
+    const pad = this._pad();
+    if (!pad) {
+      if (this.controls.pad) this.controls.pad = null;
+      return;
+    }
+    const down = pad.buttons.map((b) => b.pressed || b.value > 0.5);
+    const pressed = (i) => down[i] && !this._prev[i];
+    const lx = axis(pad.axes[0] || 0), ly = axis(pad.axes[1] || 0);
+    const rx = axis(pad.axes[2] || 0), ry = axis(pad.axes[3] || 0);
+    if (lx || ly || rx || ry || down.some(Boolean)) this._setActive(true);
+
+    const menuOpen = this.menu.open;
+    const modalOpen = !menuOpen && this.ui.hasOpenModal();
+    this._navCooldown = Math.max(0, this._navCooldown - dt);
+
+    if (menuOpen || modalOpen) {
+      this._releaseAll();
+      this.controls.pad = null;
+    }
+
+    if (menuOpen) {
+      const step = (pressed(12) || ly < -0.6) ? -1 : (pressed(13) || ly > 0.6) ? 1 : 0;
+      if (step && (this._navCooldown === 0 || pressed(12) || pressed(13))) {
+        this.menu.moveFocus(step);
+        this._navCooldown = 0.22;
+      }
+      if (pressed(0)) this.menu.activate();
+      if ((pressed(1) || pressed(9)) && this.menu.pauseOpen) this.onPause(false);
+    } else if (modalOpen) {
+      if (pressed(1) || pressed(9) || pressed(8)) this._key('keydown', 'Escape');
+      const body = document.querySelector('.codex-modal:not([hidden]) .codex-body');
+      if (body && ly) body.scrollTop += ly * 900 * dt;
+      for (let i = 0; i < 5; i++) if (pressed([2, 3, 0, 4, 5][i])) this._key('keydown', `Digit${i + 1}`);
+    } else {
+      const c = this.controls;
+      c.pad = lx || ly ? { x: lx, y: -ly } : null;
+      if (rx || ry) c._look(rx * Math.abs(rx) * LOOK_PX_PER_SEC * dt, ry * Math.abs(ry) * LOOK_PX_PER_SEC * dt * 0.8, c.mode === 'outside' ? 0.0042 : 0.0022);
+      if (pressed(9)) this.onPause(true);
+
+      const map = { ...COMMON, ...(BY_MODE[c.mode] || {}) };
+      // two buttons can drive one key (A and RT both climb): release only when neither holds it
+      const wanted = new Set();
+      for (const [idx, code] of Object.entries(map)) if (down[idx]) wanted.add(code);
+      for (const [idx, code] of Object.entries(map)) {
+        if (pressed(Number(idx)) && !this._held.has(Number(idx))) {
+          const already = [...this._held.values()].includes(code);
+          this._held.set(Number(idx), code);
+          if (!already) this._key('keydown', code);
+        }
+      }
+      for (const [idx, code] of [...this._held]) {
+        if (!down[idx] || map[idx] !== code) {
+          this._held.delete(idx);
+          if (!wanted.has(code) || map[idx] !== code) this._key('keyup', code);
+        }
+      }
+    }
+    this._prev = down;
+  }
+}

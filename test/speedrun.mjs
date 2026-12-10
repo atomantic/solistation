@@ -23,6 +23,7 @@ const MIME = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
@@ -106,7 +107,9 @@ async function main() {
   const chromeBin = findChrome();
   const { srv, port } = await startServer();
   const profileDir = mkdtempSync(join(tmpdir(), 'solistation-speedrun-'));
-  const url = `http://127.0.0.1:${port}/?debug=1&autoquality=0`;
+  // Headless runs render in software, so draw a quarter of the pixels without MSAA;
+  // the checks are about simulation and layout, not image quality.
+  const url = `http://127.0.0.1:${port}/?debug=1&autoquality=0${HEADED ? '' : '&nomsaa=1&renderscale=0.5'}`;
 
   const args = [
     ...(HEADED ? ['--window-size=1280,800'] : ['--headless=new', '--window-size=1280,800']),
@@ -117,6 +120,8 @@ async function main() {
     '--autoplay-policy=no-user-gesture-required',
     '--no-first-run',
     '--no-default-browser-check',
+    // Chrome's sandbox cannot start as root or on most CI runners.
+    ...(process.env.CI || process.env.SPEEDRUN_NO_SANDBOX || process.getuid?.() === 0 ? ['--no-sandbox'] : []),
     `--user-data-dir=${profileDir}`,
     url,
   ];

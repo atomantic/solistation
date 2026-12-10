@@ -172,7 +172,7 @@ export class Interactables {
 
     // Evaluate best gaze interactable (active in walk & drive/fly for in-range special targets)
     this.active = null;
-    if (mode !== 'walk' && mode !== 'drive' && mode !== 'fly') {
+    if (mode !== 'walk' && mode !== 'drive' && mode !== 'fly' && mode !== 'eva') {
       this.marker.visible = false;
       return null;
     }
@@ -198,7 +198,7 @@ export class Interactables {
       if (dist > maxDist || dist < 0.2) continue;
 
       const dot = this._toTarget.dot(this._camDir) / dist;
-      const minDot = item.minDot ?? (mode === 'fly' ? 0.5 : 0.88);
+      const minDot = item.minDot ?? (mode === 'fly' ? 0.5 : mode === 'eva' ? 0.8 : 0.88);
       if (dot < minDot) continue;
 
       // Also check angular radius around target so small props are forgiving to aim at
@@ -215,7 +215,7 @@ export class Interactables {
     }
 
     this.active = bestItem;
-    if (bestItem && bestPos && mode === 'walk') {
+    if (bestItem && bestPos && (mode === 'walk' || mode === 'eva')) {
       const distToBest = bestPos.distanceTo(camPos);
       this.marker.visible = distToBest > 2.4;
       if (this.marker.visible) {
