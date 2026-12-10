@@ -233,11 +233,12 @@ collision, tether, all five sensor nodes) and the campaign finale. It needs a
 local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual. `npm run
 test:headed` shows the run in a window. GitHub Actions runs `npm run check` and
 `npm test` on every push to `main` and every pull request. The runner's
-startup and in-world budgets are tunable: `SPEEDRUN_LOAD_MS` (default 120000)
-bounds how long the scene takes to load and `SPEEDRUN_TIMEOUT_MS` (default
-60000) bounds the in-world run; on slow software-rendered machines both are
-worth raising, for example `SPEEDRUN_LOAD_MS=180000 SPEEDRUN_TIMEOUT_MS=600000
-npm test`.
+budgets are tunable: `SPEEDRUN_START_MS` (default 30000) bounds how long
+Chrome takes to start its DevTools endpoint, `SPEEDRUN_LOAD_MS` (default
+120000) bounds how long the scene takes to load, and `SPEEDRUN_TIMEOUT_MS`
+(default 60000) bounds the in-world run; on slow software-rendered machines
+these are worth raising, for example `SPEEDRUN_START_MS=60000 SPEEDRUN_LOAD_MS=180000
+SPEEDRUN_TIMEOUT_MS=600000 npm test`.
 
 ## How it is built
 

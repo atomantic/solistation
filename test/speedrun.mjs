@@ -144,7 +144,8 @@ async function main() {
   try {
     const devToolsWs = await new Promise((res, rej) => {
       let buf = '';
-      const timer = setTimeout(() => rej(new Error(`Chrome DevTools did not start within 10s.\n${buf}`)), 10000);
+      const START_MS = Number(process.env.SPEEDRUN_START_MS) || 30000;
+      const timer = setTimeout(() => rej(new Error(`Chrome DevTools did not start within ${Math.round(START_MS / 1000)}s.\n${buf}`)), START_MS);
       chrome.stderr.on('data', (chunk) => {
         buf += chunk;
         const m = buf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
