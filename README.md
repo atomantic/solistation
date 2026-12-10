@@ -218,7 +218,7 @@ suspends automatically when hidden or muted.
 URL parameters for testing: `?autoquality=0` disables automatic render-scale
 step-down, `?debug=1` exposes runtime handles on `window.__lilac` (and skips the
 title screen and service worker), `?title=1` / `?title=0` force the title screen
-on or off, `?nosw=1` skips the service worker,
+on or off, `?nosw=1` skips the service worker, `?renderscale=0.5` renders fewer pixels,
 `?stocktoon=1` uses unmodified three.js toon shading, `?nomsaa=1` disables
 multisampling, `?depth=24` adds a stencil buffer, and `?near=0.5` overrides the
 camera near plane.

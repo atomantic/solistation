@@ -30,6 +30,7 @@ const settings = loadSettings();
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
 const autoQuality = params.get('autoquality') !== '0';
+const renderScaleParam = clamp(parseFloat(params.get('renderscale')) || 1, 0.1, 1);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const SPACE_AT = 300;
 const ABOARD_AT = 2000;
@@ -296,7 +297,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  const scale = dpr * settings.resolution;
+  const scale = dpr * settings.resolution * renderScaleParam;
   post.setSize(Math.round(w * scale), Math.round(h * scale));
   toon.uniforms.uDotScale.value = 5.5 * scale;
 }
