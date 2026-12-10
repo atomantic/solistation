@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { noGlow } from './builder.js';
 import { speckleTexture, screenTexture, stripeTexture, shipNameTexture, shipRegistryTexture, shipEmblemTexture } from './textures.js';
 
 export function createMaterials(toon) {
@@ -53,7 +54,7 @@ export function createMaterials(toon) {
     suitVisor: basic({ color: 0xf4b96c }),
     greenLamp: basic({ color: 0x6cff8a }),
     amberLamp: basic({ color: 0xffc864 }),
-    canopy: basic({ color: 0x5c6c9c, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }),
+    canopy: noGlow(basic({ color: 0x5c6c9c, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide })),
     engineGlow: basic({ color: 0xffa863 }),
     light: basic({ color: 0xd8f6ff }),
     lightWarm: basic({ color: 0xffe9c4 }),
@@ -61,11 +62,11 @@ export function createMaterials(toon) {
     cabinLight: toon.make({ color: 0xfff0d4, emissive: 0xffdfa8, emissiveIntensity: 0.9 }),
     redLamp: basic({ color: 0xff6a6a }),
     strobeLamp: basic({ color: 0xffffff }),
-    glass: basic({ color: 0xe9e2f7, transparent: true, opacity: 0.07, depthWrite: false }),
-    stripes: basic({ map: stripeTexture() }),
-    shipName: basic({ map: shipNameTexture(), transparent: true, depthWrite: false }),
-    shipRegistry: basic({ map: shipRegistryTexture(), transparent: true, depthWrite: false }),
-    shipEmblem: basic({ map: shipEmblemTexture(), transparent: true, depthWrite: false }),
+    glass: noGlow(basic({ color: 0xe9e2f7, transparent: true, opacity: 0.07, depthWrite: false })),
+    stripes: noGlow(basic({ map: stripeTexture() })),
+    shipName: noGlow(basic({ map: shipNameTexture(), transparent: true, depthWrite: false })),
+    shipRegistry: noGlow(basic({ map: shipRegistryTexture(), transparent: true, depthWrite: false })),
+    shipEmblem: noGlow(basic({ map: shipEmblemTexture(), transparent: true, depthWrite: false })),
     screens: [0, 1, 2].map((v) => basic({ map: screenTexture(31 + v * 7, v) })),
   };
 }

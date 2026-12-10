@@ -46,8 +46,20 @@ export class Toon {
       ...params,
     });
     const u = this.uniforms;
-    if (this.stock) { this.materials.push(m); return m; }
+    const stock = this.stock;
     m.onBeforeCompile = (shader) => {
+      // The scene target's alpha channel is the glow mask the bloom pass reads.
+      // Lit toon surfaces only glow by their emissive term; unlit materials keep
+      // alpha 1 and bloom fully.
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        /* glsl */ `#include <dithering_fragment>
+        #ifdef OPAQUE
+          gl_FragColor.a = clamp(dot(totalEmissiveRadiance, vec3(0.5)), 0.0, 1.0);
+        #endif
+        `
+      );
+      if (stock) return;
       shader.uniforms.uHalftone = u.uHalftone;
       shader.uniforms.uDotScale = u.uDotScale;
       shader.uniforms.uSteps = u.uSteps;
@@ -79,10 +91,35 @@ export class Toon {
         `
       );
     };
-    m.customProgramCacheKey = () => 'lilac-toon';
+    m.customProgramCacheKey = () => (stock ? 'lilac-toon-stock' : 'lilac-toon');
     this.materials.push(m);
     return m;
   }
+}
+
+// Keeps a material out of the bloom pass by leaving the glow mask (the scene
+// target's alpha) untouched. Use it for unlit surfaces that are not light
+// sources, such as painted decals and hazard stripes.
+export function noGlow(material) {
+  if (material.transparent) {
+    material.blending = THREE.CustomBlending;
+    material.blendEquation = THREE.AddEquation;
+    material.blendSrc = THREE.SrcAlphaFactor;
+    material.blendDst = THREE.OneMinusSrcAlphaFactor;
+    material.blendSrcAlpha = THREE.ZeroFactor;
+    material.blendDstAlpha = THREE.OneFactor;
+  } else {
+    const prev = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      prev?.call(material, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        '#include <dithering_fragment>\n gl_FragColor.a = 0.0;'
+      );
+    };
+    material.customProgramCacheKey = () => 'lilac-noglow';
+  }
+  return material;
 }
 
 // Collects geometry per material and merges it into a handful of draw calls,

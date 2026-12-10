@@ -3,7 +3,7 @@ import { noise2, rng as makeRng } from './util.js';
 
 function rock(r, radius, detail, index) {
   let g = new THREE.IcosahedronGeometry(radius, detail);
-  g = g.toNonIndexed();
+  if (g.index) g = g.toNonIndexed();
   const p = g.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -202,7 +202,8 @@ export function buildOrbitBackdrop(r = makeRng(73)) {
           float limb = smoothstep(0.11, 0.035, ndv);
           col = mix(col, uInkColor, limb);
 
-          gl_FragColor = vec4(col, 1.0);
+          // alpha is the glow mask read by the bloom pass: the sunlit atmosphere rim blooms
+          gl_FragColor = vec4(col, fresnel * dayRim * 0.6);
         }`,
     })
   );

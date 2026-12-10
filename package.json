@@ -1,15 +1,17 @@
 {
   "name": "solistation",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "SoliStation: an explorable toon-shaded world with a station, a rover, and a shuttle you can fly to the asteroid belt. Built with three.js.",
   "type": "module",
   "scripts": {
     "dev": "node serve.js",
-    "check": "node --check src/main.js && node --check src/room.js && node --check src/hallway.js && node --check src/outside.js && node --check src/post.js && node --check src/controls.js && node --check src/ui.js && node --check src/audio.js && node --check src/builder.js && node --check src/textures.js && node --check src/util.js && node --check src/greebles.js && node --check src/props.js && node --check src/materials.js && node --check src/annex.js && node --check src/ship.js && node --check src/vehicles.js && node --check src/rover.js && node --check src/space.js && node --check src/starship.js && node --check src/codex.js && node --check src/screens.js && node --check src/interact.js && node --check src/life.js && node --check src/missions.js && node --check src/toys.js && node --check src/speedrun.js && node --check test/speedrun.mjs",
+    "check": "node scripts/check.mjs",
     "test": "node test/speedrun.mjs",
     "test:headed": "node test/speedrun.mjs --headed"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "license": "MIT"
 }

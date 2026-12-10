@@ -4,7 +4,7 @@ import { SYNTH_CHANNELS } from './toys.js';
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
   pace: 3.4, exposure: 0, sun: 0.3,
-  outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02,
+  outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
   volume: 0.6, music: true, muted: false,
   fov: 70, resolution: 1, fps: false,
 };
@@ -12,6 +12,7 @@ const FORMAT = {
   pace: (v) => v.toFixed(1), exposure: (v) => v.toFixed(2), sun: (v) => v.toFixed(2),
   outline: (v) => v.toFixed(2), lineWeight: (v) => v.toFixed(1), steps: (v) => String(v),
   halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: (v) => v.toFixed(2),
+  glow: (v) => v.toFixed(2), vignette: (v) => v.toFixed(2),
   fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
 };
 const STORAGE_KEY = 'lilac-frontier-settings-v1';

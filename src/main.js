@@ -244,6 +244,8 @@ function apply(key, value) {
     case 'steps': toon.setSteps(value); break;
     case 'halftone': toon.uniforms.uHalftone.value = value; break;
     case 'grain': post.uniforms.uGrain.value = value; break;
+    case 'glow': post.uniforms.uBloom.value = value; break;
+    case 'vignette': post.uniforms.uVignette.value = value; break;
     case 'volume': sound.setVolume(value); break;
     case 'music': sound.setMusic(value); break;
     case 'muted': sound.setMuted(value); break;

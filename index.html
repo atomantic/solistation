@@ -6,12 +6,14 @@
   <title>SoliStation</title>
   <meta name="description" content="Kestrel Outpost on the violet world of Serath. Explore the living station, complete Operation Harmonic Dawn, play with low-G grav-orbs, a crystal synth, rover circuits, and fly the Ibis-7 up to dock aboard the two-deck Shearwater in orbit. Toon-shaded three.js." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b0a0e%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27%23d9c4ef%27/%3E%3C/svg%3E" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#0b0a0e" />
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
   {
     "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      "three": "./vendor/three/three.module.min.js",
+      "three/addons/": "./vendor/three/addons/"
     }
   }
   </script>
@@ -150,6 +152,14 @@
         <label class="row slider">
           <span>Halftone</span><output id="halftone-out">0.30</output>
           <input id="halftone" type="range" min="0" max="1" step="0.01" value="0.3" />
+        </label>
+        <label class="row slider">
+          <span>Glow</span><output id="glow-out">0.70</output>
+          <input id="glow" type="range" min="0" max="1.5" step="0.05" value="0.7" />
+        </label>
+        <label class="row slider">
+          <span>Vignette</span><output id="vignette-out">0.22</output>
+          <input id="vignette" type="range" min="0" max="0.6" step="0.01" value="0.22" />
         </label>
         <label class="row slider">
           <span>Grain</span><output id="grain-out">0.02</output>

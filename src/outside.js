@@ -23,7 +23,7 @@ function makeMesa(r, index, mat) {
   const h = r.range(4, 20);
   const segs = clamp(Math.round(rb * 0.7), 9, 24);
   let g = new THREE.CylinderGeometry(rt, rb, h, segs, 3, false);
-  g = g.toNonIndexed();
+  if (g.index) g = g.toNonIndexed();
   const p = g.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -289,7 +289,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
           c += vec3(1.0, 0.86, 0.95) * pow(s, 70.0) * 0.28;
           c = mix(c, mix(vec3(0.06, 0.05, 0.1), vec3(0.02, 0.02, 0.04), clamp(h + 0.2, 0.0, 1.0)) + vec3(1.0, 0.9, 0.95) * pow(s, 400.0) * 0.6, uSpace);
           c = floor(c * 48.0 + 0.5) / 48.0;
-          gl_FragColor = vec4(c, 1.0);
+          // alpha is the glow mask read by the bloom pass: only the sun's corona blooms
+          gl_FragColor = vec4(c, pow(s, 90.0) * 0.55);
         }`,
     })
   );
