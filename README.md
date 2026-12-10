@@ -91,7 +91,7 @@ the on-screen hints switch to controller labels while you use it.
 | X | Interact / enter rover | Scan or get out | Download telemetry | Recalibrate node |
 | Y | Take the pilot seat | | Dock / leave seat | Return to the airlock |
 | LB | Radar pulse | Ground radar pulse | Orbital pulse | Ping nearest node |
-| RB | Transit (on a pad) | Headlights | Searchlight | |
+| RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
 | RT / LT | Hurry | Boost | Climb / descend | Up / down |
 | View | Field Survey Codex | Codex | Codex | Codex |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
@@ -107,9 +107,10 @@ pack follows your view: **W / S** thrust forward and back, **A / D** strafe,
 **Space / Shift** go up and down, and the suit slows itself when you let go. The
 hull is solid. Five amber sensor nodes sit around the ship (dorsal spine, bow,
 port flank, keel and the engineering block); fly up to each and press **E** to
-recalibrate it. **Q** pings the nearest one you have not done, **F** returns you
-to the airlock from anywhere, and aligning all five earns the *Hull Whisperer*
-milestone.
+recalibrate it. **Q** pings the nearest one you have not done, **L** toggles the
+helmet lamp (a volumetric searchlight plus a warm work light that follows
+your view), and **F** returns you to the airlock from anywhere; aligning
+all five earns the *Hull Whisperer* milestone.
 
 ### Flying & Orbital Docking
 
@@ -232,11 +233,12 @@ collision, tether, all five sensor nodes) and the campaign finale. It needs a
 local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual. `npm run
 test:headed` shows the run in a window. GitHub Actions runs `npm run check` and
 `npm test` on every push to `main` and every pull request. The runner's
-startup and in-world budgets are tunable: `SPEEDRUN_LOAD_MS` (default 120000)
-bounds how long the scene takes to load and `SPEEDRUN_TIMEOUT_MS` (default
-60000) bounds the in-world run; on slow software-rendered machines both are
-worth raising, for example `SPEEDRUN_LOAD_MS=180000 SPEEDRUN_TIMEOUT_MS=600000
-npm test`.
+budgets are tunable: `SPEEDRUN_START_MS` (default 30000) bounds how long
+Chrome takes to start its DevTools endpoint, `SPEEDRUN_LOAD_MS` (default
+120000) bounds how long the scene takes to load, and `SPEEDRUN_TIMEOUT_MS`
+(default 60000) bounds the in-world run; on slow software-rendered machines
+these are worth raising, for example `SPEEDRUN_START_MS=60000 SPEEDRUN_LOAD_MS=180000
+SPEEDRUN_TIMEOUT_MS=600000 npm test`.
 
 ## How it is built
 

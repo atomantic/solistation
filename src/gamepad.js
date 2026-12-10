@@ -21,7 +21,7 @@ const BY_MODE = {
   drive: { 0: 'Space', 7: 'ShiftLeft', 5: 'KeyL' },
   fly: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL', 14: 'KeyV' },
   outside: { 14: 'KeyO', 1: 'KeyO' },
-  eva: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft' },
+  eva: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL' },
 };
 
 const axis = (v) => {

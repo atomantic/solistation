@@ -699,6 +699,13 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       audioSmoke = String(err?.message || err);
     }
     record('Audio: EVA thruster-pack update path', Boolean(audioSmoke), audioSmoke === true ? '' : audioSmoke);
+    // Helmet lamp: L toggles it, and it tracks the camera every frame.
+    const lampOn = eva.setLamp(true);
+    simStep(0.016);
+    const lampFollows = eva.lampGroup.visible && eva.lampGroup.position.distanceTo(camera.position) < 0.05;
+    record('EVA: helmet lamp toggles and tracks the camera', lampOn === true && lampFollows,
+      lampFollows ? '' : `lamp at ${eva.lampGroup.position.distanceTo(camera.position).toFixed(2)}m from camera`);
+    eva.setLamp(false);
     // collision: turn around and ram the hull; the ray test must stop the suit outside it
     controls.vel.set(0, 0, 0);
     controls.yaw = 0;
