@@ -168,6 +168,21 @@
       </details>
 
       <details class="section">
+        <summary>Controls</summary>
+        <label class="row slider">
+          <span>Look sensitivity</span><output id="sensitivity-out">1.00</output>
+          <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" />
+        </label>
+        <label class="row check">
+          <input id="invertY" type="checkbox" /><span>Invert vertical look</span>
+        </label>
+        <label class="row check">
+          <input id="headBob" type="checkbox" checked /><span>Head bob while walking</span>
+        </label>
+        <p class="note">A gamepad works as soon as you press a button on it. Press <kbd>Esc</kbd> for the pause menu and the full control list.</p>
+      </details>
+
+      <details class="section">
         <summary>Sound</summary>
         <label class="row slider">
           <span>Volume</span><output id="volume-out">0.60</output>
@@ -294,6 +309,38 @@
     <button id="hurryBtn" class="touch-btn hurry" type="button" aria-pressed="false" hidden>HURRY</button>
     <button id="scanBtn" class="touch-btn scan" type="button" hidden>PING</button>
     <button id="actionBtn" class="touch-btn action" type="button" hidden></button>
+
+    <div id="titleScreen" class="title-screen" role="dialog" aria-modal="true" aria-labelledby="titleName" hidden>
+      <div class="title-inner">
+        <div class="title-kicker">KESTREL OUTPOST · SERATH SECTOR · KSO-1</div>
+        <h1 id="titleName" class="title-name">SOLISTATION</h1>
+        <p id="titleStatus" class="title-status"></p>
+        <div class="title-actions">
+          <button id="titleContinue" class="btn accent menu-btn" type="button" hidden>Continue expedition</button>
+          <button id="titleNew" class="btn menu-btn" type="button">Begin expedition</button>
+          <button id="titleHow" class="btn menu-btn" type="button">Controls</button>
+          <button id="titleFullscreen" class="btn menu-btn" type="button">Full screen</button>
+        </div>
+        <div id="titleControls" class="ctl-table title-controls"></div>
+        <p class="title-foot">Keyboard and mouse, touch, or gamepad · progress saves in this browser · works offline once loaded</p>
+      </div>
+    </div>
+
+    <div id="pauseMenu" class="pause-menu" role="dialog" aria-modal="true" aria-labelledby="pauseTitleText" hidden>
+      <div class="pause-card">
+        <div class="pause-col">
+          <div class="codex-kicker">EXPEDITION PAUSED</div>
+          <h2 id="pauseTitleText">SoliStation</h2>
+          <button id="pauseResume" class="btn accent menu-btn" type="button">Resume</button>
+          <button id="pauseCodex" class="btn menu-btn" type="button">Field Survey Codex</button>
+          <button id="pauseSettings" class="btn menu-btn" type="button">Settings</button>
+          <button id="pauseBay" class="btn menu-btn" type="button">Return to the bay</button>
+          <button id="pauseFullscreen" class="btn menu-btn" type="button">Full screen</button>
+          <button id="pauseTitle" class="btn menu-btn" type="button">Quit to title</button>
+        </div>
+        <div id="pauseControls" class="ctl-table"></div>
+      </div>
+    </div>
 
     <div id="loading" class="loading">
       <div class="loading-title">SOLISTATION</div>

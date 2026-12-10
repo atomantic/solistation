@@ -7,12 +7,13 @@ export const DEFAULTS = {
   outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
   volume: 0.6, music: true, muted: false,
   fov: 70, resolution: 1, fps: false,
+  sensitivity: 1, invertY: false, headBob: true,
 };
 const FORMAT = {
   pace: (v) => v.toFixed(1), exposure: (v) => v.toFixed(2), sun: (v) => v.toFixed(2),
   outline: (v) => v.toFixed(2), lineWeight: (v) => v.toFixed(1), steps: (v) => String(v),
   halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: (v) => v.toFixed(2),
-  glow: (v) => v.toFixed(2), vignette: (v) => v.toFixed(2),
+  glow: (v) => v.toFixed(2), vignette: (v) => v.toFixed(2), sensitivity: (v) => v.toFixed(2),
   fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
 };
 const STORAGE_KEY = 'lilac-frontier-settings-v1';
@@ -273,6 +274,7 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       if (this.faultEl && !this.faultEl.hidden) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+      if (document.body.classList.contains('menu-open')) return;
 
       // Crystal Synth number key playing (1..5)
       if (this.synthModal && !this.synthModal.hidden) {
@@ -344,7 +346,8 @@ export class UI {
 
   hasOpenModal() {
     return Boolean(
-      (this.codexModal && !this.codexModal.hidden)
+      document.body.classList.contains('menu-open')
+      || (this.codexModal && !this.codexModal.hidden)
       || (this.synthModal && !this.synthModal.hidden)
       || (this.finaleModal && !this.finaleModal.hidden),
     );
@@ -595,7 +598,7 @@ export class UI {
     this.reticle.classList.remove('hidden');
     this.reticle.classList.add('targeted');
     this.interactPrompt.hidden = false;
-    const key = target.key || 'E';
+    const key = this.padPrompts ? (target.key && target.key !== 'E' ? target.key : 'X') : (target.key || 'E');
     if (this.promptKey.textContent !== key) this.promptKey.textContent = key;
     if (this.promptText.textContent !== target.label) this.promptText.textContent = target.label;
   }

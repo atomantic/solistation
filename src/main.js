@@ -21,6 +21,8 @@ import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
 import { MissionManager } from './missions.js';
 import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth } from './toys.js';
+import { Menu } from './menu.js';
+import { GamepadInput } from './gamepad.js';
 
 const canvas = document.getElementById('scene');
 const settings = loadSettings();
@@ -34,6 +36,11 @@ const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth;
+let menu, gamepad;
+let titleDrift = false; // title screen is showing over the cinematic bay drift
+let wasLocked = false;
+let saveAcc = 0;
+const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
 let rover, shuttle, exhaust = [];
 let fade = null, lastPad = null, lastDockReady = false;
@@ -200,6 +207,23 @@ function applyStationMood(mood) {
 function hintText() {
   if (!controls) return '';
   const m = controls.mode;
+  if (gamepad?.active) {
+    if (m === 'sit') return 'Command Chair · right stick to look · A or left stick to stand up';
+    if (m === 'drive') return 'Left stick drive · RT boost · LB radar · RB headlights · X to get out';
+    if (m === 'fly') {
+      if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
+      if (shuttle.landed) return shuttle.docked ? 'Docked aboard Shearwater · A to undock · Y to disembark' : 'A to lift off · Y to leave the pilot seat';
+      if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press Y to engage docking autopilot';
+      return 'Left stick thrust and turn · right stick pitch · A or RT climb · LT descend · LB scan · RB spotlight';
+    }
+    if (m === 'outside') return 'Outside view · right stick to orbit · B to go back inside';
+    if (m === 'walk') {
+      const padZone = activePad();
+      if (padZone === 'pod') return 'RB to transit to the Shearwater · View for the Field Survey Codex';
+      if (padZone === 'starship') return 'RB to return to Kestrel Outpost · D-pad left for outside view';
+      return 'Left stick move · right stick look · X interact · LB radar · Y cockpit · View codex · Menu pause';
+    }
+  }
   if (m === 'sit') return 'Command Chair · drag or move mouse to look · WASD or E to stand up';
   if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · PING radar · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
   if (m === 'fly') {
@@ -252,6 +276,9 @@ function apply(key, value) {
     case 'fov': controls.fov = value; break;
     case 'resolution': resize(); break;
     case 'fps': ui.showFps(value); break;
+    case 'sensitivity': controls.sensitivity = value; break;
+    case 'invertY': controls.invertY = value; break;
+    case 'headBob': controls.headBob = value; break;
   }
   ui.setHint(hintText());
   saveSettings(settings);
@@ -396,6 +423,112 @@ export function actionFor() {
   if (controls.pos.y < ABOARD_AT && controls.pos.distanceTo(rover.group.position) < 5) return { label: 'ENTER', run: () => toggleVehicle('rover') };
   if (inCockpit()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
   return null;
+}
+
+function relock() {
+  if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit')) return;
+  try {
+    const p = canvas.requestPointerLock();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch { /* the next click on the scene retries */ }
+}
+
+function setPaused(on) {
+  if (!menu || menu.titleOpen || faulted || menu.pauseOpen === on) return;
+  if (on && fade) return;
+  if (on) {
+    savePosition();
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  }
+  menu.showPause(on);
+  if (!on) {
+    canvas.focus();
+    relock();
+  }
+}
+
+// --- where you left off
+function savePosition() {
+  if (!controls || fade || titleDrift || controls.mode !== 'walk' || !controls.grounded) return;
+  if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
+  try {
+    const { x, y, z } = controls.pos;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ x, y, z, yaw: controls.yaw, pitch: controls.pitch }));
+  } catch { /* storage unavailable */ }
+}
+
+function loadPosition() {
+  try {
+    const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (!d || ![d.x, d.y, d.z, d.yaw, d.pitch].every(Number.isFinite)) return null;
+    const floor = controls.floorAt(d.x, d.z, { near: d.y });
+    if (floor === null || Math.abs(floor - d.y) > 0.6) return null;
+    const zone = controls.regionAt(d.x, d.z, d.y)?.zone;
+    if (!zone || zone === 'cabin' || zone === 'cockpit') return null;
+    return { pos: new THREE.Vector3(d.x, floor, d.z), yaw: d.yaw, pitch: d.pitch };
+  } catch { return null; }
+}
+
+function titleSummary() {
+  const sum = codex.summary();
+  // the bay itself is logged the moment the world loads, so it does not count as progress
+  let hasPosition = false;
+  try { hasPosition = Boolean(localStorage.getItem(SAVE_KEY)); } catch { /* ignore */ }
+  if (sum.score <= 1 && !hasPosition) return null;
+  const st = missions.evaluate();
+  return {
+    chapter: st.active.num,
+    chapterTitle: st.active.title,
+    rank: st.rank.title,
+    score: sum.score,
+    maxScore: sum.maxScore,
+    complete: st.allDone,
+  };
+}
+
+// The boot title drifts through the bay on the cinematic camera; from the pause
+// menu it simply covers the frozen scene.
+function openTitle({ drift = false } = {}) {
+  if (fade || !menu) return;
+  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  if (!drift) savePosition();
+  titleDrift = drift;
+  if (drift) controls.setMode('cinematic');
+  menu.showTitle(titleSummary());
+}
+
+function resetExpedition() {
+  codex.reset();
+  missions.reset();
+  finale?.reset();
+  starship?.setHarmonicDawn(false);
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  refreshProgress();
+}
+
+function startExpedition(kind) {
+  const drift = titleDrift;
+  titleDrift = false;
+  if (kind === 'new') resetExpedition();
+  if (drift) {
+    controls.setMode(settings.mode);
+    if (settings.mode === 'walk') {
+      const saved = kind === 'continue' ? loadPosition() : null;
+      if (saved) controls.teleport(saved.pos, saved.yaw, saved.pitch);
+      else controls.reset();
+    }
+  } else if (kind === 'new') {
+    if (controls.mode === 'sit') controls.standUp();
+    if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
+    if (controls.mode === 'outside') controls.setMode('walk');
+    if (controls.pos.y > ABOARD_AT) { menu.hideTitle(); goTo('bay'); }
+    else controls.reset();
+  }
+  menu.hideTitle();
+  lastZoneId = null;
+  canvas.focus();
+  relock();
+  ui.setHint(hintText());
 }
 
 function goTo(dest) {
@@ -833,7 +966,7 @@ async function build() {
     onHintExpire: () => ui.setHint(hintText()),
     onModalChange: (open) => {
       if (controls && !fade) {
-        controls.frozen = open;
+        controls.frozen = open && !titleDrift;
         if (open) controls.resetInput();
       }
     },
@@ -856,19 +989,25 @@ async function build() {
       if (fade) return;
       Object.assign(settings, DEFAULTS);
       clearSettings();
-      codex.reset();
-      missions.reset();
-      finale?.reset();
-      starship?.setHarmonicDawn(false);
+      resetExpedition();
       userSet.clear();
       ui.sync();
-      refreshProgress();
       if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
       if (controls.mode === 'sit') controls.standUp();
       for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
       if (controls.pos.y > ABOARD_AT) goTo('bay');
       else controls.reset();
     },
+  });
+
+  menu = new Menu({
+    onStart: startExpedition,
+    onResume: () => setPaused(false),
+    onSettings: () => { menu.showPause(false); ui.togglePanel(true); },
+    onCodex: () => { menu.showPause(false); ui.setCodexTab('missions'); ui.toggleCodex(true); },
+    onBay: () => { menu.showPause(false); canvas.focus(); goTo('bay'); },
+    onTitle: () => { menu.showPause(false); openTitle(); },
+    onChange: () => ui._notifyModal(),
   });
 
   codex.onNotify = (kicker, body) => ui.showToast(kicker, body, kicker.includes('MILESTONE') ? 'amber' : 'default');
@@ -1058,6 +1197,37 @@ async function build() {
 
   registerWorldInteractables();
 
+  gamepad = new GamepadInput({
+    controls,
+    menu,
+    ui,
+    onPause: setPaused,
+    onActive: (on) => {
+      ui.padPrompts = on;
+      document.body.classList.toggle('pad-active', on);
+      ui.setHint(hintText());
+    },
+  });
+
+  // Esc pauses. With the mouse captured the browser swallows Esc and only
+  // releases the pointer, so losing the capture pauses too.
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Escape' || e.repeat || faulted || contextLost || !menu || menu.titleOpen) return;
+    if (menu.pauseOpen) { setPaused(false); return; }
+    if (ui.hasOpenModal() || controls.mode === 'outside' || fade) return;
+    if (ui.photoMode) { ui.togglePhotoMode(false); return; }
+    if (!ui.panel.hidden) { ui.togglePanel(false); return; }
+    setPaused(true);
+  }, true);
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas;
+    if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal()
+      && (controls.mode === 'walk' || controls.mode === 'sit')) setPaused(true);
+    wasLocked = locked;
+  });
+  window.addEventListener('pagehide', savePosition);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
+
   const unlockSound = () => {
     sound.unlock();
     if (sound.unlocked || sound.disabled) {
@@ -1151,7 +1321,7 @@ async function build() {
     window.__lilac = {
       controls, renderer, scene, camera, settings, mats, toon, post, outside, space, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      missions, orbs, circuit, finale, synth, ui,
+      missions, orbs, circuit, finale, synth, ui, menu, gamepad, setPaused, openTitle,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
     };
@@ -1169,7 +1339,20 @@ async function build() {
     if (srMode === '1' || srMode === 'fast') {
       import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), { fast: srMode === 'fast', overlay: true }));
     }
+    // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
+    const wantTitle = params.get('title');
+    if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) openTitle({ drift: true });
+    registerServiceWorker();
   }
+}
+
+// Offline play: once the world has loaded, hand the worker the list of files it took.
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || params.get('nosw') === '1' || params.get('debug') === '1') return;
+  navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
+    const urls = [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)];
+    reg.active?.postMessage({ precache: urls.filter((u) => u.startsWith(location.origin)) });
+  }).catch(() => { /* offline support is optional */ });
 }
 
 let lastLanded = true;
@@ -1200,7 +1383,7 @@ function stepSimulation(dt, fadeDt, t) {
       if (p >= 1) {
         post.uniforms.uFade.value = 0;
         fade = null;
-        controls.frozen = false;
+        controls.frozen = ui.hasOpenModal() && !titleDrift;
       }
     }
   }
@@ -1340,7 +1523,10 @@ function loop(now) {
     simTime += dt;
     const t = simTime;
 
+    gamepad.update(dt);
     const { aboard, sm } = stepSimulation(dt, fadeDt, t);
+    saveAcc += dt;
+    if (saveAcc > 3) { saveAcc = 0; savePosition(); }
 
     // Live throttled canvas displays (<= 4 uploads/sec total, visibility-gated!)
     screenMgr.update(t, {

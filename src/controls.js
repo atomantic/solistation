@@ -61,6 +61,10 @@ export class Controls {
     this.lookDY = 0;
     this.vehicle = null;
     this.frozen = false;
+    this.sensitivity = 1;
+    this.invertY = false;
+    this.headBob = true;
+    this.pad = null; // gamepad left stick, { x, y } in -1..1
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
@@ -203,6 +207,8 @@ export class Controls {
 
   _look(dx, dy, sens) {
     if (this.frozen || this.mode === 'cinematic') return;
+    dx *= this.sensitivity;
+    dy *= this.sensitivity * (this.invertY ? -1 : 1);
     if (this.mode === 'drive' || this.mode === 'fly') { this.lookDX += dx; this.lookDY += dy; return; }
     if (this.mode === 'outside') {
       this.outsideYaw -= dx * sens;
@@ -279,6 +285,7 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     this.hurry = false;
+    this.pad = null;
   }
 
   sitAt(seatEyePos, baseYaw, returnPos = null) {
@@ -425,7 +432,7 @@ export class Controls {
         this.pos.copy(this.vehicle.group.position);
       } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
-      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
+      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {
         this.jumpQueued = false;
         this.standUp();
       } else {
@@ -452,7 +459,7 @@ export class Controls {
         lookDX: this.lookDX,
         lookDY: this.lookDY,
         jump: this.jumpQueued,
-        axis: this.joy ? { x: this.joy.x, y: this.joy.y } : { x: 0, y: 0 },
+        axis: this.joy ? { x: this.joy.x, y: this.joy.y } : this.pad ? { x: this.pad.x, y: this.pad.y } : { x: 0, y: 0 },
         climb: this.touchClimb,
         descend: this.touchDescend,
       };
@@ -470,6 +477,7 @@ export class Controls {
       let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
       let s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
       if (this.joy) { f += this.joy.y; s += this.joy.x; }
+      if (this.pad) { f += this.pad.y; s += this.pad.x; }
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
       const hurrying = k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry;
@@ -511,7 +519,7 @@ export class Controls {
       this.moving = v > 0.15 && this.grounded;
       const prevBob = this.bobPhase;
       this.bobPhase += v * dt * 2.1;
-      this.bobAmp = damp(this.bobAmp, this.moving ? 0.035 : 0, 8, dt);
+      this.bobAmp = damp(this.bobAmp, this.moving && this.headBob ? 0.035 : 0, 8, dt);
 
       const region = this.regionAt(this.pos.x, this.pos.z, this.pos.y);
       const surface = region?.surface || 'dust';
@@ -527,7 +535,7 @@ export class Controls {
       cam.fov = this.fov;
     } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
-      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown')) {
+      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {
         this.jumpQueued = false;
         this.standUp();
       } else {
