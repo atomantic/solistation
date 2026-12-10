@@ -4,6 +4,7 @@ import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { ORBIT, DECK, ZONES } from './starship.js';
 import { PAD } from './outside.js';
+import { CRYSTAL_HZ } from './codex.js';
 import { CALIBRATION_ROUNDS } from './toys.js';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -493,6 +494,39 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         verify: () => codex.crystalTypes.size >= seenTypes.size || 'codex species count did not increment',
       });
       if (seenTypes.size >= 3) break;
+    }
+
+    // Audio: the crystal resonance hum must engage near a cluster (through the
+    // real sound.update path) and fade to nothing once no cluster is nearby.
+    const humCrystal = outside.crystals[0];
+    try {
+      sound?.unlock?.();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        crystal: {
+          x: humCrystal.x,
+          y: humCrystal.y + 2,
+          z: humCrystal.z,
+          freq: CRYSTAL_HZ[humCrystal.typeIndex % CRYSTAL_HZ.length],
+          scanned: codex.crystals.has(humCrystal.index),
+          dist: 6,
+        },
+      });
+      const after = sound?.crystalHum;
+      record(
+        'Audio: crystal resonance hum engages near a cluster',
+        Boolean(after && after.gain > 0 && after.gain <= 0.12),
+        after ? `gain=${after.gain.toFixed(3)} · freq=${after.freq} Hz · scanned=${after.scanned}` : 'hum did not engage',
+      );
+      sound?.update?.({ zone: 'outdoors', camera, crystal: null });
+      record(
+        'Audio: crystal resonance hum fades with no nearby cluster',
+        !sound?.crystalHum,
+        sound?.crystalHum ? 'hum stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: crystal resonance hum never throws', false, String(err?.message || err));
     }
 
     // =========================================================================

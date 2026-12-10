@@ -214,7 +214,9 @@ All audio is synthesized procedurally in the browser with Web Audio API
 (`src/audio.js`) and starts after the first click, tap, or key press: room tone
 and Sabine convolution reverb per compartment, surface-specific footsteps,
 Serath wind, rover motor, shuttle thrusters, EVA thruster pack hiss, a quiet
-suit-interior ambience for the spacewalk, 3D-panned
+suit-interior ambience for the spacewalk, a quiet 3D-panned crystal resonance
+hum for the nearest Serath crystal cluster (unscanned clusters hum brighter,
+scanned clusters settle into a lower shimmer), 3D-panned
 doors, Engineering Drive Core harmonic drone, a distinct docking-autopilot
 engage cue (soft ascending chime over a low rumble, replacing the generic door
 swoosh at the start of a dock/undock),
