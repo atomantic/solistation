@@ -288,7 +288,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
           float s = max(dot(d, uSunDir), 0.0);
           c += vec3(1.0, 0.86, 0.95) * pow(s, 70.0) * 0.28;
           c = mix(c, mix(vec3(0.06, 0.05, 0.1), vec3(0.02, 0.02, 0.04), clamp(h + 0.2, 0.0, 1.0)) + vec3(1.0, 0.9, 0.95) * pow(s, 400.0) * 0.6, uSpace);
-          c = floor(c * 48.0 + 0.5) / 48.0;
+          // posterise the daytime sky only: in the dark of orbit the steps would show as bands
+          c = mix(floor(c * 48.0 + 0.5) / 48.0, c, uSpace);
           // alpha is the glow mask read by the bloom pass: only the sun's corona blooms
           gl_FragColor = vec4(c, pow(s, 90.0) * 0.55);
         }`,

@@ -104,6 +104,7 @@ export const ZONE_TITLES = {
   cargoHold: { title: 'CARGO HOLD', sub: 'Shearwater KSO-1 · Deck 02 Port' },
   hydroponics: { title: 'HYDROPONICS BAY', sub: 'Shearwater KSO-1 · Deck 02 Port' },
   evaBay: { title: 'LIFE SUPPORT & EVA', sub: 'Shearwater KSO-1 · Deck 02 Starboard' },
+  eva: { title: 'OUTER HULL · EVA', sub: 'Shearwater KSO-1 · Tethered Spacewalk' },
 };
 
 export const MILESTONES = {
@@ -119,6 +120,8 @@ export const MILESTONES = {
   orb: { title: 'Zero-G Striker', desc: 'Scored a goal with a Harmonic Grav-Orb through a floating holo-hoop.' },
   circuit: { title: 'Frontier Drifter', desc: 'Completed a full lap of the Serath Apron Rover Circuit.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
+  eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },
+  hullSurvey: { title: 'Hull Whisperer', desc: 'Recalibrated all 5 exterior hull sensor nodes around the Shearwater.' },
 };
 
 export class Codex {
@@ -129,6 +132,7 @@ export class Codex {
     this.logs = new Set(); // crew/relay log ids read
     this.milestones = new Set(); // milestone keys
     this.gates = new Set(); // orbital gate indices flown through
+    this.hullNodes = new Set(); // exterior sensor node ids recalibrated on EVA
     this.lastCrystal = null;
     this.pinnedWaypoint = null;
     this.orbScore = 0;
@@ -155,6 +159,7 @@ export class Codex {
       if (Array.isArray(d.logs)) d.logs.forEach((v) => this.logs.add(v));
       if (Array.isArray(d.milestones)) d.milestones.forEach((v) => this.milestones.add(v));
       if (Array.isArray(d.gates)) d.gates.forEach((v) => this.gates.add(v));
+      if (Array.isArray(d.hullNodes)) d.hullNodes.forEach((v) => this.hullNodes.add(v));
       if (d.lastCrystal) this.lastCrystal = d.lastCrystal;
       if (typeof d.orbBest === 'number') this.orbBest = d.orbBest;
       if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
@@ -175,6 +180,7 @@ export class Codex {
         logs: [...this.logs],
         milestones: [...this.milestones],
         gates: [...this.gates],
+        hullNodes: [...this.hullNodes],
         lastCrystal: this.lastCrystal,
         orbBest: this.orbBest,
         roverBestSec: this.roverBestSec,
@@ -194,6 +200,7 @@ export class Codex {
     this.logs.clear();
     this.milestones.clear();
     this.gates.clear();
+    this.hullNodes.clear();
     this.lastCrystal = null;
     this.pinnedWaypoint = null;
     this.orbScore = 0;
@@ -278,6 +285,16 @@ export class Codex {
     this.milestones.add(key);
     this._save();
     this.onNotify('SURVEY MILESTONE', m.title);
+    this.onChange();
+    return true;
+  }
+
+  calibrateHullNode(id, name, total) {
+    if (this.hullNodes.has(id)) return false;
+    this.hullNodes.add(id);
+    this._save();
+    this.onNotify('HULL SENSOR RECALIBRATED', `${name} · ${this.hullNodes.size}/${total} nodes aligned`);
+    if (this.hullNodes.size >= total) this.unlockMilestone('hullSurvey');
     this.onChange();
     return true;
   }

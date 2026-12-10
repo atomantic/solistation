@@ -79,7 +79,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   const {
     controls, camera, starship, room, pod, ship, rover, shuttle,
     outside, space, interactables, life, codex, ui,
-    missions, orbs, circuit, finale, synth,
+    missions, orbs, circuit, finale, synth, eva,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     setRealm, tickWorld, isFading,
   } = ctx;
@@ -670,6 +670,53 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       { expectZone: 'evaBay' },
     );
     await interactWith('evaHatch');
+
+    // Spacewalk: cycle the airlock, recalibrate all five hull sensor nodes, test the
+    // hull collision and the tether, then come back in through the exterior hatch.
+    await waitFadeClear();
+    record('EVA: airlock cycled to a tethered spacewalk', controls.mode === 'eva' && controls.zone === 'eva', `mode=${controls.mode} zone=${controls.zone}`);
+    record('EVA: ship interior hidden, exterior shown', starship.group.visible && !starship.interior.visible, `interior=${starship.interior.visible}`);
+    const evaHold = (code, steps) => {
+      controls.keys.add(code);
+      for (let i = 0; i < steps; i++) simStep(0.033);
+      controls.keys.delete(code);
+    };
+    // thrust: W away from the hatch must actually move the suit
+    const evaZ0 = controls.pos.z;
+    evaHold('KeyW', 60);
+    record('EVA: thruster pack moves the suit', controls.pos.z > evaZ0 + 2, `drifted ${(controls.pos.z - evaZ0).toFixed(1)}m`);
+    // collision: turn around and ram the hull; the ray test must stop the suit outside it
+    controls.vel.set(0, 0, 0);
+    controls.yaw = 0;
+    controls.pitch = 0;
+    evaHold('KeyW', 400);
+    const hullGap = controls.pos.z - (eva.hatchWorld.z - 0.2);
+    record('EVA: hull collision stops the suit at the surface', hullGap > 0.3 && hullGap < 3, `gap=${hullGap.toFixed(2)}m`);
+    for (const node of eva.nodes) {
+      controls.pos.copy(node.world).addScaledVector(node.normal, 3);
+      controls.vel.set(0, 0, 0);
+      simStep(0.016);
+      await interactWith(`hullNode:${node.id}`, { verify: () => codex.hullNodes.has(node.id) || 'node not recorded' });
+    }
+    record(
+      'EVA: all 5 hull sensor nodes recalibrated',
+      codex.hullNodes.size === eva.nodes.length && codex.milestones.has('hullSurvey'),
+      `${codex.hullNodes.size}/${eva.nodes.length} nodes`,
+    );
+    // tether: thrust straight out until the line goes taut
+    controls.pos.copy(eva.startPos);
+    controls.vel.set(0, 0, 0);
+    controls.yaw = Math.PI;
+    controls.pitch = 0;
+    evaHold('KeyW', 900);
+    const tetherLen = controls.pos.distanceTo(eva.anchor);
+    record('EVA: tether holds at its full length', tetherLen > 100 && tetherLen <= 120.5, `${tetherLen.toFixed(1)}m`);
+    controls.pos.copy(eva.startPos);
+    controls.vel.set(0, 0, 0);
+    simStep(0.016);
+    await interactWith('evaReturn');
+    await waitFadeClear();
+    record('EVA: re-entered the airlock into Life Support & EVA', controls.mode === 'walk' && controls.zone === 'evaBay', `mode=${controls.mode} zone=${controls.zone}`);
 
     // EVA Bay -> Lower Spine -> Hangar Bay -> Engineering (Drive Core)
     await walkRoute(

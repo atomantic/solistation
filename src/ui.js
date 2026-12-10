@@ -43,7 +43,7 @@ const ZONE_GROUPS = [
   },
   {
     title: 'Shearwater KSO-1 · Deck 02 (Operations & Engineering)',
-    ids: ['stairLower', 'lowerSpine', 'cargoHold', 'hydroponics', 'evaBay', 'hangar', 'engineering', 'flightDeck'],
+    ids: ['stairLower', 'lowerSpine', 'cargoHold', 'hydroponics', 'evaBay', 'eva', 'hangar', 'engineering', 'flightDeck'],
   },
 ];
 
@@ -565,14 +565,15 @@ export class UI {
     this._mode = mode;
     this._releaseJump();
     this._releaseDown();
-    const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly';
+    const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly' || mode === 'eva';
     if (this.jumpBtn) this.jumpBtn.hidden = !this.isTouch || !controllable;
-    if (this.downBtn) this.downBtn.hidden = !this.isTouch || mode !== 'fly';
+    if (this.downBtn) this.downBtn.hidden = !this.isTouch || (mode !== 'fly' && mode !== 'eva');
+    document.body.classList.toggle('eva-active', mode === 'eva');
     if (this.hurryBtn) this.hurryBtn.hidden = !this.isTouch || mode !== 'walk';
     if (this.scanBtn) this.scanBtn.hidden = !this.isTouch || !controllable;
     if (mode !== 'walk' && this._hurry) this.setHurry(false);
     if (this.reticle) {
-      this.reticle.classList.toggle('hidden', mode !== 'walk');
+      this.reticle.classList.toggle('hidden', mode !== 'walk' && mode !== 'eva');
     }
   }
 
@@ -591,7 +592,7 @@ export class UI {
     if (!this.reticle || !this.interactPrompt) return;
     if (!target) {
       this.reticle.classList.remove('targeted');
-      if (this._mode !== 'walk') this.reticle.classList.add('hidden');
+      if (this._mode !== 'walk' && this._mode !== 'eva') this.reticle.classList.add('hidden');
       if (!this.interactPrompt.hidden) this.interactPrompt.hidden = true;
       return;
     }
@@ -831,6 +832,11 @@ export class UI {
             <div class="codex-item-sub">STATUS: ${codex.synthCalibrated ? '✓ CALIBRATED' : 'UNCALIBRATED'}</div>
             <p>Press H anywhere (or visit Survey Lab) to jam on Serath’s 5 crystal frequencies and lock the 3-round harmonic signal.</p>
             <button class="btn accent" id="codexOpenSynth" style="margin-top:8px" type="button">Open Crystal Synth</button>
+          </div>
+          <div class="codex-item found">
+            <div class="codex-item-title">HULL SENSOR SPACEWALK</div>
+            <div class="codex-item-sub">ALIGNED: ${codex.hullNodes.size}/5 NODES</div>
+            <p>Cycle the EVA airlock on Deck 02 (Life Support &amp; EVA) to float outside on a tether, then recalibrate the five amber sensor nodes around the hull. Q pings the nearest one.</p>
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">ORBITAL BELT GATES</div>

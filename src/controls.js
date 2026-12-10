@@ -96,7 +96,7 @@ export class Controls {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
     canvas.addEventListener('click', () => {
-      if ((this.mode !== 'walk' && this.mode !== 'sit') || this.isTouch || this.locked) return;
+      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva') || this.isTouch || this.locked) return;
       try {
         const p = canvas.requestPointerLock();
         if (p && typeof p.catch === 'function') p.catch(() => this._lockFailed());
@@ -129,7 +129,7 @@ export class Controls {
           }
         } else {
           const rect = canvas.getBoundingClientRect();
-          const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly';
+          const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly' || this.mode === 'eva';
           if (controllable && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
             this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
             this.onJoystick('show', e.clientX, e.clientY, 0, 0);
@@ -265,8 +265,9 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     if (vehicle?.cam) vehicle.cam.reset();
-    if (mode !== 'walk' && mode !== 'sit' && this.locked && document.exitPointerLock) document.exitPointerLock();
-    if (mode === 'walk') this.vel.set(0, 0, 0);
+    if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && this.locked && document.exitPointerLock) document.exitPointerLock();
+    if (mode === 'walk' || mode === 'eva') this.vel.set(0, 0, 0);
+    this.evaRoll = 0;
     if (mode === 'gaze') { this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; }
     if (this.joy) { this.joy = null; this.onJoystick('hide'); }
     this.onStateChange();
@@ -445,6 +446,9 @@ export class Controls {
       }
     } else if (this.mode === 'outside') {
         this._placeOutsideCam(cam);
+      } else if (this.mode === 'eva') {
+        cam.position.copy(this.pos);
+        cam.rotation.set(this.pitch, this.yaw, this.evaRoll || 0, 'YXZ');
       } else if (this.mode === 'walk') {
         cam.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
         cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
@@ -469,6 +473,39 @@ export class Controls {
       this.moving = true;
       this.zone = this.mode === 'drive' ? 'outdoors' : (this.pos.y > this.spaceAt ? 'space' : 'cockpit');
       cam.fov = this.fov;
+      cam.updateProjectionMatrix();
+      return;
+    }
+    if (this.mode === 'eva') {
+      // Thruster pack: thrust follows the view, Space and Shift go up and down,
+      // and the suit's stabilisers bleed off speed when the sticks are released.
+      const k = this.keys;
+      let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
+      let s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+      if (this.joy) { f += this.joy.y; s += this.joy.x; }
+      if (this.pad) { f += this.pad.y; s += this.pad.x; }
+      const u = ((k.has('Space') || this.touchClimb) ? 1 : 0) - ((k.has('ShiftLeft') || k.has('ShiftRight') || this.touchDescend) ? 1 : 0);
+      this.jumpQueued = false;
+      const len = Math.hypot(f, s, u);
+      if (len > 1) { f /= len; s /= len; }
+      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+      const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+      const thrust = 6.5;
+      this.vel.x += (-sy * cp * f + cy * s) * thrust * dt;
+      this.vel.y += (sp * f + u) * thrust * dt;
+      this.vel.z += (-cy * cp * f - sy * s) * thrust * dt;
+      this.vel.multiplyScalar(Math.exp(-(len > 0.05 ? 0.35 : 1.3) * dt));
+      const speed = this.vel.length();
+      if (speed > 9) this.vel.multiplyScalar(9 / speed);
+      if (this.eva) this.eva.resolve(this.pos, this.vel, dt);
+      else this.pos.addScaledVector(this.vel, dt);
+      this.evaThrust = Math.min(1, len);
+      this.evaRoll = damp(this.evaRoll || 0, -s * 0.07, 4, dt);
+      cam.position.copy(this.pos);
+      cam.rotation.set(this.pitch, this.yaw, this.evaRoll, 'YXZ');
+      cam.fov = this.fov;
+      this.moving = false;
+      this.zone = 'eva';
       cam.updateProjectionMatrix();
       return;
     }
