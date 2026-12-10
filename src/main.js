@@ -218,7 +218,7 @@ function hintText() {
       if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press Y to engage docking autopilot';
       return 'Left stick thrust and turn · right stick pitch · A or RT climb · LT descend · LB scan · RB spotlight';
     }
-    if (m === 'eva') return 'Left stick thrust · right stick look · A or RT up · LT down · X calibrate node · LB ping · Y return to the airlock';
+    if (m === 'eva') return 'Left stick thrust · right stick look · A or RT up · LT down · RB helmet lamp · X calibrate node · LB ping · Y return to the airlock';
     if (m === 'outside') return 'Outside view · right stick to orbit · B to go back inside';
     if (m === 'walk') {
       const padZone = activePad();
@@ -235,7 +235,7 @@ function hintText() {
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
     return isTouch ? 'Left thumb thrust · right thumb pitch · JUMP up · DOWN descend · PING scan' : 'W/S thrust · mouse pitch/turn · Space/Shift climb/descend · Q scan · L spotlight · V view · fly up to dock with Shearwater';
   }
-  if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · JUMP up · DOWN down · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · E calibrate node · Q ping nodes · F return to the airlock';
+  if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · JUMP up · DOWN down · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
@@ -529,6 +529,7 @@ function resetExpedition() {
 const EVA_BAY_SPOT = new THREE.Vector3(ORBIT.x + 8.6, ORBIT.y + DECK.lower, ORBIT.z + 2.7);
 function beginEva() {
   if (fade || controls.mode !== 'walk') return;
+  eva.setLamp(false);
   sound.play('dockDoor', { gain: 0.9 });
   ui.flash('Airlock cycling · suit sealed · tether clipped');
   startFade(() => {
@@ -540,6 +541,7 @@ function beginEva() {
 }
 function endEva({ instant = false } = {}) {
   if (controls.mode !== 'eva') return;
+  eva.setLamp(false);
   const back = () => {
     controls.setMode('walk');
     controls.teleport(EVA_BAY_SPOT, 0, 0);
@@ -1231,7 +1233,7 @@ async function build() {
     spaceAt: SPACE_AT,
     outsideCenter: starship.center,
   });
-  eva = new EvaSystem(starship, { mats, origin: ORBIT, hatchLocal: { x: 8.6, y: DECK.lower + 1.5, z: 4.55 } });
+  eva = new EvaSystem(starship, { mats, origin: ORBIT, hatchLocal: { x: 8.6, y: DECK.lower + 1.5, z: 4.55 }, scene });
   eva.setDone(codex.hullNodes);
   controls.eva = eva;
   controls.onStateChange = () => {
@@ -1346,6 +1348,10 @@ async function build() {
         const on = shuttle.toggleSpotlight();
         sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
         ui.flash(on ? 'Ibis-7 spotlight ON' : 'Ibis-7 spotlight OFF');
+      } else if (controls.mode === 'eva') {
+        const on = eva.toggleLamp();
+        sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
+        ui.flash(on ? 'Helmet lamp ON' : 'Helmet lamp OFF');
       }
     }
     if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
@@ -1712,7 +1718,7 @@ function loop(now) {
       } else if (controls.mode === 'eva') {
         const next = eva.nearestOpenNode(controls.pos);
         const tether = `${Math.round(eva.tetherLength || 0)}/${TETHER_MAX} m${eva.taut ? ' TAUT' : ''}`;
-        ui.setHud(`EVA · TETHER ${tether} · ${controls.vel.length().toFixed(1)} m/s · NODES ${codex.hullNodes.size}/${HULL_NODE_IDS.length}${next ? ` · NEXT ${next.node.name.toUpperCase()} ${Math.round(next.dist)} m` : ' · ALL ALIGNED'}`);
+        ui.setHud(`EVA · TETHER ${tether} · ${controls.vel.length().toFixed(1)} m/s · NODES ${codex.hullNodes.size}/${HULL_NODE_IDS.length} · LAMP ${eva.lampOn ? 'ON' : '[L] OFF'}${next ? ` · NEXT ${next.node.name.toUpperCase()} ${Math.round(next.dist)} m` : ' · ALL ALIGNED'}`);
       } else {
         ui.setHud('');
       }

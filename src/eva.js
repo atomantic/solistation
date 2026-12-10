@@ -20,7 +20,7 @@ const NODE_SPECS = [
 export const HULL_NODE_IDS = NODE_SPECS.map((n) => n.id);
 
 export class EvaSystem {
-  constructor(starship, { mats, origin, hatchLocal }) {
+  constructor(starship, { mats, origin, hatchLocal, scene }) {
     this.starship = starship;
     this.active = false;
     this.taut = false;
@@ -63,6 +63,34 @@ export class EvaSystem {
     this._n = new THREE.Vector3();
     this._v = new THREE.Vector3();
     this._hits = [];
+
+    // --- helmet lamp: a volumetric beam plus a warm work light, mounted on a
+    // group that tracks the camera every frame. The beam is layer 1 so the normal
+    // pass never inks it; the light is only on for the spacewalk, so it is
+    // invisible (and excluded from the shader) whenever the lamp is off.
+    const lampGroup = new THREE.Group();
+    const lampGeo = new THREE.ConeGeometry(2.4, 24, 14, 1, true);
+    lampGeo.rotateZ(Math.PI / 2);
+    // the tip starts 0.35 m in front of the helmet, so the body of the beam is
+    // visible instead of a rim floating at the near plane
+    lampGeo.translate(12.35, 0, 0); // tip at the helmet, wide end 24 m out
+    // the helmet lamp is the hero light of the spacewalk: brighter than the
+    // vehicle beams (which stay subtle), a clone of the shared beam material
+    const lampBeamMat = mats.beam.clone();
+    lampBeamMat.opacity = 0.3;
+    const lampBeam = new THREE.Mesh(lampGeo, lampBeamMat);
+    lampBeam.layers.set(1);
+    // rotate so the +x-extending beam points along the camera's forward axis
+    lampBeam.rotation.y = Math.PI / 2;
+    const lampLight = new THREE.PointLight(0xffe6c0, 0, 34, 1.7);
+    lampLight.position.set(0.4, -0.1, -0.4);
+    lampGroup.add(lampBeam, lampLight);
+    lampGroup.visible = false;
+    if (scene) scene.add(lampGroup);
+    this.lampGroup = lampGroup;
+    this.lampBeam = lampBeam;
+    this.lampLight = lampLight;
+    this.lampOn = false;
 
     // --- sensor nodes
     this.nodes = [];
@@ -119,6 +147,19 @@ export class EvaSystem {
     group.add(this.tether);
     this._seg = SEG;
     starship.group.add(group); // after the collider sweep, so the suit never collides with its own props
+  }
+
+  setLamp(on) {
+    this.lampOn = Boolean(on);
+    this.lampGroup.visible = this.lampOn;
+    if (this.lampLight) this.lampLight.intensity = this.lampOn ? 26 : 0;
+    if (this.lampLight) this.lampLight.visible = this.lampOn;
+    return this.lampOn;
+  }
+
+  // Toggle the helmet lamp and report the new state (mirrors rover/shuttle toggles).
+  toggleLamp() {
+    return this.setLamp(!this.lampOn);
   }
 
   setDone(ids) {
@@ -178,6 +219,13 @@ export class EvaSystem {
   update(dt, t, { active, camera }) {
     this.active = active;
     this.tether.visible = active;
+    // The helmet lamp follows the view in world space, wherever the suit floats —
+    // but never past the spacewalk, or a stray beam would hang in the bay.
+    this.lampGroup.visible = active && this.lampOn;
+    if (this.lampOn && active) {
+      camera.getWorldPosition(this.lampGroup.position);
+      camera.getWorldQuaternion(this.lampGroup.quaternion);
+    }
     // The tether reads faintly glowing while slack and turns amber-hot when taut,
     // so the player can see the line snap before the suit starts tugging back.
     this.tether.material.color.setHex(this.taut ? 0xff9a6a : 0xffd9a0);
