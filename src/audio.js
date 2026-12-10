@@ -1352,6 +1352,57 @@ export class Sound {
         nodes.push(osc, env);
         if (i === seq.length - 1) osc.onended = () => cleanup(nodes);
       });
+    } else if (name === 'milestone') {
+      // Survey milestone fanfare: a low warm anchor, a gently rising arpeggio,
+      // and a shimmering top octave — a deliberate "reward earned" motif, kept
+      // distinct from the faster chapter-complete run and the quick goalScore
+      // arpeggio. The anchor is the last node to stop, so cleanup waits for it.
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'sine';
+      anchor.frequency.setValueAtTime(196 * pitch, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0008, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.13 * vol, now + 0.05);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.45);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.5);
+      nodes.push(anchor, anchorEnv);
+
+      const triad = [[392, 0.05], [523.25, 0.13], [659.25, 0.21]];
+      triad.forEach(([hz, delay]) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        const st = now + delay;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.22 * vol, st + 0.025);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.55);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.58);
+        nodes.push(osc, env);
+      });
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      const shimmerAt = now + 0.30;
+      shimmer.frequency.setValueAtTime(783.99 * pitch, shimmerAt);
+      const shimmerEnv = ctx.createGain();
+      shimmerEnv.gain.setValueAtTime(0.0006, shimmerAt);
+      shimmerEnv.gain.linearRampToValueAtTime(0.11 * vol, shimmerAt + 0.18);
+      shimmerEnv.gain.exponentialRampToValueAtTime(0.0006, shimmerAt + 1.1);
+      shimmer.connect(shimmerEnv);
+      connectOut(shimmerEnv);
+      shimmer.start(shimmerAt);
+      shimmer.stop(shimmerAt + 1.15);
+      nodes.push(shimmer, shimmerEnv);
+
+      anchor.onended = () => cleanup(nodes);
     } else if (name === 'finaleFanfare') {
       // Shimmering 5-crystal Serath harmonic chord swell
       const chord = [174.61, 261.63, 349.23, 412, 528, 659.25, 784];

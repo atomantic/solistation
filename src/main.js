@@ -1101,7 +1101,13 @@ async function build() {
     onChange: () => ui._notifyModal(),
   });
 
-  codex.onNotify = (kicker, body) => ui.showToast(kicker, body, kicker.includes('MILESTONE') ? 'amber' : 'default');
+  codex.onNotify = (kicker, body) => {
+    const isMilestone = kicker.includes('MILESTONE');
+    // Milestone toasts are surveys' biggest rewards — give them their own fanfare
+    // rather than falling back to silence (chapters get chapterComplete separately).
+    if (isMilestone) sound?.play('milestone', { gain: 0.85 });
+    ui.showToast(kicker, body, isMilestone ? 'amber' : 'default');
+  };
   codex.onChange = () => refreshProgress();
 
   progress(0.05, 'Warming up the renderer…');

@@ -525,6 +525,30 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         !sound?.crystalHum,
         sound?.crystalHum ? 'hum stayed engaged' : 'faded out',
       );
+      // Audio: milestone toasts must fire the milestone fanfare through the real
+      // codex → onNotify → sound path (no codex state mutation).
+      const played = [];
+      let pristine = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (name, opts) => { played.push(name); return orig.call(sound, name, opts); };
+          pristine = true;
+          codex.onNotify('SURVEY MILESTONE', 'Test Milestone');
+          record(
+            'Audio: milestone fanfare fires via the codex onNotify path',
+            played.includes('milestone'),
+            played.includes('milestone') ? '' : `played=[${played.join(', ')}]`,
+          );
+        } else {
+          record('Audio: milestone fanfare fires via the codex onNotify path', false, 'sound unavailable');
+        }
+      } catch (err) {
+        record('Audio: milestone fanfare never throws', false, String(err?.message || err));
+      } finally {
+        if (pristine) delete sound.play;
+      }
     } catch (err) {
       record('Audio: crystal resonance hum never throws', false, String(err?.message || err));
     }
