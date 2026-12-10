@@ -430,11 +430,13 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .touch-btn:active, .touch-btn.pressed, .touch-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); border-color: var(--accent); }
 .jump { right: 22px; bottom: 26px; }
 .down, .hurry { right: 22px; bottom: 108px; }
+.lamp { right: 22px; bottom: 190px; border-color: var(--amber); color: var(--amber); }
 .action { right: 104px; bottom: 26px; border-color: var(--cyan); color: var(--cyan); }
 .scan { right: 104px; bottom: 108px; border-color: var(--pink); color: var(--pink); }
 .panel:not([hidden]) ~ .jump,
 .panel:not([hidden]) ~ .down,
-.panel:not([hidden]) ~ .hurry { right: 270px; }
+.panel:not([hidden]) ~ .hurry,
+.panel:not([hidden]) ~ .lamp { right: 270px; }
 .panel:not([hidden]) ~ .action,
 .panel:not([hidden]) ~ .scan { right: 352px; }
 

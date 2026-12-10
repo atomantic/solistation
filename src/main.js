@@ -341,6 +341,16 @@ function leaveVehicle() {
   ui.setHint(hintText());
 }
 
+// The helmet lamp toggle is shared by the L key, the gamepad RB binding and the
+// touch LAMP button, so the HUD flash and sound stay identical on every path.
+function toggleHelmetLamp() {
+  if (controls.mode !== 'eva') return false;
+  const on = eva.toggleLamp();
+  sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
+  ui.flash(on ? 'Helmet lamp ON' : 'Helmet lamp OFF');
+  return on;
+}
+
 function toggleVehicle(kind) {
   if (controls.mode === 'sit') { controls.standUp(); return; }
   if (controls.mode === 'drive') { leaveVehicle(); return; }
@@ -1061,6 +1071,7 @@ async function build() {
       if (controls.mode === 'drive') leaveVehicle();
       else controls.jump();
     },
+    onLamp: () => toggleHelmetLamp(),
     onClimb: (on) => { if (controls) controls.touchClimb = on; },
     onDescend: (on) => { if (controls) controls.touchDescend = on; },
     onHurry: (on) => { if (controls) controls.hurry = on; },
@@ -1258,7 +1269,7 @@ async function build() {
     onDockEvent: (ev) => {
       if (ev === 'dockStart') {
         starship.setDockOpen(true);
-        sound.play('dockDoor', { gain: 0.9 });
+        sound.play('dock', { gain: 0.9 });
         ui.flash('Docking autopilot engaged · lowering mag-field barrier…');
       } else if (ev === 'dockComplete') {
         starship.setDockOpen(false);
@@ -1268,7 +1279,7 @@ async function build() {
         ui.showToast('DOCKED · SHEARWATER FLIGHT DECK', 'Press F to disembark and walk aboard Deck 02!');
       } else if (ev === 'undockStart') {
         starship.setDockOpen(true);
-        sound.play('dockDoor', { gain: 0.9 });
+        sound.play('dock', { gain: 0.85 });
         sound.play('liftoff', { gain: 0.9 });
       } else if (ev === 'undockComplete') {
         starship.setDockOpen(false);
@@ -1349,9 +1360,7 @@ async function build() {
         sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
         ui.flash(on ? 'Ibis-7 spotlight ON' : 'Ibis-7 spotlight OFF');
       } else if (controls.mode === 'eva') {
-        const on = eva.toggleLamp();
-        sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
-        ui.flash(on ? 'Helmet lamp ON' : 'Helmet lamp OFF');
+        toggleHelmetLamp();
       }
     }
     if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
@@ -1650,7 +1659,7 @@ function loop(now) {
 
     camera.updateMatrixWorld();
     sound.update({
-      zone: controls.zone === 'eva' ? 'space' : controls.zone,
+      zone: controls.zone,
       camera,
       rover,
       shuttle,
@@ -1718,6 +1727,7 @@ function loop(now) {
       } else if (controls.mode === 'eva') {
         const next = eva.nearestOpenNode(controls.pos);
         const tether = `${Math.round(eva.tetherLength || 0)}/${TETHER_MAX} m${eva.taut ? ' TAUT' : ''}`;
+        ui.setLampState(eva.lampOn);
         ui.setHud(`EVA · TETHER ${tether} · ${controls.vel.length().toFixed(1)} m/s · NODES ${codex.hullNodes.size}/${HULL_NODE_IDS.length} · LAMP ${eva.lampOn ? 'ON' : '[L] OFF'}${next ? ` · NEXT ${next.node.name.toUpperCase()} ${Math.round(next.dist)} m` : ' · ALL ALIGNED'}`);
       } else {
         ui.setHud('');
