@@ -1091,6 +1091,40 @@ export class Sound {
       src.start(now, 1.1, 0.24);
 
       osc.onended = () => cleanup([osc, oEnv, src, filt, nEnv]);
+    } else if (name === 'dock') {
+      // Autopilot engage: a soft ascending two-tone chime over a low rumble,
+      // clearly distinct from the generic dock-door swoosh and from liftoff.
+      const seq = [[440, 0], [554.37, 0.09], [659.25, 0.18]];
+      const nodes = [];
+      seq.forEach(([hz, delay], idx) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        const st = now + delay;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0005, st);
+        env.gain.linearRampToValueAtTime(0.17 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.5);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.52);
+        nodes.push(osc, env);
+        if (idx === seq.length - 1) osc.onended = () => cleanup(nodes);
+      });
+      const rum = ctx.createOscillator();
+      rum.type = 'triangle';
+      rum.frequency.setValueAtTime(82, now);
+      rum.frequency.exponentialRampToValueAtTime(56, now + 0.5);
+      const rEnv = ctx.createGain();
+      rEnv.gain.setValueAtTime(0.0008, now);
+      rEnv.gain.linearRampToValueAtTime(0.13 * vol, now + 0.05);
+      rEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.62);
+      rum.connect(rEnv);
+      connectOut(rEnv);
+      rum.start(now);
+      rum.stop(now + 0.64);
+      rum.onended = () => cleanup([rum, rEnv]);
     } else if (name === 'scan' || name === 'gate') {
       const notes = name === 'gate' ? [392, 587.33, 784, 1174.66] : [330, 440, 554.37, 659.25];
       const nodes = [];

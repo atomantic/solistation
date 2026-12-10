@@ -69,7 +69,7 @@ export function showFaultOverlay(title, detail, message = 'Reload the page to tr
     const byId = (id) => document.getElementById(id);
     const loading = byId('loading');
     if (loading) loading.hidden = true;
-    for (const id of ['joystick', 'jumpBtn', 'downBtn', 'hurryBtn', 'scanBtn', 'actionBtn']) {
+    for (const id of ['joystick', 'jumpBtn', 'downBtn', 'lampBtn', 'hurryBtn', 'scanBtn', 'actionBtn']) {
       const el = byId(id);
       if (el) el.hidden = true;
     }
@@ -221,14 +221,21 @@ export class UI {
     if (this.isTouch && this.missionCard) this.missionCard.hidden = true;
     this.jumpBtn = this.$('jumpBtn');
     this.downBtn = this.$('downBtn');
+    this.lampBtn = this.$('lampBtn');
     this.hurryBtn = this.$('hurryBtn');
     this.scanBtn = this.$('scanBtn');
     this.actionBtn = this.$('actionBtn');
     this._hurry = false;
+    this._lamp = false;
     this._action = null;
     this._mode = 'walk';
     this._releaseJump = this._bindHold(this.jumpBtn, () => { handlers.onClimb?.(true); handlers.onJump?.(); }, () => handlers.onClimb?.(false));
     this._releaseDown = this._bindHold(this.downBtn, () => handlers.onDescend?.(true), () => handlers.onDescend?.(false));
+    this.lampBtn?.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const on = this.handlers.onLamp?.();
+      if (typeof on === 'boolean') this.setLampState(on);
+    });
     this.hurryBtn?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.setHurry(!this._hurry);
@@ -561,6 +568,13 @@ export class UI {
     this.handlers.onHurry?.(this._hurry);
   }
 
+  // Presentational only: the helmet lamp state lives in eva.js, so main.js
+  // refreshes this every frame to keep the button honest for every toggle path.
+  setLampState(on) {
+    this._lamp = !!on;
+    this.lampBtn?.setAttribute('aria-pressed', String(this._lamp));
+  }
+
   setMode(mode) {
     this._mode = mode;
     this._releaseJump();
@@ -568,6 +582,11 @@ export class UI {
     const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly' || mode === 'eva';
     if (this.jumpBtn) this.jumpBtn.hidden = !this.isTouch || !controllable;
     if (this.downBtn) this.downBtn.hidden = !this.isTouch || (mode !== 'fly' && mode !== 'eva');
+    if (this.lampBtn) {
+      this.lampBtn.hidden = !this.isTouch || mode !== 'eva';
+      // never show a stale pressed state from a previous spacewalk
+      if (mode !== 'eva') this.setLampState(false);
+    }
     document.body.classList.toggle('eva-active', mode === 'eva');
     if (this.hurryBtn) this.hurryBtn.hidden = !this.isTouch || mode !== 'walk';
     if (this.scanBtn) this.scanBtn.hidden = !this.isTouch || !controllable;

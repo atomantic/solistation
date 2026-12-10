@@ -715,6 +715,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     record('EVA: helmet lamp toggles and tracks the camera', lampOn === true && lampFollows,
       lampFollows ? '' : `lamp at ${eva.lampGroup.position.distanceTo(camera.position).toFixed(2)}m from camera`);
     eva.setLamp(false);
+    // Touch parity: the LAMP button is the same toggle on touch devices — firing it
+    // through the button's real pointer handler must flip the lamp like the L key.
+    const lampBtnEl = document.getElementById('lampBtn');
+    let touchLamp = null;
+    try {
+      eva.setLamp(false);
+      lampBtnEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 }));
+      const onAfterFirst = eva.lampOn;
+      lampBtnEl.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 2 }));
+      touchLamp = onAfterFirst === true && eva.lampOn === false;
+    } catch (err) {
+      touchLamp = String(err?.message || err);
+    }
+    record('EVA: touch LAMP button toggles the helmet lamp', Boolean(touchLamp), touchLamp === true ? '' : touchLamp);
+    eva.setLamp(false);
     // collision: turn around and ram the hull; the ray test must stop the suit outside it
     controls.vel.set(0, 0, 0);
     controls.yaw = 0;
@@ -866,7 +881,18 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     ship.group.updateMatrixWorld(true);
     simStep(0.05);
     record('Docking: in Shearwater dock corridor', shuttle.inDockCorridor(), `dist=${ship.group.position.distanceTo(starship.docking.corridorCenter).toFixed(1)}m`);
-    shuttle.startDock();
+    // Audio: the docking-autopilot engage cue (wired through the real startDock
+    // event path) must never throw. Where the browser lets the AudioContext run,
+    // it should actually synthesize; otherwise the call path must still be safe.
+    let dockCue = null;
+    try {
+      sound?.unlock?.();
+      shuttle.startDock();
+      dockCue = sound?.ctx?.state === 'running' ? 'synthesized' : 'context-unavailable';
+    } catch (err) {
+      dockCue = String(err?.message || err);
+    }
+    record('Audio: docking autopilot cue path', dockCue === 'synthesized' || dockCue === 'context-unavailable', dockCue === 'synthesized' ? 'synthesized' : dockCue);
     for (let i = 0; i < 120 && !shuttle.docked; i++) {
       simStep(0.05);
       if (!fast && i % 2 === 0) await nextFrame();

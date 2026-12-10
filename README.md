@@ -41,31 +41,32 @@ it at <http://localhost:5573/>.
 
 ## Controls
 
-| Input | On foot | Rover | Shuttle |
-| --- | --- | --- | --- |
-| W / S | Walk (or stand up when seated) | Drive / reverse | Thrust forward / back |
-| A / D | Strafe | Steer | Turn |
-| Mouse or drag | Look | Orbit the camera | Pitch and turn |
-| Space | Jump | | Lift off / undock, then climb |
-| Shift | Hurry | Boost | Descend |
-| E | Interact with targeted object, scan crystals, greet drones, sit in command chair, or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) |
-| Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse |
-| F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked |
-| L | | Toggle volumetric headlights | Toggle nose searchlight |
-| T | Transit between the pod and the *Shearwater* (on a pad) | | |
-| O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | |
-| V | | | Toggle cockpit and chase view |
-| Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex |
-| P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode |
-| M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
-| I / R | Panel / back to the bay | | |
-| Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu |
-| Left thumb (touch) | Walk | Drive / steer | Thrust / turn |
-| Right thumb (touch) | Look | Orbit the camera | Pitch and turn |
-| JUMP / DOWN (touch) | Jump | Get out | Lift off / climb / descend |
-| PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse |
-| HURRY (touch) | Toggle hurry | | |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT) | SCAN or EXIT | DOCK, LINK, or LEAVE |
+| Input | On foot | Rover | Shuttle | Spacewalk |
+| --- | --- | --- | --- | --- |
+| W / S | Walk (or stand up when seated) | Drive / reverse | Thrust forward / back | Thrust forward / back |
+| A / D | Strafe | Steer | Turn | Strafe |
+| Mouse or drag | Look | Orbit the camera | Pitch and turn | Look |
+| Space | Jump | | Lift off / undock, then climb | Go up |
+| Shift | Hurry | Boost | Descend | Go down |
+| E | Interact with targeted object, scan crystals, greet drones, sit in command chair, or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
+| Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse | Ping nearest node |
+| F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked | Return to the airlock |
+| L | | Toggle volumetric headlights | Toggle nose searchlight | Toggle helmet lamp |
+| T | Transit between the pod and the *Shearwater* (on a pad) | | | |
+| O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
+| V | | | Toggle cockpit and chase view | |
+| Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
+| P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
+| M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
+| I / R | Panel / back to the bay | | | |
+| Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
+| Left thumb (touch) | Walk | Drive / steer | Thrust / turn | Thrust |
+| Right thumb (touch) | Look | Orbit the camera | Pitch and turn | Look |
+| JUMP / DOWN (touch) | Jump | Get out | Lift off / climb / descend | Up / down |
+| PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
+| HURRY (touch) | Toggle hurry | | | |
+| LAMP (touch) | | | | Toggle helmet lamp |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -109,7 +110,8 @@ hull is solid. Five amber sensor nodes sit around the ship (dorsal spine, bow,
 port flank, keel and the engineering block); fly up to each and press **E** to
 recalibrate it. **Q** pings the nearest one you have not done, **L** toggles the
 helmet lamp (a volumetric searchlight plus a warm work light that follows
-your view), and **F** returns you to the airlock from anywhere; aligning
+your view, and a **LAMP** button on touch screens), and **F** returns you to
+the airlock from anywhere; aligning
 all five earns the *Hull Whisperer* milestone and completes the Deck 02
 spacewalk objective in Chapter 4 of the Operation Harmonic Dawn campaign
 (*Heart of the Shearwater*).
@@ -213,7 +215,10 @@ All audio is synthesized procedurally in the browser with Web Audio API
 and Sabine convolution reverb per compartment, surface-specific footsteps,
 Serath wind, rover motor, shuttle thrusters, EVA thruster pack hiss, a quiet
 suit-interior ambience for the spacewalk, 3D-panned
-doors, Engineering Drive Core harmonic drone, interactive scan/chime/drone/coffee/bioscan/radar/relay
+doors, Engineering Drive Core harmonic drone, a distinct docking-autopilot
+engage cue (soft ascending chime over a low rumble, replacing the generic door
+swoosh at the start of a dock/undock),
+interactive scan/chime/drone/coffee/bioscan/radar/relay
 cues, and a toggleable generative pentatonic space-ambient synth pad. Audio
 suspends automatically when hidden or muted.
 
