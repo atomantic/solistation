@@ -318,7 +318,7 @@ export class Sound {
     this._warned = false;
     this._lastTime = 0;
     this._lastLanded = null;
-    this._bedMix = { station: 0, wind: 0, cabin: 0 };
+    this._bedMix = { station: 0, wind: 0, cabin: 0, suit: 0 };
     this._musicStep = 0;
     this._musicNextAt = 0;
     this._noise = null;
@@ -675,6 +675,36 @@ export class Sound {
     evaRumble.connect(evaRumbleGain).connect(evaBus);
     evaRumble.start();
 
+    // --- EVA suit interior: a quiet, warm "inside the suit" bed (filtered noise
+    // + low hum + a slow filter sway). Replaces the space-flight cabin hum in the
+    // spacewalk so the suit reads as isolated from the open vacuum.
+    const suitBus = ctx.createGain();
+    suitBus.gain.value = 0;
+    suitBus.connect(master);
+    const suitFilter = ctx.createBiquadFilter();
+    suitFilter.type = 'lowpass';
+    suitFilter.frequency.value = 170;
+    suitFilter.Q.value = 0.8;
+    suitFilter.connect(suitBus);
+    const suitNoise = this._loopNoise(ctx, noise.pink, 2.9);
+    const suitNoiseGain = ctx.createGain();
+    suitNoiseGain.gain.value = 0.16;
+    suitNoise.connect(suitNoiseGain).connect(suitFilter);
+    const suitHum = ctx.createOscillator();
+    suitHum.type = 'sine';
+    suitHum.frequency.value = 46;
+    const suitHumGain = ctx.createGain();
+    suitHumGain.gain.value = 0.045;
+    suitHum.connect(suitHumGain).connect(suitFilter);
+    suitHum.start();
+    const suitLfo = ctx.createOscillator();
+    suitLfo.type = 'sine';
+    suitLfo.frequency.value = 0.17;
+    const suitLfoGain = ctx.createGain();
+    suitLfoGain.gain.value = 36;
+    suitLfo.connect(suitLfoGain).connect(suitFilter.frequency);
+    suitLfo.start();
+
     // --- Per-zone convolution reverb (footsteps, doors, one-shots only; ambient beds stay dry)
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 1;
@@ -753,6 +783,7 @@ export class Sound {
       stationBus, stationFilter, stBuzzGain,
       windBus, windFilter,
       cabinBus,
+      suitBus, suitFilter,
       roverBus, roverFilter, roverOsc1, roverOsc2, roverNoiseFilter,
       thrusterBus, thrusterLP, thrusterHP,
       evaBus, evaFilter, evaHissFilter, evaRumble,
@@ -829,15 +860,17 @@ export class Sound {
     // --- Ambient bed selection & equal-power crossfade (~0.5 s)
     const inStation = zone in STATION_ZONES;
     const inCabin = zone === 'cabin' || zone === 'cockpit' || zone === 'space';
+    const inSuit = zone === 'eva';
     const flying = Boolean(shuttle && !shuttle.landed && (zone === 'cockpit' || zone === 'space'));
     const targets = {
       station: inStation ? 1 : 0,
       wind: zone === 'outdoors' ? 1 : (flying ? (shuttle.cockpit ? 0.35 : 0.85) : 0),
       cabin: inCabin ? 1 : 0,
+      suit: inSuit ? 1 : 0,
     };
 
     const step = dt / FADE_SEC;
-    for (const key of ['station', 'wind', 'cabin']) {
+    for (const key of ['station', 'wind', 'cabin', 'suit']) {
       const target = targets[key];
       const cur = this._bedMix[key];
       this._bedMix[key] = cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step);
@@ -859,6 +892,10 @@ export class Sound {
     const cabinLevel = zone === 'space' ? 0.48 : 0.55;
     const cabinGain = Math.sin(this._bedMix.cabin * Math.PI * 0.5) * cabinLevel;
     n.cabinBus.gain.setTargetAtTime(cabinGain, now, 0.03);
+
+    // --- Suit interior bed: quiet and warm, replacing the space-flight cabin hum
+    const suitGain = Math.sin(this._bedMix.suit * Math.PI * 0.5) * 0.34;
+    n.suitBus?.gain.setTargetAtTime(suitGain, now, 0.04);
 
     // --- Per-zone reverb send crossfade (~0.3 s); outdoors & space fade all sends to 0 (dry)
     if (this._reverbZones) {

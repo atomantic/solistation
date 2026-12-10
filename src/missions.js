@@ -45,11 +45,12 @@ export const CHAPTERS = [
     num: 4,
     title: 'Heart of the Shearwater',
     subtitle: 'Investigate Deck 01 & Deck 02 ship systems',
-    hint: 'Explore both decks: Survey Lab assay, Medbay bioscan, Crew Cabin logs, and Engineering Drive Core.',
+    hint: 'Explore both decks: Survey Lab assay, Medbay bioscan, Crew Cabin logs, Engineering Drive Core, and the Deck 02 spacewalk.',
     tasks: [
       { id: 't_assay', label: 'Run a Harmonic Crystal Assay in Survey Lab', check: (c) => c.milestones.has('assay') },
       { id: 't_logs', label: 'Recover 2 Crew Logs aboard Deck 01', check: (c) => c.logs.size >= 2, progress: (c) => `${Math.min(2, c.logs.size)}/2` },
       { id: 't_core', label: 'Modulate the Harmonic Drive Core on Deck 02', check: (c) => c.milestones.has('overdrive') },
+      { id: 't_eva', label: 'Align all 5 exterior hull sensor nodes on the Deck 02 spacewalk', check: (c) => c.milestones.has('hullSurvey') },
     ],
   },
   {

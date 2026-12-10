@@ -110,7 +110,9 @@ port flank, keel and the engineering block); fly up to each and press **E** to
 recalibrate it. **Q** pings the nearest one you have not done, **L** toggles the
 helmet lamp (a volumetric searchlight plus a warm work light that follows
 your view), and **F** returns you to the airlock from anywhere; aligning
-all five earns the *Hull Whisperer* milestone.
+all five earns the *Hull Whisperer* milestone and completes the Deck 02
+spacewalk objective in Chapter 4 of the Operation Harmonic Dawn campaign
+(*Heart of the Shearwater*).
 
 ### Flying & Orbital Docking
 
@@ -209,7 +211,8 @@ Settings and Codex progress persist in `localStorage` per browser.
 All audio is synthesized procedurally in the browser with Web Audio API
 (`src/audio.js`) and starts after the first click, tap, or key press: room tone
 and Sabine convolution reverb per compartment, surface-specific footsteps,
-Serath wind, rover motor, shuttle thrusters, EVA thruster pack hiss, 3D-panned
+Serath wind, rover motor, shuttle thrusters, EVA thruster pack hiss, a quiet
+suit-interior ambience for the spacewalk, 3D-panned
 doors, Engineering Drive Core harmonic drone, interactive scan/chime/drone/coffee/bioscan/radar/relay
 cues, and a toggleable generative pentatonic space-ambient synth pad. Audio
 suspends automatically when hidden or muted.

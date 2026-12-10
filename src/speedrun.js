@@ -699,6 +699,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       audioSmoke = String(err?.message || err);
     }
     record('Audio: EVA thruster-pack update path', Boolean(audioSmoke), audioSmoke === true ? '' : audioSmoke);
+    // Audio: the suit-interior bed (used while aboard the spacewalk) must never throw either.
+    let audioSuit = null;
+    try {
+      sound?.update?.({ zone: 'eva', camera, evaThrust: 0.75 });
+      audioSuit = true;
+    } catch (err) {
+      audioSuit = String(err?.message || err);
+    }
+    record('Audio: EVA suit-interior update path', Boolean(audioSuit), audioSuit === true ? '' : audioSuit);
     // Helmet lamp: L toggles it, and it tracks the camera every frame.
     const lampOn = eva.setLamp(true);
     simStep(0.016);
@@ -723,6 +732,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       'EVA: all 5 hull sensor nodes recalibrated',
       codex.hullNodes.size === eva.nodes.length && codex.milestones.has('hullSurvey'),
       `${codex.hullNodes.size}/${eva.nodes.length} nodes`,
+    );
+    // Campaign: the spacewalk is a Chapter 4 objective, so the milestone must
+    // satisfy the campaign task even when the run walks straight into the finale.
+    const ch4 = missions?.evaluate()?.chapters.find((c) => c.id === 'ch4');
+    const evaTask = ch4?.tasks.find((t) => t.id === 't_eva');
+    record(
+      'Campaign: Chapter 4 spacewalk objective satisfied',
+      Boolean(evaTask?.done),
+      evaTask ? `${ch4.doneCount}/${ch4.totalCount} tasks · ${evaTask.label}` : 'chapter missing',
     );
     // tether: thrust straight out until the line goes taut
     controls.pos.copy(eva.startPos);

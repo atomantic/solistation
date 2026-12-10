@@ -1650,7 +1650,7 @@ function loop(now) {
 
     camera.updateMatrixWorld();
     sound.update({
-      zone: controls.zone === 'eva' ? 'space' : controls.zone,
+      zone: controls.zone,
       camera,
       rover,
       shuttle,
