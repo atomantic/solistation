@@ -178,6 +178,9 @@ export class EvaSystem {
   update(dt, t, { active, camera }) {
     this.active = active;
     this.tether.visible = active;
+    // The tether reads faintly glowing while slack and turns amber-hot when taut,
+    // so the player can see the line snap before the suit starts tugging back.
+    this.tether.material.color.setHex(this.taut ? 0xff9a6a : 0xffd9a0);
     for (const n of this.nodes) {
       const s = n.done ? 1 : 1 + 0.16 * Math.sin(t * 3.2 + n.world.x);
       n.ring.scale.setScalar(s);

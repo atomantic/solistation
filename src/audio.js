@@ -643,6 +643,38 @@ export class Sound {
     thrustWhiteGain.gain.value = 0.25;
     thrustWhite.connect(thrustWhiteGain).connect(thrusterLP);
 
+    // --- EVA thruster pack (low rumble + filtered hiss; fades in with thrust)
+    const evaBus = ctx.createGain();
+    evaBus.gain.value = 0;
+    evaBus.connect(master);
+
+    const evaFilter = ctx.createBiquadFilter();
+    evaFilter.type = 'bandpass';
+    evaFilter.frequency.value = 760;
+    evaFilter.Q.value = 0.9;
+    evaFilter.connect(evaBus);
+
+    const evaNoise = this._loopNoise(ctx, noise.pink, 3.1);
+    const evaNoiseGain = ctx.createGain();
+    evaNoiseGain.gain.value = 0.55;
+    evaNoise.connect(evaNoiseGain).connect(evaFilter);
+
+    const evaHiss = this._loopNoise(ctx, noise.white, 3.6);
+    const evaHissFilter = ctx.createBiquadFilter();
+    evaHissFilter.type = 'highpass';
+    evaHissFilter.frequency.value = 1400;
+    const evaHissGain = ctx.createGain();
+    evaHissGain.gain.value = 0.12;
+    evaHiss.connect(evaHissFilter).connect(evaHissGain).connect(evaBus);
+
+    const evaRumble = ctx.createOscillator();
+    evaRumble.type = 'sine';
+    evaRumble.frequency.value = 52;
+    const evaRumbleGain = ctx.createGain();
+    evaRumbleGain.gain.value = 0.028;
+    evaRumble.connect(evaRumbleGain).connect(evaBus);
+    evaRumble.start();
+
     // --- Per-zone convolution reverb (footsteps, doors, one-shots only; ambient beds stay dry)
     const reverbSend = ctx.createGain();
     reverbSend.gain.value = 1;
@@ -723,6 +755,7 @@ export class Sound {
       cabinBus,
       roverBus, roverFilter, roverOsc1, roverOsc2, roverNoiseFilter,
       thrusterBus, thrusterLP, thrusterHP,
+      evaBus, evaFilter, evaHissFilter, evaRumble,
       coreBus, coreFilter, coreOsc1, coreOsc2,
       musicBus, musicFilter, padVoices,
     };
@@ -779,7 +812,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0 } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -868,6 +901,16 @@ export class Sound {
         this.play(landed ? 'landing' : 'liftoff');
       }
       this._lastLanded = landed;
+    }
+
+    // --- EVA thruster pack: propulsion hiss + rumble fade in with thrust
+    if (n.evaBus) {
+      const t = clamp(evaThrust, 0, 1);
+      const eGain = t <= 0.02 ? 0 : 0.035 + t * 0.33;
+      n.evaBus.gain.setTargetAtTime(eGain, now, 0.07);
+      n.evaFilter.frequency.setTargetAtTime(620 + t * 620, now, 0.09);
+      n.evaHissFilter.frequency.setTargetAtTime(1200 + t * 900, now, 0.09);
+      n.evaRumble.frequency.setTargetAtTime(46 + t * 22, now, 0.1);
     }
 
     // --- Engineering Harmonic Drive Core resonant drone

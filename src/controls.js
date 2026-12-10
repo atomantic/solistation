@@ -66,6 +66,8 @@ export class Controls {
     this.headBob = true;
     this.pad = null; // gamepad left stick, { x, y } in -1..1
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
+    this.evaRoll = 0;
+    this.evaThrust = 0;
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
     this.onJoystick = () => {};
@@ -268,6 +270,7 @@ export class Controls {
     if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && this.locked && document.exitPointerLock) document.exitPointerLock();
     if (mode === 'walk' || mode === 'eva') this.vel.set(0, 0, 0);
     this.evaRoll = 0;
+    this.evaThrust = 0;
     if (mode === 'gaze') { this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; }
     if (this.joy) { this.joy = null; this.onJoystick('hide'); }
     this.onStateChange();

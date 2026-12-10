@@ -77,7 +77,7 @@ function createOverlay() {
  */
 export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   const {
-    controls, camera, starship, room, pod, ship, rover, shuttle,
+    controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, interactables, life, codex, ui,
     missions, orbs, circuit, finale, synth, eva,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
@@ -689,6 +689,16 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const evaZ0 = controls.pos.z;
     evaHold('KeyW', 60);
     record('EVA: thruster pack moves the suit', controls.pos.z > evaZ0 + 2, `drifted ${(controls.pos.z - evaZ0).toFixed(1)}m`);
+    // Audio: the thruster-pack sound path must never throw, even before the
+    // AudioContext is unlocked (headless runs never gesture).
+    let audioSmoke = null;
+    try {
+      sound?.update?.({ zone: 'space', camera, evaThrust: 1 });
+      audioSmoke = true;
+    } catch (err) {
+      audioSmoke = String(err?.message || err);
+    }
+    record('Audio: EVA thruster-pack update path', Boolean(audioSmoke), audioSmoke === true ? '' : audioSmoke);
     // collision: turn around and ram the hull; the ray test must stop the suit outside it
     controls.vel.set(0, 0, 0);
     controls.yaw = 0;

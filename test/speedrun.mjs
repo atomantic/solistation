@@ -184,10 +184,14 @@ async function main() {
       }
     });
 
-    // Wait for SoliStation scene & debug hooks to finish loading
+    // Wait for SoliStation scene & debug hooks to finish loading. The budget is
+    // generous because software-rendered headless runs can spend tens of seconds
+    // loading the world (and RAF-starved machines can spend longer), but a hard
+    // budget is still better than hanging forever.
     const loadStart = Date.now();
+    const LOAD_MS = Number(process.env.SPEEDRUN_LOAD_MS) || 120000;
     let ready = false;
-    while (Date.now() - loadStart < 25000) {
+    while (Date.now() - loadStart < LOAD_MS) {
       const res = await cdp.send('Runtime.evaluate', {
         expression: 'Boolean(window.__lilac && typeof window.__lilac.runSpeedrun === "function")',
         returnByValue: true,
@@ -197,7 +201,7 @@ async function main() {
       await new Promise((r) => setTimeout(r, 200));
     }
     if (!ready) {
-      throw new Error(`SoliStation failed to initialize.${pageErrors.length ? `\n${pageErrors.join('\n')}` : ''}`);
+      throw new Error(`SoliStation failed to initialize within ${Math.round((Date.now() - loadStart) / 1000)}s.${pageErrors.length ? `\n${pageErrors.join('\n')}` : ''}`);
     }
 
     // Run the in-world speedrun
