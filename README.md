@@ -220,6 +220,8 @@ scanned clusters settle into a lower shimmer), 3D-panned
 doors, Engineering Drive Core harmonic drone, a distinct docking-autopilot
 engage cue (soft ascending chime over a low rumble, replacing the generic door
 swoosh at the start of a dock/undock),
+a distinct milestone fanfare for survey milestones (a warm low anchor, a rising
+arpeggio and a shimmering top octave, fired by the codex milestone toast),
 interactive scan/chime/drone/coffee/bioscan/radar/relay
 cues, and a toggleable generative pentatonic space-ambient synth pad. Audio
 suspends automatically when hidden or muted.
