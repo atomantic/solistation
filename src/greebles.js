@@ -105,6 +105,10 @@ export function transitPad(b, mats, x, z, consoleAngle, { ringMat = mats.crystal
 }
 
 export function decorateWall(b, mats, r, wall, { density = 0.72, cell = 1.25 } = {}) {
+  // Each placed item claims its footprint (plus a small gap) so jittered
+  // neighbours never overlap one another, e.g. a pipe crossing a screen.
+  wall.exclude = wall.exclude || [];
+  const take = (u0, u1, v0, v1) => wall.exclude.push([u0 - 0.05, u1 + 0.05, v0 - 0.05, v1 + 0.05]);
   for (let u = wall.uMin + cell / 2; u < wall.uMax; u += cell) {
     for (let v = wall.vMin + cell / 2; v < wall.vMax; v += cell) {
       if (!r.chance(density)) continue;
@@ -114,29 +118,36 @@ export function decorateWall(b, mats, r, wall, { density = 0.72, cell = 1.25 } =
         const w = r.range(0.5, cell * 0.95), h = r.range(0.35, cell * 0.9);
         if (blocked(wall, uu - w / 2, uu + w / 2, vv - h / 2, vv + h / 2)) continue;
         plate(b, mats, r, wall, uu, vv, w, h);
+        take(uu - w / 2, uu + w / 2, vv - h / 2, vv + h / 2);
       } else if (t < 0.46) {
         const w = r.range(0.7, 1.1), h = r.range(0.5, 0.8);
         if (blocked(wall, uu - w / 2, uu + w / 2, vv - h / 2 - 0.1, vv + h / 2)) continue;
         screen(b, mats, r, wall, uu, vv, w, h);
+        take(uu - w / 2, uu + w / 2, vv - h / 2 - 0.1, vv + h / 2);
       } else if (t < 0.58) {
         const len = r.range(1.0, 2.6);
         if (blocked(wall, uu - 0.15, uu + 0.15, vv - len / 2, vv + len / 2)) continue;
         pipeV(b, mats, r, wall, uu, vv, len);
+        take(uu - 0.15, uu + 0.15, vv - len / 2, vv + len / 2);
       } else if (t < 0.68) {
         const len = r.range(1.0, 2.4);
         if (blocked(wall, uu - len / 2, uu + len / 2, vv - 0.15, vv + 0.15)) continue;
         pipeH(b, mats, r, wall, uu, vv, len);
+        take(uu - len / 2, uu + len / 2, vv - 0.15, vv + 0.15);
       } else if (t < 0.8) {
         const w = r.range(0.5, 0.9), h = r.range(0.3, 0.6);
         if (blocked(wall, uu - w / 2, uu + w / 2, vv - h / 2, vv + h / 2)) continue;
         vent(b, mats, r, wall, uu, vv, w, h);
+        take(uu - w / 2, uu + w / 2, vv - h / 2, vv + h / 2);
       } else if (t < 0.93) {
         if (blocked(wall, uu - 0.25, uu + 0.25, vv - 0.9, vv + 0.25)) continue;
         conduit(b, mats, r, wall, uu, vv);
+        take(uu - 0.25, uu + 0.25, vv - 0.9, vv + 0.25);
       } else {
         const w = r.range(0.4, 1.0);
         if (blocked(wall, uu - w / 2, uu + w / 2, vv - 0.05, vv + 0.05)) continue;
         stripes(b, mats, r, wall, uu, vv, w);
+        take(uu - w / 2, uu + w / 2, vv - 0.05, vv + 0.05);
       }
     }
   }

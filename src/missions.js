@@ -175,8 +175,8 @@ export const CHAPTERS = [
         guide: {
           where: 'Asteroid belt in orbit (~500m–900m altitude, marked ◆ RELAY R4)',
           steps: [
-            'Fly the Ibis-7 up into the asteroid belt and press Q to ping exact distances to Relay KSO-R4 and Shearwater.',
-            'Follow the pink ◆ RELAY R4 marker on your top compass to the tumbling relay satellite.',
+            'Fly the Ibis-7 straight up past 400 m into the asteroid belt (watch ALT in the bottom-left corner).',
+            'In orbit, a pink ◆ RELAY KSO-R4 marker tracks the relay on screen with its distance and how far above or below you it is (an edge arrow points the way when it is off screen). Press Q for a fresh fix.',
             'Slow down within ~100m, aim toward the relay until [E] DOWNLOAD KSO-R4 BLACK-BOX TELEMETRY appears, and press E.',
           ],
           waypoint: 'relay',
