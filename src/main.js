@@ -547,8 +547,8 @@ export function actionFor() {
   if (controls.mode !== 'walk') return null;
   if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
   const pad = activePad();
-  if (pad === 'pod') return { label: 'TRANSIT', run: () => { sound.play('transit', { gain: 0.8 }); goTo('starship'); } };
-  if (pad === 'starship') return { label: 'TRANSIT', run: () => { sound.play('transit', { gain: 0.8 }); goTo('podPad'); } };
+  if (pad === 'pod') return { label: 'TRANSIT', run: () => goTo('starship') };
+  if (pad === 'starship') return { label: 'TRANSIT', run: () => goTo('podPad') };
   if (nearRover(5.5)) return { label: 'ENTER', run: () => toggleVehicle('rover') };
   if (inCockpit() || inShip()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
   return null;
@@ -692,6 +692,13 @@ function startExpedition(kind) {
   ui.setHint(hintText());
 }
 
+// Direct jumps that sound like the transit beam (the Pod/Concourse pads and
+// the mission "Transit to Shearwater" action) vs the fast travel panel and
+// mission guides (hallway, pod, camp, bridge, engineering, hydroponics, flight
+// deck, back-to-bay) — the two read as different kinds of jumps.
+const TRANSIT_DESTS = new Set(['starship', 'podPad']);
+const FAST_TRAVEL_DESTS = new Set(['bay', 'hall', 'pod', 'camp', 'bridge', 'engineering', 'hydroponics', 'flightDeck']);
+
 function goTo(dest) {
   if (fade) return;
   if (controls.mode === 'sit') controls.standUp();
@@ -733,6 +740,11 @@ function goTo(dest) {
     lastPad = activePad();
     ui.setHint(hintText());
   };
+
+  // The cue fires at the start of the transition (with the fade), not at the
+  // teleport itself, so it lands under the world fade instead of lagging it.
+  if (TRANSIT_DESTS.has(dest)) sound?.play('transit', { gain: 0.8 });
+  else if (FAST_TRAVEL_DESTS.has(dest)) sound?.play('fastTravel', { gain: 0.7 });
 
   if (aboard !== targetAboard) startFade(teleport);
   else teleport();
@@ -1542,8 +1554,8 @@ async function build() {
         return;
       }
       const pad = activePad();
-      if (pad === 'pod') { sound.play('transit', { gain: 0.8 }); goTo('starship'); }
-      else if (pad === 'starship') { sound.play('transit', { gain: 0.8 }); goTo('podPad'); }
+      if (pad === 'pod') goTo('starship');
+      else if (pad === 'starship') goTo('podPad');
     }
   });
 

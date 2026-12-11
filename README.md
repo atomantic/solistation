@@ -227,6 +227,9 @@ engage cue (soft ascending chime over a low rumble, replacing the generic door
 swoosh at the start of a dock/undock),
 a transit-pad cue for the Pod/Concourse beam jump (a rising airy whoosh with a
 two-note warm chime, distinct from the door swoosh),
+and a distinct fast-travel cue for the panel/mission-guide direct jumps (a
+short falling airy swipe over a low warm anchor and one faint high shimmer,
+distinct from the rising transit cue),
 a distinct milestone fanfare for survey milestones (a warm low anchor, a rising
 arpeggio and a shimmering top octave, fired by the codex milestone toast),
 a struck-lattice crystal ping for every marked cluster that answers the Serath
