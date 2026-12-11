@@ -518,8 +518,9 @@ export class HarmonicSynth {
   }
 
   stop() {
-    this._clearTimers();
-    if (this.mode === 'playing') this.mode = 'free';
+    // Closing the modal abandons whatever calibration was in progress — playing,
+    // listening or already finished — and leaves the synth in the clean free state.
+    this.reset();
   }
 
   // Full reset for a fresh expedition: calibration abandoned, rounds cleared.
