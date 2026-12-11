@@ -24,7 +24,7 @@
   "scripts": {
     "dev": "node serve.js",
     "check": "node scripts/check.mjs",
-    "test": "node test/speedrun.mjs",
+    "test": "node test/flight.mjs && node test/speedrun.mjs",
     "test:headed": "node test/speedrun.mjs --headed"
   },
   "engines": {

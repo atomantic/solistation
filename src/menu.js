@@ -39,6 +39,12 @@ export class Menu {
     }
 
     const on = (id, fn) => $(id)?.addEventListener('click', fn);
+    this.newBtn.addEventListener('blur', () => {
+      if (!this._confirmNew) return;
+      this._confirmNew = false;
+      this.newBtn.textContent = 'New expedition';
+      this.newBtn.classList.remove('danger');
+    });
     on('titleContinue', () => handlers.onStart('continue'));
     on('titleNew', () => {
       if (this._hasSave && !this._confirmNew) {
@@ -49,7 +55,20 @@ export class Menu {
       }
       handlers.onStart('new');
     });
-    on('titleHow', () => this.titleEl.classList.toggle('show-controls'));
+    const showControls = (on) => {
+      this.titleEl.classList.toggle('show-controls', on);
+      $('titleHow').setAttribute('aria-expanded', on);
+      $(on ? 'titleClose' : 'titleHow').focus();
+    };
+    on('titleHow', () => showControls(true));
+    on('titleClose', () => showControls(false));
+    this.titleEl.addEventListener('keydown', e => {
+      if (e.code === 'Escape' && this.titleEl.classList.contains('show-controls')) showControls(false);
+      if (e.code.startsWith('Arrow')) {
+        e.preventDefault();
+        this.moveFocus(['ArrowUp', 'ArrowLeft'].includes(e.code) ? -1 : 1);
+      }
+    });
     on('pauseResume', () => handlers.onResume());
     on('pauseSettings', () => handlers.onSettings());
     on('pauseCodex', () => handlers.onCodex());
@@ -89,7 +108,7 @@ export class Menu {
       this.continueBtn.hidden = true;
       this.newBtn.textContent = 'Begin expedition';
       this.newBtn.classList.add('accent');
-      this.titleStatus.textContent = 'A survey posting on the violet world of Serath';
+      this.titleStatus.textContent = 'Explore a violet world, from outpost to orbit.';
     }
     if (this.pauseEl) this.pauseEl.hidden = true;
     this.titleEl.hidden = false;
@@ -117,7 +136,7 @@ export class Menu {
   }
 
   _syncFullscreen() {
-    for (const btn of this.fullscreenBtns) btn.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+    for (const btn of this.fullscreenBtns) (btn.querySelector('span') || btn).textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
   }
 
   // Gamepad / keyboard focus stepping through the visible buttons of the open menu.

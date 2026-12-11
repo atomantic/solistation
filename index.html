@@ -350,19 +350,82 @@
     <button id="scanBtn" class="touch-btn scan" type="button" hidden>PING</button>
     <button id="actionBtn" class="touch-btn action" type="button" hidden></button>
 
+    <section class="flight" id="flight" hidden aria-label="Sky Run">
+      <div class="telemetry" hidden>
+        <div class="timing"><small id="route"></small><strong id="clock"></strong></div>
+        <div class="gate-count"><small>GATES</small><strong id="gates"></strong></div>
+        <button id="hold" type="button" aria-label="Pause flight">Ⅱ</button>
+        <div class="engine">
+          <strong id="velocity"></strong> <small>M/S</small>
+          <div class="fuel"><div id="fuel"></div></div>
+          <small>BOOST</small>
+        </div>
+        <button id="burn" type="button">BOOST</button>
+        <div id="cue" aria-live="polite"></div>
+        <div id="bearing" aria-hidden="true">➤</div>
+      </div>
+      <div class="race-menu">
+        <div class="title-kicker"><i></i> KITE &nbsp; / &nbsp; TIME TRIAL</div>
+        <h2 id="raceTitle">Sky Run</h2>
+        <div id="summary"></div>
+        <div id="courses"></div>
+        <button class="launch accent" id="resumeRun" type="button">Resume</button>
+        <button class="launch" id="retry" type="button">Fly again</button>
+        <button class="launch" id="routes" type="button">Change course</button>
+        <div class="flight-actions">
+          <button class="back" id="exitRun" type="button">← &nbsp; Back to title</button>
+          <button class="back" id="raceSound" type="button" aria-pressed="true" title="Toggle sound (M)">Sound on</button>
+        </div>
+      </div>
+    </section>
     <div id="titleScreen" class="title-screen" role="dialog" aria-modal="true" aria-labelledby="titleName" hidden>
+      <div class="mast">
+        <svg width="54" height="40" viewBox="0 0 54 40" fill="currentColor" aria-hidden="true">
+          <path d="M0 33 24 4h8L15 26h10l-6 7zm24 0 12-16 13 16H38l-2-4-3 4z"/>
+          <circle cx="42" cy="9" r="5" fill="#ff7952"/>
+        </svg>
+        <div>KESTREL<span>SURVEY DIVISION</span></div>
+      </div>
       <div class="title-inner">
-        <div class="title-kicker">KESTREL OUTPOST · SERATH SECTOR · KSO-1</div>
-        <h1 id="titleName" class="title-name">SOLISTATION</h1>
+        <div class="title-kicker"><i></i> SERATH &nbsp; / &nbsp; SECTOR 07</div>
+        <h1 id="titleName" aria-label="SoliStation">
+          <svg viewBox="0 0 682 78" fill="currentColor" aria-hidden="true">
+            <g transform="translate(14 3) skewX(-10)" fill-rule="evenodd">
+              <path id="letterS" d="M64 0H15L3 12v23l10 9h29v11H1v17h49l12-12V37L52 27H23V17h41Z"/>
+              <path id="letterO" d="M83 0h42l12 12v48l-12 12H83L71 60V12Zm9 18v36h24V18Z"/>
+              <path d="M146 0h21v54h33v18h-54zM208 0h21v72h-21z"/>
+              <use href="#letterS" x="237"/>
+              <path id="letterT" d="M306 0h61v18h-20v54h-21V18h-20Z"/>
+              <path d="M352 72 384 0h23l30 72h-22l-20-49-12 31h15l7 18z"/>
+              <use href="#letterT" x="116"/>
+              <path d="M490 0h21v72h-21z"/>
+              <use href="#letterO" x="448"/>
+              <path d="M594 72V0h20l27 38V0h20v72h-20l-27-38v38z"/>
+            </g>
+          </svg>
+        </h1>
         <p id="titleStatus" class="title-status"></p>
         <div class="title-actions">
-          <button id="titleContinue" class="btn accent menu-btn" type="button" hidden>Continue expedition</button>
-          <button id="titleNew" class="btn menu-btn" type="button">Begin expedition</button>
-          <button id="titleHow" class="btn menu-btn" type="button">Controls</button>
-          <button id="titleFullscreen" class="btn menu-btn" type="button">Full screen</button>
+          <button id="titleContinue" class="launch accent" type="button" hidden>Continue expedition</button>
+          <button id="titleNew" class="launch" type="button">Begin expedition</button>
+          <button id="titleRun" class="launch" type="button">Sky Run <span>ARCADE</span></button>
         </div>
-        <div id="titleControls" class="ctl-table title-controls"></div>
-        <p class="title-foot">Keyboard and mouse, touch, or gamepad · progress saves in this browser · works offline once loaded</p>
+        <div class="utilities">
+          <button id="titleHow" type="button" aria-expanded="false">
+            <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg>
+            Controls
+          </button>
+          <button id="titleFullscreen" type="button">
+            <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+            <span>Full screen</span>
+          </button>
+        </div>
+      </div>
+      <div class="title-foot"><span>LOCAL SAVE</span><b>SS &nbsp; // &nbsp; 07</b></div>
+      <div class="title-controls">
+        <button id="titleClose" type="button">Close ×</button>
+        <h2>Expedition controls</h2>
+        <div id="titleControls" class="ctl-table"></div>
       </div>
     </div>
 

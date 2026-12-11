@@ -1,7 +1,7 @@
 <h1 align="center">SoliStation</h1>
 
 <p align="center">
-  <em>An explorable, toon-shaded survey station on the violet world of Serath, built with three.js.</em>
+  <em>Explore Serath from outpost to orbit, or race the canyon gates in Sky Run. Built with three.js.</em>
 </p>
 
 <p align="center">
@@ -11,11 +11,11 @@
 </p>
 
 <p align="center">
-  <a href="media/solistation-walkthrough.mp4">
-    <img src="media/solistation-walkthrough.webp" alt="Demo walkthrough: the title screen, the observation bay, scanning crystals on Serath, driving the rover, flying the shuttle up from the surface, the Shearwater starship and a spacewalk around its hull" width="100%">
+  <a href="media/SoliStation-X.mp4">
+    <img src="media/solistation-cover.jpg" alt="SoliStation’s Kite banking over the violet mesas below a ringed planet" width="100%">
   </a>
   <br>
-  <sub>Real gameplay, captured in a headless browser. <a href="media/solistation-walkthrough.mp4">Watch the 48-second MP4</a>.</sub>
+  <sub><a href="media/SoliStation-X.mp4">Watch the 30-second trailer</a> · <a href="media/solistation-walkthrough.mp4">Original expedition walkthrough</a></sub>
 </p>
 
 > [!NOTE]
@@ -27,7 +27,11 @@
 
 ## What it is
 
-You arrive at Kestrel Outpost, a small survey station on Serath. Walk the
+**Sky Run** puts you straight into a race in the Kite. Chase your best
+flight through three canyon courses. Fly through the small inner rings to
+recharge your boost faster. Each missed gate adds three seconds.
+
+**Expedition** starts at Kestrel Outpost, a small survey station on Serath. Walk the
 observation bay, hallway and round pod; greet the station's survey drones; step
 outside to scan bioluminescent crystal fields with a radar pulse; drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
@@ -64,7 +68,10 @@ cd solistation
 npm run dev
 ```
 
-Open <http://localhost:5173/>, choose **Begin expedition**, and click the scene
+Open <http://localhost:5173/> and choose **Sky Run** for a time trial. Steer
+with WASD or arrows and hold Space to boost.
+
+For the campaign, choose **Begin expedition** and click the scene
 to capture the mouse. Esc releases it and opens the pause menu, which lists
 every control.
 

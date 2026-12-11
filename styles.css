@@ -566,29 +566,71 @@ body.title-open .fps {
   pointer-events: none !important;
 }
 .title-screen {
-  position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; padding: 24px;
-  background:
-    radial-gradient(ellipse at 50% 42%, rgba(11, 10, 14, 0.62) 0%, rgba(11, 10, 14, 0.84) 65%, rgba(11, 10, 14, 0.95) 100%);
-  animation: menu-in 700ms ease both;
-  overflow-y: auto;
+  position: absolute; inset: 0; z-index: 9; display: flex; align-items: center;
+  background: linear-gradient(90deg, #100d2fe3, #160d3496 26%, transparent 62%),
+    linear-gradient(0deg, #130d32ad, transparent 24%);
+  animation: menu-in 500ms ease both; overflow: auto;
+  color: #fff9ec; padding: 9vh 7vw; user-select: none;
 }
-.title-screen[hidden], .pause-menu[hidden] { display: none; }
-.title-inner { width: min(560px, 100%); text-align: center; }
-.title-kicker { font-size: 10px; letter-spacing: 0.32em; color: var(--teal); }
-.title-name {
-  margin: 14px 0 10px; font-size: clamp(26px, min(7vw, 13vh), 68px); font-weight: 300; letter-spacing: 0.28em; text-indent: 0.28em; white-space: nowrap;
-  color: var(--text); text-shadow: 0 0 34px rgba(217, 196, 239, 0.55);
+.title-screen[hidden], .pause-menu[hidden], .title-screen button[hidden] { display: none; }
+.mast, .title-foot, .title-kicker, .utilities, .utilities button { display:flex; align-items: center; }
+.mast, .title-foot { position: absolute; left: 5vw; right: 5vw; }
+.mast { top: 5vh; gap: 10px; font: 900 italic 16px/1 system-ui,sans-serif; letter-spacing: .1em; }
+.mast span { display:block; font: bold 8px/1.5 monospace; letter-spacing: .18em; }
+.title-inner { width: min(49vw, 870px); margin: auto 0; }
+.title-kicker, .title-foot { font: 600 11px/1.4 ui-monospace,monospace; letter-spacing: .2em; }
+.title-kicker { gap: 14px; color: #ffc197; }
+.title-kicker i { height: 3px; width: 40px; background: #ff7952; transform: skewX(-25deg); }
+#titleName { margin: 16px 0; line-height: 0; filter: drop-shadow(0 5px 0 #210e393b); }
+#titleName svg { width: 100%; }
+.title-status { margin: 0 0 clamp(22px,5vh,54px); font: 500 clamp(15px,1.25vw,21px)/1.5 system-ui,sans-serif; color: #ede2ff; text-wrap: balance; }
+.title-actions { display: grid; gap: 10px; width: min(100%, 348px); }
+.title-screen button, .flight button { color: inherit; cursor:pointer; border: 0; background: none; padding: 0; }
+.title-screen button:focus-visible, .flight button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
+.title-screen .launch, .flight .launch {
+  position: relative; display: flex; align-items: center; gap: 14px; padding: 0 24px;
+  height: clamp(48px,6.6vh,64px); border: 1px solid #eadbff66; background: #181437cf;
+  border-radius: 4px; font: bold 17px/1.1 system-ui,sans-serif; transition: background .15s,transform .15s;
 }
-.title-status { text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); margin: 0 0 26px; font-size: 11px; letter-spacing: 0.12em; color: var(--accent); min-height: 1.4em; }
-.title-actions { display: grid; gap: 8px; width: min(300px, 100%); margin: 0 auto; }
+.launch::after { content: '→'; font: 24px/1 system-ui,sans-serif; margin-left: auto; }
+.launch span { color: #ffc197; font: bold 10px monospace; letter-spacing: .14em; }
+.launch.accent { background: #ff8156; color: #20152a; border-color: transparent; }
+.launch:hover { background: #433770; transform: translateX(4px); }
+.launch.accent:hover { background: #ffa277; }
+.launch.danger { background: #8a2248; }
+.utilities { gap: 25px; margin-top: 26px; }
+.utilities button { gap: 8px; font: 550 14px system-ui,sans-serif; }
+.utilities svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.utilities button:hover, #titleClose:hover { color: #ffb089; }
+.title-foot { bottom: 5vh; justify-content: space-between; font-size: 10px; color: #e2d7f4; }
+.title-foot span::before { content: ''; display:inline-block; width: 7px; height: 7px; margin-right: 10px; border-radius: 50%; background: #82f4cc; box-shadow: 0 0 12px #82f4cc; }
+.title-controls { display:none; max-width: 600px; width: 100%; margin: auto; padding: 18px; background: #131127f5; border-radius: 10px; }
+.title-controls h2 { font: bold 20px system-ui,sans-serif; margin: 0 0 18px; }
+#titleClose { float:right; font: 14px system-ui,sans-serif; padding: 4px; }
+.title-screen.show-controls .title-controls { display:block; }
+.show-controls :is(.title-inner,.mast,.title-foot) { display:none; }
+@media (aspect-ratio < 1) {
+  .title-screen { background: linear-gradient(0deg,#0e0b2a 0%,#140d33c9 38%,transparent 62%); padding: 5vh 7vw; }
+  .title-inner { margin: auto 0 0; width:100%; }
+  .title-actions { width:100%; }
+  .title-foot { display:none; }
+  .title-kicker { font-size:10px; }
+  .title-status { margin-bottom: 2.5vh; }
+  .mast { top:3vh; }
+  .utilities { margin-top: 18px; }
+}
+@media (max-height: 620px) {
+  .title-screen { padding-block: 5vh; }
+  .title-screen :is(.mast,.title-foot) { display:none; }
+  .title-status { font-size: 13px; margin-bottom: 14px; }
+  #titleName { margin: 9px 0; }
+  .title-screen .launch { height: 40px; font-size: 14px; padding-inline: 14px; }
+  .utilities { margin-top: 14px; }
+}
 .menu-btn { margin: 0; padding: 11px 14px; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
 .menu-btn[hidden] { display: none; }
 .menu-btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .menu-btn.danger { border-color: rgba(255, 138, 138, 0.7); color: #ffb4b4; }
-.title-foot { margin: 22px 0 0; font-size: 10px; letter-spacing: 0.06em; color: #b9b2c6; line-height: 1.6; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); }
-.title-controls { display: none; margin: 18px auto 0; text-align: left; }
-.title-screen.show-controls .title-controls { display: block; }
-
 .pause-menu {
   position: absolute; inset: 0; z-index: 13; display: grid; place-items: center; padding: 20px;
   background: rgba(9, 9, 14, 0.72); backdrop-filter: blur(8px);
@@ -614,10 +656,7 @@ body.title-open .fps {
   .pause-card .ctl-table { display: none; }
 }
 @media (max-height: 520px) {
-  .title-screen, .pause-menu { place-items: start center; padding: 12px; }
-  .title-status { margin-bottom: 12px; }
-  .title-foot { display: none; }
-  .title-actions { grid-template-columns: 1fr 1fr; width: min(460px, 100%); }
+  .pause-menu { place-items:start center; padding:12px; }
   .pause-card { grid-template-columns: 1fr; padding: 14px; width: min(520px, 100%); }
   .pause-card .ctl-table { display: none; }
   .pause-col { grid-template-columns: 1fr 1fr; }
@@ -674,4 +713,85 @@ body.photo-mode .photo-capture { opacity: 1; pointer-events: auto; }
   .photo-capture { bottom: 88px; }
   .photo-capture-btn { padding: 12px 20px; font-size: 12px; }
   .photo-capture-btn kbd { display: none; }
+}
+
+/* Sky Run shares the flight deck with the main menu. */
+body.title-open #app > :not(#titleScreen, #flight, #scene, #fault, #loading) { visibility:hidden; }
+body.racing #titleScreen { display:none; }
+.flight { position:absolute; inset:0; z-index:10; color:#fff9eb; touch-action:none; user-select:none; }
+.flight [hidden] { display:none; }
+.race-menu {
+  position: absolute; inset: 0; overflow:auto; padding: 6vh 7vw;
+  display:flex; flex-direction:column; align-items:flex-start; gap:12px;
+  background:linear-gradient(90deg,#100d2ff5,#170e36ad 35%,transparent 80%);
+}
+.race-menu > * { width:min(420px,100%); flex-shrink:0; }
+.race-menu .title-kicker { margin-top:auto; }
+.race-menu h2 { margin:0; text-transform:uppercase; font:italic 950 clamp(32px,5vw,84px)/1 system-ui,sans-serif; letter-spacing:-.05em; }
+#summary { margin-bottom:10px; text-wrap:pretty; font:500 16px/1.5 system-ui,sans-serif; }
+#summary b { display:block; color:#99ffea; margin-bottom:4px; }
+#courses { display:grid; gap:10px; }
+#courses[hidden] { display:none; }
+#courses button { justify-content:space-between; padding-inline:16px; gap:6px; }
+#courses button::after { display:none; }
+#courses .accent span { color:#48213d; }
+#courses span { font-size:11px; letter-spacing:.04em; }
+.flight-actions { display:flex; justify-content:space-between; margin:8px 0 auto; }
+.flight .back { font:600 15px system-ui,sans-serif; text-align:left; padding:8px 0; }
+.telemetry { position:absolute; inset:0; pointer-events:none; text-shadow:0 2px 8px #100929; background:linear-gradient(#0b102bcc,transparent 22%,transparent 76%,#100928a1); }
+.telemetry small { font: bold 12px monospace; letter-spacing:.16em; }
+.telemetry strong { display:block; font:italic 900 clamp(22px,3vw,46px)/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.045em; }
+.timing, .gate-count, #hold, .engine, #burn { position:absolute; top:5%; }
+.timing, .engine { left:5%; }
+.gate-count { right:calc(5% + 68px); text-align:right; }
+.engine, #burn { top:auto; bottom:6%; }
+.engine strong { display:inline; }
+.fuel { height:8px; width:min(28vw,210px); margin:6px 0; background:#211a3c; transform:skewX(-12deg); }
+#fuel { height:100%; background:#70faff; transform-origin:0 0; box-shadow:0 0 9px #63fffa; }
+#hold, #burn { right:5%; pointer-events:auto; touch-action:none; background:#191132bd; border:1px solid #fffb; border-radius:50%; font:bold 20px system-ui; width:46px; height:46px; }
+#burn { font:bold 13px monospace; width:76px; height:76px; border-color:#80ffff; }
+#burn:active { background:#693c82; }
+#cue, #bearing { position:absolute; transform:translate(-50%,-50%); left:50%; top:23%; color:#fffad9; text-align:center; white-space:nowrap; font:italic 950 clamp(22px,3vw,46px)/1 system-ui,sans-serif; }
+#bearing { color:#70ffff; transform-origin:center; font-size:26px; }
+@media (aspect-ratio < 1) {
+  .race-menu { background:#100c31bd; }
+  .telemetry small { font-size:10px; }
+}
+
+/* Carry the survey livery through loading and into the expedition. */
+.loading { background:radial-gradient(ellipse at 50% 90%,#523365,#1d163c 47%,#0c0a25); }
+.loading-title { font:italic 950 34px system-ui,sans-serif; letter-spacing:-.04em; color:#fff9ec; }
+.loading-sub { color:#e0d8f2; }
+.bar i { background:#ff8156; }
+.brand { font:bold italic 15px system-ui,sans-serif; letter-spacing:.02em; }
+.brand .dot { background:#ff8156; box-shadow:0 0 10px #ff8156; }
+.zone-tag { font:600 11px monospace; }
+.mission-card { background:#12112be8; border-color:#c0abe34a; border-radius:6px; padding:14px; }
+.mc-kicker { color:#ffac7e; font-size:10px; }
+.mc-title { font-size:15px; }
+.mc-tasks li { font-size:12px; }
+.nav-marker.guide { color:#ffce91; }
+.nav-marker.guide .nm-label { padding:5px 8px; background:#17112de0; }
+.nav-marker.guide:not(.edge) { margin-top:-46px; }
+@media (max-width: 520px) {
+  .brand { font-size:0; gap:0; }
+  .topbar { padding-inline:6px; }
+  .top-actions { gap:2px; }
+  .pill-btn { padding-inline:5px; letter-spacing:0; }
+  .icon-btn { padding:4px; }
+  .hint { pointer-events:none; }
+}
+
+@media (max-height: 720px) and (aspect-ratio < 1) {
+  .title-inner .title-kicker { display:none; }
+  .title-screen .launch { height:42px; }
+  .title-status { font-size:14px; }
+}
+@media (max-height: 520px) {
+  .race-menu { padding-block:16px; gap:6px; }
+  .race-menu h2 { font-size:26px; }
+  .race-menu .launch { height:38px; font-size:14px; }
+  .race-menu .title-kicker { display:none; }
+  .race-menu #summary { font-size:14px; margin:0; }
+  #courses { gap:6px; }
 }

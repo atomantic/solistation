@@ -31,7 +31,7 @@ Test runs are muted. Add `--audio` to hear one, for example
 `node test/speedrun.mjs --headed --audio`.
 
 
-`npm test` plays the whole game end to end with real movement and collisions:
+`npm test` checks perfect runs, boost, ghost samples and penalties on all three Sky Run courses, then plays the campaign end to end with real movement and collisions:
 every zone on the surface and on both decks of the *Shearwater*, every
 interactable, the rover, the flight to orbit and docking, the spacewalk (hull
 collision, tether and all five sensor nodes) and the campaign finale. It needs
@@ -99,6 +99,12 @@ src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
 src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, synth pad
 src/menu.js       title screen and pause menu
+src/skyRun.js     arcade menus, input, race camera and best-flight playback
+src/flight.js     course definitions and fixed-step time trial simulation
+src/kite.js       procedural racer geometry
+src/sky.js        seeded sky painting shared by title and arcade
+src/raceway.js    canyon, gates, guide diamonds and wake streaks
+src/flightScore.js  procedural arcade music
 src/gamepad.js    controller input, mapped onto the keyboard bindings
 src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
 src/missions.js   Operation Harmonic Dawn campaign chapters and ranks

@@ -32,11 +32,12 @@ const axis = (v) => {
 };
 
 export class GamepadInput {
-  constructor({ controls, menu, ui, onPause, onActive }) {
+  constructor({ controls, menu, ui, onPause, onActive, arcade }) {
     this.controls = controls;
     this.menu = menu;
     this.ui = ui;
     this.onPause = onPause;
+    this.arcade = arcade;
     this.onActive = onActive;
     this.active = false; // true while the pad is the most recently used input
     this.connected = false;
@@ -90,6 +91,10 @@ export class GamepadInput {
   update(dt) {
     const pad = this._pad();
     if (!pad) {
+      if (this._prev.length) {
+        this.arcade?.(0, 0, false, () => false, 0);
+        this._prev = [];
+      }
       if (this.controls.pad) this.controls.pad = null;
       return;
     }
@@ -109,11 +114,14 @@ export class GamepadInput {
     }
 
     if (menuOpen) {
-      const step = (pressed(12) || ly < -0.6) ? -1 : (pressed(13) || ly > 0.6) ? 1 : 0;
-      if (step && (this._navCooldown === 0 || pressed(12) || pressed(13))) {
-        this.menu.moveFocus(step);
-        this._navCooldown = 0.22;
+      let step = (pressed(12) || ly < -0.6) ? -1 : (pressed(13) || ly > 0.6) ? 1 : 0;
+      if (this._navCooldown > 0 && !pressed(12) && !pressed(13)) step = 0;
+      if (step) this._navCooldown = .22;
+      if (this.arcade?.(lx, -ly, down[0], pressed, step)) {
+        this._prev = down;
+        return;
       }
+      if (step) this.menu.moveFocus(step);
       if (pressed(0)) this.menu.activate();
       if ((pressed(1) || pressed(9)) && this.menu.pauseOpen) this.onPause(false);
     } else if (modalOpen) {

@@ -5,6 +5,7 @@ For a short overview see the [README](../README.md).
 
 - [Controls](#controls)
 - [Title screen and saved progress](#title-screen-and-saved-progress)
+- [Sky Run](#sky-run)
 - [Gamepad](#gamepad)
 - [Spacewalk](#spacewalk)
 - [Flying and orbital docking](#flying-and-orbital-docking)
@@ -51,13 +52,39 @@ drag to look.
 
 ## Title screen and saved progress
 
-The game opens on a title screen drifting through the observation bay. Codex
+Choose **Begin expedition** to play the campaign. Codex
 progress and the spot where you were last standing are saved in the browser, so
 **Continue expedition** puts you back where you left off, on the surface or
 aboard the *Shearwater*. **New expedition** wipes progress after a confirmation
 and resets the world itself: the codex, milestones and campaign are cleared, the
 rover and Ibis-7 are parked back where they started, the *Shearwater*'s core and
 mood return to Cruise and Standard, and the photo count starts over.
+
+The mission tracker guides you to the first drone, the west hall, the
+hologram and the north airlock. A diamond marks the target. An arrow shows
+which way to turn when the target is out of view. Press **J** to hide the
+tracker and automatic guide. A waypoint pinned in **Tab → Zones** takes
+priority. Select the same pin again to clear it.
+
+## Sky Run
+
+Choose **Sky Run** on the title screen. Start with First Light, then try
+Rift Valley and Terminal Velocity. All three courses are available immediately.
+The race leaves your expedition and its save untouched.
+
+| Action | Keyboard | Touch or mouse | Gamepad |
+| --- | --- | --- | --- |
+| Steer | WASD or arrows | Drag from any point | Left stick |
+| Boost | Hold Space or Shift | Hold BOOST | Hold A |
+| Pause | Esc | Pause button | Menu |
+| Restart | R | Pause → Restart | Menu → Restart |
+
+Follow the diamonds into the cyan gate. The small inner circle gives a perfect
+clear and refills 55% of the boost meter. The outer ring gives 22%. Missing
+a gate breaks your streak and adds three seconds to the clock. Each course
+saves its fastest adjusted time in this browser. On your next attempt the
+translucent Kite follows the flight that earned that time. It fades when
+you overlap so it cannot obscure your view.
 
 ## Gamepad
 

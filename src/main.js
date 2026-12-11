@@ -21,6 +21,7 @@ import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
 import { MissionManager } from './missions.js';
 import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSystem, SignalBell } from './toys.js';
+import { SkyRun } from './skyRun.js';
 import { Menu } from './menu.js';
 import { GamepadInput } from './gamepad.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -38,8 +39,9 @@ const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
-let menu, gamepad, eva;
-let titleDrift = false; // title screen is showing over the cinematic bay drift
+let menu, gamepad, eva, skyRun;
+let nextTask = null;
+let firstEntry = false; // true until the expedition is first entered
 let wasLocked = false;
 let saveAcc = 0;
 const SAVE_KEY = 'solistation-save-v1';
@@ -620,7 +622,7 @@ function setPaused(on) {
 
 // --- where you left off
 function savePosition() {
-  if (!controls || fade || titleDrift || controls.mode !== 'walk' || !controls.grounded) return;
+  if (!controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
   if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
   try {
     const { x, y, z } = controls.pos;
@@ -657,14 +659,19 @@ function titleSummary() {
   };
 }
 
-// The boot title drifts through the bay on the cinematic camera; from the pause
-// menu it simply covers the frozen scene.
-function openTitle({ drift = false } = {}) {
+// The title and arcade render their own scene while the expedition stays frozen.
+function openTitle({ initial = false } = {}) {
   if (fade || !menu) return;
   if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-  if (!drift) savePosition();
-  titleDrift = drift;
-  if (drift) controls.setMode('cinematic');
+  if (!initial) savePosition();
+  firstEntry = initial;
+  sound.fadeWorld();
+  controls.resetInput();
+  skyRun ??= new SkyRun(renderer, sound, () => {
+    settings.muted = !settings.muted;
+    apply('muted', settings.muted);
+    ui.sync();
+  });
   menu.showTitle(titleSummary());
 }
 
@@ -728,10 +735,10 @@ function endEva({ instant = false } = {}) {
 }
 
 function startExpedition(kind) {
-  const drift = titleDrift;
-  titleDrift = false;
+  const initial = firstEntry;
+  firstEntry = false;
   if (kind === 'new') resetExpedition();
-  if (drift) {
+  if (initial) {
     controls.setMode(settings.mode);
     if (settings.mode === 'walk') {
       const saved = kind === 'continue' ? loadPosition() : null;
@@ -849,6 +856,7 @@ function renderHelpState() {
 function refreshProgress() {
   if (!missions || !ui || !codex) return;
   const st = missions.checkProgress();
+  nextTask = st.active.tasks.find(t => !t.done)?.id;
   ui.renderMission(st);
   ui.renderCodex(codex, controls ? getWaypoints() : [], (wpId) => {
     codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
@@ -1308,7 +1316,7 @@ async function build() {
     onHintExpire: () => ui.setHint(hintText()),
     onModalChange: (open) => {
       if (controls && !fade) {
-        controls.frozen = open && !titleDrift;
+        controls.frozen = open;
         if (open) controls.resetInput();
       }
     },
@@ -1372,7 +1380,7 @@ async function build() {
 
   progress(0.05, 'Warming up the renderer…');
   await nextFrame();
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('nomsaa') !== '1', powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.info.autoReset = false;
@@ -1625,6 +1633,11 @@ async function build() {
     menu,
     ui,
     onPause: setPaused,
+    arcade: (...args) => {
+      if (!menu.titleOpen || skyRun.mode === 'title') return false;
+      skyRun.gamepad(...args);
+      return true;
+    },
     onActive: (on) => {
       ui.padPrompts = on;
       document.body.classList.toggle('pad-active', on);
@@ -1755,7 +1768,7 @@ async function build() {
 
   if (params.get('debug') === '1') {
     window.__lilac = {
-      controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
+      get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
       missions, orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
@@ -1778,7 +1791,7 @@ async function build() {
     }
     // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
     const wantTitle = params.get('title');
-    if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) openTitle({ drift: true });
+    if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) openTitle({ initial: true });
     registerServiceWorker();
   }
 }
@@ -1820,20 +1833,61 @@ function vertCue(dy) {
   return `${Math.round(Math.abs(dy))} m ${dy > 0 ? 'above' : 'below'}`;
 }
 
-// Projects orbital targets onto the screen while flying in orbit; targets off
-// screen or behind the camera pin to the screen edge as an arrow.
+// Guide through doorways, not straight through the walls. Explicit pins win
+// over the chapter route. Hide the guide once an interaction takes focus.
+const westDoor = new THREE.Vector3(HALL.x1, 1.6, POD.cz);
+const airlock = new THREE.Vector3((AIRLOCK.x0 + AIRLOCK.x1) / 2, 1.6, AIRLOCK.zOut);
+const table = new THREE.Vector3(POD.cx, 1.8, POD.cz);
+function surfaceGuide() {
+  const { zone, mode, pos } = controls;
+  if (!['walk', 'drive'].includes(mode) || pos.y > SPACE_AT || interactables.active) return null;
+  const pin = codex.pinnedWaypoint;
+  if (!pin && ui.missionCard.hidden) return null;
+  const outsideBay = zone === 'hallway' || zone === 'pod';
+  const indoors = outsideBay || zone === 'bay' || zone === 'airlock';
+  const bay = { id: 'bay', name: 'OBSERVATION BAY', pos: westDoor };
+  const task = nextTask;
+  if (!pin && task === 't_drone') {
+    if (outsideBay) return bay;
+    const drone = life.drones.find(d => d.id === (indoors ? 'pip' : 'tern'));
+    return { id: drone.id, name: drone.name, pos: drone.worldPos };
+  }
+  if (!pin && task === 't_holo') {
+    if (!indoors) return { id: 'entry', name: 'RETURN TO BAY', pos: airlock };
+    if (zone === 'bay' || zone === 'airlock') return { id: 'west', name: 'WEST HALL', pos: westDoor };
+    return { id: 'table', name: 'HOLO TABLE', pos: table };
+  }
+  const id = pin || ({ t_out: 'outpost', t_mining: 'camp', t_crystals: 'crystal', t_liftoff: 'shuttle' })[task];
+  if (!id || id === 'shearwater' || id === 'relay') return null;
+  if (outsideBay) return bay;
+  if (indoors) return { id: 'exit', name: 'NORTH AIRLOCK', pos: airlock };
+  if (mode === 'drive' && id === 'rover') return null;
+  const wp = getWaypoints().find(w => w.id === id);
+  if (!wp || wp.pos.y > SPACE_AT) return null;
+  return { id, name: id === 'crystal' ? 'CRYSTAL' : wp.label, pos: wp.pos };
+}
+
 function updateNavMarkers(now) {
-  const show = controls.mode === 'fly' && shuttle.space > 0.35 && !shuttle.autopilot && !fade && !ui.hasOpenModal();
-  if (!show) { ui.updateNavMarkers([]); return; }
+  if (fade || ui.hasOpenModal() || ui.photoMode || shuttle.autopilot) {
+    ui.updateNavMarkers([]);
+    return;
+  }
+  const orbital = controls.mode === 'fly' && shuttle.space > 0.35;
+  const target = orbital ? null : surfaceGuide();
+  if (!orbital && !target) { ui.updateNavMarkers([]); return; }
   const w = window.innerWidth, h = window.innerHeight;
-  const from = shuttle.group.position;
+  const from = orbital ? shuttle.group.position : controls.pos;
   const markers = [];
-  for (const t of orbitalTargets()) {
+  for (const t of orbital ? orbitalTargets() : [target]) {
     const dist = from.distanceTo(t.pos);
     if (t.id === 'shearwater' && shuttle.inDockCorridor()) continue;
-    const v = _navV.copy(t.pos).project(camera);
-    const behind = v.z > 1;
-    let nx = behind ? -v.x : v.x, ny = behind ? -v.y : v.y;
+    if (!orbital && dist < 2) continue;
+    const v = _navV.copy(t.pos).applyMatrix4(camera.matrixWorldInverse);
+    const behind = v.z >= 0;
+    v.z = Math.min(-.01, -Math.abs(v.z));
+    v.applyMatrix4(camera.projectionMatrix);
+    let nx = v.x, ny = v.y;
+    if (behind && Math.abs(nx) < .1) nx = nx < 0 ? -.1 : .1;
     const margin = 0.88;
     const edge = behind || Math.abs(nx) > margin || Math.abs(ny) > margin;
     if (edge) {
@@ -1847,9 +1901,9 @@ function updateNavMarkers(now) {
       x, y,
       edge,
       angle: Math.atan2(x - w / 2, -(y - h / 2)),
-      kind: pinned ? 'pinned' : t.kind,
+      kind: pinned ? 'pinned' : orbital ? t.kind : 'guide',
       pinged: now < navPingedUntil,
-      label: `${t.name} · ${Math.round(dist)} m · ${vertCue(t.pos.y - from.y)}`,
+      label: `${t.name} · ${Math.round(dist)} m` + (orbital ? ` · ${vertCue(t.pos.y - from.y)}` : ''),
     });
   }
   ui.updateNavMarkers(markers);
@@ -1876,7 +1930,7 @@ function stepSimulation(dt, fadeDt, t) {
       if (p >= 1) {
         post.uniforms.uFade.value = 0;
         fade = null;
-        controls.frozen = ui.hasOpenModal() && !titleDrift;
+        controls.frozen = ui.hasOpenModal();
       }
     }
   }
@@ -2035,10 +2089,15 @@ function loop(now) {
     const dt = Math.min(0.05, rawDt);
     const fadeDt = Math.min(0.1, rawDt);
     last = now;
+    gamepad.update(dt);
+    if (menu.titleOpen) {
+      renderer.info.reset();
+      skyRun.render(dt);
+      scheduleLoop();
+      return;
+    }
     simTime += dt;
     const t = simTime;
-
-    gamepad.update(dt);
     const { aboard, sm } = stepSimulation(dt, fadeDt, t);
     saveAcc += dt;
     if (saveAcc > 3) { saveAcc = 0; savePosition(); }

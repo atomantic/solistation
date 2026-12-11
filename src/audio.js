@@ -904,6 +904,15 @@ export class Sound {
     };
   }
 
+  // The expedition loop stops on the title and during Sky Run. Fade its
+  // continuous beds until the next world update restores their levels.
+  fadeWorld() {
+    if (!this._nodes || !this.ctx) return;
+    for (const [name, node] of Object.entries(this._nodes)) {
+      if (name.endsWith('Bus') && node.gain) node.gain.setTargetAtTime(0, this.ctx.currentTime, .08);
+    }
+  }
+
   _syncContextState() {
     if (!this.ctx || this.disabled) return;
     const hidden = typeof document !== 'undefined' && document.hidden;

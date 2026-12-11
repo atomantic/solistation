@@ -6,13 +6,13 @@
 // Bump CACHE whenever offline-served files change: the offline fallback serves
 // the first copy it cached, so a stale entry would otherwise outlive the deploy
 // it was written for. The activate handler deletes every other cache.
-const CACHE = 'solistation-v16';
+const CACHE = 'solistation-v17';
 
 self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+    for (const key of await caches.keys()) if (key.startsWith('solistation-') && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
   })());
 });
