@@ -2,7 +2,11 @@
 // edit always wins, and the cached copy only answers when the network cannot.
 // The page tells the worker which files it loaded, so there is no file list to
 // keep in step with the source tree.
-const CACHE = 'solistation-v1';
+//
+// Bump CACHE whenever offline-served files change: the offline fallback serves
+// the first copy it cached, so a stale entry would otherwise outlive the deploy
+// it was written for. The activate handler deletes every other cache.
+const CACHE = 'solistation-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 

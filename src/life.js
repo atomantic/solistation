@@ -124,6 +124,13 @@ export function buildInteractiveHolo(podHoloGroup, r) {
       modes[activeIndex].visible = true;
       return NAMES[activeIndex];
     },
+    reset() {
+      if (activeIndex === 0) return NAMES[0];
+      modes[activeIndex].visible = false;
+      activeIndex = 0;
+      modes[0].visible = true;
+      return NAMES[0];
+    },
     update(t) {
       if (activeIndex === 1 && mode1.userData.shipDot) {
         const a = t * 1.4;
@@ -517,6 +524,22 @@ export class LivingWorld {
     this.miningActive = !this.miningActive;
     this.miningRig.laser.visible = this.miningActive;
     return this.miningActive;
+  }
+
+  // Full reset for a fresh expedition: extractor stands down, coffee washed away,
+  // transient beams and mist retire, drones despawn their greeting poses.
+  reset() {
+    this.miningActive = false;
+    this.miningRig.laser.visible = false;
+    this.miningRig.phase = 0;
+    this.coffeeMug.visible = false;
+    this.assayTimer = 0;
+    this.assayBeam.visible = false;
+    this.bioscanTimer = 0;
+    this.bioscanBeam.visible = false;
+    this.mistTimer = 0;
+    for (const d of this.drones) d.greetT = 0;
+    this.podHolo.reset();
   }
 
   spawnCoffee() {

@@ -71,6 +71,7 @@ the on-screen hints switch to controller labels while you use it.
 | RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
 | RT / LT | Hurry | Boost | Climb / descend | Up / down |
 | View | Field Survey Codex | Codex | Codex | Codex |
+| Guide | Mission Help | Mission Help | Mission Help | Mission Help |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
 | Menu | Pause | Pause | Pause | Pause |
 
@@ -206,7 +207,10 @@ tap or key press and suspends when the tab is hidden or muted.
   each cluster marked by a radar pulse answers with a struck-lattice ping
   pitched to its species.
 - **Events**: scan, chime, drone, coffee, bioscan, radar and relay cues, a
-  docking-autopilot chime, and a fanfare for survey milestones.
+  docking-autopilot chime, a fanfare for survey milestones, a rising whoosh for
+  the Pod/Concourse transit pads, a falling swipe for fast travel from the panel
+  and mission guides, and distinct cues for the Pod holo projector, the
+  Wardroom galley printer and the Hydroponics mist sprayers.
 - **Music**: a toggleable generative pentatonic synth pad. While the
   *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set
   on a slower breathing rhythm.

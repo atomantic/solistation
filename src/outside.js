@@ -298,7 +298,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (x > -78 && x < 46 && z > -50 && z < 34) continue;
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue;
     const rad = r.range(1.2, 4.5);
-    let bg = new THREE.IcosahedronGeometry(rad, 1).toNonIndexed();
+    // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
+    // so a three.js change to indexed primitives can't silently duplicate geometry.
+    let bg = new THREE.IcosahedronGeometry(rad, 1);
+    if (bg.index) bg = bg.toNonIndexed();
     const bp = bg.attributes.position;
     for (let k = 0; k < bp.count; k++) { const f = 1 + (noise2(bp.getX(k) + i, bp.getZ(k) * 1.3) - 0.5) * 0.6; bp.setXYZ(k, bp.getX(k) * f, bp.getY(k) * f * 0.7, bp.getZ(k) * f); }
     bg.computeVertexNormals();
