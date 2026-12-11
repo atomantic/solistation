@@ -4,10 +4,10 @@ import { ORBIT, DECK } from './starship.js';
 import { ROOM } from './room.js';
 
 // =============================================================================
-// 1. HARMONIC GRAV-ORB TOY & FLOATING HOLO-HOOPS (Kestrel Bay & Shearwater Concourse)
+// 1. HARMONIC GRAV-ORB TOY & FLOATING HOLO-HOOPS (Kestrel Bay, Shearwater Concourse & Mining Camp 04)
 // =============================================================================
 export class GravOrbSystem {
-  constructor(scene, starshipInterior, { mats, onBounce = () => {}, onScore = () => {} } = {}) {
+  constructor(scene, starshipInterior, { mats, onBounce = () => {}, onScore = () => {}, camp = null, groundHeight = null } = {}) {
     this.onBounce = onBounce;
     this.onScore = onScore;
     this.orbs = [];
@@ -37,6 +37,24 @@ export class GravOrbSystem {
         color: 0xffa6e6,
       },
     ];
+
+    // Mining Camp 04: a third low-G Striker on the clear apron just west of the
+    // deep-core rig — kept clear of every camp blocker and the dome, so the orb
+    // can bounce inside the box without clipping through the camp's equipment.
+    if (camp && typeof groundHeight === 'function') {
+      const gy = groundHeight(camp.x, camp.z);
+      specs.push({
+        id: 'orb-camp',
+        realm: 'surface',
+        parent: scene,
+        zone: 'camp',
+        home: new THREE.Vector3(camp.x - 6.6, gy + 0.55, camp.z - 5.2),
+        bounds: { x0: camp.x - 9.2, x1: camp.x - 3.5, z0: camp.z - 9.2, z1: camp.z - 2.5, y0: gy + 0.32, y1: gy + 3.4 },
+        hoop: new THREE.Vector3(camp.x - 8.4, gy + 2.35, camp.z - 7.6),
+        hoopRotY: Math.PI * 0.4,
+        color: 0xffd27a,
+      });
+    }
 
     const orbGeo = new THREE.IcosahedronGeometry(0.32, 1);
     const wireMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.45 });

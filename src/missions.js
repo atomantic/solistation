@@ -108,9 +108,9 @@ export const CHAPTERS = [
         label: 'Score a Grav-Orb hoop OR finish a Rover Circuit lap',
         check: (c) => c.milestones.has('orb') || c.milestones.has('circuit'),
         guide: {
-          where: 'Kestrel Observation Bay (Grav-Orb) OR Outdoor Apron (Rover Circuit)',
+          where: 'Kestrel Observation Bay, Mining Camp 04 or Shearwater Concourse (Grav-Orb) OR Outdoor Apron (Rover Circuit)',
           steps: [
-            'Option A (Fastest — Grav-Orb): In Kestrel Observation Bay (or Shearwater Concourse), aim at the glowing floating Grav-Orb and press E to kick it through the floating holographic hoop.',
+            'Option A (Fastest — Grav-Orb): In Kestrel Observation Bay (or Shearwater Concourse, or Mining Camp 04), aim at the glowing floating Grav-Orb and press E to kick it through the floating holographic hoop.',
             'Option B (Rover Circuit): Outside on the apron, walk up to the Rover and press E to drive it through the golden Start Gate and all 5 glowing checkpoint arches.',
           ],
           waypoint: 'rover',
