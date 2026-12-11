@@ -1109,6 +1109,11 @@ export class UI {
             <p>Fly the Ibis-7 through the asteroid belt and slip within range of the five drifting holographic shards, one per Serath crystal species. Each recovery plays its species hum as a bright bell strike and is logged here — sweep all five for the Echo Hunter milestone.</p>
           </div>
           <div class="codex-item found">
+            <div class="codex-item-title">STARCATCH — SHOOTING STARS</div>
+            <div class="codex-item-sub">CAUGHT: ${Math.min(codex.starCatches?.size ?? 0, 3)}/3${codex.milestones?.has('skywatch') ? ' · SKYWATCHER ✦' : ''}</div>
+            <p>Watch the sky for shooting stars streaking across it, aim the reticle at the comet's glowing head, and press <b>G</b> to catch it: a rising glass arpeggio, a persistent constellation etched along its path, and a counter here. Catch three comets for the Skywatcher milestone.</p>
+          </div>
+          <div class="codex-item found">
             <div class="codex-item-title">CRYSTAL HARMONIC SYNTH</div>
             <div class="codex-item-sub">STATUS: ${codex.synthCalibrated ? '✓ CALIBRATED' : 'UNCALIBRATED'}</div>
             <p>Press H anywhere (or visit Survey Lab) to jam on Serath’s 5 crystal frequencies and lock the 4-round harmonic signal.</p>

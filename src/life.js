@@ -249,8 +249,10 @@ export function buildCosmicSky(skyRig, r) {
   let meteorState = { timer: 4, active: false, age: 0, dur: 1.1, start: new THREE.Vector3(), dir: new THREE.Vector3() };
 
   // The single meteor-firing path, used both by the natural timer and by the
-  // debug hook — so the cue fires identically in every case.
+  // debug hook — so the cue fires identically in every case. It also records
+  // the path the meteor is travelling, which is what a catch etches.
   let boundOnMeteor = null;
+  const meteorPath = { start: new THREE.Vector3(), dir: new THREE.Vector3(), dur: 1.1, valid: false };
   const fireMeteor = (onMeteor) => {
     meteorState.active = true;
     meteorState.age = 0;
@@ -260,7 +262,62 @@ export function buildCosmicSky(skyRig, r) {
     const rad = 760;
     meteorState.start.set(Math.cos(az) * Math.cos(el) * rad, Math.sin(el) * rad, Math.sin(az) * Math.cos(el) * rad);
     meteorState.dir.set(-Math.sin(az) * 260, -90 - Math.random() * 70, Math.cos(az) * 260);
+    meteorPath.start.copy(meteorState.start);
+    meteorPath.dir.copy(meteorState.dir);
+    meteorPath.dur = meteorState.dur;
+    meteorPath.valid = true;
     onMeteor?.();
+  };
+
+  // ── Starcatch etches: a caught comet leaves a constellation along its path —
+  // five camera-facing soft-glow halos joined by a thin line, additive and
+  // slowly fading, held for ~a minute. Capped so a runaway catch cannot fill the sky.
+  const ETCH_MAX = 6;
+  const ETCH_DUR = 60;
+  const etches = [];
+  let etchMoteTex = null;
+
+  const disposeEtch = (e) => {
+    skyRig.remove(e.group);
+    e.lineGeo.dispose();
+    e.glowMat.dispose();
+    e.lineMat.dispose();
+  };
+
+  const clearEtches = () => {
+    for (const e of etches) disposeEtch(e);
+    etches.length = 0;
+  };
+
+  const etchFromMeteor = () => {
+    if (!meteorPath.valid) return null;
+    // The caught comet is over as a live streak: collapse it into the etch.
+    meteorState.active = false;
+    meteorState.timer = 6 + Math.random() * 11;
+    meteorMat.opacity = 0;
+    if (!etchMoteTex) etchMoteTex = moteTexture();
+    const { start, dir, dur } = meteorPath;
+    const group = new THREE.Group();
+    const glowMat = new THREE.SpriteMaterial({ map: etchMoteTex, color: 0xe8f6ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const pts = [];
+    for (let i = 0; i <= 4; i++) {
+      const u = i / 4;
+      const p = new THREE.Vector3().copy(start).addScaledVector(dir, u * dur);
+      pts.push(p);
+      const halo = new THREE.Sprite(glowMat);
+      halo.position.copy(p);
+      halo.scale.setScalar(34);
+      group.add(halo);
+    }
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    const line = new THREE.Line(lineGeo, lineMat);
+    group.add(line);
+    group.traverse((o) => { o.layers.set(1); o.frustumCulled = false; o.renderOrder = -1; });
+    skyRig.add(group);
+    etches.push({ group, glowMat, lineMat, lineGeo, age: 0, dur: ETCH_DUR });
+    if (etches.length > ETCH_MAX) disposeEtch(etches.shift());
+    return group;
   };
 
   return {
@@ -270,6 +327,27 @@ export function buildCosmicSky(skyRig, r) {
       const cb = opts.onMeteor ?? boundOnMeteor;
       fireMeteor(cb);
     },
+    // Whether a live shooting star is currently streaking across the sky.
+    meteorActive() {
+      return meteorState.active;
+    },
+    // World-space position of the live meteor's head — computed from the
+    // stored path, so it is accurate even before the first frame tick places
+    // the mesh (a vacuous aim is worse than none).
+    meteorHead(out) {
+      const u = meteorState.dur > 0 ? Math.min(1, meteorState.age / meteorState.dur) : 0;
+      const local = out.copy(meteorState.start).addScaledVector(meteorState.dir, u);
+      skyRig.updateWorldMatrix(true, false);
+      return skyRig.localToWorld(local);
+    },
+    // Collapse the live meteor into a persistent etch and return it (or null).
+    etchFromMeteor,
+    // Count of live etches (for reset verification).
+    etchCount() {
+      return etches.length;
+    },
+    // Tear down every etch (fresh expedition).
+    clearEtches,
     update(dt, t, spaceMix, sunHeight, opts = {}) {
       if (opts.onMeteor) boundOnMeteor = opts.onMeteor;
       clouds.rotation.y = t * 0.004;
@@ -277,6 +355,17 @@ export function buildCosmicSky(skyRig, r) {
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
       moonMat.uniforms.uAlpha.value = lerp(0.95, 0.72, sunHeight);
       surfaceVista.visible = spaceMix < 0.98;
+
+      // Fade etched constellations, then retire them
+      for (let i = etches.length - 1; i >= 0; i--) {
+        const e = etches[i];
+        e.age += dt;
+        const u = e.age / e.dur;
+        if (u >= 1) { disposeEtch(e); etches.splice(i, 1); continue; }
+        const opacity = 1 - u;
+        e.glowMat.opacity = 0.95 * opacity;
+        e.lineMat.opacity = 0.55 * opacity;
+      }
 
       // Occasional shooting star (especially magical in twilight or orbit)
       if (!meteorState.active) {
@@ -553,6 +642,7 @@ export class LivingWorld {
     this.mistTimer = 0;
     for (const d of this.drones) d.greetT = 0;
     this.podHolo.reset();
+    this.cosmicSky.clearEtches();
   }
 
   spawnCoffee() {

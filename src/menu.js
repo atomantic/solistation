@@ -10,6 +10,7 @@ const CONTROL_ROWS = [
   ['Interact · scan · rover', 'E', 'X'],
   ['Pilot seat · dock', 'F', 'Y'],
   ['Radar pulse', 'Q', 'LB'],
+  ['Starcatch (reticle on comet head)', 'G', '—'],
   ['Lights · transit pad', 'L · T', 'RB'],
   ['Field Survey Codex', 'Tab', 'View'],
   ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓'],
