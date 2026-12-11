@@ -1173,7 +1173,7 @@ function registerWorldInteractables() {
     },
   });
 
-  // 18. Playable Harmonic Grav-Orbs (Kestrel Bay & Shearwater Concourse)
+  // 18. Playable Harmonic Grav-Orbs (Kestrel Bay, Shearwater Concourse & Mining Camp 04)
   for (const orb of orbs.orbs) {
     interactables.add({
       id: orb.id,
@@ -1378,6 +1378,9 @@ async function build() {
   life = new LivingWorld(scene, { mats, outside, pod, starship, skyRig: outside.skyRig, rng: rng(8080) });
   orbs = new GravOrbSystem(scene, starship.interior, {
     mats,
+    // Mining Camp 04's clear apron region — an extra Striker toy outside the station.
+    camp: { x: outside.camp.x, y: outside.camp.y, z: outside.camp.z },
+    groundHeight,
     onBounce: (o, vol) => sound?.play('orbBounce', { at: o.worldPos, gain: 0.55 * vol, pitch: 0.9 + Math.random() * 0.25 }),
     onScore: (orb, streak) => {
       const res = codex.recordOrbGoal(streak);

@@ -140,10 +140,13 @@ Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
 gates, expedition milestones, and pinnable compass waypoints.
 
-The **Grav-Orb** toy in Kestrel Bay and the Shearwater Concourse scores goals
-through the floating hoop. Consecutive goals without the orb ever settling build
-a streak: the goal toast and the Codex **Toys** tab track `BEST STREAK`
-alongside `BEST SCORE`, and the streak resets once the orb is still for a moment.
+The **Grav-Orb** toy in Kestrel Bay, the Shearwater Concourse and Mining Camp 04
+scores goals through the floating hoop. Consecutive goals without the orb ever
+settling build a streak: the goal toast and the Codex **Toys** tab track
+`BEST STREAK` alongside `BEST SCORE`, and the streak resets once the orb is
+still for a moment. In Mining Camp 04 the orb bounces across a small cleared
+apron by the deep-core rig — each Striker is its own toy, and every goal scores
+the same codex counter.
 
 The **Rover Circuit** is a five-gate time trial around the Serath apron. Board
 the rover, cross the yellow Start/Finish gate and follow the cyan gates in

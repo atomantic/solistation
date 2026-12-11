@@ -654,6 +654,29 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       verify: () => (life.miningActive && codex.milestones.has('mining')) || 'mining rig did not activate',
     });
 
+    // Mining Camp 04 Grav-Orb toy (launch + hoop goal — the same Striker test the
+    // bay and concourse orbs get, against the camp's own clear apron bounds)
+    const campOrb = orbs?.orbs.find((o) => o.id === 'orb-camp');
+    if (campOrb) {
+      orbs.resetOrb('orb-camp');
+      simStep(0.05);
+      await interactWith('orb-camp', { verify: () => campOrb.vel.length() > 3 || 'camp orb did not launch' });
+      // Aim a clean shot into the floating holo-hoop to verify goal scoring
+      campOrb.group.position.copy(campOrb.hoop).add(new THREE.Vector3(0.4, 0, 0.4));
+      campOrb.vel.set(-4.5, 0.6, -4.5);
+      for (let i = 0; i < 8; i++) simStep(0.03);
+      record('Toy: Camp Grav-Orb scores through holo-hoop', codex.orbBest >= 1 && codex.milestones.has('orb'), `best=${codex.orbBest}`);
+      // The camp hoop must clear the camp equipment and sit above the terrain
+      record(
+        'Toy: Camp Grav-Orb hoop sits clear of the rig and above the ground',
+        Math.hypot(campOrb.hoop.x - outside.camp.x, campOrb.hoop.z - outside.camp.z) > 3.2 && campOrb.hoop.y > outside.camp.y + 0.5 && campOrb.hoop.y - outside.camp.y < 3.4,
+        `hoop at (${campOrb.hoop.x.toFixed(1)}, ${campOrb.hoop.y.toFixed(1)}, ${campOrb.hoop.z.toFixed(1)}) target camp (${outside.camp.x.toFixed(1)}, ${outside.camp.z.toFixed(1)})`,
+      );
+      // Re-home the orb so the return walk and the pristine-reset assertion see it still.
+      orbs.resetOrb('orb-camp');
+      simStep(0.05);
+    }
+
     // Scan 3 distinct Serath crystal species & trigger Radar Pulse (completes Chapter 2!)
     triggerRadarPulse();
     record('Scanner: Radar pulse triggered on Serath', Boolean(interactables.pulse), 'pulse active');
