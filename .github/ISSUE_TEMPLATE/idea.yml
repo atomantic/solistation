@@ -1,0 +1,15 @@
+name: Idea
+description: Suggest something new to see or do in the world.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What would a player do or see? Small, concrete ideas are easiest to pick up.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it would make the world better

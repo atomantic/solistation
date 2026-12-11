@@ -1,0 +1,116 @@
+# Development
+
+SoliStation is plain ES modules and three.js with no build step and no
+dependencies. Edit a file, reload the page.
+
+## Running locally
+
+```bash
+npm run dev          # http://localhost:5173 (set PORT to change it)
+```
+
+The page must be served over HTTP, not opened from `file://`, because it uses
+ES modules. Any static server works (`npx serve .`, `python3 -m http.server`).
+To run it under [PM2](https://pm2.keymetrics.io/), `pm2 start
+ecosystem.config.cjs` serves it on port 5573.
+
+three.js 0.170 is vendored in `vendor/three/` and resolved through an import
+map in `index.html`, so nothing is fetched from a CDN. Once the page has loaded
+over HTTPS or from localhost, `sw.js` (a network-first service worker) keeps a
+copy of every file so the game works offline and can be installed as an app.
+
+## Checks and tests
+
+```bash
+npm run check        # syntax check of every module
+npm test             # full playthrough in headless Chrome
+npm run test:headed  # the same run in a visible window
+```
+
+
+`npm test` plays the whole game end to end with real movement and collisions:
+every zone on the surface and on both decks of the *Shearwater*, every
+interactable, the rover, the flight to orbit and docking, the spacewalk (hull
+collision, tether and all five sensor nodes) and the campaign finale. It needs
+a local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual.
+
+GitHub Actions runs `npm run check` and `npm test` on every push to `main` and
+on every pull request. On slow, software-rendered machines raise the runner's
+time budgets:
+
+| Variable | Default | Bounds |
+| --- | --- | --- |
+| `SPEEDRUN_START_MS` | 30000 | Chrome starting its DevTools endpoint |
+| `SPEEDRUN_LOAD_MS` | 120000 | the scene loading |
+| `SPEEDRUN_TIMEOUT_MS` | 60000 | the in-world run |
+
+```bash
+SPEEDRUN_START_MS=60000 SPEEDRUN_LOAD_MS=180000 SPEEDRUN_TIMEOUT_MS=600000 npm test
+```
+
+## Diagnostics
+
+URL parameters that help when testing or debugging:
+
+| Parameter | Effect |
+| --- | --- |
+| `?debug=1` | exposes runtime handles on `window.__lilac`; skips the title screen and service worker |
+| `?title=1` / `?title=0` | forces the title screen on or off |
+| `?autoquality=0` | turns off automatic render-scale step-down |
+| `?renderscale=0.5` | renders fewer pixels |
+| `?nosw=1` | skips the service worker |
+| `?speedrun=1` | runs the automated playthrough in the page with a live checklist |
+| `?stocktoon=1` | uses unmodified three.js toon shading |
+| `?nomsaa=1` | turns off multisampling |
+| `?depth=24` | adds a stencil buffer |
+| `?near=0.5` | overrides the camera near plane |
+
+## Project layout
+
+```
+index.html        page shell, import map, HUD, panel & codex markup
+styles.css        UI, compass, reticle, codex & photo-mode styling
+serve.js          zero-dependency static dev server
+src/main.js       bootstraps renderer, builds world, runs loop & interactions
+src/builder.js    toon material factory (halftone shader) and geometry merger
+src/materials.js  violet & starship toon/emissive palette
+src/textures.js   procedural canvas textures: speckle, decals, emblem, motes
+src/screens.js    throttled live canvas displays, nameplates & deck directories
+src/codex.js      Field Survey Codex, original lore, milestones & persistence
+src/interact.js   analytical gaze targeting, 3D radar pulse & scan beams
+src/life.js       autonomous drones, 4-mode holo, mining rig, cosmic sky, gates
+src/greebles.js   wall dressing generator: plates, screens, pipes, vents, pads
+src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubbers
+src/room.js       observation bay, mood lighting, hallway door, airlock & ramp
+src/hallway.js    west corridor and archway into the observation pod
+src/annex.js      round observation pod: wraparound windows, holo table, pad
+src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
+src/rover.js      six-wheel surface rover with spinning wheels & headlights
+src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
+src/outside.js    terrain, mesas, road, mining camp, crystals, twilight sky rig
+src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
+src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
+src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
+src/controls.js   walking, seated view, vehicle modes, storey-aware collision
+src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
+src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, synth pad
+src/menu.js       title screen and pause menu
+src/gamepad.js    controller input, mapped onto the keyboard bindings
+src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
+src/missions.js   Operation Harmonic Dawn campaign chapters and ranks
+src/toys.js       grav-orbs, rover circuit, crystal synth, aurora finale
+src/speedrun.js   in-page automated playthrough used by the test runner
+src/util.js       seeded RNG and value noise
+sw.js             network-first service worker for offline play
+vendor/three/     bundled three.js 0.170 (MIT)
+```
+
+## Conventions
+
+- Everything is generated in code: geometry, textures, lighting and audio.
+  Please don't add binary assets (models, images, sound files) to the game.
+- Keep it dependency-free: no bundler, no npm runtime packages.
+- New interactables should be reachable by the speedrun in `src/speedrun.js`
+  so `npm test` keeps covering the whole world.
+- CI renders on a software GPU about ten times slower than a laptop, so never
+  bound a test wait by wall-clock time; bound it by simulation steps instead.

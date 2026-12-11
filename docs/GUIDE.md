@@ -1,0 +1,200 @@
+# Player guide
+
+Everything you can do in SoliStation, how to control it, and where to find it.
+For a short overview see the [README](../README.md).
+
+- [Controls](#controls)
+- [Title screen and saved progress](#title-screen-and-saved-progress)
+- [Gamepad](#gamepad)
+- [Spacewalk](#spacewalk)
+- [Flying and orbital docking](#flying-and-orbital-docking)
+- [Interactive world and Field Survey Codex](#interactive-world-and-field-survey-codex)
+- [The Shearwater](#the-shearwater)
+- [Panel](#panel)
+- [Sound](#sound)
+
+## Controls
+
+| Input | On foot | Rover | Shuttle | Spacewalk |
+| --- | --- | --- | --- | --- |
+| W / S | Walk (or stand up when seated) | Drive / reverse | Thrust forward / back | Thrust forward / back |
+| A / D | Strafe | Steer | Turn | Strafe |
+| Mouse or drag | Look | Orbit the camera | Pitch and turn | Look |
+| Space | Jump | | Lift off / undock, then climb | Go up |
+| Shift | Hurry | Boost | Descend | Go down |
+| E | Interact with targeted object, scan crystals, greet drones, sit in command chair, or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
+| Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse | Ping nearest node |
+| F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked | Return to the airlock |
+| L | | Toggle volumetric headlights | Toggle nose searchlight | Toggle helmet lamp |
+| T | Transit between the pod and the *Shearwater* (on a pad) | | | |
+| O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
+| V | | | Toggle cockpit and chase view | |
+| Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
+| P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
+| M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
+| I / R | Panel / back to the bay | | | |
+| Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
+| Left thumb (touch) | Walk | Drive / steer | Thrust / turn | Thrust |
+| Right thumb (touch) | Look | Orbit the camera | Pitch and turn | Look |
+| JUMP / DOWN (touch) | Jump | Get out | Lift off / climb / descend | Up / down |
+| PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
+| HURRY (touch) | Toggle hurry | | | |
+| LAMP (touch) | | | | Toggle helmet lamp |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+
+Click the scene to capture the mouse; Esc releases it and opens the pause menu,
+which also lists every control. If the browser refuses pointer lock, hold and
+drag to look.
+
+## Title screen and saved progress
+
+The game opens on a title screen drifting through the observation bay. Codex
+progress and the spot where you were last standing are saved in the browser, so
+**Continue expedition** puts you back where you left off, on the surface or
+aboard the *Shearwater*. **New expedition** wipes progress after a confirmation.
+
+## Gamepad
+
+Any standard-mapping controller works as soon as you press a button on it, and
+the on-screen hints switch to controller labels while you use it.
+
+| Gamepad | On foot | Rover | Shuttle | Spacewalk |
+| --- | --- | --- | --- | --- |
+| Left stick | Walk | Drive / steer | Thrust / turn | Thrust |
+| Right stick | Look | Orbit the camera | Pitch and turn | Look |
+| A | Jump | | Lift off / climb | Up |
+| X | Interact / enter rover | Scan or get out | Download telemetry | Recalibrate node |
+| Y | Take the pilot seat | | Dock / leave seat | Return to the airlock |
+| LB | Radar pulse | Ground radar pulse | Orbital pulse | Ping nearest node |
+| RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
+| RT / LT | Hurry | Boost | Climb / descend | Up / down |
+| View | Field Survey Codex | Codex | Codex | Codex |
+| D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
+| Menu | Pause | Pause | Pause | Pause |
+
+In menus the D-pad or left stick moves the highlight, A selects and B backs out.
+
+## Spacewalk
+
+On Deck 02 of the *Shearwater*, walk into **Life Support & EVA** and use the
+airlock hatch (**E**) to suit up and float out on a 120 m tether. The thruster
+pack follows your view: **W / S** thrust forward and back, **A / D** strafe,
+**Space / Shift** go up and down, and the suit slows itself when you let go. The
+hull is solid. Five amber sensor nodes sit around the ship (dorsal spine, bow,
+port flank, keel and the engineering block); fly up to each and press **E** to
+recalibrate it. **Q** pings the nearest one you have not done, **L** toggles the
+helmet lamp (a volumetric searchlight plus a warm work light that follows
+your view, and a **LAMP** button on touch screens), and **F** returns you to
+the airlock from anywhere. Aligning all five earns the *Hull Whisperer* milestone and completes the Deck 02
+spacewalk objective in Chapter 4 of the Operation Harmonic Dawn campaign
+(*Heart of the Shearwater*).
+
+## Flying and orbital docking
+
+Take off from Kestrel Pad with **Space**. Above 300 m the sky fades to stars,
+gravity lets go, and the asteroid belt begins — follow the six glowing **Orbital
+Telemetry Gates** for a velocity boost up through the belt and fly past derelict
+relay **KSO-R4** (`E` to recover its black-box archive).
+
+Keep climbing past 2000 m as the surface smoothly gives way to Serath in orbit
+and the *Shearwater* (KSO-1) looms ahead with solid hull collisions. Approach
+its illuminated Starboard Orbital Flight Deck below 34 m/s until the HUD reads
+`[F] DOCK READY`, then press **F** to hand over to the docking autopilot. Once
+docked, press **F** to leave the seat and walk straight across the Flight Deck
+into Deck 02. Press **Space** in the cockpit to undock and fly back down to
+Serath.
+
+## Interactive world and Field Survey Codex
+
+Aim the center reticle at objects across both realms and press **E**:
+
+- **Kestrel Outpost**: cycle station lighting moods (*Standard*, *Amber Survey*,
+  *Night Shift*) at the bay command console; inspect the sealed bulkhead hatch;
+  cycle four animated 3D projections on the Observation Pod holo table; greet
+  patrolling helper drones **PIP-1** (bay) and **TERN-2** (apron).
+- **Serath Surface & Mining Camp 04**: press **Q** to fire a 3D ground radar
+  pulse marking up to six nearby unscanned crystal formations; scan clusters to
+  catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
+  deep-core laser extractor and ore conveyor; enjoy Serath's planetary ring,
+  companion moon, drifting clouds, shooting stars, and twilight bioluminescence
+  via **Living sky cycle** or the Sun height slider.
+- **The Shearwater**: greet **GULL-3** along the spine; take the **Bridge
+  Command Chair**; pulse the bridge astrogation plot; brew steaming *Serath
+  Roast* or print rations in the Wardroom; run harmonic crystal assays in the
+  Survey Lab; activate the Medbay bioscan curtain; read four original crew logs
+  in Cabins 1–4; modulate the two-storey **Harmonic Drive Core** (*Standby*,
+  *Cruise*, *Overdrive*) in Engineering; trigger **Botanical Mist** in
+  Hydroponics; and cycle the EVA airlock for a tethered spacewalk around the hull.
+
+Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
+Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
+gates, expedition milestones, and pinnable compass waypoints.
+
+## The Shearwater
+
+In orbit above Kestrel Outpost, the *Shearwater* (KSO-1) spans **Deck 01** and
+**Deck 02**, connected by a walkable switchback stairwell and furnished with
+live diegetic displays (throttled to <= 4 canvas redraws/sec total, only for
+visible zones), doorway nameplates, and "you are here" deck directories:
+
+- **Deck 01 — Habitation & Bridge**:
+  - **Arrival Concourse**: transit pad, emblem plaque, benches, Serath viewport,
+    and an armored aft observation window overlooking the two-storey Drive Core.
+  - **Main Spine**: central corridor with live Deck Directory and automatic
+    doors.
+  - **Bridge**: interactive command chair, live orbital plot, live Ibis-7
+    telemetry console, animated astrogation table, and wraparound canopy.
+  - **Wardroom & Galley**, **Survey Lab**, **Medbay**, **Crew Quarters** (four
+    cabins with personal crew logs), and **Stairwell Head**.
+- **Deck 02 — Engineering & Hangar**:
+  - **Engineering**: two-storey animated **Harmonic Drive Core** with
+    counter-rotating gyro rings, coolant manifolds, and interactive Core Control
+    Console.
+  - **Hangar Prep Bay & Starboard Orbital Flight Deck**: overhead gantry crane,
+    live shuttle ops displays, atmospheric containment barrier, and full landing
+    cradle where the Ibis-7 physically docks and disembarks.
+  - **Cargo Hold**: stenciled crystal-ore crate racks, cargo lift, and live ore
+    manifest.
+  - **Hydroponics**: tiered UV-lit violet/emerald grow racks, Serath viewport,
+    live grow-cycle screen, and animated botanical mist.
+  - **Life Support & EVA**: scrubber towers, hanging EVA pressure suits, and
+    vacuum airlock hatch.
+
+A fixed pool of 6 point lights smoothly re-targets as you move between zones,
+and per-zone culling renders only your current compartment and its immediate
+neighbours.
+
+## Panel
+
+- **Explore**: View mode (*Walk*, *Cinematic drift*, *Window gaze*), Station
+  mood, **Living sky cycle**, Sun height, Walking pace, Exposure, Transit to
+  Shearwater, Outside view, Fly Ibis-7, Drive rover, Field Survey Codex, Back to
+  the bay.
+- **Fast Travel**: direct jumps to Outpost Hallway, Observation Pod, Ibis-7,
+  Mining Camp 04, Shearwater Bridge, Drive Core, Hydroponics, and Flight Deck.
+- **Style**: outline strength, line weight, toon steps, halftone amount, glow
+  (bloom around lamps, screens, holograms, crystals and the sun), vignette, grain.
+- **Controls**: look sensitivity, invert vertical look, head bob.
+- **Sound**: master volume, **Ambient synth** toggle, and mute (**M**).
+- **Advanced**: field of view, render scale, FPS/draw-call readout, Reset all &
+  codex.
+
+Settings and Codex progress persist in `localStorage` per browser.
+
+## Sound
+
+All audio is synthesized in the browser with the Web Audio API
+(`src/audio.js`); there are no sound files. It starts after the first click,
+tap or key press and suspends when the tab is hidden or muted.
+
+- **Spaces**: room tone and a convolution reverb sized to each compartment,
+  Serath wind on the surface, a quiet suit-interior ambience on a spacewalk,
+  and the harmonic drone of the Drive Core in Engineering.
+- **Movement**: surface-specific footsteps, rover motor, shuttle thrusters,
+  the EVA thruster pack, and 3D-panned doors.
+- **Crystals**: the nearest cluster hums in 3D (brighter until scanned), and
+  each cluster marked by a radar pulse answers with a struck-lattice ping
+  pitched to its species.
+- **Events**: scan, chime, drone, coffee, bioscan, radar and relay cues, a
+  docking-autopilot chime, and a fanfare for survey milestones.
+- **Music**: a toggleable generative pentatonic synth pad.

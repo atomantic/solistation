@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in the world is broken or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Begin a new expedition
+        2. Walk to ...
+        3. Press E on ...
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and operating system
+      placeholder: e.g. Chrome 131 on macOS 15
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input device
+      options: [Keyboard and mouse, Gamepad, Touch]
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors, screenshots or clips
+      description: Anything from the browser's developer console helps a lot.
