@@ -82,6 +82,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     outside, space, interactables, life, codex, ui,
     missions, orbs, circuit, finale, synth, eva,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
+    capturePhoto, getPhotoCount,
     setRealm, tickWorld, isFading,
   } = ctx;
 
@@ -585,6 +586,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } finally {
         if (pristine) delete sound.play;
       }
+
+      // Audio: the photo-capture shutter cue must fire without throwing.
+      try {
+        sound?.unlock?.();
+        sound?.play?.('shutter', { gain: 0.9 });
+        record('Audio: photo shutter cue never throws', true);
+      } catch (err) {
+        record('Audio: photo shutter cue never throws', false, String(err?.message || err));
+      }
     } catch (err) {
       record('Audio: crystal resonance hum never throws', false, String(err?.message || err));
     }
@@ -1065,6 +1075,23 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     simStep(0.2);
     const outdoorClashes = hudOverlapCheck();
     record('UI: zero HUD overlaps outdoors with Compass', outdoorClashes.length === 0, outdoorClashes.length ? outdoorClashes.join(', ') : 'clean layout');
+
+    // Photo Mode: Enter captures the current view as a PNG (downloaded on real
+    // devices, returned as a data URL so the run can verify the pipeline).
+    if (typeof capturePhoto === 'function' && getPhotoCount) {
+      ui.togglePhotoMode(true);
+      await nextFrame();
+      const photosBefore = getPhotoCount();
+      const captured = capturePhoto({ download: false });
+      const photosAfter = getPhotoCount();
+      ui.togglePhotoMode(false);
+      await nextFrame();
+      record(
+        'Photo Mode: Enter captures a PNG snapshot of the current view',
+        typeof captured === 'string' && captured.startsWith('data:image/png') && captured.length > 200 && photosAfter === photosBefore + 1 && ui.photoMode === false,
+        `photos=${photosBefore}->${photosAfter}`,
+      );
+    }
 
     // =========================================================================
     // 5. FAST TRAVEL COVERAGE

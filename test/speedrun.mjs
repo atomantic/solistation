@@ -286,7 +286,16 @@ async function main() {
         l.triggerHarmonicDawn({ showModal: true });
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       })()`);
-      console.log(`Saved 5 UI verification screenshots to ${SCREENSHOT_DIR}`);
+      // 6. Photo Mode capture strip over the bay (new Photo Capture feature)
+      await snap('06-photo-capture.png', `(async () => {
+        const l = window.__lilac;
+        l.ui.toggleCodex(false); l.ui.toggleSynth(false); l.ui.toggleFinale(false);
+        l.goTo('bay');
+        await new Promise(r => setTimeout(r, 1200));
+        l.ui.togglePhotoMode(true);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      })()`);
+      console.log(`Saved 6 UI verification screenshots to ${SCREENSHOT_DIR}`);
     }
 
     await cleanup();

@@ -143,6 +143,11 @@ export class UI {
 
     this.isCoarse = matchMedia('(pointer: coarse)').matches;
     this.photoMode = false;
+    this.photoCount = this.$('photoCount');
+    this.photoCaptureStrip = this.$('photoCapture');
+    if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', 'true');
+    const captureBtnInit = this.$('photoCaptureBtn');
+    if (captureBtnInit) captureBtnInit.tabIndex = -1;
     this._toastQueue = [];
     this._toastActive = false;
     this._synthRef = null;
@@ -196,6 +201,11 @@ export class UI {
     bindClick('openCodexPanel', () => { this.togglePanel(false); this.toggleCodex(true); });
     bindClick('codexClose', () => this.toggleCodex(false));
     bindClick('photoBtn', () => this.togglePhotoMode());
+    const photoCaptureBtn = this.$('photoCaptureBtn');
+    photoCaptureBtn?.addEventListener('click', () => {
+      this.handlers.onCapture?.();
+      photoCaptureBtn.blur();
+    });
     this.codexModal?.addEventListener('click', (e) => {
       if (e.target === this.codexModal) this.toggleCodex(false);
     });
@@ -321,6 +331,14 @@ export class UI {
       }
       if (e.code === 'KeyJ' && !e.repeat) {
         this.toggleMissionCard();
+        return;
+      }
+      if (e.code === 'Enter' && this.photoMode && !e.repeat) {
+        // Let a dedicated (tab-focused) capture button handle Enter itself;
+        // everywhere else capture through the handler exactly once.
+        if (e.target && e.target.id === 'photoCaptureBtn') return;
+        e.preventDefault();
+        this.handlers.onCapture?.();
         return;
       }
       if (e.code === 'KeyP' && !e.repeat) {
@@ -888,7 +906,16 @@ export class UI {
   togglePhotoMode(force) {
     this.photoMode = force ?? !this.photoMode;
     document.body.classList.toggle('photo-mode', this.photoMode);
-    if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · press P to restore interface', 'cyan');
+    if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', String(!this.photoMode));
+    const captureBtn = this.$('photoCaptureBtn');
+    if (captureBtn) captureBtn.tabIndex = this.photoMode ? 0 : -1;
+    if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · Enter captures · press P to restore interface', 'cyan');
+  }
+
+  setPhotoCount(n) {
+    const count = Math.max(0, Math.round(Number(n) || 0));
+    if (!this.photoCount) return;
+    this.photoCount.textContent = `${count} ${count === 1 ? 'PHOTO' : 'PHOTOS'}`;
   }
 
   setOutsideState(enabled, active) {

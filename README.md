@@ -57,6 +57,7 @@ it at <http://localhost:5573/>.
 | V | | | Toggle cockpit and chase view | |
 | Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
+| Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | | |
 | Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
@@ -152,6 +153,10 @@ Aim the center reticle at objects across both realms and press **E**:
   in Cabins 1–4; modulate the two-storey **Harmonic Drive Core** (*Standby*,
   *Cruise*, *Overdrive*) in Engineering; trigger **Botanical Mist** in
   Hydroponics; and cycle the EVA airlock for a tethered spacewalk around the hull.
+
+### Photo Mode & Capture
+
+Press **P** (or the camera button in the top bar) to hide the HUD chrome and enter Photo Mode. A small capture strip appears — press **Enter** (or click **CAPTURE**) to save a PNG of the current view to your downloads folder; the photo count shows next to the button. The shutter plays a soft mechanical click, and the PNG keeps the game's full toon-shaded treatment, glow and grain. Press **P** again to restore the interface. Captures can also be triggered programmatically via `capturePhoto()` on the debug handle (`?debug=1`), which returns the PNG data URL.
 
 Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
