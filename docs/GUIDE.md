@@ -146,7 +146,9 @@ settling build a streak: the goal toast and the Codex **Toys** tab track
 `BEST STREAK` alongside `BEST SCORE`, and the streak resets once the orb is
 still for a moment. From a three-goal streak up, the quick goal arpeggio is
 replaced by a distinct rising **streak cascade fanfare** (brighter as the chain
-grows) and the toast turns cyan — the sound of a chain clicking into place. In
+grows) and the toast turns cyan — the sound of a chain clicking into place.
+From a six-goal streak up the cascade is replaced by the grander **dynasty
+flourish** — a seven-note rise with two shimmers held above it. In
 Mining Camp 04 the orb bounces across a small cleared apron by the deep-core
 rig — each Striker is its own toy, and every goal scores the same codex counter.
 
@@ -244,7 +246,8 @@ tap or key press and suspends when the tab is hidden or muted.
   docking-autopilot chime, a fanfare for survey milestones, a distinct
   overdrive chord-lock fanfare for the final Crystal Synth round, the personal-
   best fanfare for rover circuit records, a rising streak cascade for 3+ goal
-  grav-orb streaks, a rising whoosh for the Pod/Concourse
+  grav-orb streaks, a grand dynasty flourish for 6+ goal grav-orb streaks, a
+  rising whoosh for the Pod/Concourse
   transit pads, a falling swipe for fast travel from the panel and mission guides,
   and distinct cues for the Pod holo projector, the Wardroom galley printer and
   the Hydroponics mist sprayers.

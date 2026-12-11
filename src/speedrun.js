@@ -489,6 +489,51 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       bayOrb.vel.set(0, 0, 0);
       for (let i = 0; i < 160; i++) simStep(0.05);
       record('Toy: Grav-Orb streak lapses once the orb settles', bayOrb.streak === 0, `streak after settling=${bayOrb.streak}`);
+
+      // Escalate to a Dynasty: chain six goals (test zeroes the gate cooldown, the
+      // same way the 3-goal streak test does) so the streak reaches 6 — the threshold
+      // where the quick streak cascade is replaced by the distinct dynasty fanfare.
+      const dynastySpy = [];
+      let pristineDynasty = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const origPlay = sound.play;
+          sound.play = (name, opts) => { dynastySpy.push(typeof name === 'string' ? name : String(name)); return origPlay.call(sound, name, opts); };
+          pristineDynasty = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        for (let goal = 0; goal < 6; goal++) {
+          bayOrb.scoreCooldown = 0;
+          bayOrb.calmT = 0;
+          bayOrb.group.position.copy(bayOrb.hoop).add(new THREE.Vector3(0.4, 0, 0.4));
+          bayOrb.vel.set(-4.5, 0.6, -4.5);
+          for (let i = 0; i < 8; i++) simStep(0.03);
+        }
+        record(
+          'Toy: Grav-Orb chains a 6-goal streak to the dynasty threshold',
+          bayOrb.streak >= 6 && codex.orbBestStreak >= 6,
+          `streak=${bayOrb.streak} best=${codex.orbBestStreak}`,
+        );
+        record(
+          'Audio: dynasty fanfare fires on the 6-goal streak',
+          dynastySpy.includes('dynasty'),
+          dynastySpy.includes('dynasty') ? '' : `played=[${dynastySpy.join(', ')}]`,
+        );
+        record(
+          'Audio: streak cascade keeps 3-5 goals before the dynasty',
+          dynastySpy.filter((n) => n === 'streak').length === 3 && dynastySpy.filter((n) => n === 'goalScore').length >= 1,
+          `played=[${dynastySpy.join(', ')}]`,
+        );
+      } finally {
+        if (pristineDynasty) delete sound.play;
+      }
+
+      // Leave the orb settled and calm for the rest of the run — the following
+      // walk section traverses the same bay.
+      bayOrb.vel.set(0, 0, 0);
+      for (let i = 0; i < 160; i++) simStep(0.05);
     }
 
     // =========================================================================
