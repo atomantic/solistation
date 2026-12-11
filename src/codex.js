@@ -128,6 +128,7 @@ export const MILESTONES = {
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
   echo: { title: 'Echo Hunter', desc: 'Recovered all five harmonic Echo Shards drifting through Serath’s asteroid belt.' },
   eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },
+  skywatch: { title: 'Skywatcher', desc: 'Caught three shooting stars crossing the Serath sky.' },
   hullSurvey: { title: 'Hull Whisperer', desc: 'Recalibrated all 5 exterior hull sensor nodes around the Shearwater.' },
 };
 
@@ -149,6 +150,7 @@ export class Codex {
     this.roverBestSec = null;
     this.circuitMedals = new Set(); // medal ids earned (gold/silver/bronze)
     this.echoShards = new Set(); // echo shard ids recovered
+    this.starCatches = new Set(); // starcatch catch ids
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -178,6 +180,7 @@ export class Codex {
       if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
       if (Array.isArray(d.circuitMedals)) d.circuitMedals.forEach((v) => this.circuitMedals.add(v));
       if (Array.isArray(d.echoShards)) d.echoShards.forEach((v) => this.echoShards.add(v));
+      if (Array.isArray(d.starCatches)) d.starCatches.forEach((v) => this.starCatches.add(v));
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
       if (d.podHoloCycled) this.podHoloCycled = true;
@@ -203,6 +206,7 @@ export class Codex {
         roverBestSec: this.roverBestSec,
         circuitMedals: [...this.circuitMedals],
         echoShards: [...this.echoShards],
+        starCatches: [...this.starCatches],
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
         podHoloCycled: this.podHoloCycled,
@@ -229,6 +233,7 @@ export class Codex {
     this.roverBestSec = null;
     this.circuitMedals.clear();
     this.echoShards.clear();
+    this.starCatches.clear();
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -272,6 +277,16 @@ export class Codex {
     this.unlockMilestone('circuit');
     this.onChange();
     return { sec, best: this.roverBestSec, isBest, medal, isNewMedal };
+  }
+
+  recordStarCatch() {
+    const id = `star-${this.starCatches.size + 1}`;
+    this.starCatches.add(id);
+    this._save();
+    // Three caught comets make the Skywatcher milestone — once per expedition.
+    if (this.starCatches.size >= 3) this.unlockMilestone('skywatch');
+    this.onChange();
+    return { count: this.starCatches.size, milestone: this.milestones.has('skywatch') };
   }
 
   recordEchoShard(shardId) {

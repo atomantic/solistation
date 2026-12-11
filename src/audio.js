@@ -2016,6 +2016,45 @@ export class Sound {
       // the sky plays when a meteor crosses the sky, so the sky moves like something
       // quietly tearing the night open.
       playCometCue(ctx, now, { vol, pitch, connectOut, cleanup, noiseBuf: this._noise.pink });
+    } else if (name === 'starCatch') {
+      // Starcatch: a falling star caught at the reticle — a bright glass arpeggio
+      // climbing from C6, then a glassy downward glide that dwindles like the
+      // comet settling into its etched constellation. Distinct from the quick
+      // goalScore run (a bare 4-note arpeggio) and from the comet wake (a falling
+      // glass shimmer) — this one rises, then breathes out.
+      const nodes = [];
+      const ascent = [1046.5, 1318.5, 1567.98, 2093.0]; // C6 E6 G6 C7
+      ascent.forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+        const st = now + i * 0.07;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.19 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.7);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.72);
+        nodes.push(osc, env);
+      });
+      const tail = ctx.createOscillator();
+      tail.type = 'sine';
+      const tailAt = now + 0.26;
+      tail.frequency.setValueAtTime(2637.0 * pitch, tailAt);
+      tail.frequency.exponentialRampToValueAtTime(1046.5 * pitch, tailAt + 0.9);
+      const tailEnv = ctx.createGain();
+      tailEnv.gain.setValueAtTime(0.0005, tailAt);
+      tailEnv.gain.linearRampToValueAtTime(0.09 * vol, tailAt + 0.12);
+      tailEnv.gain.exponentialRampToValueAtTime(0.0006, tailAt + 1.0);
+      tail.connect(tailEnv);
+      connectOut(tailEnv);
+      tail.start(tailAt);
+      tail.stop(tailAt + 1.05);
+      nodes.push(tail, tailEnv);
+
+      tail.onended = () => cleanup(nodes);
     } else if (name === 'finaleFanfare') {
       // Shimmering 5-crystal Serath harmonic chord swell
       const chord = [174.61, 261.63, 349.23, 412, 528, 659.25, 784];

@@ -79,6 +79,7 @@ Any static file server works instead of `npm run dev` (for example
 | E | Interact, scan, enter the rover | Scan or get out | Download telemetry | Recalibrate a sensor node |
 | Q | Radar pulse | Ground radar pulse | Orbital range pulse | Ping nearest node |
 | F | Take the pilot seat | | Dock, or leave the seat | Return to the airlock |
+| G | Catch a shooting star (reticle on its head) | Catch a shooting star | Catch a shooting star | Catch a shooting star |
 | L | | Headlights | Searchlight | Helmet lamp |
 | Tab | Field Survey Codex | Codex | Codex | Codex |
 | Esc | Pause menu | Pause menu | Pause menu | Pause menu |

@@ -26,6 +26,7 @@ For a short overview see the [README](../README.md).
 | E | Interact with targeted object, scan crystals, greet drones, sit in command chair, or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
 | Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse | Ping nearest node |
 | F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked | Return to the airlock |
+| G | Catch a shooting star (reticle on its head) | Catch a shooting star | Catch a shooting star | Catch a shooting star |
 | L | | Toggle volumetric headlights | Toggle nose searchlight | Toggle helmet lamp |
 | T | Transit between the pod and the *Shearwater* (on a pad) | | | |
 | O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
@@ -187,6 +188,15 @@ Codex **Toys** tab. The next unrecovered shard shows as a `◆ ECHO SHARD` nav
 marker and an `ECHO n/5` tag in the flight HUD, and recovering all five earns
 the **Echo Hunter** milestone. Collected shards drift to a dim husk for the
 rest of the expedition.
+
+The **Starcatch** toy turns the sky's occasional shooting stars into a catchable
+moment. A comet streaking across the sky leaves a falling glass-shimmer cue; when
+it is live and the reticle is on its glowing head, the center prompt offers
+**STARCATCH** — press **G** to catch it. A catch plays a rising glass arpeggio,
+inscribes the comet's path as a faint five-dot constellation etched into the sky
+(held for about a minute, fading slowly and capped at six), and adds
+a `CAUGHT` counter to the Codex **Toys** tab. Catch three comets for the
+**Skywatcher** milestone.
 
 The **Crystal Harmonic Synth** (press **H** anywhere, or the Survey Lab tuner)
 jams on Serath's five crystal frequencies (349 Hz to 784 Hz) and hosts the

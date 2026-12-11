@@ -1479,6 +1479,55 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       }
     }
 
+    // Starcatch: the reticle on a live comet head offers the catch, and the
+    // catch must record the codex catch, etch the sky and fire the catch cue
+    // through the real key handler. Catches 1–3 also earn the Skywatcher.
+    if (life?.cosmicSky) {
+      const playedCatches = [];
+      let pristineCatch = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (n, opts) => { playedCatches.push(typeof n === 'string' ? n : String(n)); return orig.call(sound, n, opts); };
+          pristineCatch = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        const etchesBefore = life.cosmicSky.etchCount();
+        for (let k = 0; k < 3; k++) {
+          life.cosmicSky.triggerMeteor();
+          const head = life.cosmicSky.meteorHead(new THREE.Vector3());
+          const { yaw, pitch } = yawPitchTo(camera.position, head);
+          camera.rotation.order = 'YXZ';
+          camera.rotation.set(pitch, yaw, 0);
+          camera.updateMatrixWorld(true);
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG', bubbles: true, cancelable: true }));
+          simStep(0.02);
+          await nextFrame();
+        }
+        const catchesFired = playedCatches.filter((n) => n === 'starCatch').length;
+        record(
+          'Starcatch: 3 comets caught via the real key handler',
+          codex.starCatches.size === 3 && life.cosmicSky.etchCount() === etchesBefore + 3,
+          `catches=${codex.starCatches.size} etches=${life.cosmicSky.etchCount() - etchesBefore}`,
+        );
+        record(
+          'Audio: starcatch fanfare fires once per catch',
+          catchesFired === 3,
+          `starCatch=${catchesFired}`,
+        );
+        record(
+          'Starcatch: Skywatcher milestone unlocked at 3/3',
+          codex.milestones.has('skywatch'),
+          `milestones=${codex.milestones.size}`,
+        );
+      } finally {
+        if (pristineCatch) delete sound.play;
+      }
+    }
+
     // Approach & scan Derelict Relay KSO-R4
     const relayPos = space.relay.position.clone();
     ship.group.position.set(relayPos.x - 45, relayPos.y, relayPos.z);
@@ -1696,6 +1745,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         synth: synth?.mode === 'free' && synth?.round === 0 && synth?.inputSeq.length === 0,
         orbs: orbs?.orbs.every((o) => o.group.position.distanceTo(o.home) <= 0.01 && o.scoreCooldown === 0 && !o.burstMesh.visible),
         echoShards: codex.echoShards.size === 0 && (echoShards?.collectedCount === 0) && echoShards.shards.every((s) => s.group.visible),
+        starcatch: codex.starCatches.size === 0 && (life?.cosmicSky?.etchCount() ?? 0) === 0,
         // Vehicles must be parked in their boot spots with no leftover state.
         roverParked: rover && Math.hypot(rover.x - rover.home.x, rover.z - rover.home.z) < 0.01 && rover.speed === 0 && rover.throttle === 0 && !rover.headlights && !(rover.headlightGroup && rover.headlightGroup.visible) && rover.pitch === 0 && rover.roll === 0,
         shuttleParked: shuttle && shuttle.landed && !shuttle.docked && !shuttle.autopilot && shuttle.thrust === 0 && shuttle.boostTimer === 0 && shuttle.gearOpen === 1 && !shuttle.cockpit && !shuttle.spotlight && !(shuttle.spotlightGroup && shuttle.spotlightGroup.visible) && shuttle.group.position.distanceTo(shuttle.homePos) < 0.01,

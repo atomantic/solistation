@@ -441,8 +441,44 @@ function capturePhoto({ download = true } = {}) {
   return url;
 }
 
+// Starcatch: while a shooting star is live, the reticle on its head offers the
+// catch — the same key path whether or not the player is on the ground, aboard
+// or in orbit. Checked before walk/fly fallback prompts since it is the one
+// prompt that is about the world rather than the fixture in front of the player.
+function starcatchTarget() {
+  if (!life?.cosmicSky?.meteorActive?.()) return null;
+  const head = life.cosmicSky.meteorHead(_starHead);
+  const fwd = camera.getWorldDirection(_camFwd);
+  const dir = _starDir.copy(head).sub(camera.position).normalize();
+  if (fwd.angleTo(dir) > STARCATCH_CONE) return null;
+  return { key: 'G', label: 'STARCATCH' };
+}
+
+function catchMeteor() {
+  if (!controls || fade || ui?.hasOpenModal()) return false;
+  if (!starcatchTarget()) {
+    if (life?.cosmicSky?.meteorActive?.()) ui.flash('Starcatch needs the reticle on the comet head');
+    return false;
+  }
+  const etch = life.cosmicSky.etchFromMeteor();
+  if (!etch) return false;
+  const res = codex.recordStarCatch();
+  sound?.play('starCatch', { gain: 0.85 });
+  const total = res.count;
+  ui.showToast(
+    'STAR CAUGHT',
+    total <= 3
+      ? `${total}/3 caught — ${total < 3 ? 'watch the sky and keep your eye on the next comet' : 'the sky is yours!'}`
+      : `${total} comets caught this expedition`,
+    'cyan',
+  );
+  return true;
+}
+
 function fallbackPrompt() {
   if (!controls || fade || ui?.hasOpenModal()) return null;
+  const starcatch = starcatchTarget();
+  if (starcatch) return starcatch;
   if (controls.mode === 'walk') {
     if (inCockpit()) return { key: 'F', label: 'PILOT IBIS-7 SHUTTLE (OR E)' };
     if (inShip()) return { key: 'F', label: 'TAKE IBIS-7 PILOT SEAT' };
@@ -1610,6 +1646,7 @@ async function build() {
       if (interactables.active) { interactables.triggerActive(); return; }
       toggleVehicle('rover');
     }
+    if (e.code === 'KeyG' && !e.repeat) catchMeteor();
     if (e.code === 'KeyF' && !e.repeat) {
       if (controls.mode === 'eva') endEva();
       else toggleVehicle('ship');
@@ -1734,6 +1771,9 @@ const darkSky = new THREE.Color(0x0b0914);
 const fogColor = new THREE.Color();
 const _camFwd = new THREE.Vector3();
 const _navV = new THREE.Vector3();
+const _starHead = new THREE.Vector3();
+const _starDir = new THREE.Vector3();
+const STARCATCH_CONE = 0.23; // ~13 deg — a reticle near the comet head catches it
 let navPingedUntil = 0;
 
 // Orbital targets the pilot can steer toward: the relay until its telemetry is
