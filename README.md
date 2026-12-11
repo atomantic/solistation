@@ -34,7 +34,9 @@ rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way — recover a derelict black box and dock with the two-deck starship
 *Shearwater* in orbit. Aboard, you can sit in the bridge chair, brew coffee,
 read crew logs, spin up the Drive Core, or suit up for a tethered spacewalk
-around the hull.
+around the hull. Descend into the Hangar Bay and ring the glass Signal Bell to
+sound Serath's five crystal species — each strike plays the species as a deep
+glass gong.
 
 - **A whole world in one page.** A surface with mesas, a road and a mining
   camp; an asteroid belt; and a 20-zone starship across two decks.

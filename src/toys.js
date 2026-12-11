@@ -870,3 +870,238 @@ export class EchoShardSystem {
     }
   }
 }
+
+// =============================================================================
+// 5. SERATH SIGNAL BELL — an interactive glass signal bell in the Hangar Bay (Deck 02)
+// =============================================================================
+// Five species, one per Serath crystal type — lilac quartz, cyan beryl, mesa rose
+// selenite, atmospheric fulgurite and the singing choir spire. Each strike swings
+// the brass bowl on its cradle, sends a shimmer ring across the deck, lights the
+// species dot on the tracker totem and re-glows the rim in the species color.
+// The caller (main.js) owns the sequence (next unrung species, then melody);
+// the bell owns the spectacle and the pristine-reset contract. Mounted in the
+// Hangar Bay (Deck 02), where the hangar's clear center floor gives it room.
+export const SIGNAL_BELL_COLORS = [0xd4a6ff, 0x7fe3c8, 0xff9bc8, 0x8ef4ff, 0xf5d27a]; // same order as CRYSTAL_TYPES
+export const SIGNAL_BELL_SPECIES = 5;
+
+export class SignalBell {
+  constructor(interior, { origin = ORBIT, local = { x: 0, y: -4.5, z: -2.6 }, mats = null, rotY = 0.77 } = {}) {
+    this._swingT = 99;
+    this._swingDur = 3.4;
+    this._swingAmp = 0.6;
+    this._shimmerT = 99;
+    this._shimmerDur = 1.15;
+    this._strikes = 0;
+    this._rung = new Set();
+    this.lastSpecies = null;
+    this._full = false;
+
+    const ox = origin?.x ?? 0;
+    const oy = origin?.y ?? 0;
+    const oz = origin?.z ?? 0;
+
+    const group = new THREE.Group();
+    group.position.set(local.x, local.y ?? 0, local.z);
+    // Face the stand toward the hangar center (Deep-Core side), the natural
+    // approach direction from the Main Spine door.
+    group.rotation.y = rotY;
+    this.group = group;
+    interior.add(group);
+
+    const frameMat = mats?.frame ?? new THREE.MeshBasicMaterial({ color: 0x5b4c6e });
+    const darkMat = mats?.dark ?? new THREE.MeshBasicMaterial({ color: 0x463b54 });
+
+    // Pedestal + pole
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.5, 0.22, 14), darkMat);
+    base.position.set(0, 0.11, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.12, 10), frameMat);
+    pole.position.set(0, 0.77, 0);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.12, 10), frameMat);
+    collar.position.set(0, 1.32, 0);
+    // Arm extends toward the room's approach side (+z) so the bell hangs in front of the pole.
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.56), frameMat);
+    arm.position.set(0, 1.38, 0.22);
+    group.add(base, pole, collar, arm);
+
+    // Swinging cradle/clapper (pivot at the arm's far end)
+    this._pivot = new THREE.Group();
+    this._pivot.position.set(0, 1.40, 0.44);
+    group.add(this._pivot);
+
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.07), frameMat);
+    strap.position.set(0, -0.02, 0);
+    this._pivot.add(strap);
+
+    const bellPts = [
+      new THREE.Vector2(0.02, -0.01),
+      new THREE.Vector2(0.08, -0.03),
+      new THREE.Vector2(0.115, -0.07),
+      new THREE.Vector2(0.14, -0.20),
+      new THREE.Vector2(0.19, -0.34),
+      new THREE.Vector2(0.27, -0.43),
+      new THREE.Vector2(0.30, -0.46),
+      new THREE.Vector2(0.315, -0.475),
+    ];
+    const bellGeo = new THREE.LatheGeometry(bellPts, 22);
+    this._bellMat = new THREE.MeshBasicMaterial({ color: 0xe8c47a, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
+    const bellMesh = new THREE.Mesh(bellGeo, this._bellMat);
+    this._pivot.add(bellMesh);
+
+    this._rimMat = new THREE.MeshBasicMaterial({ color: 0xffe69c, transparent: true, opacity: 0.95 });
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.305, 0.032, 8, 26), this._rimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = -0.465;
+    this._pivot.add(rim);
+
+    this._clapper = new THREE.Group();
+    this._clapper.position.set(0, -0.04, 0);
+    const clapperBall = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), new THREE.MeshBasicMaterial({ color: 0x332d3d }));
+    clapperBall.position.y = -0.40;
+    this._clapper.add(clapperBall);
+    this._pivot.add(this._clapper);
+
+    // Ground shimmer ring — expands outward on every strike
+    this._shimmerMat = new THREE.MeshBasicMaterial({ color: 0xffe69c, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    this._shimmer = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.62, 26), this._shimmerMat);
+    this._shimmer.rotation.x = -Math.PI / 2;
+    this._shimmer.position.y = 0.05;
+    this._shimmer.visible = false;
+    group.add(this._shimmer);
+
+    // Ground glow tint under the bell
+    this._glowMat = new THREE.MeshBasicMaterial({ color: 0xffe69c, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(0.62, 22), this._glowMat);
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.y = 0.03;
+    group.add(glow);
+
+    // Tracker totem: a slim sign board above the arm, so the species dots read
+    // clearly from the approach side in front of the bell
+    this._panelFrameMat = new THREE.MeshBasicMaterial({ color: 0x3a3450 });
+    const panelPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.06), frameMat);
+    panelPost.position.set(0, 1.42, -0.05);
+    group.add(panelPost);
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.30, 0.06), this._panelFrameMat);
+    panel.position.set(0, 1.64, -0.05);
+    group.add(panel);
+    this._dots = [];
+    for (let i = 0; i < SIGNAL_BELL_SPECIES; i++) {
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0x4a4358, transparent: true, opacity: 0.5 });
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.052, 14), dotMat);
+      dot.position.set((i - 2) * 0.17, 1.64, -0.015);
+      group.add(dot);
+      this._dots.push(dot);
+    }
+
+    // All bell visuals sit on layer 1 like the other toys (drawn in the toon pass)
+    group.traverse((o) => o.layers.set(1));
+
+    // Static world-space obstacle for the walkable world (like the wardroom counter)
+    const floorY = local.y ?? 0;
+    this.obstacle = {
+      x0: ox + local.x - 0.5,
+      x1: ox + local.x + 0.5,
+      z0: oz + local.z - 0.55,
+      z1: oz + local.z + 0.55,
+      y0: oy + floorY,
+      y1: oy + floorY + 1.55,
+    };
+    this.worldPos = new THREE.Vector3(ox + local.x, oy + floorY + 1.38, oz + local.z);
+  }
+
+  get strikes() {
+    return this._strikes;
+  }
+
+  get full() {
+    return this._full;
+  }
+
+  get pristine() {
+    return this._strikes === 0 && this._rung.size === 0
+      && this._swingT >= this._swingDur && this._shimmerT >= this._shimmerDur;
+  }
+
+  // Record a strike of the given species: kicks the pendulum, fires the shimmer
+  // ring and tints the rim/glow in the species color. Pure visual state — the
+  // caller owns codex/milestone bookkeeping.
+  ring(speciesIdx) {
+    if (!Number.isInteger(speciesIdx) || speciesIdx < 0 || speciesIdx >= SIGNAL_BELL_SPECIES) return;
+    this.lastSpecies = speciesIdx;
+    this._strikes += 1;
+    this._swingT = 0;
+    this._swingAmp = 0.5 + Math.random() * 0.18;
+    this._shimmerT = 0;
+    this._shimmer.visible = true;
+    this._rimMat.color.setHex(SIGNAL_BELL_COLORS[speciesIdx]);
+    this._glowMat.color.setHex(SIGNAL_BELL_COLORS[speciesIdx]);
+    this._shimmerMat.color.setHex(SIGNAL_BELL_COLORS[speciesIdx]);
+  }
+
+  // Reflect the set of rung species on the tracker totem.
+  setRungs(set) {
+    this._rung = new Set(set ?? []);
+    this._full = this._rung.size >= SIGNAL_BELL_SPECIES;
+    this._panelFrameMat.color.setHex(this._full ? 0xc9922e : 0x3a3450);
+  }
+
+  reset() {
+    this._swingT = 99;
+    this._shimmerT = 99;
+    this._strikes = 0;
+    this._rung = new Set();
+    this._full = false;
+    this.lastSpecies = null;
+    this._pivot.rotation.set(0, 0, 0);
+    this._clapper.rotation.set(0, 0, 0);
+    this._shimmer.visible = false;
+    this._shimmerMat.opacity = 0;
+    this._shimmer.scale.setScalar(1);
+    this._rimMat.color.setHex(0xffe69c);
+    this._glowMat.color.setHex(0xffe69c);
+    this._glowMat.opacity = 0.10;
+    this._shimmerMat.color.setHex(0xffe69c);
+    this._panelFrameMat.color.setHex(0x3a3450);
+    for (const d of this._dots) { d.material.color.setHex(0x4a4358); d.material.opacity = 0.5; }
+  }
+
+  update(dt, t) {
+    if (this._swingT < this._swingDur) {
+      this._swingT += dt;
+      const u = this._swingT;
+      const ang = this._swingAmp * Math.exp(-2.0 * u) * Math.sin(u * 8.5);
+      this._pivot.rotation.x = ang;
+      this._clapper.rotation.x = -ang * 1.7;
+    } else {
+      // Faint idle breathing keeps the piece alive even before the first strike.
+      const ang = Math.sin(t * 0.9) * 0.045;
+      this._pivot.rotation.x = ang;
+      this._clapper.rotation.x = -ang * 1.7;
+    }
+
+    if (this._shimmerT < this._shimmerDur) {
+      this._shimmerT += dt;
+      const u = Math.min(1, this._shimmerT / this._shimmerDur);
+      this._shimmer.scale.setScalar(1 + u * 2.6);
+      this._shimmerMat.opacity = (1 - u) * 0.65;
+      if (u >= 1) { this._shimmer.visible = false; this._shimmer.scale.setScalar(1); this._shimmerMat.opacity = 0; }
+    }
+
+    // Ground glow: idle breathing, brighter right after a strike.
+    const strikeGlow = this._shimmerT < this._shimmerDur ? Math.max(0, 1 - this._shimmerT / 0.6) * 0.32 : 0;
+    const idleGlow = this._full ? 0.30 + 0.08 * Math.sin(t * 2.2) : 0.10;
+    this._glowMat.opacity = Math.min(0.62, idleGlow + strikeGlow);
+
+    // Totem dots
+    for (let i = 0; i < SIGNAL_BELL_SPECIES; i++) {
+      const dot = this._dots[i];
+      if (this._rung.has(i)) {
+        dot.material.color.setHex(SIGNAL_BELL_COLORS[i]);
+        dot.material.opacity = 0.68 + 0.3 * Math.sin(t * 4.6 + i * 1.1);
+      } else {
+        dot.material.color.setHex(0x4a4358);
+        dot.material.opacity = 0.5;
+      }
+    }
+  }
+}
