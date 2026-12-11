@@ -635,6 +635,34 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     simStep(0.02);
     const transitAct = actionFor();
     record('Transit: Pod -> Shearwater triggered via pad', transitAct?.label === 'TRANSIT', transitAct ? transitAct.label : 'none');
+
+    // Audio: the transit cue must fire through the real pad-action path — the
+    // exact thing a player triggers when they press E on the Pod pad. The
+    // action starts the realm fade too, so the goTo() below is a no-op and the
+    // shared waitFadeClear() waits for the action's own transition.
+    const transitPlayed = [];
+    let transitPristine = false;
+    try {
+      sound?.unlock?.();
+      if (sound && typeof sound.play === 'function') {
+        const orig = sound.play;
+        sound.play = (name, opts) => { transitPlayed.push(name); return orig.call(sound, name, opts); };
+        transitPristine = true;
+        transitAct?.run?.();
+        record(
+          'Audio: transit cue fires via the real pad action',
+          transitPlayed.includes('transit'),
+          transitPlayed.includes('transit') ? '' : `played=[${transitPlayed.join(', ')}]`,
+        );
+      } else {
+        record('Audio: transit cue fires via the real pad action', false, 'sound unavailable');
+      }
+    } catch (err) {
+      record('Audio: transit cue fires via the real pad action', false, String(err?.message || err));
+    } finally {
+      if (transitPristine) delete sound.play;
+    }
+
     goTo('starship');
     await waitFadeClear();
     record('Arrival: aboard Shearwater Concourse', controls.zone === 'concourse' && controls.pos.y > 2990, `zone=${controls.zone}, y=${controls.pos.y.toFixed(1)}`);
