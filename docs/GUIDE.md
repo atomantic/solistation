@@ -9,6 +9,7 @@ For a short overview see the [README](../README.md).
 - [Spacewalk](#spacewalk)
 - [Flying and orbital docking](#flying-and-orbital-docking)
 - [Interactive world and Field Survey Codex](#interactive-world-and-field-survey-codex)
+- [Photo Mode](#photo-mode)
 - [The Shearwater](#the-shearwater)
 - [Panel](#panel)
 - [Sound](#sound)
@@ -31,6 +32,7 @@ For a short overview see the [README](../README.md).
 | V | | | Toggle cockpit and chase view | |
 | Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
+| Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | | |
 | Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
@@ -130,6 +132,14 @@ Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
 gates, expedition milestones, and pinnable compass waypoints.
 
+## Photo Mode
+
+Press **P** (or the camera button in the top bar) to hide the HUD and enter
+Photo Mode. Press **Enter** (or click **CAPTURE**) to save a PNG of the current
+view to your downloads folder, with the full toon shading, glow and grain; the
+photo count shows next to the button. Press **P** again to bring the interface
+back.
+
 ## The Shearwater
 
 In orbit above Kestrel Outpost, the *Shearwater* (KSO-1) spans **Deck 01** and
@@ -197,4 +207,6 @@ tap or key press and suspends when the tab is hidden or muted.
   pitched to its species.
 - **Events**: scan, chime, drone, coffee, bioscan, radar and relay cues, a
   docking-autopilot chime, and a fanfare for survey milestones.
-- **Music**: a toggleable generative pentatonic synth pad.
+- **Music**: a toggleable generative pentatonic synth pad. While the
+  *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set
+  on a slower breathing rhythm.

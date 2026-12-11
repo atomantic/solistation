@@ -37,6 +37,9 @@
         <button id="codexBtn" class="pill-btn" type="button" title="Field Survey Codex (Tab)">
           <span class="pill-dot"></span><span id="codexBadge">SURVEY 0/0</span>
         </button>
+        <button id="helpBtn" class="pill-btn help-pill" type="button" title="Mission Help &amp; Hints (?)">
+          <span class="pill-dot cyan"></span><span>HELP ?</span>
+        </button>
         <button id="photoBtn" class="icon-btn" type="button" aria-label="Photo mode" title="Photo mode (P)">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6">
             <rect x="3" y="6" width="18" height="13" rx="2" /><circle cx="12" cy="12.5" r="3.4" /><path d="M8.5 6l1.2-2h4.6l1.2 2" />
@@ -78,7 +81,18 @@
       <div id="toastBody" class="toast-body"></div>
     </div>
 
-    <div id="hint" class="hint">Click to explore · WASD + mouse · E interact · Q radar · H synth · Tab codex</div>
+    <div id="photoCapture" class="photo-capture" aria-label="Photo capture controls">
+      <span class="photo-count" id="photoCount" aria-live="polite">0 PHOTOS</span>
+      <button id="photoCaptureBtn" class="photo-capture-btn" type="button" title="Capture the current view (Enter)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <circle cx="12" cy="12" r="5.2" /><path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2" stroke-linecap="round" />
+        </svg>
+        <span>CAPTURE</span>
+        <kbd>Enter</kbd>
+      </button>
+    </div>
+
+    <div id="hint" class="hint">Click to explore · WASD + mouse · E interact · Q radar · ? help · Tab codex</div>
 
     <aside id="panel" class="panel" hidden>
       <div class="card">
@@ -125,6 +139,7 @@
         <button id="driveRover" class="btn" type="button">Drive the rover</button>
         <button id="openSynthPanel" class="btn" type="button">Crystal Harmonic Synth (H)</button>
         <button id="openCodexPanel" class="btn" type="button">Field Survey Codex (Tab)</button>
+        <button id="openHelpPanel" class="btn accent" type="button">Mission Help &amp; Hints (?)</button>
         <button id="resetPos" class="btn" type="button">Back to the bay</button>
       </details>
 
@@ -215,7 +230,7 @@
           <input id="fps" type="checkbox" /><span>Show frame rate</span>
         </label>
         <button id="resetAll" class="btn" type="button">Reset all &amp; codex</button>
-        <p class="note">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> interact / kick orb · <kbd>Q</kbd> radar · <kbd>H</kbd> crystal synth · <kbd>J</kbd> missions · <kbd>F</kbd> cockpit / dock · <kbd>L</kbd> lights · <kbd>T</kbd> transit · <kbd>O</kbd> outside view · <kbd>Tab</kbd> codex · <kbd>P</kbd> photo · <kbd>I</kbd> panel · <kbd>M</kbd> mute.</p>
+        <p class="note">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> interact / board · <kbd>Q</kbd> radar · <kbd>H</kbd> crystal synth · <kbd>J</kbd> missions · <kbd>F</kbd> cockpit / dock · <kbd>?</kbd> help · <kbd>L</kbd> lights · <kbd>T</kbd> transit · <kbd>O</kbd> outside view · <kbd>Tab</kbd> codex · <kbd>P</kbd> photo · <kbd>I</kbd> panel · <kbd>M</kbd> mute.</p>
       </details>
     </aside>
 
@@ -232,7 +247,10 @@
       <ul id="mcTasks" class="mc-tasks"></ul>
       <div class="mc-foot">
         <span id="mcRank" class="mc-rank">NEW ARRIVAL</span>
-        <button id="mcOpenCodex" class="mc-link" type="button">ALL MISSIONS →</button>
+        <div class="mc-foot-actions">
+          <button id="mcHelp" class="mc-link mc-help-link" type="button" title="Step-by-step hint for next goal (?)">? HINT</button>
+          <button id="mcOpenCodex" class="mc-link" type="button">MISSIONS →</button>
+        </div>
       </div>
     </section>
 
@@ -279,6 +297,20 @@
             <button id="synthChordBtn" class="btn" type="button">Play Serath Harmony Chord</button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Contextual Mission Help & Field Guide Modal (?) -->
+    <div id="helpModal" class="codex-modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+      <div class="help-card">
+        <div class="codex-head">
+          <div>
+            <div class="codex-kicker">KESTREL EXPEDITION FIELD GUIDE · CONTEXTUAL HINTS</div>
+            <h2 id="helpTitle">Mission Help &amp; Next Goal</h2>
+          </div>
+          <button id="helpClose" class="icon-btn" type="button" aria-label="Close help">✕</button>
+        </div>
+        <div id="helpBody" class="help-body"></div>
       </div>
     </div>
 
