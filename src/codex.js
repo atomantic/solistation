@@ -120,7 +120,7 @@ export const MILESTONES = {
   drone: { title: 'Friendly Signal', desc: 'Greeted one of Kestrel Outpost\'s autonomous drones.' },
   assay: { title: 'Harmonic Assay', desc: 'Analyzed a Serath crystal specimen in the Shearwater Survey Lab.' },
   overdrive: { title: 'Harmonic Resonance', desc: 'Modulated the Shearwater Drive Core on Deck 02.' },
-  synth: { title: 'Choir Calibration', desc: 'Tuned all 3 harmonic chord sequences on the Crystal Synth Console.' },
+  synth: { title: 'Choir Calibration', desc: 'Tuned all 4 harmonic chord sequences on the Crystal Synth Console.' },
   orb: { title: 'Zero-G Striker', desc: 'Scored a goal with a Harmonic Grav-Orb through a floating holo-hoop.' },
   circuit: { title: 'Frontier Drifter', desc: 'Completed a full lap of the Serath Apron Rover Circuit.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },

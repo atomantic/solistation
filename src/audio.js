@@ -20,6 +20,10 @@ export const ZONE_ACOUSTICS = {
   concourse: { dims: [14, 4.6, 8], absorption: 0.14 },
 };
 
+// Frequencies of the 5 crystal channels (Rose Selenite -> Choir Spire), used to
+// build the Overdrive chord-lock fanfare. Mirrors SYNTH_CHANNELS in toys.js.
+const SYNTH_OVERDRIVE_HZ = [349.23, 412.0, 528.0, 659.25, 784.0];
+
 export const FOOTSTEP_SURFACES = ['deck', 'grate', 'hull', 'dust', 'pad'];
 const FOOTSTEP_VARIANTS = 7;
 const DEFAULT_SAMPLE_RATE = 48000;
@@ -1510,6 +1514,62 @@ export class Sound {
       connectOut(shimmerEnv);
       shimmer.start(shimmerAt);
       shimmer.stop(shimmerAt + 1.0);
+      nodes.push(shimmer, shimmerEnv);
+
+      anchor.onended = () => cleanup(nodes);
+    } else if (name === 'overdrive') {
+      // Overdrive chord-lock fanfare: a low power anchor, a five-note ascent
+      // (the 5 crystal channels in the Overdrive scramble order) and a
+      // shimmering top octave. Distinct from milestone (slower anchor + gentle
+      // arpeggio) and newRecord (sparkling ascent, tighter anchor) — this one
+      // lands harder and longer, like the synth's final Overdrive round
+      // seizing the array. The anchor is the last node to stop, so cleanup
+      // waits for it.
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'triangle';
+      anchor.frequency.setValueAtTime(98 * pitch, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0008, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.16 * vol, now + 0.05);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.6);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.65);
+      nodes.push(anchor, anchorEnv);
+
+      // The Overdrive scramble order (3, 1, 4, 2, 0) — the same order the final
+      // calibration round demands — mapped onto the 5 crystal frequencies.
+      const scramble = [3, 1, 4, 2, 0];
+      scramble.forEach((chIdx, i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+        const st = now + 0.04 + i * 0.085;
+        osc.frequency.setValueAtTime(SYNTH_OVERDRIVE_HZ[chIdx] * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.2 * vol, st + 0.025);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.46);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.5);
+        nodes.push(osc, env);
+      });
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      const shimmerAt = now + 0.46;
+      shimmer.frequency.setValueAtTime(1567.98 * pitch, shimmerAt);
+      const shimmerEnv = ctx.createGain();
+      shimmerEnv.gain.setValueAtTime(0.0006, shimmerAt);
+      shimmerEnv.gain.linearRampToValueAtTime(0.09 * vol, shimmerAt + 0.12);
+      shimmerEnv.gain.exponentialRampToValueAtTime(0.0006, shimmerAt + 1.1);
+      shimmer.connect(shimmerEnv);
+      connectOut(shimmerEnv);
+      shimmer.start(shimmerAt);
+      shimmer.stop(shimmerAt + 1.15);
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);

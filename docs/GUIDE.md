@@ -153,6 +153,15 @@ its own fanfare and a `NEW ROVER CIRCUIT RECORD!` toast, and the best lap is
 recorded by the Codex **Toys** tab (`BEST LAP`). The circuit resets when the
 lap is abandoned (180 s limit or leaving drive mode).
 
+The **Crystal Harmonic Synth** (press **H** anywhere, or the Survey Lab tuner)
+jams on Serath's five crystal frequencies (349 Hz to 784 Hz) and hosts the
+four-round **Signal Calibration**: a Serath Triad, a Harmonic Fifths, a full
+5-Crystal Choir Lock, and a scrambled **Overdrive Choir Override** — each round
+longer and more unstable than the last. Watch the illuminated pad sequence,
+repeat it with keys 1–5 (or the pads), and the round locks in. Completing all
+four seizes the array with a heavy overdrive fanfare and a `Choir Calibration`
+milestone.
+
 ## Photo Mode
 
 Press **P** (or the camera button in the top bar) to hide the HUD and enter
@@ -227,10 +236,12 @@ tap or key press and suspends when the tab is hidden or muted.
   each cluster marked by a radar pulse answers with a struck-lattice ping
   pitched to its species.
 - **Events**: scan, chime, drone, coffee, bioscan, radar and relay cues, a
-  docking-autopilot chime, a fanfare for survey milestones, a rising whoosh for
-  the Pod/Concourse transit pads, a falling swipe for fast travel from the panel
-  and mission guides, and distinct cues for the Pod holo projector, the
-  Wardroom galley printer and the Hydroponics mist sprayers.
+  docking-autopilot chime, a fanfare for survey milestones, a distinct
+  overdrive chord-lock fanfare for the final Crystal Synth round, the personal-
+  best fanfare for rover circuit records, a rising whoosh for the Pod/Concourse
+  transit pads, a falling swipe for fast travel from the panel and mission guides,
+  and distinct cues for the Pod holo projector, the Wardroom galley printer and
+  the Hydroponics mist sprayers.
 - **Music**: a toggleable generative pentatonic synth pad. While the
   *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set
   on a slower breathing rhythm.
