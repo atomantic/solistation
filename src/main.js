@@ -1926,6 +1926,13 @@ function stepSimulation(dt, fadeDt, t) {
       codex.passGate(gate.index);
       screenMgr.markAllDirty();
     },
+    // Shooting-star wake: a soft falling glass shimmer when the sky fires a
+    // meteor. Sealed Shearwater interiors get no cue — the sky is not visible
+    // from inside the ship.
+    onMeteor: () => {
+      if (aboard) return;
+      sound?.play('comet', { gain: 0.5 });
+    },
   });
 
   const wasTaut = eva.taut;

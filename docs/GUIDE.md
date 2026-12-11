@@ -126,8 +126,9 @@ Aim the center reticle at objects across both realms and press **E**:
   pulse marking up to six nearby unscanned crystal formations; scan clusters to
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
   deep-core laser extractor and ore conveyor; enjoy Serath's planetary ring,
-  companion moon, drifting clouds, shooting stars, and twilight bioluminescence
-  via **Living sky cycle** or the Sun height slider.
+  companion moon, drifting clouds, twilight bioluminescence and shooting stars
+  that sweep the sky with a soft falling glass shimmer, via **Living sky cycle**
+  or the Sun height slider.
 - **The Shearwater**: greet **GULL-3** along the spine; take the **Bridge
   Command Chair**; pulse the bridge astrogation plot; brew steaming *Serath
   Roast* or print rations in the Wardroom; run harmonic crystal assays in the
@@ -283,7 +284,9 @@ tap or key press and suspends when the tab is hidden or muted.
   and a sparkling top) for golden grav-orb bonus goals, and distinct cues for
   the Pod holo projector, the Wardroom galley printer and
   the Hydroponics mist sprayers, a bright glass-bell strike (octave over the
-  species frequency with a short rising shimmer) for each Echo Shard recovery.
+  species frequency with a short rising shimmer) for each Echo Shard recovery,
+  and a falling glass-shimmer whoosh for the shooting stars that sweep across
+  the sky (never heard inside the sealed Shearwater interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the
   *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set
   on a slower breathing rhythm.
