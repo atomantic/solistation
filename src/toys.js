@@ -95,6 +95,7 @@ export class GravOrbSystem {
       this.orbs.push({
         ...s,
         group,
+        coreMat,
         equator,
         hoopMesh,
         hoopMat,
@@ -107,6 +108,7 @@ export class GravOrbSystem {
         prevHoopSide: 0,
         streak: 0,
         calmT: 0,
+        goldenT: 0,
       });
     }
     this._syncWorldPositions();
@@ -142,9 +144,14 @@ export class GravOrbSystem {
     o.prevHoopSide = 0;
     o.streak = 0;
     o.calmT = 0;
+    o.goldenT = 0;
     o.burstMesh.visible = false;
     o.burstMat.opacity = 0;
+    o.burstMat.color.setHex(0xffe69c);
     o.hoopMat.color.setHex(0x7fe3c8);
+    o.hoopMat.opacity = 0.72;
+    o.coreMat.color.setHex(o.color);
+    o.equator.material.color.setHex(0xffe69c);
   }
 
   // Full reset for a fresh expedition: every orb home, unscored, idle.
@@ -208,12 +215,20 @@ export class GravOrbSystem {
       o.group.rotation.y += dt * (1.2 + spd * 0.7);
       o.equator.rotation.x = t * 1.8;
 
+      // Golden bonus window: a broken chain earns one — the next goal scored
+      // while the hoop glows gold lands a triple-point golden bonus instead of
+      // the usual single goal.
+      if (o.goldenT > 0) o.goldenT = Math.max(0, o.goldenT - dt);
+
       // Streak tracking: a streak survives as long as the orb keeps moving. Once
       // it settles for a bit (and the player goes back to walking), the streak
       // resets — so a "best streak" is a genuinely earned combo, not a reroll.
       if (spd < 1.2) {
         o.calmT += dt;
-        if (o.calmT > 1.5 && o.streak > 0) o.streak = 0;
+        if (o.calmT > 1.5 && o.streak > 0) {
+          o.streak = 0;
+          o.goldenT = 12.0;
+        }
       } else {
         o.calmT = 0;
       }
@@ -225,6 +240,7 @@ export class GravOrbSystem {
       if (o.scoreCooldown > 0) o.scoreCooldown = Math.max(0, o.scoreCooldown - dt);
 
       const dHoop = Math.hypot(o.group.position.x - o.hoop.x, o.group.position.y - hoopY, o.group.position.z - o.hoop.z);
+      const wasGolden = o.goldenT > 0;
       if (dHoop < 0.92 && o.scoreCooldown <= 0 && spd > 0.6) {
         o.scoreCooldown = 1.6;
         o.flashT = 1.0;
@@ -232,7 +248,13 @@ export class GravOrbSystem {
         o.calmT = 0;
         o.burstMesh.position.set(o.hoop.x, hoopY, o.hoop.z);
         o.burstMesh.visible = true;
-        this.onScore(o, o.streak);
+        if (wasGolden) {
+          o.burstMat.color.setHex(0xffd700);
+          o.goldenT = 0;
+        } else {
+          o.burstMat.color.setHex(0xffe69c);
+        }
+        this.onScore(o, o.streak, wasGolden);
       }
 
       if (o.flashT > 0) {
@@ -242,6 +264,21 @@ export class GravOrbSystem {
         o.burstMat.opacity = o.flashT * 0.85;
         o.hoopMat.color.setHex(o.flashT > 0.2 ? 0xffe69c : 0x7fe3c8);
         if (o.flashT <= 0) o.burstMesh.visible = false;
+      }
+
+      // Golden bonus window: gold hoop + golden orb while it is open, restoring
+      // the normal palette the moment it closes.
+      if (o.goldenT > 0) {
+        const pulse = 0.78 + 0.22 * Math.sin(t * 7.0);
+        o.hoopMat.color.setHex(0xffd700);
+        o.hoopMat.opacity = 0.88 * pulse;
+        o.coreMat.color.setHex(0xffd700);
+        o.equator.material.color.setHex(0xfff3b0);
+      } else if (o.flashT <= 0) {
+        o.hoopMat.color.setHex(0x7fe3c8);
+        o.hoopMat.opacity = 0.72;
+        o.coreMat.color.setHex(o.color);
+        o.equator.material.color.setHex(0xffe69c);
       }
 
       if (o.offset) o.worldPos.copy(o.group.position).add(o.offset);

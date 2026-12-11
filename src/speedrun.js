@@ -531,7 +531,51 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       }
 
       // Leave the orb settled and calm for the rest of the run — the following
-      // walk section traverses the same bay.
+      // walk section traverses the same bay. The settle lapses the streak, which
+      // opens the golden bonus window for the next goal.
+      bayOrb.vel.set(0, 0, 0);
+      for (let i = 0; i < 160; i++) simStep(0.05);
+
+      // Golden bonus window: the broken chain opened a 12 s golden window on
+      // the hoop. The next goal through it scores triple points and earns the
+      // distinct solar fanfare — and the window closes afterward.
+      const goldenSpy = [];
+      let pristineGolden = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const origGolden = sound.play;
+          sound.play = (name, opts) => { goldenSpy.push(typeof name === 'string' ? name : String(name)); return origGolden.call(sound, name, opts); };
+          pristineGolden = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        const goldenBefore = codex.goldenGoals;
+        const goldenScoreBefore = codex.orbScore;
+        record('Toy: Golden bonus window opens after a broken streak', bayOrb.goldenT > 0, `goldenT=${bayOrb.goldenT.toFixed(2)}`);
+        bayOrb.scoreCooldown = 0;
+        bayOrb.calmT = 0;
+        bayOrb.group.position.copy(bayOrb.hoop).add(new THREE.Vector3(0.4, 0, 0.4));
+        bayOrb.vel.set(-4.5, 0.6, -4.5);
+        for (let i = 0; i < 8; i++) simStep(0.03);
+        record(
+          'Toy: a golden goal scores triple points',
+          codex.goldenGoals === goldenBefore + 1 && codex.orbScore >= goldenScoreBefore + 3,
+          `golden=${codex.goldenGoals} score=${codex.orbScore} (before ${goldenScoreBefore})`,
+        );
+        record(
+          'Audio: golden bonus fanfare fires on a golden goal',
+          goldenSpy.includes('solar'),
+          goldenSpy.includes('solar') ? '' : `played=[${goldenSpy.join(', ')}]`,
+        );
+        record('Toy: golden window closes after a golden goal', bayOrb.goldenT === 0, `goldenT=${bayOrb.goldenT}`);
+      } finally {
+        if (pristineGolden) delete sound.play;
+      }
+
+      // Leave the orb settled and calm for the walk section. Keep the bonus
+      // window closed — the settle would otherwise open a fresh one.
+      bayOrb.streak = 0;
       bayOrb.vel.set(0, 0, 0);
       for (let i = 0; i < 160; i++) simStep(0.05);
     }
