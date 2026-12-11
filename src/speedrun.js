@@ -158,7 +158,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, interactables, life, codex, ui,
-    missions, orbs, circuit, finale, synth, eva,
+    missions, orbs, circuit, finale, synth, echoShards, eva,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
     setRealm, tickWorld, isFading, resetExpedition,
@@ -1415,6 +1415,47 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
     record('Flight: 3 Orbital Telemetry Gates boost & log codex', codex.gates.size >= 3, `gates=${codex.gates.size}/6`);
 
+    // Belt Echo Shards: fly within scoop range of all five holographic shards —
+    // the side hunt the telemetry gates do not cover. Each recovery plays the
+    // shard's species bell cue and is logged in the codex.
+    if (echoShards) {
+      const playedShards = [];
+      let pristineShard = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (n, opts) => { playedShards.push(typeof n === 'string' ? n : String(n)); return orig.call(sound, n, opts); };
+          pristineShard = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        const shardsBefore = codex.echoShards.size;
+        for (const shard of echoShards.shards) {
+          ship.group.position.copy(shard.pos);
+          shuttle.vel.set(0, 0, 0);
+          simStep(0.05);
+        }
+        record(
+          'Belt: all 5 Echo Shards recovered',
+          codex.echoShards.size === shardsBefore + 5 && echoShards.collectedCount === 5 && echoShards.nextOpen() === null,
+          `shards=${codex.echoShards.size}/5`,
+        );
+        record(
+          'Audio: shard fanfare fires once per shard via the real collect path',
+          playedShards.filter((n) => n === 'shard').length === 5,
+          `shard=${playedShards.filter((n) => n === 'shard').length}`,
+        );
+        record(
+          'Belt: Echo Hunter milestone unlocked at 5/5',
+          codex.milestones.has('echo'),
+          `milestones=${codex.milestones.size}`,
+        );
+      } finally {
+        if (pristineShard) delete sound.play;
+      }
+    }
+
     // Approach & scan Derelict Relay KSO-R4
     const relayPos = space.relay.position.clone();
     ship.group.position.set(relayPos.x - 45, relayPos.y, relayPos.z);
@@ -1631,6 +1672,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         circuit: !circuit?.active && circuit?.nextIndex === 0 && circuit?.elapsed === 0 && circuit?.bestSec === null,
         synth: synth?.mode === 'free' && synth?.round === 0 && synth?.inputSeq.length === 0,
         orbs: orbs?.orbs.every((o) => o.group.position.distanceTo(o.home) <= 0.01 && o.scoreCooldown === 0 && !o.burstMesh.visible),
+        echoShards: codex.echoShards.size === 0 && (echoShards?.collectedCount === 0) && echoShards.shards.every((s) => s.group.visible),
         // Vehicles must be parked in their boot spots with no leftover state.
         roverParked: rover && Math.hypot(rover.x - rover.home.x, rover.z - rover.home.z) < 0.01 && rover.speed === 0 && rover.throttle === 0 && !rover.headlights && !(rover.headlightGroup && rover.headlightGroup.visible) && rover.pitch === 0 && rover.roll === 0,
         shuttleParked: shuttle && shuttle.landed && !shuttle.docked && !shuttle.autopilot && shuttle.thrust === 0 && shuttle.boostTimer === 0 && shuttle.gearOpen === 1 && !shuttle.cockpit && !shuttle.spotlight && !(shuttle.spotlightGroup && shuttle.spotlightGroup.visible) && shuttle.group.position.distanceTo(shuttle.homePos) < 0.01,

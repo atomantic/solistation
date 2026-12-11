@@ -31,7 +31,7 @@ You arrive at Kestrel Outpost, a small survey station on Serath. Walk the
 observation bay, hallway and round pod; greet the station's survey drones; step
 outside to scan bioluminescent crystal fields with a radar pulse; drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
-asteroid belt, recover a derelict black box and dock with the two-deck starship
+asteroid belt — hunting the drifting Echo Shards along the way — recover a derelict black box and dock with the two-deck starship
 *Shearwater* in orbit. Aboard, you can sit in the bridge chair, brew coffee,
 read crew logs, spin up the Drive Core, or suit up for a tethered spacewalk
 around the hull.

@@ -126,6 +126,7 @@ export const MILESTONES = {
   orb: { title: 'Zero-G Striker', desc: 'Scored a goal with a Harmonic Grav-Orb through a floating holo-hoop.' },
   circuit: { title: 'Frontier Drifter', desc: 'Completed a full lap of the Serath Apron Rover Circuit.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
+  echo: { title: 'Echo Hunter', desc: 'Recovered all five harmonic Echo Shards drifting through Serath’s asteroid belt.' },
   eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },
   hullSurvey: { title: 'Hull Whisperer', desc: 'Recalibrated all 5 exterior hull sensor nodes around the Shearwater.' },
 };
@@ -147,6 +148,7 @@ export class Codex {
     this.goldenGoals = 0;
     this.roverBestSec = null;
     this.circuitMedals = new Set(); // medal ids earned (gold/silver/bronze)
+    this.echoShards = new Set(); // echo shard ids recovered
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -175,6 +177,7 @@ export class Codex {
       if (typeof d.goldenGoals === 'number') this.goldenGoals = d.goldenGoals;
       if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
       if (Array.isArray(d.circuitMedals)) d.circuitMedals.forEach((v) => this.circuitMedals.add(v));
+      if (Array.isArray(d.echoShards)) d.echoShards.forEach((v) => this.echoShards.add(v));
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
       if (d.podHoloCycled) this.podHoloCycled = true;
@@ -199,6 +202,7 @@ export class Codex {
         goldenGoals: this.goldenGoals,
         roverBestSec: this.roverBestSec,
         circuitMedals: [...this.circuitMedals],
+        echoShards: [...this.echoShards],
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
         podHoloCycled: this.podHoloCycled,
@@ -224,6 +228,7 @@ export class Codex {
     this.goldenGoals = 0;
     this.roverBestSec = null;
     this.circuitMedals.clear();
+    this.echoShards.clear();
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -267,6 +272,16 @@ export class Codex {
     this.unlockMilestone('circuit');
     this.onChange();
     return { sec, best: this.roverBestSec, isBest, medal, isNewMedal };
+  }
+
+  recordEchoShard(shardId) {
+    if (this.echoShards.has(shardId)) return { count: this.echoShards.size, isNew: false };
+    this.echoShards.add(shardId);
+    this._save();
+    // A full belt sweep is the Echo Hunter milestone — once per expedition.
+    if (this.echoShards.size === 5) this.unlockMilestone('echo');
+    this.onChange();
+    return { count: this.echoShards.size, isNew: true };
   }
 
   visitZone(zoneId) {

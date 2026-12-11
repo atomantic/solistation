@@ -735,3 +735,138 @@ export class HarmonicSynth {
     return this.pressPad(padIdx);
   }
 }
+
+// ============================================================================
+// 5. BELT ECHO SHARDS — FIVE HOLOGRAPHIC HARMONIC BEACONS (Asteroid Belt)
+// ============================================================================
+// Five drifting holographic shards, one per Serath crystal species, placed along
+// the ascent lane through the asteroid belt. Each shard carries its species
+// color and hums its species frequency; flying within scoop range recovers it —
+// a distinct 'shard' fanfare on its own pitch, a toast and a codex record.
+// Unlike the telemetry gates these are NOT on the boost path (no boost, no
+// ring) — they are a side hunt that rewards the belt with something extra.
+export const ECHO_SHARD_COLORS = [0xd4a6ff, 0x7fe3c8, 0xff9bc8, 0x8ef4ff, 0xf5d27a];
+export const ECHO_SHARD_POSITIONS = [
+  [-70, 640, -170],
+  [260, 850, -300],
+  [150, 1140, -330],
+  [80, 1520, -260],
+  [-40, 2050, 160],
+];
+const ECHO_SCOOP = 30;
+
+export class EchoShardSystem {
+  constructor(scene, { onCollect = () => {} } = {}) {
+    this.onCollect = onCollect;
+    this.shards = [];
+
+    const coreGeo = new THREE.OctahedronGeometry(1.15, 0);
+    const haloGeo = new THREE.OctahedronGeometry(1.45, 1);
+    const pillarGeo = new THREE.CylinderGeometry(0.42, 0.9, 60, 10, 1, true);
+    const haloMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.5 });
+
+    for (let i = 0; i < ECHO_SHARD_POSITIONS.length; i++) {
+      const [x, y, z] = ECHO_SHARD_POSITIONS[i];
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+
+      const coreMat = new THREE.MeshBasicMaterial({ color: ECHO_SHARD_COLORS[i], transparent: true, opacity: 0.92 });
+      const core = new THREE.Mesh(coreGeo, coreMat);
+      const halo = new THREE.Mesh(haloGeo, haloMat.clone());
+      halo.material.color.setHex(ECHO_SHARD_COLORS[i]);
+      const pillar = new THREE.Mesh(
+        pillarGeo,
+        new THREE.MeshBasicMaterial({ color: ECHO_SHARD_COLORS[i], transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }),
+      );
+      pillar.position.y = -24;
+      group.add(core, halo, pillar);
+      group.traverse((o) => o.layers.set(1));
+      scene.add(group);
+
+      this.shards.push({
+        id: `echo-${i}`,
+        speciesIdx: i,
+        group,
+        core,
+        halo,
+        coreMat,
+        haloMat: halo.material,
+        pillarMat: pillar.material,
+        homeY: y,
+        pos: new THREE.Vector3(x, y, z),
+        phase: i * 1.37,
+        collected: false,
+        collectFlash: 0,
+      });
+    }
+  }
+
+  get collectedCount() {
+    return this.shards.filter((s) => s.collected).length;
+  }
+
+  // The next uncollected shard, or null when the belt is fully swept.
+  nextOpen() {
+    return this.shards.find((s) => !s.collected) ?? null;
+  }
+
+  reset() {
+    for (const s of this.shards) {
+      s.collected = false;
+      s.collectFlash = 0;
+      s.group.visible = true;
+      s.group.position.set(s.pos.x, s.homeY, s.pos.z);
+      s.coreMat.opacity = 0.92;
+      s.coreMat.color.setHex(ECHO_SHARD_COLORS[s.speciesIdx]);
+      s.haloMat.opacity = 0.5;
+      s.haloMat.color.setHex(ECHO_SHARD_COLORS[s.speciesIdx]);
+      s.halo.scale.setScalar(1);
+      s.pillarMat.opacity = 0.16;
+    }
+  }
+
+  update(dt, t, { shuttle, aboard, spaceMix } = {}) {
+    const vis = !aboard || spaceMix > 0.4;
+    for (const s of this.shards) {
+      s.group.visible = vis;
+      if (!vis) continue;
+
+      // Bob & spin gently; collected shards drift to a calm dark husk.
+      s.group.position.y = s.homeY + Math.sin(t * 0.9 + s.phase) * 1.8;
+      s.pos.copy(s.group.position);
+      s.group.rotation.y += dt * (s.collected ? 0.35 : 0.8);
+      s.core.rotation.x = t * (s.collected ? 0.5 : 1.4);
+
+      if (s.collected) {
+        if (s.collectFlash > 0) {
+          // A short burst: the halo brightens and holds a wide-ish scale as it
+          // decays, then settles to the quiet husk state the shard keeps.
+          s.collectFlash = Math.max(0, s.collectFlash - dt * 1.4);
+          const u = s.collectFlash;
+          s.haloMat.opacity = 0.35 + u * 0.75;
+          s.halo.scale.setScalar(1 + u * 0.55);
+          if (s.collectFlash <= 0) { s.haloMat.opacity = 0.35; s.halo.scale.setScalar(1); }
+        }
+        continue;
+      }
+
+      // Slowly fade the pillar so the shard reads as a faint beacon beam.
+      s.pillarMat.opacity = 0.12 + 0.05 * Math.sin(t * 2.2 + s.phase);
+
+      // Collect: the airframe slips within scoop range of the shard.
+      if (shuttle && !shuttle.landed) {
+        const d = shuttle.group.position.distanceTo(s.group.position);
+        if (d < ECHO_SCOOP) {
+          s.collected = true;
+          s.collectFlash = 1.0;
+          s.coreMat.opacity = 0.14;
+          s.coreMat.color.setHex(0x3a3644);
+          s.haloMat.opacity = 0.35;
+          s.haloMat.color.setHex(0x6f7386);
+          s.pillarMat.opacity = 0.0;
+          this.onCollect(s);
+        }
+      }
+    }
+  }
+}
