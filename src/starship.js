@@ -1791,8 +1791,14 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
     if (harmonicDawn) {
       coreMode = 'OVERDRIVE';
       shipMood = 'AURORA';
-      retargetPool(activeZoneId || 'concourse', null, false);
+    } else {
+      // The finale drove the core to Overdrive and the lights to Aurora — the
+      // off path restores that baseline (Cruise / Standard), or a fresh
+      // expedition would inherit the aurora.
+      coreMode = 'CRUISE';
+      shipMood = 'STANDARD';
     }
+    retargetPool(activeZoneId || 'concourse', null, false);
   }
 
   function setDockOpen(open) {

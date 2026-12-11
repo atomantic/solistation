@@ -1337,6 +1337,16 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         circuit: !circuit?.active && circuit?.nextIndex === 0 && circuit?.elapsed === 0,
         synth: synth?.mode === 'free' && synth?.round === 0 && synth?.inputSeq.length === 0,
         orbs: orbs?.orbs.every((o) => o.group.position.distanceTo(o.home) <= 0.01 && o.scoreCooldown === 0 && !o.burstMesh.visible),
+        // Vehicles must be parked in their boot spots with no leftover state.
+        roverParked: rover && Math.hypot(rover.x - rover.home.x, rover.z - rover.home.z) < 0.01 && rover.speed === 0 && rover.throttle === 0 && !rover.headlights && !(rover.headlightGroup && rover.headlightGroup.visible) && rover.pitch === 0 && rover.roll === 0,
+        shuttleParked: shuttle && shuttle.landed && !shuttle.docked && !shuttle.autopilot && shuttle.thrust === 0 && shuttle.boostTimer === 0 && shuttle.gearOpen === 1 && !shuttle.cockpit && !shuttle.spotlight && !(shuttle.spotlightGroup && shuttle.spotlightGroup.visible) && shuttle.group.position.distanceTo(shuttle.homePos) < 0.01,
+        rampDeployed: ship && Math.abs(ship.deployed - 1) < 0.001,
+        // The finale must not leave the ship glowing or overdriven.
+        coreBaseline: starship && starship.coreMode === 'CRUISE',
+        moodBaseline: starship && starship.shipMood === 'STANDARD',
+        // The photo ledger must be fresh — the speedrun just captured photos.
+        photoReset: typeof getPhotoCount === 'function' ? getPhotoCount() === 0 : false,
+        photoChip: ui?.photoCount?.textContent === '0 PHOTOS',
       });
       const before = pristineState();
       const hadDirtyState = Object.values(before).some((ok) => !ok);

@@ -845,6 +845,19 @@ export class UI {
     }, 2200);
   }
 
+  // Hide any toast and drop everything queued/in-flight — a New expedition must
+  // not keep the previous expedition's celebratory toasts on screen.
+  clearToasts() {
+    this._toastQueue.length = 0;
+    this._toastActive = false;
+    clearTimeout(this._toastTimer);
+    this._toastTimer = null;
+    if (this.toast) {
+      this.toast.classList.remove('show', 'tone-amber', 'tone-cyan');
+      this.toast.hidden = true;
+    }
+  }
+
   showToast(kicker, body, tone = 'default') {
     if (!this.toast) return;
     // Deduplicate identical queued toasts & cap queue length to avoid stale pile-up
