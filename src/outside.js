@@ -53,16 +53,68 @@ function makeMesa(r, index, mat) {
 export function buildOutside(scene, { mats, rng: r, props }) {
   const group = new THREE.Group();
 
-  // ground plane with gentle dunes, flattened under the bay
-  const size = 2400, seg = 240;
-  const gg = new THREE.PlaneGeometry(size, size, seg, seg);
-  gg.rotateX(-Math.PI / 2);
-  const gp = gg.attributes.position;
-  for (let i = 0; i < gp.count; i++) gp.setY(i, groundHeight(gp.getX(i), gp.getZ(i)));
+  // circular curved planetary terrain cap (eliminates square flat-plane horizon in space!)
+  const maxRad = 1200, rings = 72, segs = 96;
+  const positions = [0, groundHeight(0, 0), 0];
+  const uvs = [0.5, 0.5];
+  const indices = [];
+  for (let ri = 1; ri <= rings; ri++) {
+    const t = ri / rings;
+    const rad = maxRad * Math.pow(t, 1.35);
+    const curveDrop = rad > 540 ? Math.pow((rad - 540) / (maxRad - 540), 2) * 165 : 0;
+    for (let si = 0; si < segs; si++) {
+      const ang = (si / segs) * Math.PI * 2;
+      const x = Math.cos(ang) * rad;
+      const z = Math.sin(ang) * rad;
+      positions.push(x, groundHeight(x, z) - curveDrop, z);
+      uvs.push(x / (maxRad * 2) + 0.5, z / (maxRad * 2) + 0.5);
+    }
+  }
+  for (let si = 0; si < segs; si++) {
+    const next = (si + 1) % segs;
+    indices.push(0, 1 + next, 1 + si);
+  }
+  for (let ri = 1; ri < rings; ri++) {
+    const r0 = 1 + (ri - 1) * segs;
+    const r1 = 1 + ri * segs;
+    for (let si = 0; si < segs; si++) {
+      const next = (si + 1) % segs;
+      indices.push(r0 + si, r0 + next, r1 + next);
+      indices.push(r0 + si, r1 + next, r1 + si);
+    }
+  }
+  const gg = new THREE.BufferGeometry();
+  gg.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  gg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  gg.setIndex(indices);
   gg.computeVertexNormals();
-  const ground = new THREE.Mesh(gg, mats.ground);
+  const groundMat = mats.ground.clone();
+  const ground = new THREE.Mesh(gg, groundMat);
   ground.frustumCulled = false;
   group.add(ground);
+
+  const mesasGroup = new THREE.Group();
+  group.add(mesasGroup);
+
+  let lastSurfaceFade = -1;
+  const setSurfaceFade = (f) => {
+    const clamped = clamp(f, 0, 1);
+    if (Math.abs(clamped - lastSurfaceFade) < 0.002) return;
+    lastSurfaceFade = clamped;
+    const fading = clamped > 0.01;
+    const op = 1 - clamped;
+    for (const m of [groundMat, mats.mesa, mats.mesaFar]) {
+      if (m.transparent !== fading) {
+        m.transparent = fading;
+        m.depthWrite = !fading;
+        m.needsUpdate = true;
+      }
+      m.opacity = op;
+    }
+    const layer = fading ? 1 : 0;
+    ground.layers.set(layer);
+    mesasGroup.traverse((o) => { o.layers.set(layer); });
+  };
 
   // the station's foundations, apron, and outlying base props
   // foundations stop 0.3 m below the deck so their tops never z-fight with the floor plates
@@ -161,7 +213,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const foot = m.userData.foot * Math.max(m.scale.x, m.scale.z);
     if (Math.hypot(x - camp.x, z - camp.z) < foot + 28 || distToRoad(x, z) < foot + 10) return;
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
-    group.add(m);
+    mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
   };
   for (let i = 0; i < 34; i++) {
@@ -356,7 +408,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
   return {
-    group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, motes,
+    group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, setSurfaceFade, motes,
     blockers: blockers.map((o) => ({ y0: -20, y1: 80, ...o })),
     horizon: skyUniforms.uHorizon.value,
     crystals,

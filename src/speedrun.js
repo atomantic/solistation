@@ -316,6 +316,13 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const bayClashes = hudOverlapCheck();
     record('UI: zero HUD overlaps in Bay', bayClashes.length === 0, bayClashes.length ? bayClashes.join(', ') : 'clean layout');
 
+    // Verify Mission Help modal renders contextual next-goal hints cleanly
+    ui.toggleHelp(true);
+    await nextFrame();
+    record('UI: Mission Help modal renders next-goal hint', !ui.helpModal.hidden && ui.helpBody.innerHTML.includes('NEXT GOAL'), 'contextual hints active');
+    ui.toggleHelp(false);
+    await nextFrame();
+
     // Test Grav-Orb toy in Kestrel Bay (launch + goal scoring!)
     const bayOrb = orbs?.orbs.find((o) => o.id === 'orb-bay');
     if (bayOrb) {
@@ -414,10 +421,27 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     );
     const seatAct = actionFor();
     record('Action: Ibis-7 Cockpit seat ready', seatAct?.label === 'SEAT', seatAct ? seatAct.label : 'none');
+    await interactWith('shuttlePilot', {
+      verify: () => controls.mode === 'fly' || 'shuttlePilot did not enter fly mode',
+    });
+    leaveVehicle();
+    simStep(0.05);
 
-    // Walk back down the shuttle ramp to the apron & Rover
+    // Walk back down the shuttle ramp to the apron, test boarding hatch, then walk to Rover
     await walkRoute(
-      'Walk: Ibis-7 Cockpit -> Ramp -> Rover',
+      'Walk: Ibis-7 Cabin -> Ramp -> Apron',
+      [
+        [rampBottomX, PAD.z],
+        [rampBottomX, PAD.z + 2.6],
+        [rampBottomX, rampBottomZ + 1.2],
+      ],
+      { expectZone: 'outdoors', tol: 0.9 },
+    );
+    await interactWith('shuttleHatch', {
+      verify: () => controls.zone === 'cabin' || 'shuttleHatch did not board cabin',
+    });
+    await walkRoute(
+      'Walk: Ibis-7 Cabin -> Ramp -> Rover',
       [
         [rampBottomX, PAD.z],
         [rampBottomX, PAD.z + 2.6],
@@ -427,11 +451,12 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       { expectZone: 'outdoors', tol: 1.2 },
     );
 
-    // Board Rover, drive it, toggle headlights, exit
+    // Board Rover via gaze interactable, drive it, toggle headlights, exit
     const roverAct = actionFor();
     record('Action: Rover enter ready', roverAct?.label === 'ENTER', roverAct ? roverAct.label : 'none');
-    roverAct?.run();
-    simStep(0.05);
+    await interactWith('roverBoard', {
+      verify: () => controls.mode === 'drive' || 'roverBoard did not enter drive mode',
+    });
     record('Vehicle: entered Rover drive mode', controls.mode === 'drive', `mode=${controls.mode}`);
     const rx0 = rover.x;
     const rz0 = rover.z;
@@ -951,6 +976,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     for (let i = 0; i < 20; i++) simStep(0.05);
     controls.keys.delete('Space');
     record('Flight: Ibis-7 lifted off cleanly', !shuttle.landed && ship.group.position.y > 2, `y=${ship.group.position.y.toFixed(1)}`);
+    record('Flight: boarding ramp & landing gear retracted', ship.deployed < 0.05 && !ship.gearGroup.visible, `deployed=${ship.deployed.toFixed(2)}`);
 
     const spotOn = shuttle.toggleSpotlight();
     record('Flight: Ibis-7 spotlight toggle', spotOn === true, 'ON');
@@ -974,6 +1000,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     ship.group.updateMatrixWorld(true);
     shuttle.cam.reset();
     simStep(0.05);
+    record('Space: spherical Serath backdrop active & flat ground hidden', !outside.group.visible && Boolean(ctx.orbitBackdrop?.visible), `y=${ship.group.position.y.toFixed(0)}`);
     await interactWith('derelictRelay', {
       verify: () => (codex.logs.has('relay') && codex.milestones.has('relay')) || 'relay telemetry not decoded',
     });
@@ -1005,6 +1032,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     record('Docking: autopilot docked aboard Flight Deck', shuttle.docked && codex.milestones.has('dock'), `docked=${shuttle.docked}`);
 
     // Disembark docked shuttle and walk onto Flight Deck & into Hangar!
+    for (let i = 0; i < 20; i++) simStep(0.05);
+    record('Docking: boarding ramp & gear deployed on Flight Deck', ship.deployed > 0.95 && ship.gearGroup.visible, `deployed=${ship.deployed.toFixed(2)}`);
     leaveVehicle();
     simStep(0.05);
     record('Docking: disembarked inside docked Ibis-7', controls.mode === 'walk' && controls.pos.y > 2990, `zone=${controls.zone}`);
@@ -1068,6 +1097,12 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
     record('UI: all 4 Codex tabs render cleanly', ui.codexBody.innerHTML.length > 200, 'missions/zones/archive/toys');
     ui.toggleCodex(false);
+
+    // Verify Mission Help modal also renders post-completion state cleanly
+    ui.toggleHelp(true);
+    await nextFrame();
+    record('UI: Mission Help post-campaign state renders cleanly', !ui.helpModal.hidden && ui.helpBody.innerHTML.includes('All 6 Campaign Chapters Finished'), 'post-campaign hints');
+    ui.toggleHelp(false);
 
     // Verify zero HUD overlap outdoors (with Compass active!)
     goTo('camp');

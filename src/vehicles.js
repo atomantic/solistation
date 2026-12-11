@@ -119,13 +119,23 @@ export class Shuttle {
     this.yaw = 0; this.pitch = 0; this.roll = 0;
     this.landed = true;
     this.docked = false;
+    this.gearOpen = 1;
     this.autopilot = null; // { kind: 'dock'|'undock', curve, t, dur, startYaw, endYaw, startPitch, startRoll }
     this.cockpit = false;
     this.thrust = 0;
     this.boostTimer = 0;
-    this.cam = new ChaseCam();
+    this.cam = {
+      pos: new THREE.Vector3(),
+      look: new THREE.Vector3(),
+      first: true,
+      reset() { this.first = true; },
+    };
     this.euler = new THREE.Euler();
     this.tmp = new THREE.Vector3();
+    this._camUp = new THREE.Vector3();
+    this._desiredCam = new THREE.Vector3();
+    this._desiredLook = new THREE.Vector3();
+    this._alignVel = new THREE.Vector3();
     this.space = 0;
   }
 
@@ -145,13 +155,13 @@ export class Shuttle {
 
   boost() {
     this.boostTimer = 1.4;
-    this.vel.addScaledVector(this.forward, 42);
+    this.vel.addScaledVector(this.forward, 48);
   }
 
   inDockCorridor() {
     if (!this.docking || this.landed || this.docked || this.autopilot) return false;
     const d = this.group.position.distanceTo(this.docking.corridorCenter);
-    return d < this.docking.corridorRadius && this.speed < 34;
+    return d < this.docking.corridorRadius && this.speed < 65;
   }
 
   startDock() {
@@ -232,51 +242,79 @@ export class Shuttle {
       const floor = this.docked && this.docking
         ? this.docking.cradlePos.y
         : (this.world.floorAt(p.x, p.z, p.y) ?? -3) + 1.3;
-      this.pitch = damp(this.pitch, 0, 5, dt);
-      this.roll = damp(this.roll, 0, 5, dt);
+      this.pitch = damp(this.pitch, 0, 6, dt);
+      this.roll = damp(this.roll, 0, 6, dt);
       p.y = damp(p.y, floor, 8, dt);
       this.thrust = damp(this.thrust, 0, 4, dt);
-      if (jump) {
+      if (jump || key(keys, 'Space') || input.climb) {
         if (this.docked) {
           this.startUndock();
         } else {
           this.landed = false;
-          this.vel.set(0, 5, 0);
+          this.vel.set(0, 14, 0);
           this.thrust = 1;
         }
       }
     } else {
       const floor = (this.world.floorAt(p.x, p.z, p.y) ?? -3) + 1.3;
       const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
-      const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay, -1, 1);
+      const throttle = clamp((key(keys, 'KeyW') ? 1 : 0) - (key(keys, 'KeyS') ? 1 : 0) + ay, -1, 1);
       const yawIn = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
-      const vIn = ((key(keys, 'Space') || input.climb) ? 1 : 0) - ((key(keys, 'ShiftLeft', 'ShiftRight') || input.descend) ? 1 : 0);
-      const yawRate = yawIn * 1.1 - lookDX * 0.25;
-      this.yaw += yawRate * dt;
-      this.pitch = clamp(this.pitch - lookDY * 0.0022, -0.95, 0.95);
-      if (Math.abs(lookDY) < 0.5) this.pitch = damp(this.pitch, 0, 0.35, dt);
-      this.roll = damp(this.roll, clamp(-yawRate * 0.55, -0.8, 0.8), 4, dt);
+      const pitchIn = (key(keys, 'ArrowUp') ? 1 : 0) - (key(keys, 'ArrowDown') ? 1 : 0);
+      const vIn = ((key(keys, 'Space') || input.climb) ? 1 : 0) - ((key(keys, 'ShiftLeft', 'ShiftRight', 'KeyC') || input.descend) ? 1 : 0);
+      const braking = key(keys, 'KeyX');
+
+      // Direct, silky-smooth mouse + keyboard steering (no framerate-dependent yaw sluggishness)
+      const yawDelta = yawIn * 1.65 * dt - lookDX * 0.0024;
+      this.yaw += yawDelta;
+      this.pitch = clamp(this.pitch + pitchIn * 1.35 * dt - lookDY * 0.0022, -1.2, 1.2);
+      // Gently auto-level pitch only when descending close to landing or hovering slowly
+      if (vIn < 0 && (p.y - floor) < 8 && Math.abs(lookDY) < 0.5 && !pitchIn) {
+        this.pitch = damp(this.pitch, 0, 3.2, dt);
+      }
+      const bankRate = yawIn * 1.4 - clamp(lookDX * 0.03, -1.6, 1.6);
+      this.roll = damp(this.roll, clamp(-bankRate * 0.42, -0.65, 0.65), 6, dt);
 
       const fwd = this.forward;
-      const accel = throttle * lerp(22, 68, this.space);
+      const accel = throttle * lerp(46, 120, this.space);
       this.vel.addScaledVector(fwd, accel * dt);
-      this.vel.y += vIn * lerp(18, 36, this.space) * dt;
-      this.vel.y -= 5.5 * (1 - this.space) * dt;
-      if (!vIn) this.vel.y = damp(this.vel.y, 0, 1.8 * (1 - this.space) + 0.2, dt);
-      const drag = lerp(0.42, 0.06, this.space);
-      this.vel.multiplyScalar(Math.exp(-drag * dt));
-      const maxSpeed = lerp(75, 210, this.space) + (this.boostTimer > 0 ? 55 : 0);
+      this.vel.y += vIn * lerp(34, 72, this.space) * dt;
+
+      // Fly-by-wire inertial dampener: redirects sideways drift toward nose when thrusting
+      if (throttle > 0.05) {
+        const spd = this.vel.length();
+        if (spd > 1) {
+          this._alignVel.copy(fwd).multiplyScalar(spd);
+          const align = 1 - Math.exp(-lerp(3.2, 2.2, this.space) * dt);
+          this.vel.lerp(this._alignVel, align);
+        }
+      }
+
+      if (braking) {
+        this.vel.multiplyScalar(Math.exp(-5.5 * dt));
+      } else {
+        // Auto-hover & smooth cruise drag (never fights pitched climbs!)
+        const drag = Math.abs(throttle) > 0.05
+          ? lerp(0.55, 0.32, this.space)
+          : lerp(1.8, 0.95, this.space);
+        this.vel.multiplyScalar(Math.exp(-drag * dt));
+        if (Math.abs(throttle) < 0.05 && !vIn) {
+          this.vel.y = damp(this.vel.y, 0, lerp(3.4, 1.4, this.space), dt);
+        }
+      }
+
+      const maxSpeed = lerp(95, 240, this.space) + (this.boostTimer > 0 ? 60 : 0);
       if (this.vel.length() > maxSpeed) this.vel.setLength(maxSpeed);
-      this.thrust = damp(this.thrust, clamp(Math.abs(throttle) + Math.abs(vIn) * 0.6 + (this.boostTimer > 0 ? 0.6 : 0), 0, 1), 6, dt);
+      this.thrust = damp(this.thrust, clamp(Math.abs(throttle) + Math.abs(vIn) * 0.6 + (this.boostTimer > 0 ? 0.6 : 0), 0, 1), 7, dt);
       p.addScaledVector(this.vel, dt);
       p.y = Math.min(p.y, this.maxAlt);
 
-      // touching down (surface or flight deck cradle)
+      // Forgiving touchdown (surface pad, terrain, or Flight Deck cradle)
       if (p.y <= floor) {
         p.y = floor;
         const hs = Math.hypot(this.vel.x, this.vel.z);
         if (this.vel.y < 0) this.vel.y = 0;
-        if (hs < 7 && Math.abs(this.pitch) < 0.35) {
+        if (hs < 16 && Math.abs(this.pitch) < 0.55) {
           this.landed = true;
           this.vel.set(0, 0, 0);
           if (this.docking && p.distanceTo(this.docking.cradlePos) < 14) {
@@ -284,8 +322,8 @@ export class Shuttle {
             this.onDockEvent?.('dockComplete');
           }
         } else {
-          this.vel.x *= Math.exp(-3 * dt);
-          this.vel.z *= Math.exp(-3 * dt);
+          this.vel.x *= Math.exp(-4.5 * dt);
+          this.vel.z *= Math.exp(-4.5 * dt);
         }
       }
 
@@ -303,6 +341,14 @@ export class Shuttle {
       }
     }
 
+    // Smoothly retract boarding ramp & landing gear when airborne, deploy when landed/docking
+    const wantGear = (this.landed && !this.autopilot)
+      || (this.autopilot?.kind === 'dock' && this.autopilot.t > 0.72)
+      ? 1 : 0;
+    const gearRate = wantGear ? 1.5 : 1.8;
+    if (this.gearOpen < wantGear) this.gearOpen = Math.min(wantGear, this.gearOpen + gearRate * dt);
+    else if (this.gearOpen > wantGear) this.gearOpen = Math.max(wantGear, this.gearOpen - gearRate * dt);
+
     this.euler.set(this.roll, this.yaw, this.pitch, 'YZX');
     this.group.quaternion.setFromEuler(this.euler);
     this.group.updateMatrixWorld(true);
@@ -311,7 +357,22 @@ export class Shuttle {
       camera.position.copy(this.tmp.set(6.4, 3.3, 0)).applyMatrix4(this.group.matrixWorld);
       camera.quaternion.copy(this.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2));
     } else {
-      this.cam.update(camera, p, this.forward, 30, 9, dt, lookDX, lookDY);
+      // True 3D flight chase camera: follows 3D nose pitch smoothly, never fights mouse steering
+      const fwd = this.forward;
+      this._camUp.set(0, 1, 0).applyQuaternion(this.group.quaternion).lerp(UP, 0.58).normalize();
+      this._desiredCam.copy(p).addScaledVector(fwd, -26).addScaledVector(this._camUp, 6.8);
+      this._desiredLook.copy(p).addScaledVector(fwd, 28).addScaledVector(this._camUp, 1.4);
+      if (this.cam.first) {
+        this.cam.pos.copy(this._desiredCam);
+        this.cam.look.copy(this._desiredLook);
+        this.cam.first = false;
+      } else {
+        const k = 1 - Math.exp(-7.5 * dt);
+        this.cam.pos.lerp(this._desiredCam, k);
+        this.cam.look.lerp(this._desiredLook, k);
+      }
+      camera.position.copy(this.cam.pos);
+      camera.lookAt(this.cam.look);
     }
   }
 }

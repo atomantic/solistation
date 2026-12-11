@@ -92,19 +92,11 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   b.box(0.5, 0.22, 0.06, mats.rust, 2.5, 0.75, 3.03, { ink: false });
   b.box(11.5, 0.22, 0.06, mats.rust, -3, 0.75, -3.03, { ink: false });
 
-  // --- hatch and ramp (starboard, facing the station)
+  // --- hatch frame (starboard, facing the station); ramp & rails are articulated below
   b.box(0.3, 3.0, 0.5, mats.frame, 0.5, 1.5, 2.9);
   b.box(0.3, 3.0, 0.5, mats.frame, 2.1, 1.5, 2.9);
   b.box(2.2, 0.3, 0.5, mats.frame, 1.3, 2.55, 2.9);
   b.box(0.6, 0.06, 0.06, mats.lightWarm, 1.3, 2.4, 3.1, { ink: false });
-  const ramp = new THREE.BoxGeometry(1.7, 0.2, 4.35);
-  ramp.rotateX(0.4); ramp.translate(1.3, -0.45, 4.8);
-  b.add(ramp, mats.hullDark);
-  for (const x of [0.42, 2.18]) {
-    const rail = new THREE.BoxGeometry(0.06, 0.9, 4.3);
-    rail.rotateX(0.4); rail.translate(x, -0.05, 4.8);
-    b.add(rail, mats.frame);
-  }
   // walkable: the hatch threshold and the ramp down to the pad
   allowed.push({ x0: 0.5, x1: 2.1, z0: 2.2, z1: 3.0, y: 0.4, zone: 'cabin', surface: 'hull' });
   allowed.push({ x0: 0.5, x1: 2.1, z0: 3.0, z1: 6.9, y: (x, z) => 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4)), zone: 'outdoors', surface: 'grate' });
@@ -132,11 +124,7 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   b.box(0.3, 0.3, 0.3, mats.light, -6.4, 6.2, 0, { ink: false });
   b.box(6.0, 0.22, 0.9, mats.hullDark, -3.5, 3.72, 0);
 
-  // --- landing legs
-  for (const [x, z] of [[-7, -2.4], [-7, 2.4], [7, -2.4], [7, 2.4]]) {
-    b.cyl(0.18, 0.22, 1.3, 8, mats.hullDark, x, -0.65, z);
-    b.cyl(0.6, 0.7, 0.16, 10, mats.hullDark, x, -1.3, z, { angle: 60 });
-  }
+  // --- landing legs are articulated below so they retract cleanly in flight
 
   // --- interior
   const inPort = { matrix: wallFrame(new THREE.Vector3(0, 0, -2.6), 0), uMin: -8.4, uMax: 2.6, vMin: 0.7, vMax: 3.1, exclude: [[-7.5, -4.5, 0.4, 2.4]] };
@@ -190,6 +178,68 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   group.position.copy(at);
   group.updateMatrixWorld(true);
 
+  // --- articulated telescoping boarding ramp & folding handrails (retracts flush to seal hatch in flight!)
+  const inkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const addInked = (parent, geo, mat, x, y, z, angle = 40) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(geo, angle), inkMat);
+    ink.layers.set(1);
+    m.add(ink);
+    parent.add(m);
+    return m;
+  };
+
+  const rampPivot = new THREE.Group();
+  rampPivot.position.set(1.3, 0.4, 2.8);
+  // Inner section (matches the 2.15m hatch opening height when swung up to -PI/2)
+  addInked(rampPivot, new THREE.BoxGeometry(1.7, 0.18, 2.15), mats.hullDark, 0, -0.09, 1.075);
+  // Outer telescoping extension slides neatly inside inner section before hinge closes
+  const rampOuter = new THREE.Group();
+  addInked(rampOuter, new THREE.BoxGeometry(1.54, 0.14, 2.25), mats.hullDark, 0, -0.1, 1.125);
+  rampOuter.position.set(0, 0, 2.1);
+  rampPivot.add(rampOuter);
+  // Folding handrails
+  const rails = new THREE.Group();
+  for (const sx of [-0.86, 0.86]) {
+    addInked(rails, new THREE.BoxGeometry(0.06, 0.85, 4.25), mats.frame, sx, 0.42, 2.15);
+  }
+  rampPivot.add(rails);
+  group.add(rampPivot);
+
+  // --- retractable landing gear struts
+  const gearGroup = new THREE.Group();
+  const legGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.3, 8);
+  const footGeo = new THREE.CylinderGeometry(0.6, 0.7, 0.16, 10);
+  for (const [x, z] of [[-7, -2.4], [-7, 2.4], [7, -2.4], [7, 2.4]]) {
+    addInked(gearGroup, legGeo, mats.hullDark, x, -0.65, z, 55);
+    addInked(gearGroup, footGeo, mats.hullDark, x, -1.3, z, 60);
+  }
+  group.add(gearGroup);
+
+  let deployed = 1;
+  const setDeployed = (v) => {
+    deployed = Math.max(0, Math.min(1, v));
+    // Two-phase mechanical sequence:
+    // 1.0 -> 0.5: retract outer ramp extension + fold handrails
+    // 0.5 -> 0.0: swing inner ramp up flush into the starboard hatch doorway
+    const ext = Math.max(0, Math.min(1, (deployed - 0.45) / 0.55));
+    const swing = Math.max(0, Math.min(1, deployed / 0.55));
+    const smoothSwing = swing * swing * (3 - 2 * swing);
+    const smoothExt = ext * ext * (3 - 2 * ext);
+    rampOuter.position.z = 0.02 + smoothExt * 2.08;
+    rampOuter.visible = smoothExt > 0.04;
+    rails.scale.y = Math.max(0.01, smoothExt);
+    rails.visible = smoothExt > 0.05;
+    rampPivot.rotation.x = -Math.PI / 2 + smoothSwing * (Math.PI / 2 + 0.4);
+
+    // Retract landing legs smoothly into the lower hull
+    const gearSmooth = deployed * deployed * (3 - 2 * deployed);
+    gearGroup.position.y = (1 - gearSmooth) * 1.35;
+    gearGroup.visible = gearSmooth > 0.06;
+  };
+  setDeployed(1);
+
   // interior lights ride with the ship
   for (const x of [-4, 6]) {
     const l = new THREE.PointLight(0xffe9d2, 10, 11, 2);
@@ -214,6 +264,10 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   return {
     group,
     spotlight,
+    rampPivot,
+    gearGroup,
+    get deployed() { return deployed; },
+    setDeployed,
     allowed: allowed.map(framed),
     obstacles: obstacles.map(framed),
     boardLocal: new THREE.Vector3(3.0, 0.4, 0),

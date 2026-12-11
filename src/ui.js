@@ -1,5 +1,6 @@
 import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES, ZONE_TITLES } from './codex.js';
 import { SYNTH_CHANNELS } from './toys.js';
+import { getContextualNote } from './missions.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
@@ -141,6 +142,11 @@ export class UI {
     this.finaleRankBox = this.$('finaleRankBox');
     this.finaleStats = this.$('finaleStats');
 
+    this.helpModal = this.$('helpModal');
+    this.helpBody = this.$('helpBody');
+    this._helpTaskId = null;
+    this._lastMissionState = null;
+
     this.isCoarse = matchMedia('(pointer: coarse)').matches;
     this.photoMode = false;
     this.photoCount = this.$('photoCount');
@@ -184,7 +190,14 @@ export class UI {
 
     bindClick('missionBtn', () => this.toggleMissionCard());
     bindClick('mcCollapse', () => this.toggleMissionCard(false));
+    bindClick('mcHelp', () => this.toggleHelp(true));
     bindClick('mcOpenCodex', () => { this.setCodexTab('missions'); this.toggleCodex(true); });
+    bindClick('helpBtn', () => this.toggleHelp());
+    bindClick('openHelpPanel', () => { this.togglePanel(false); this.toggleHelp(true); });
+    bindClick('helpClose', () => this.toggleHelp(false));
+    this.helpModal?.addEventListener('click', (e) => {
+      if (e.target === this.helpModal) this.toggleHelp(false);
+    });
     bindClick('synthBtn', () => this.toggleSynth());
     bindClick('openSynthPanel', () => { this.togglePanel(false); this.toggleSynth(true); });
     bindClick('synthClose', () => this.toggleSynth(false));
@@ -314,6 +327,14 @@ export class UI {
         return;
       }
 
+      if (this.helpModal && !this.helpModal.hidden) {
+        if (e.code === 'Escape' || ((e.code === 'Slash' || e.key === '?' || e.code === 'F1') && !e.repeat)) {
+          e.preventDefault();
+          this.toggleHelp(false);
+        }
+        return;
+      }
+
       if (e.code === 'Tab') {
         e.preventDefault();
         this.toggleCodex();
@@ -324,6 +345,12 @@ export class UI {
         return;
       }
       if (this.codexModal && !this.codexModal.hidden) return;
+
+      if ((e.code === 'Slash' || e.key === '?' || e.code === 'F1') && !e.repeat) {
+        e.preventDefault();
+        this.toggleHelp();
+        return;
+      }
 
       if (e.code === 'KeyH' && !e.repeat) {
         this.toggleSynth();
@@ -374,6 +401,7 @@ export class UI {
       document.body.classList.contains('menu-open')
       || (this.codexModal && !this.codexModal.hidden)
       || (this.synthModal && !this.synthModal.hidden)
+      || (this.helpModal && !this.helpModal.hidden)
       || (this.finaleModal && !this.finaleModal.hidden),
     );
   }
@@ -458,6 +486,7 @@ export class UI {
     const open = force ?? this.synthModal.hidden;
     if (open) {
       if (this.codexModal) this.codexModal.hidden = true;
+      if (this.helpModal) this.helpModal.hidden = true;
       if (this.finaleModal) this.finaleModal.hidden = true;
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     } else {
@@ -468,12 +497,169 @@ export class UI {
     this._notifyModal();
   }
 
+  toggleHelp(force, taskId = null) {
+    if (!this.helpModal) return;
+    const open = force ?? this.helpModal.hidden;
+    if (taskId) this._helpTaskId = taskId;
+    else if (open) this._helpTaskId = null;
+    if (open) {
+      if (this.codexModal) this.codexModal.hidden = true;
+      if (this.synthModal) this.synthModal.hidden = true;
+      if (this.finaleModal) this.finaleModal.hidden = true;
+      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    }
+    this.helpModal.hidden = !open;
+    if (open) this.handlers.onHelpOpen?.();
+    this._notifyModal();
+  }
+
+  renderHelp(missionState, { zone = '', mode = 'walk', aboard = false, shuttleDocked = false, codex = null } = {}) {
+    if (!this.helpBody || !missionState) return;
+    const ch = missionState.active;
+    let task = null;
+    if (!missionState.allDone) {
+      task = ch.tasks.find((t) => t.id === this._helpTaskId)
+        || ch.tasks.find((t) => !t.done)
+        || ch.tasks[0];
+    }
+
+    let spotlightHtml = '';
+    if (missionState.allDone) {
+      const sum = codex?.summary?.();
+      spotlightHtml = `
+        <div class="help-spotlight">
+          <div class="help-spot-top">
+            <div>
+              <div class="help-spot-kicker">OPERATION HARMONIC DAWN · COMPLETE</div>
+              <div class="help-spot-title">All 6 Campaign Chapters Finished!</div>
+              <div class="help-spot-where">Current Rank: ${missionState.rank.tier} · ${missionState.rank.title}</div>
+            </div>
+          </div>
+          <ol class="help-steps">
+            <li>Scan any remaining Serath crystal clusters (${sum ? `${sum.crystalTypes}/${sum.totalCrystalTypes} species` : '5 species'}) — press Q outdoors to ping them.</li>
+            <li>Collect all ${sum ? `${sum.logs}/${sum.totalLogs}` : '5'} Crew Logs &amp; Black-Box entries and fly through all ${sum ? `${sum.gates}/${sum.totalGates}` : '6'} Orbital Belt Gates.</li>
+            <li>Beat your Grav-Orb high score, set a faster Rover Circuit lap, or replay the Aurora resonance pulse from the Bridge!</li>
+          </ol>
+          <div class="help-actions">
+            <button class="btn accent" data-help-go="rover" type="button">Drive Rover</button>
+            <button class="btn accent" data-help-go="fly" type="button">Fly Ibis-7</button>
+            <button class="btn" data-help-go="bridge" type="button">Go to Bridge</button>
+            <button class="btn" data-help-cmd="codex" type="button">Open Survey Codex</button>
+          </div>
+        </div>
+      `;
+    } else if (task) {
+      const g = task.guide || {};
+      const ctxNote = getContextualNote(task.id, { zone, mode, aboard, shuttleDocked });
+      const pillsHtml = ch.tasks.length > 1
+        ? `<div class="help-task-pills">${ch.tasks.map((t) => `
+            <button class="help-task-pill${t.id === task.id ? ' active' : ''}${t.done ? ' done' : ''}" data-help-task="${t.id}" type="button">
+              ${t.done ? '✓ ' : '○ '}${t.label}${t.progress ? ` (${t.progress})` : ''}
+            </button>`).join('')}</div>`
+        : '';
+      const stepsHtml = (g.steps || [ch.hint]).map((s) => `<li>${s}</li>`).join('');
+      const actionsHtml = (g.actions || []).map((a, idx) => {
+        const cls = idx === 0 ? 'btn accent' : 'btn';
+        if (a.pin) return `<button class="${cls}" data-help-pin="${a.pin}" type="button">★ ${a.label}</button>`;
+        if (a.go) return `<button class="${cls}" data-help-go="${a.go}" type="button">${a.label}</button>`;
+        if (a.cmd) return `<button class="${cls}" data-help-cmd="${a.cmd}" type="button">${a.label}</button>`;
+        return '';
+      }).join('');
+
+      spotlightHtml = `
+        <div class="help-spotlight">
+          <div class="help-spot-top">
+            <div>
+              <div class="help-spot-kicker">NEXT GOAL · CHAPTER ${ch.num} OF ${missionState.totalChapters} (${ch.title.toUpperCase()})</div>
+              <div class="help-spot-title">${task.label}${task.progress ? ` · ${task.progress}` : ''}</div>
+              ${g.where ? `<div class="help-spot-where">Location: ${g.where}</div>` : ''}
+            </div>
+          </div>
+          ${pillsHtml}
+          ${ctxNote ? `<div class="help-spot-ctx"><strong>Right now:</strong> ${ctxNote}</div>` : ''}
+          <ol class="help-steps">${stepsHtml}</ol>
+          ${actionsHtml ? `<div class="help-actions">${actionsHtml}</div>` : ''}
+        </div>
+      `;
+    }
+
+    this.helpBody.innerHTML = `
+      ${spotlightHtml}
+      <div class="codex-sec">
+        <h3>Boarding Vehicles &amp; Orbital Travel</h3>
+        <div class="help-grid">
+          <div class="help-tile">
+            <div class="help-tile-title">SURFACE ROVER</div>
+            Parked outside Kestrel Airlock, east of the landing pad. Walk up until <strong>[E] BOARD &amp; DRIVE ROVER</strong> appears and press <strong>E</strong>. Drive with <strong>WASD</strong>, boost with <strong>Shift</strong>, scan crystals with <strong>Q</strong> / <strong>E</strong>, headlights <strong>L</strong>, exit <strong>E</strong>.
+          </div>
+          <div class="help-tile">
+            <div class="help-tile-title">IBIS-7 SHUTTLE</div>
+            Parked on the lit circular Landing Pad outside the Airlock. Walk up its <strong>starboard ramp</strong> (facing the outpost) or press <strong>E</strong> at the hatch to step inside, then press <strong>E</strong> or <strong>F</strong> in the cockpit to pilot. Press <strong>Space</strong> to lift off, steer with <strong>mouse</strong> or <strong>A/D + ↑/↓</strong>, <strong>X</strong> to brake/hover, <strong>F</strong> to dock or disembark.
+          </div>
+          <div class="help-tile">
+            <div class="help-tile-title">TRANSIT PADS &amp; FAST TRAVEL</div>
+            Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>Tab</strong>).
+          </div>
+        </div>
+      </div>
+      <div class="codex-sec">
+        <h3>Essential Controls</h3>
+        <div class="help-keys">
+          <div class="help-key-row"><kbd>W A S D</kbd><span>Move / Drive / Thrust</span></div>
+          <div class="help-key-row"><kbd>E</kbd><span>Interact / Scan / Board</span></div>
+          <div class="help-key-row"><kbd>F</kbd><span>Pilot / Dock / Disembark</span></div>
+          <div class="help-key-row"><kbd>Space</kbd><span>Jump / Lift off / Climb</span></div>
+          <div class="help-key-row"><kbd>Shift</kbd><span>Hurry / Boost / Descend</span></div>
+          <div class="help-key-row"><kbd>↑ ↓ / X</kbd><span>Flight Pitch / Hover-Brake</span></div>
+          <div class="help-key-row"><kbd>Q</kbd><span>Radar Pulse (ping crystals)</span></div>
+          <div class="help-key-row"><kbd>T</kbd><span>Orbital Transit Pad</span></div>
+          <div class="help-key-row"><kbd>H</kbd><span>Crystal Harmonic Synth</span></div>
+          <div class="help-key-row"><kbd>J</kbd><span>Toggle Mission Card</span></div>
+          <div class="help-key-row"><kbd>Tab</kbd><span>Field Survey Codex</span></div>
+          <div class="help-key-row"><kbd>?</kbd><span>Mission Help &amp; Hints</span></div>
+          <div class="help-key-row"><kbd>I</kbd><span>Settings &amp; Fast Travel</span></div>
+        </div>
+      </div>
+    `;
+
+    this.helpBody.querySelectorAll('[data-help-task]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this._helpTaskId = btn.getAttribute('data-help-task');
+        this.handlers.onHelpOpen?.();
+      });
+    });
+    this.helpBody.querySelectorAll('[data-help-pin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wpId = btn.getAttribute('data-help-pin');
+        this.handlers.onPinWaypoint?.(wpId);
+        this.toggleHelp(false);
+      });
+    });
+    this.helpBody.querySelectorAll('[data-help-go]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const dest = btn.getAttribute('data-help-go');
+        this.toggleHelp(false);
+        this.handlers.onGo?.(dest);
+      });
+    });
+    this.helpBody.querySelectorAll('[data-help-cmd]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cmd = btn.getAttribute('data-help-cmd');
+        this.toggleHelp(false);
+        if (cmd === 'synth') this.toggleSynth(true);
+        else if (cmd === 'codex') { this.setCodexTab('missions'); this.toggleCodex(true); }
+        else if (cmd === 'radar') this.handlers.onScanPulse?.();
+      });
+    });
+  }
+
   toggleFinale(force) {
     if (!this.finaleModal) return;
     const open = force ?? this.finaleModal.hidden;
     if (open) {
       if (this.codexModal) this.codexModal.hidden = true;
       if (this.synthModal) this.synthModal.hidden = true;
+      if (this.helpModal) this.helpModal.hidden = true;
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     }
     this.finaleModal.hidden = !open;
@@ -535,13 +721,17 @@ export class UI {
     }
     if (this.mcTasks) {
       this.mcTasks.innerHTML = ch.tasks.map((t) => `
-        <li class="${t.done ? 'done' : ''}">
+        <li class="${t.done ? 'done' : 'hintable'}" data-task-id="${t.id}" title="${t.done ? 'Completed' : 'Click for step-by-step hint'}">
           <span class="mc-ico">${t.done ? '✓' : '○'}</span>
           <span>${t.label}</span>
           ${t.progress ? `<span class="mc-prog">${t.progress}</span>` : ''}
         </li>
       `).join('');
+      this.mcTasks.querySelectorAll('li.hintable').forEach((li) => {
+        li.addEventListener('click', () => this.toggleHelp(true, li.getAttribute('data-task-id')));
+      });
     }
+    this._lastMissionState = state;
     if (this.mcRank) this.mcRank.textContent = `${state.rank.tier} · ${state.rank.title}`;
   }
 
@@ -895,6 +1085,7 @@ export class UI {
     const open = force ?? this.codexModal.hidden;
     if (open) {
       if (this.synthModal) this.synthModal.hidden = true;
+      if (this.helpModal) this.helpModal.hidden = true;
       if (this.finaleModal) this.finaleModal.hidden = true;
       if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     }

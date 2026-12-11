@@ -98,7 +98,7 @@ export class Controls {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
     canvas.addEventListener('click', () => {
-      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva') || this.isTouch || this.locked) return;
+      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva' && this.mode !== 'fly') || this.isTouch || this.locked) return;
       try {
         const p = canvas.requestPointerLock();
         if (p && typeof p.catch === 'function') p.catch(() => this._lockFailed());
@@ -267,7 +267,7 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     if (vehicle?.cam) vehicle.cam.reset();
-    if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && this.locked && document.exitPointerLock) document.exitPointerLock();
+    if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && mode !== 'fly' && this.locked && document.exitPointerLock) document.exitPointerLock();
     if (mode === 'walk' || mode === 'eva') this.vel.set(0, 0, 0);
     this.evaRoll = 0;
     this.evaThrust = 0;
