@@ -142,6 +142,7 @@ export class Codex {
     this.orbScore = 0;
     this.orbBest = 0;
     this.orbBestStreak = 0;
+    this.goldenGoals = 0;
     this.roverBestSec = null;
     this.synthCalibrated = false;
     this.finaleCompleted = false;
@@ -168,6 +169,7 @@ export class Codex {
       if (d.lastCrystal) this.lastCrystal = d.lastCrystal;
       if (typeof d.orbBest === 'number') this.orbBest = d.orbBest;
       if (typeof d.orbBestStreak === 'number') this.orbBestStreak = d.orbBestStreak;
+      if (typeof d.goldenGoals === 'number') this.goldenGoals = d.goldenGoals;
       if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
@@ -190,6 +192,7 @@ export class Codex {
         lastCrystal: this.lastCrystal,
         orbBest: this.orbBest,
         orbBestStreak: this.orbBestStreak,
+        goldenGoals: this.goldenGoals,
         roverBestSec: this.roverBestSec,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
@@ -213,6 +216,7 @@ export class Codex {
     this.orbScore = 0;
     this.orbBest = 0;
     this.orbBestStreak = 0;
+    this.goldenGoals = 0;
     this.roverBestSec = null;
     this.synthCalibrated = false;
     this.finaleCompleted = false;
@@ -231,14 +235,17 @@ export class Codex {
     return true;
   }
 
-  recordOrbGoal(streak = 1) {
-    this.orbScore += 1;
+  recordOrbGoal(streak = 1, golden = false) {
+    // A golden bonus goal scores three points (a triple-point shot through a
+    // golden window) instead of the usual single point.
+    this.orbScore += golden ? 3 : 1;
     if (this.orbScore > this.orbBest) this.orbBest = this.orbScore;
     if (streak > this.orbBestStreak) this.orbBestStreak = streak;
+    if (golden) this.goldenGoals += 1;
     this._save();
     this.unlockMilestone('orb');
     this.onChange();
-    return { score: this.orbScore, best: this.orbBest, bestStreak: this.orbBestStreak, streak };
+    return { score: this.orbScore, best: this.orbBest, bestStreak: this.orbBestStreak, streak, golden };
   }
 
   recordRoverLap(sec) {

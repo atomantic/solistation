@@ -1382,8 +1382,16 @@ async function build() {
     camp: { x: outside.camp.x, y: outside.camp.y, z: outside.camp.z },
     groundHeight,
     onBounce: (o, vol) => sound?.play('orbBounce', { at: o.worldPos, gain: 0.55 * vol, pitch: 0.9 + Math.random() * 0.25 }),
-    onScore: (orb, streak) => {
-      const res = codex.recordOrbGoal(streak);
+    onScore: (orb, streak, golden) => {
+      const res = codex.recordOrbGoal(streak, golden);
+      // A golden bonus window — the break in the chain earned a triple-point
+      // goal. Its own fanfare and toast, in place of the goal/cascade/dynasty
+      // rewards (and it is a distinct record, not a long streak).
+      if (golden) {
+        sound?.play('solar', { gain: 0.95, pitch: 1 + Math.min(Math.max(0, streak - 1) * 0.03, 0.25) });
+        ui.showToast('GOLDEN GOAL!', `Triple-point bonus · Score ${res.score} · Best ${res.best} · Golden ×${codex.goldenGoals}`, 'amber');
+        return;
+      }
       // A long streak earns its own distinct cascade fanfare (brighter the longer
       // the chain) in place of the quick goalScore arpeggio.
       if (streak >= 6) {

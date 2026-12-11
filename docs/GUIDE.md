@@ -152,6 +152,13 @@ flourish** — a seven-note rise with two shimmers held above it. In
 Mining Camp 04 the orb bounces across a small cleared apron by the deep-core
 rig — each Striker is its own toy, and every goal scores the same codex counter.
 
+When a chain of goals breaks — the streak is lost once the orb settles — the
+next goal is worth a triple bonus: the hoop flares gold, the orb takes on a
+golden glow and the next goal through it earns a **golden goal** — three points
+with a **solar fanfare**, a `GOLDEN GOAL!` toast and a `GOLDEN` counter in the
+Codex **Toys** tab. The window closes the instant the goal lands or time runs
+out, so a golden bonus is earned by re-engaging, not by waiting.
+
 The **Rover Circuit** is a five-gate time trial around the Serath apron. Board
 the rover, cross the yellow Start/Finish gate and follow the cyan gates in
 order — the HUD shows the gate count, the elapsed time and your `BEST LAP`
@@ -249,7 +256,9 @@ tap or key press and suspends when the tab is hidden or muted.
   grav-orb streaks, a grand dynasty flourish for 6+ goal grav-orb streaks, a
   rising whoosh for the Pod/Concourse
   transit pads, a falling swipe for fast travel from the panel and mission guides,
-  and distinct cues for the Pod holo projector, the Wardroom galley printer and
+  a bright solar fanfare (an anchored five-note major ascent with a wide shimmer
+  and a sparkling top) for golden grav-orb bonus goals, and distinct cues for
+  the Pod holo projector, the Wardroom galley printer and
   the Hydroponics mist sprayers.
 - **Music**: a toggleable generative pentatonic synth pad. While the
   *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set

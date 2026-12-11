@@ -1094,8 +1094,8 @@ export class UI {
         <div class="codex-grid">
           <div class="codex-item found">
             <div class="codex-item-title">HARMONIC GRAV-ORBS</div>
-            <div class="codex-item-sub">BEST SCORE: ${codex.orbBest} GOAL${codex.orbBest === 1 ? '' : 'S'} · BEST STREAK: ×${codex.orbBestStreak}</div>
-            <p>Walk into or press E to launch the glowing 0.72G orbs in Kestrel Bay, the Shearwater Concourse or Mining Camp 04 through the floating holo-hoops. Chain goals without the orb settling to build a streak — ×3 earns the streak cascade, ×6 the grand dynasty flourish.</p>
+            <div class="codex-item-sub">BEST SCORE: ${codex.orbBest} GOAL${codex.orbBest === 1 ? '' : 'S'} · BEST STREAK: ×${codex.orbBestStreak} · GOLDEN: ×${codex.goldenGoals}</div>
+            <p>Walk into or press E to launch the glowing 0.72G orbs in Kestrel Bay, the Shearwater Concourse or Mining Camp 04 through the floating holo-hoops. Chain goals without the orb settling to build a streak — ×3 earns the streak cascade, ×6 the grand dynasty flourish. Break the chain and the next goal is worth triple in a golden window.</p>
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">SERATH ROVER CIRCUIT</div>
