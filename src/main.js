@@ -1360,10 +1360,11 @@ async function build() {
   orbs = new GravOrbSystem(scene, starship.interior, {
     mats,
     onBounce: (o, vol) => sound?.play('orbBounce', { at: o.worldPos, gain: 0.55 * vol, pitch: 0.9 + Math.random() * 0.25 }),
-    onScore: () => {
-      const res = codex.recordOrbGoal();
-      sound?.play('goalScore', { gain: 0.9 });
-      ui.showToast('GRAV-ORB GOAL!', `Score ${res.score} · Personal Best: ${res.best}`, 'amber');
+    onScore: (orb, streak) => {
+      const res = codex.recordOrbGoal(streak);
+      sound?.play('goalScore', { gain: 0.9, pitch: 1 + Math.min((streak - 1) * 0.05, 0.35) });
+      const streakBit = streak >= 2 ? ` · Streak ×${streak}` : '';
+      ui.showToast('GRAV-ORB GOAL!', `Score ${res.score} · Personal Best: ${res.best}${streakBit}${res.bestStreak > 1 ? ` · Best Streak: ×${res.bestStreak}` : ''}`, 'amber');
     },
   });
   circuit = new RoverCircuit(scene, groundHeight, {

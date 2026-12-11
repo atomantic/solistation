@@ -141,6 +141,7 @@ export class Codex {
     this.pinnedWaypoint = null;
     this.orbScore = 0;
     this.orbBest = 0;
+    this.orbBestStreak = 0;
     this.roverBestSec = null;
     this.synthCalibrated = false;
     this.finaleCompleted = false;
@@ -166,6 +167,7 @@ export class Codex {
       if (Array.isArray(d.hullNodes)) d.hullNodes.forEach((v) => this.hullNodes.add(v));
       if (d.lastCrystal) this.lastCrystal = d.lastCrystal;
       if (typeof d.orbBest === 'number') this.orbBest = d.orbBest;
+      if (typeof d.orbBestStreak === 'number') this.orbBestStreak = d.orbBestStreak;
       if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
@@ -187,6 +189,7 @@ export class Codex {
         hullNodes: [...this.hullNodes],
         lastCrystal: this.lastCrystal,
         orbBest: this.orbBest,
+        orbBestStreak: this.orbBestStreak,
         roverBestSec: this.roverBestSec,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
@@ -209,6 +212,7 @@ export class Codex {
     this.pinnedWaypoint = null;
     this.orbScore = 0;
     this.orbBest = 0;
+    this.orbBestStreak = 0;
     this.roverBestSec = null;
     this.synthCalibrated = false;
     this.finaleCompleted = false;
@@ -227,13 +231,14 @@ export class Codex {
     return true;
   }
 
-  recordOrbGoal() {
+  recordOrbGoal(streak = 1) {
     this.orbScore += 1;
     if (this.orbScore > this.orbBest) this.orbBest = this.orbScore;
+    if (streak > this.orbBestStreak) this.orbBestStreak = streak;
     this._save();
     this.unlockMilestone('orb');
     this.onChange();
-    return { score: this.orbScore, best: this.orbBest };
+    return { score: this.orbScore, best: this.orbBest, bestStreak: this.orbBestStreak, streak };
   }
 
   recordRoverLap(sec) {

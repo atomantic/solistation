@@ -87,6 +87,8 @@ export class GravOrbSystem {
         scoreCooldown: 0,
         flashT: 0,
         prevHoopSide: 0,
+        streak: 0,
+        calmT: 0,
       });
     }
     this._syncWorldPositions();
@@ -120,6 +122,8 @@ export class GravOrbSystem {
     o.scoreCooldown = 0;
     o.flashT = 0;
     o.prevHoopSide = 0;
+    o.streak = 0;
+    o.calmT = 0;
     o.burstMesh.visible = false;
     o.burstMat.opacity = 0;
     o.hoopMat.color.setHex(0x7fe3c8);
@@ -186,6 +190,16 @@ export class GravOrbSystem {
       o.group.rotation.y += dt * (1.2 + spd * 0.7);
       o.equator.rotation.x = t * 1.8;
 
+      // Streak tracking: a streak survives as long as the orb keeps moving. Once
+      // it settles for a bit (and the player goes back to walking), the streak
+      // resets — so a "best streak" is a genuinely earned combo, not a reroll.
+      if (spd < 1.2) {
+        o.calmT += dt;
+        if (o.calmT > 1.5 && o.streak > 0) o.streak = 0;
+      } else {
+        o.calmT = 0;
+      }
+
       // Floating hoop bob & goal detection
       const hoopY = o.hoop.y + Math.sin(t * 1.4) * 0.14;
       o.hoopMesh.position.y = hoopY;
@@ -196,9 +210,11 @@ export class GravOrbSystem {
       if (dHoop < 0.92 && o.scoreCooldown <= 0 && spd > 0.6) {
         o.scoreCooldown = 1.6;
         o.flashT = 1.0;
+        o.streak += 1;
+        o.calmT = 0;
         o.burstMesh.position.set(o.hoop.x, hoopY, o.hoop.z);
         o.burstMesh.visible = true;
-        this.onScore(o);
+        this.onScore(o, o.streak);
       }
 
       if (o.flashT > 0) {

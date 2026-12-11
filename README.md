@@ -163,6 +163,14 @@ Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
 gates, expedition milestones, and pinnable compass waypoints.
 
+### Grav-Orb Streak Chain
+
+The hanging **Grav-Orb** toy in Kestrel Bay and the Shearwater Concourse scores
+goals through the floating hoop. Consecutive goals without the orb ever
+settling build a streak — the goal toast and the Codex **Toys** tab track
+`BEST STREAK` alongside the usual `BEST SCORE`, and the streak resets once
+the orb is still for a moment, so a long chain is a genuinely earned combo.
+
 ## The Shearwater (Two-Deck Starships & Live Displays)
 
 In orbit above Kestrel Outpost, the *Shearwater* (KSO-1) spans **Deck 01** and
