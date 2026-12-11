@@ -1386,7 +1386,10 @@ async function build() {
       const res = codex.recordOrbGoal(streak);
       // A long streak earns its own distinct cascade fanfare (brighter the longer
       // the chain) in place of the quick goalScore arpeggio.
-      if (streak >= 3) {
+      if (streak >= 6) {
+        sound?.play('dynasty', { gain: 0.95, pitch: 1 + Math.min((streak - 6) * 0.05, 0.35) });
+        ui.showToast(`GRAV-ORB DYNASTY ×${streak}!`, `Score ${res.score} · Personal Best: ${res.best} · Best Streak: ×${res.bestStreak}`, 'cyan');
+      } else if (streak >= 3) {
         sound?.play('streak', { gain: 0.9, pitch: 1 + Math.min((streak - 3) * 0.06, 0.4) });
         ui.showToast(`GRAV-ORB STREAK ×${streak}!`, `Score ${res.score} · Personal Best: ${res.best} · Best Streak: ×${res.bestStreak}`, 'cyan');
       } else {
