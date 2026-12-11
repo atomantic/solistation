@@ -279,18 +279,18 @@ export const CHAPTERS = [
     num: 5,
     title: 'Choir Calibration',
     subtitle: 'Tune the 5-crystal harmonic array',
-    hint: 'Open the Crystal Harmonic Synth (press H or use the Survey Lab tuner) and complete all 3 signal locks.',
+    hint: 'Open the Crystal Harmonic Synth (press H or use the Survey Lab tuner) and complete all 4 signal locks.',
     tasks: [
       {
         id: 't_synth',
-        label: 'Complete the 3-stage Crystal Synth calibration (H)',
+        label: 'Complete the 4-stage Crystal Synth calibration (H)',
         check: (c) => c.synthCalibrated,
         guide: {
           where: 'Anywhere via [H] key / topbar SYNTH button, or Survey Lab console',
           steps: [
             'Press H (or click SYNTH in the top bar) to open the Crystal Harmonic Synth.',
-            'Click "Start Signal Calibration (3 Rounds)".',
-            'Watch and listen to the illuminated pad sequence, then repeat it with keys 1–5 or by clicking the pads to lock all 3 rounds.',
+            'Click "Start Signal Calibration (4 Rounds)".',
+            'Watch and listen to the illuminated pad sequence, then repeat it with keys 1–5 or by clicking the pads to lock all 4 rounds.',
           ],
           actions: [{ label: 'Open Crystal Synth (H)', cmd: 'synth' }],
         },

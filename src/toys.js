@@ -483,7 +483,7 @@ export class HarmonicFinale {
 }
 
 // =============================================================================
-// 4. PLAYABLE CRYSTAL HARMONIC SYNTHESIZER & 3-ROUND SIGNAL CALIBRATION GAME
+// 4. PLAYABLE CRYSTAL HARMONIC SYNTHESIZER & SIGNAL CALIBRATION GAME (4 ROUNDS)
 // =============================================================================
 export const SYNTH_CHANNELS = [
   { idx: 0, key: '1', hz: 349.23, label: '349 Hz', name: 'Rose Selenite', color: '#ff9bc8' },
@@ -493,10 +493,21 @@ export const SYNTH_CHANNELS = [
   { idx: 4, key: '5', hz: 784.0, label: '784 Hz', name: 'Choir Spire', color: '#f5d27a' },
 ];
 
+// Named rounds: each is a pad-index sequence the player must repeat back. The
+// final Overdrive round is deliberately scrambled (no sequential runs) so it
+// lands as the hardest lock, matching the chord-set fanfare that follows it.
+export const CALIBRATION_ROUND_NAMES = [
+  'Serath Triad',
+  'Harmonic Fifths',
+  'Full 5-Crystal Choir Lock',
+  'Overdrive Choir Override',
+];
+
 export const CALIBRATION_ROUNDS = [
   [0, 2, 4],       // Round 1: Serath Triad
   [1, 2, 4, 3],    // Round 2: Harmonic Fifths
   [0, 1, 2, 3, 4], // Round 3: Full 5-Crystal Choir Lock
+  [3, 1, 4, 2, 0], // Round 4: Overdrive Choir Override
 ];
 
 export class HarmonicSynth {
@@ -549,7 +560,7 @@ export class HarmonicSynth {
     this.inputSeq = [];
     this.mode = 'playing';
     const seq = CALIBRATION_ROUNDS[rIdx];
-    this.status = `Round ${rIdx + 1}/${CALIBRATION_ROUNDS.length} — Listen to the Serath carrier wave…`;
+    this.status = `Round ${rIdx + 1}/${CALIBRATION_ROUNDS.length} · ${CALIBRATION_ROUND_NAMES[rIdx]} — Listen to the Serath carrier wave…`;
     this.onState({ highlight: -1 });
 
     seq.forEach((padIdx, i) => {
@@ -569,7 +580,7 @@ export class HarmonicSynth {
 
     const tEnd = setTimeout(() => {
       this.mode = 'listening';
-      this.status = `Round ${rIdx + 1}/${CALIBRATION_ROUNDS.length} — Repeat the ${seq.length}-note harmonic sequence!`;
+      this.status = `Round ${rIdx + 1}/${CALIBRATION_ROUNDS.length} · ${CALIBRATION_ROUND_NAMES[rIdx]} — Repeat the ${seq.length}-note harmonic sequence!`;
       this.onState({ highlight: -1 });
     }, 420 + seq.length * 520);
     this._timers.push(tEnd);
@@ -589,22 +600,29 @@ export class HarmonicSynth {
     }
 
     const expected = CALIBRATION_ROUNDS[this.round];
+    // A just-locked round is waiting out its hand-off timer in 'listening' mode;
+    // pressing pads now must not replay it (the stray input during the hand-off
+    // used to clear the lock and re-run the round from the top).
+    if (!expected || this.inputSeq.length >= expected.length) {
+      this.onState({ highlight: idx });
+      return true;
+    }
     const step = this.inputSeq.length;
     if (expected[step] === idx) {
       this.inputSeq.push(idx);
       if (this.inputSeq.length === expected.length) {
         if (this.round + 1 < CALIBRATION_ROUNDS.length) {
-          this.status = `Round ${this.round + 1} LOCKED! Preparing next harmonic band…`;
+          this.status = `Round ${this.round + 1} · ${CALIBRATION_ROUND_NAMES[this.round]} LOCKED! Preparing next harmonic band…`;
           this.sound.play('chime', { gain: 0.7, pitch: 1.15 + this.round * 0.1 });
           this.onState({ highlight: idx });
           const t = setTimeout(() => this._playRound(this.round + 1), 850);
           this._timers.push(t);
         } else {
           this.mode = 'done';
-          this.status = 'HARMONIC CHOIR LOCKED (100%) — Bridge Beacon ready for Harmonic Dawn!';
+          this.status = 'OVERDRIVE LOCKED (100%) — Overdrive Choir Override engaged — Bridge Beacon ready for Harmonic Dawn!';
           this.codex.markFlag('synthCalibrated');
           this.codex.unlockMilestone('synth');
-          this.sound.play('chapterComplete', { gain: 0.9 });
+          this.sound.play('overdrive', { gain: 0.95 });
           this.onCalibrated();
           this.onState({ highlight: idx });
         }
@@ -617,7 +635,7 @@ export class HarmonicSynth {
 
     // Wrong note: gently replay current round
     this.inputSeq = [];
-    this.status = `Signal drift — replaying Round ${this.round + 1}…`;
+    this.status = `Signal drift — replaying Round ${this.round + 1} · ${CALIBRATION_ROUND_NAMES[this.round]}…`;
     this.sound.play('knock', { gain: 0.6 });
     this.onState({ highlight: idx, error: true });
     const t = setTimeout(() => this._playRound(this.round), 750);

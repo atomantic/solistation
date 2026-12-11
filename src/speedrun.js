@@ -868,17 +868,37 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       verify: () => (ui.synthModal && !ui.synthModal.hidden) || 'synth modal did not open',
     });
     if (synth) {
-      // Complete all 3 calibration rounds through the real synth pressPad state machine!
-      for (let r = 0; r < CALIBRATION_ROUNDS.length; r++) {
-        synth.round = r;
-        synth.inputSeq = [];
-        synth.mode = 'listening';
-        for (const padIdx of CALIBRATION_ROUNDS[r]) synth.pressPad(padIdx);
+      // Spy on the real play path so the Overdrive chord-lock fanfare can be asserted.
+      const played = [];
+      let pristinePlay = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (name, opts) => { played.push(typeof name === 'string' ? name : String(name)); return orig.call(sound, name, opts); };
+          pristinePlay = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        // Complete all calibration rounds (1-4) through the real synth pressPad state machine!
+        for (let r = 0; r < CALIBRATION_ROUNDS.length; r++) {
+          synth.round = r;
+          synth.inputSeq = [];
+          synth.mode = 'listening';
+          for (const padIdx of CALIBRATION_ROUNDS[r]) synth.pressPad(padIdx);
+        }
+        synth.stop();
+        ui.toggleSynth(false);
+        simStep(0.05);
+        record('Toy: Crystal Synth 4-round Choir Calibration locked', codex.synthCalibrated && codex.milestones.has('synth'), '100% locked');
+        record(
+          'Audio: Overdrive chord-lock fanfare fires on the final round',
+          played.includes('overdrive'),
+          played.includes('overdrive') ? '' : `played=[${played.join(', ')}]`,
+        );
+      } finally {
+        if (pristinePlay) delete sound.play;
       }
-      synth.stop();
-      ui.toggleSynth(false);
-      simStep(0.05);
-      record('Toy: Crystal Synth 3-round Choir Calibration locked', codex.synthCalibrated && codex.milestones.has('synth'), '100% locked');
     }
 
     // Survey Lab -> Main Spine (Forward) -> Crew Quarters -> Cabins 1–4
