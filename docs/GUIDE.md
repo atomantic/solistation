@@ -189,6 +189,16 @@ marker and an `ECHO n/5` tag in the flight HUD, and recovering all five earns
 the **Echo Hunter** milestone. Collected shards drift to a dim husk for the
 rest of the expedition.
 
+The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
+strike by aiming at it and pressing **E**. Each strike rings the next unrung
+Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
+low gong partial, a struck-rim transient — and sends a shimmer ring across the
+deck, swinging the brass bowl on its cradle, lighting the species dot on the
+tracker totem and re-glowing the rim in the species color. Once all five
+species are rung, the totem stays gold and strikes roll the melody; every strike
+is tallied in the Codex **Toys** tab, and all five earn the **Carillon**
+milestone.
+
 The **Starcatch** toy turns the sky's occasional shooting stars into a catchable
 moment. A comet streaking across the sky leaves a falling glass-shimmer cue; when
 it is live and the reticle is on its glowing head, the center prompt offers

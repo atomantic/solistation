@@ -1114,6 +1114,11 @@ export class UI {
             <p>Watch the sky for shooting stars streaking across it, aim the reticle at the comet's glowing head, and press <b>G</b> to catch it: a rising glass arpeggio, a persistent constellation etched along its path, and a counter here. Catch three comets for the Skywatcher milestone.</p>
           </div>
           <div class="codex-item found">
+            <div class="codex-item-title">SERATH SIGNAL BELL</div>
+            <div class="codex-item-sub">SPECIES: ${codex.resonance?.size ?? 0}/5 · STRIKES: ${codex.bellStrikes ?? 0}${codex.milestones?.has('carillon') ? ' · CARILLON ✦' : ''}</div>
+            <p>Ring the glass signal bell in the Hangar Bay to sound the five Serath crystal species in order. Each strike lights the totem dot, swells the bell and sends a shimmer ring across the deck. Strike all five species for the Carillon milestone.</p>
+          </div>
+          <div class="codex-item found">
             <div class="codex-item-title">CRYSTAL HARMONIC SYNTH</div>
             <div class="codex-item-sub">STATUS: ${codex.synthCalibrated ? '✓ CALIBRATED' : 'UNCALIBRATED'}</div>
             <p>Press H anywhere (or visit Survey Lab) to jam on Serath’s 5 crystal frequencies and lock the 4-round harmonic signal.</p>

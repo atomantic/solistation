@@ -158,7 +158,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, interactables, life, codex, ui,
-    missions, orbs, circuit, finale, synth, echoShards, eva,
+    missions, orbs, circuit, finale, synth, echoShards, bell, eva,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
     setRealm, tickWorld, isFading, resetExpedition,
@@ -1331,6 +1331,35 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       [[8.6, 0], [6.2, 0], [0, 0]],
       { expectZone: 'hangar' },
     );
+
+    // Signal Bell — walk to the stand in the Hangar Bay and strike all five species.
+    if (bell) {
+      const bellWorld = bell.worldPos;
+      const walkedBell = await walkRoute(
+        'Walk: Hangar Bay -> Signal Bell',
+        [[bellWorld.x - 0.4, bellWorld.z + 1.0]],
+        { expectZone: 'hangar', tol: 0.7 },
+      );
+      if (walkedBell) {
+        for (let k = 0; k < 5; k++) {
+          await interactWith('signalBell', {
+            expectCue: 'bell',
+            verify: () => codex.resonance.size === Math.min(k + 1, 5) || `resonance is ${codex.resonance.size}/5 after strike ${k + 1}`,
+          });
+        }
+        record(
+          'Signal Bell: Carillon milestone unlocked at 5/5 species',
+          codex.milestones.has('carillon'),
+          `species=${codex.resonance.size} strikes=${codex.bellStrikes} milestones=${codex.milestones.size}`,
+        );
+        record(
+          'Signal Bell: tracker dots lit & strikes recorded',
+          bell.full && bell.strikes === 5 && codex.resonance.size === 5,
+          `full=${bell.full} strikes=${bell.strikes}`,
+        );
+      }
+    }
+
     await walkRoute(
       'Walk: Hangar Bay -> Engineering (Drive Core)',
       [[-6.2, 0], [-8.0, 0]],
@@ -1746,6 +1775,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         orbs: orbs?.orbs.every((o) => o.group.position.distanceTo(o.home) <= 0.01 && o.scoreCooldown === 0 && !o.burstMesh.visible),
         echoShards: codex.echoShards.size === 0 && (echoShards?.collectedCount === 0) && echoShards.shards.every((s) => s.group.visible),
         starcatch: codex.starCatches.size === 0 && (life?.cosmicSky?.etchCount() ?? 0) === 0,
+        signalBell: codex.resonance.size === 0 && (bell?.pristine ?? false),
         // Vehicles must be parked in their boot spots with no leftover state.
         roverParked: rover && Math.hypot(rover.x - rover.home.x, rover.z - rover.home.z) < 0.01 && rover.speed === 0 && rover.throttle === 0 && !rover.headlights && !(rover.headlightGroup && rover.headlightGroup.visible) && rover.pitch === 0 && rover.roll === 0,
         shuttleParked: shuttle && shuttle.landed && !shuttle.docked && !shuttle.autopilot && shuttle.thrust === 0 && shuttle.boostTimer === 0 && shuttle.gearOpen === 1 && !shuttle.cockpit && !shuttle.spotlight && !(shuttle.spotlightGroup && shuttle.spotlightGroup.visible) && shuttle.group.position.distanceTo(shuttle.homePos) < 0.01,

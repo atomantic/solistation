@@ -130,6 +130,7 @@ export const MILESTONES = {
   eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },
   skywatch: { title: 'Skywatcher', desc: 'Caught three shooting stars crossing the Serath sky.' },
   hullSurvey: { title: 'Hull Whisperer', desc: 'Recalibrated all 5 exterior hull sensor nodes around the Shearwater.' },
+  carillon: { title: 'Carillon', desc: 'Rang the Serath Signal Bell across all five crystal species.' },
 };
 
 export class Codex {
@@ -151,6 +152,8 @@ export class Codex {
     this.circuitMedals = new Set(); // medal ids earned (gold/silver/bronze)
     this.echoShards = new Set(); // echo shard ids recovered
     this.starCatches = new Set(); // starcatch catch ids
+    this.resonance = new Set(); // signal bell species indices rung
+    this.bellStrikes = 0; // total bell strikes this expedition
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -181,6 +184,8 @@ export class Codex {
       if (Array.isArray(d.circuitMedals)) d.circuitMedals.forEach((v) => this.circuitMedals.add(v));
       if (Array.isArray(d.echoShards)) d.echoShards.forEach((v) => this.echoShards.add(v));
       if (Array.isArray(d.starCatches)) d.starCatches.forEach((v) => this.starCatches.add(v));
+      if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
+      if (typeof d.bellStrikes === 'number') this.bellStrikes = d.bellStrikes;
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
       if (d.podHoloCycled) this.podHoloCycled = true;
@@ -207,6 +212,8 @@ export class Codex {
         circuitMedals: [...this.circuitMedals],
         echoShards: [...this.echoShards],
         starCatches: [...this.starCatches],
+        resonance: [...this.resonance],
+        bellStrikes: this.bellStrikes,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
         podHoloCycled: this.podHoloCycled,
@@ -234,6 +241,8 @@ export class Codex {
     this.circuitMedals.clear();
     this.echoShards.clear();
     this.starCatches.clear();
+    this.resonance.clear();
+    this.bellStrikes = 0;
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -297,6 +306,19 @@ export class Codex {
     if (this.echoShards.size === 5) this.unlockMilestone('echo');
     this.onChange();
     return { count: this.echoShards.size, isNew: true };
+  }
+
+  recordBellRing(speciesIdx) {
+    // Every strike counts toward the tally (the codex tracks the five species
+    // and the strike count, not the order).
+    this.bellStrikes += 1;
+    const isNew = !this.resonance.has(speciesIdx);
+    this.resonance.add(speciesIdx);
+    this._save();
+    // All five species rung is the Carillon milestone — once per expedition.
+    if (this.resonance.size >= 5) this.unlockMilestone('carillon');
+    this.onChange();
+    return { count: this.resonance.size, strikes: this.bellStrikes, isNew };
   }
 
   visitZone(zoneId) {

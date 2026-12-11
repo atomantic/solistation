@@ -20,7 +20,7 @@ import { ScreenManager, createWorldScreens } from './screens.js';
 import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
 import { MissionManager } from './missions.js';
-import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSystem } from './toys.js';
+import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSystem, SignalBell } from './toys.js';
 import { Menu } from './menu.js';
 import { GamepadInput } from './gamepad.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -37,7 +37,7 @@ const ABOARD_AT = 2000;
 const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
-let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards;
+let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva;
 let titleDrift = false; // title screen is showing over the cinematic bay drift
 let wasLocked = false;
@@ -677,6 +677,7 @@ function resetExpedition() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
   circuit?.reset();
   echoShards?.reset();
+  bell?.reset();
   synth?.reset();
   orbs?.resetAll();
   life?.reset();
@@ -1224,6 +1225,30 @@ function registerWorldInteractables() {
     });
   }
 
+  // 18c. Serath Signal Bell (Hangar Bay — strikes the next unrung species first)
+  interactables.add({
+    id: 'signalBell',
+    pos: () => bell.worldPos,
+    radius: 1.25, maxDist: 3.6, realm: 'aboard', zone: 'hangar',
+    label: 'RING THE SERATH SIGNAL BELL', action: 'RING',
+    onInteract: () => {
+      // Next unrung species first, then melody on re-ring (the codex tracks
+      // the five species, not the order or count).
+      const missing = [0, 1, 2, 3, 4].filter((i) => !codex.resonance.has(i));
+      const species = missing.length ? missing[0] : codex.bellStrikes % 5;
+      const res = codex.recordBellRing(species);
+      sound?.play('bell', { gain: 0.95, freq: CRYSTAL_HZ[species] });
+      bell.ring(species);
+      bell.setRungs(codex.resonance);
+      screenMgr.markAllDirty();
+      ui.showToast(
+        res.isNew ? 'SIGNAL BELL — NEW SPECIES!' : 'SIGNAL BELL',
+        `${CRYSTAL_TYPES[species].name.toUpperCase()} · ${res.count}/5 species · ${res.strikes} strike${res.strikes === 1 ? '' : 's'}${res.count >= 5 ? ' · CARILLON ✦' : ''}`,
+        res.isNew ? 'cyan' : 'amber',
+      );
+    },
+  });
+
   // 19. Surface Rover Boarding (Apron & Serath frontier)
   const _roverPos = new THREE.Vector3();
   interactables.add({
@@ -1496,6 +1521,9 @@ async function build() {
       );
     },
   });
+  // Serath Signal Bell — interactive glass bell in the Hangar Bay (Deck 02).
+  bell = new SignalBell(starship.interior, { origin: ORBIT, mats });
+
   finale = new HarmonicFinale(scene, outside.skyRig);
 
   progress(0.91, 'Inking the outlines…');
@@ -1538,7 +1566,7 @@ async function build() {
       { x: outside.camp.x, z: outside.camp.z, r: 22, y: (x, z) => groundHeight(x, z), zone: 'miningCamp', surface: 'pad' },
       { all: true, y: (x, z) => groundHeight(x, z), zone: 'outdoors', surface: 'dust' },
     ],
-    obstacles: [...room.obstacles, ...pod.obstacles, ...ship.obstacles, ...starship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers],
+    obstacles: [...room.obstacles, ...pod.obstacles, ...ship.obstacles, ...starship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers, ...(bell ? [bell.obstacle] : [])],
     start: { pos: new THREE.Vector3(0, 0, 5.5), yaw: 0, pitch: 0 },
     gaze: { pos: new THREE.Vector3(0, 0, -5.4), yaw: 0, pitch: 0.02 },
     cinematic: CINEMATIC,
@@ -1713,7 +1741,7 @@ async function build() {
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, orbs, circuit, finale, synth, echoShards, eva, beginEva, endEva, triggerHarmonicDawn,
+    missions, orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
     resetExpedition,
@@ -1729,7 +1757,7 @@ async function build() {
     window.__lilac = {
       controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      missions, orbs, circuit, finale, synth, echoShards, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
+      missions, orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       capturePhoto, getPhotoCount: () => photoCount, resetExpedition,
       runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
@@ -1985,6 +2013,7 @@ function stepSimulation(dt, fadeDt, t) {
   orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones });
   circuit.update(dt, t, { aboard, mode: controls.mode, rover });
   echoShards.update(dt, t, { shuttle, aboard, spaceMix: sm });
+  bell?.update(dt, t);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt

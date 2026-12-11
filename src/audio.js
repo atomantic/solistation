@@ -2011,6 +2011,68 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'bell') {
+      // Signal Bell strike: a deep glass gong, not a bright ping — a slowly
+      // attacking fundamental with a long decay, a low 2.76x "gong" partial and
+      // a soft struck-rim noise transient, so the bell reads as a real bell and
+      // stays distinct from the echo shard's bright octave glass-bell and from
+      // the short chime/alert pair.
+      const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 528.0, 40, 2000) * pitch;
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'sine';
+      anchor.frequency.setValueAtTime(species, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0005, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.03);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0005, now + 1.9);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.95);
+      const partial = ctx.createOscillator();
+      partial.type = 'sine';
+      const partialAt = now + 0.02;
+      partial.frequency.setValueAtTime(species * 2.76, partialAt);
+      const partialEnv = ctx.createGain();
+      partialEnv.gain.setValueAtTime(0.0005, partialAt);
+      partialEnv.gain.linearRampToValueAtTime(0.085 * vol, partialAt + 0.014);
+      partialEnv.gain.exponentialRampToValueAtTime(0.0005, partialAt + 0.62);
+      partial.connect(partialEnv);
+      connectOut(partialEnv);
+      partial.start(partialAt);
+      partial.stop(partialAt + 0.68);
+
+      const rim = ctx.createOscillator();
+      rim.type = 'triangle';
+      const rimAt = now + 0.01;
+      rim.frequency.setValueAtTime(species * 4.05, rimAt);
+      const rimEnv = ctx.createGain();
+      rimEnv.gain.setValueAtTime(0.0006, rimAt);
+      rimEnv.gain.linearRampToValueAtTime(0.06 * vol, rimAt + 0.008);
+      rimEnv.gain.exponentialRampToValueAtTime(0.0006, rimAt + 0.34);
+      rim.connect(rimEnv);
+      connectOut(rimEnv);
+      rim.start(rimAt);
+      rim.stop(rimAt + 0.36);
+
+      const transientSrc = ctx.createBufferSource();
+      transientSrc.buffer = this._noise.pink;
+      const transientFilt = ctx.createBiquadFilter();
+      transientFilt.type = 'bandpass';
+      transientFilt.Q.value = 4.0;
+      transientFilt.frequency.setValueAtTime(species * 3.2, now);
+      const transientEnv = ctx.createGain();
+      transientEnv.gain.setValueAtTime(0.0006, now);
+      transientEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.006);
+      transientEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.12);
+      transientSrc.connect(transientFilt).connect(transientEnv);
+      connectOut(transientEnv);
+      transientSrc.onended = () => cleanup([transientSrc, transientFilt, transientEnv]);
+      transientSrc.start(now, Math.random() * 2, 0.14);
+      nodes.push(anchor, anchorEnv, partial, partialEnv, rim, rimEnv);
+
+      anchor.onended = () => cleanup(nodes);
     } else if (name === 'comet') {
       // Shooting star: a falling glass shimmer over a soft whoosh — the same cue
       // the sky plays when a meteor crosses the sky, so the sky moves like something
