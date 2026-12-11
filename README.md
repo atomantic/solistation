@@ -231,7 +231,10 @@ a struck-lattice crystal ping for every marked cluster that answers the Serath
 radar pulse (pitched to its species frequency, panned to its position, with a
 gentle cascade-in delay),
 interactive scan/chime/drone/coffee/bioscan/radar/relay
-cues, and a toggleable generative pentatonic space-ambient synth pad. Audio
+cues, and a toggleable generative pentatonic space-ambient synth pad. While
+Operation Harmonic Dawn is burning, the generative pad switches to the Serath
+harmonic chord set (the 5-crystal tones of the grand finale) on a tighter ~6.5 s
+breathing rhythm so the aurora feels audibly awake. Audio
 suspends automatically when hidden or muted.
 
 ## Diagnostics

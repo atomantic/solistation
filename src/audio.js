@@ -27,6 +27,16 @@ const FADE_SEC = 0.5;
 const REVERB_FADE_SEC = 0.3;
 const REVERB_WET_GAIN = 0.36;
 
+// The Serath harmonic chord set used by the generative pad while Operation
+// Harmonic Dawn is burning: the same crystal tones as the finale fanfare,
+// re-armed as a slow 4-voice bed so the aurora feels audibly awake.
+const FINALE_PAD_CHORDS = [
+  [174.61, 261.63, 349.23, 412.0],
+  [174.61, 261.63, 349.23, 528.0],
+  [174.61, 261.63, 412.0, 528.0],
+  [174.61, 261.63, 659.25, 784.0],
+];
+
 export function sabineRT60(dims, absorption) {
   const [w, h, d] = dims;
   const volume = w * h * d;
@@ -329,6 +339,8 @@ export class Sound {
     this._footsteps = null;
     this._lastFootVariant = {};
     this.crystalHum = null; // { freq, gain, scanned, dist } from the last update()
+    this.finaleActive = false; // Operation Harmonic Dawn is burning
+    this.finalePad = null; // [hz, ...] of the last finale pad chord, or null
 
     if (typeof document !== 'undefined') {
       this._onVisibility = () => this._syncContextState();
@@ -877,6 +889,16 @@ export class Sound {
     this.musicEnabled = Boolean(on);
   }
 
+  // Arm/disarm the Harmonic Dawn pad reshape. The chord snaps on the very next
+  // update() (the breathing timer is zeroed), so the aurora is audibly awake
+  // the moment it ignites.
+  setFinale(active) {
+    this.finaleActive = Boolean(active);
+    this._musicStep = 0;
+    if (this.finaleActive) this._musicNextAt = 0;
+    else this.finalePad = null;
+  }
+
   _updateListener(camera, now) {
     if (!camera || !this.ctx) return;
     const m = camera.matrixWorld?.elements;
@@ -1031,18 +1053,25 @@ export class Sound {
 
     // --- Generative Space-Ambient Synth Pad (slow pentatonic harmonic breathing)
     if (n.musicBus) {
-      const wantMusic = this.musicEnabled ? 0.075 : 0;
+      const wantMusic = this.musicEnabled ? (this.finaleActive ? 0.09 : 0.075) : 0;
       n.musicBus.gain.setTargetAtTime(wantMusic, now, 0.8);
       if (this.musicEnabled && now >= this._musicNextAt) {
-        this._musicNextAt = now + 9.5;
-        this._musicStep = (this._musicStep + 1) % 4;
-        const chords = spaceMix > 0.5
-          ? [[146.83, 220.0, 293.66, 440.0], [164.81, 246.94, 329.63, 493.88], [130.81, 196.0, 293.66, 392.0], [146.83, 220.0, 329.63, 493.88]]
-          : aboard
-            ? [[130.81, 196.0, 246.94, 329.63], [146.83, 220.0, 261.63, 392.0], [110.0, 164.81, 246.94, 329.63], [130.81, 196.0, 293.66, 392.0]]
-            : [[174.61, 220.0, 261.63, 392.0], [146.83, 220.0, 293.66, 349.23], [130.81, 196.0, 261.63, 329.63], [164.81, 220.0, 293.66, 392.0]];
+        // The finale keeps a tighter breathing rhythm (~6.5 s vs ~9.5 s) so the
+        // aurora reads as a live spectacle, not a set piece.
+        this._musicNextAt = now + (this.finaleActive ? 6.5 : 9.5);
+        const chords = this.finaleActive
+          ? FINALE_PAD_CHORDS
+          : spaceMix > 0.5
+            ? [[146.83, 220.0, 293.66, 440.0], [164.81, 246.94, 329.63, 493.88], [130.81, 196.0, 293.66, 392.0], [146.83, 220.0, 329.63, 493.88]]
+            : aboard
+              ? [[130.81, 196.0, 246.94, 329.63], [146.83, 220.0, 261.63, 392.0], [110.0, 164.81, 246.94, 329.63], [130.81, 196.0, 293.66, 392.0]]
+              : [[174.61, 220.0, 261.63, 392.0], [146.83, 220.0, 293.66, 349.23], [130.81, 196.0, 261.63, 329.63], [164.81, 220.0, 293.66, 392.0]];
         const ch = chords[this._musicStep];
+        this._musicStep = (this._musicStep + 1) % 4;
         n.padVoices.forEach((osc, idx) => osc.frequency.setTargetAtTime(ch[idx], now, 2.2));
+        this.finalePad = this.finaleActive ? ch.map((hz) => Math.round(hz)) : null;
+      } else if (!this.finaleActive) {
+        this.finalePad = null;
       }
     }
   }
