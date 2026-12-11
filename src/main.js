@@ -1393,7 +1393,10 @@ async function build() {
     },
     onLapComplete: (sec) => {
       const res = codex.recordRoverLap(sec);
-      sound?.play('goalScore', { gain: 0.95 });
+      circuit.bestSec = res.best;
+      // A new personal best gets its own fanfare; an ordinary completed lap keeps the quick goal cue.
+      if (res.isBest) sound?.play('newRecord', { gain: 0.9 });
+      else sound?.play('goalScore', { gain: 0.95 });
       ui.showToast(
         res.isBest ? 'NEW ROVER CIRCUIT RECORD!' : 'ROVER CIRCUIT COMPLETE',
         `Lap time ${sec.toFixed(2)}s · Best: ${res.best.toFixed(2)}s`,
@@ -1401,6 +1404,9 @@ async function build() {
       );
     },
   });
+  // Carry the persisted best lap into the circuit, so the HUD shows the target
+  // time before the first lap of an expedition is ever run.
+  circuit.bestSec = codex.roverBestSec ?? null;
   finale = new HarmonicFinale(scene, outside.skyRig);
 
   progress(0.91, 'Inking the outlines…');
