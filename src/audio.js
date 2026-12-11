@@ -1564,6 +1564,56 @@ export class Sound {
         nodes.push(osc, env);
       });
       src.onended = () => cleanup(nodes);
+    } else if (name === 'fastTravel') {
+      // Fast travel: a short falling "cut" — the same airy pink-noise family as
+      // the transit whoosh but sweeping DOWN into the far side (a portal
+      // pass-through), over a low warm anchor and one faint high shimmer. Distinct
+      // from the rising transit cue and quiet enough to sit under the fade it
+      // accompanies.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 1.9;
+      filt.frequency.setValueAtTime(1650, now);
+      filt.frequency.exponentialRampToValueAtTime(380, now + 0.38);
+      const nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.0008, now);
+      nEnv.gain.linearRampToValueAtTime(0.17 * vol, now + 0.05);
+      nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.44);
+      src.connect(filt).connect(nEnv);
+      connectOut(nEnv);
+      src.start(now, Math.random() * 2, 0.46);
+
+      const nodes = [src, filt, nEnv];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'sine';
+      anchor.frequency.setValueAtTime(293.66 * pitch, now); // D4
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0006, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.02);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.32);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 0.34);
+      nodes.push(anchor, anchorEnv);
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      const shimmerAt = now + 0.14;
+      shimmer.frequency.setValueAtTime(587.33 * pitch, shimmerAt); // D5
+      const shimmerEnv = ctx.createGain();
+      shimmerEnv.gain.setValueAtTime(0.0006, shimmerAt);
+      shimmerEnv.gain.linearRampToValueAtTime(0.06 * vol, shimmerAt + 0.03);
+      shimmerEnv.gain.exponentialRampToValueAtTime(0.0006, shimmerAt + 0.32);
+      shimmer.connect(shimmerEnv);
+      connectOut(shimmerEnv);
+      shimmer.start(shimmerAt);
+      shimmer.stop(shimmerAt + 0.34);
+      nodes.push(shimmer, shimmerEnv);
+
+      src.onended = () => cleanup(nodes);
     } else if (panner) {
       panner.disconnect();
     }

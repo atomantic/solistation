@@ -1192,6 +1192,39 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record(`Fast Travel: ${dest}`, controls.zone === expectedZone, `zone=${controls.zone}`);
     }
 
+    // Audio: the fast-travel cue must fire through the real goTo() path — the
+    // same path the Fast Travel panel and mission guides trigger — not just
+    // when the transit pad action is used. The jump is same-realm (bay ->
+    // camp), so there is no fade to wait for; the cue is observed in-flight.
+    let fastTravelCue = null;
+    let fastTravelPristine = false;
+    try {
+      sound?.unlock?.();
+      if (sound && typeof sound.play === 'function') {
+        const played = [];
+        const orig = sound.play;
+        sound.play = (name, opts) => { played.push(name); return orig.call(sound, name, opts); };
+        fastTravelPristine = true;
+        goTo('camp');
+        fastTravelCue = played.includes('fastTravel') ? 'synthesized' : `not-played:${played.join(',') || 'none'}`;
+      } else {
+        fastTravelCue = 'sound unavailable';
+      }
+    } catch (err) {
+      fastTravelCue = String(err?.message || err);
+    } finally {
+      if (fastTravelPristine) delete sound.play;
+    }
+    record(
+      'Audio: fast travel cue fires via the real goTo path',
+      fastTravelCue === 'synthesized',
+      fastTravelCue === 'synthesized' ? '' : fastTravelCue,
+    );
+    // Restore the same end state the fast-travel loop left us in before the
+    // coverage assertions run (no fade: bay and camp are both on the surface).
+    goTo('bay');
+    await waitFadeClear();
+
     // =========================================================================
     // 5. COVERAGE ASSERTIONS (Every zone & every unique interactable covered!)
     // =========================================================================
