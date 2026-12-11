@@ -1,5 +1,5 @@
 import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES, ZONE_TITLES } from './codex.js';
-import { SYNTH_CHANNELS } from './toys.js';
+import { SYNTH_CHANNELS, CIRCUIT_MEDALS } from './toys.js';
 import { getContextualNote } from './missions.js';
 
 export const DEFAULTS = {
@@ -1081,6 +1081,7 @@ export class UI {
     }
 
     // 'toys' tab
+    const meds = CIRCUIT_MEDALS.filter((m) => codex.circuitMedals?.has(m.id));
     const mileHtml = Object.entries(MILESTONES).map(([key, m]) => {
       const found = codex.milestones.has(key);
       return `<div class="codex-item ${found ? 'found' : 'locked'}">
@@ -1099,8 +1100,8 @@ export class UI {
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">SERATH ROVER CIRCUIT</div>
-            <div class="codex-item-sub">BEST LAP: ${codex.roverBestSec !== null ? `${codex.roverBestSec.toFixed(2)} s` : 'NOT YET SET'}</div>
-            <p>Board the Rover on the apron and drive through the glowing golden Start Gate to race all 5 checkpoint arches.</p>
+            <div class="codex-item-sub">BEST LAP: ${codex.roverBestSec !== null ? `${codex.roverBestSec.toFixed(2)} s` : 'NOT YET SET'} · MEDALS: ${meds.length ? meds.map((m) => m.label).join(' · ') : 'NONE YET'}</div>
+            <p>Board the Rover on the apron and drive through the glowing golden Start Gate to race all 5 checkpoint arches. A finished lap stamps a medal for its tier — GOLD at 13 s or better, SILVER at 19 s or better, BRONZE at 30 s or better — recorded under MEDALS above, and the first lap to earn a tier gets its own fanfare.</p>
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">CRYSTAL HARMONIC SYNTH</div>

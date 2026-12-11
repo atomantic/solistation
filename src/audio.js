@@ -1517,6 +1517,59 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'medal') {
+      // Circuit medal stamp: a low warm anchor under a triple-ting ascent (three
+      // quick, bell-like notes instead of a rising arpeggio) with a wide sparkle —
+      // a ceremony motif distinct from the four-note newRecord ascent (tighter
+      // anchor, no triple-ting), the five-note solar golden flourish (warm brassy
+      // anchor, longer decay) and the milestone anchor + gentle arpeggio.
+      // The anchor is the last node to stop, so cleanup waits for it.
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'sine';
+      anchor.frequency.setValueAtTime(146.83 * pitch, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0008, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.05);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.25);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.3);
+      nodes.push(anchor, anchorEnv);
+
+      const seq = [[1046.5, 0.05], [1318.51, 0.13], [1567.98, 0.21]];
+      seq.forEach(([hz, delay], i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i === 2 ? 'sine' : 'triangle';
+        const st = now + delay;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.21 * vol, st + 0.012);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.55);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.6);
+        nodes.push(osc, env);
+      });
+
+      const sparkle = ctx.createOscillator();
+      sparkle.type = 'sine';
+      const sparkleAt = now + 0.32;
+      sparkle.frequency.setValueAtTime(2093 * pitch, sparkleAt);
+      const sparkleEnv = ctx.createGain();
+      sparkleEnv.gain.setValueAtTime(0.0006, sparkleAt);
+      sparkleEnv.gain.linearRampToValueAtTime(0.09 * vol, sparkleAt + 0.05);
+      sparkleEnv.gain.exponentialRampToValueAtTime(0.0006, sparkleAt + 0.85);
+      sparkle.connect(sparkleEnv);
+      connectOut(sparkleEnv);
+      sparkle.start(sparkleAt);
+      sparkle.stop(sparkleAt + 0.9);
+      nodes.push(sparkle, sparkleEnv);
+
+      anchor.onended = () => cleanup(nodes);
     } else if (name === 'streak') {
       // Grav-Orb streak cascade: a rising pentatonic run that snaps in like a
       // chain of goals clicked into place — quick 5-note ascent on a low warm

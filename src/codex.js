@@ -1,5 +1,7 @@
 // Field Survey Codex, original world lore, discovery persistence, and waypoint tracker.
 
+import { circuitMedal } from './toys.js';
+
 const CODEX_KEY = 'solistation-codex-v1';
 
 // Frequency (Hz) of each species' field hum, in the same order as CRYSTAL_TYPES.
@@ -144,6 +146,7 @@ export class Codex {
     this.orbBestStreak = 0;
     this.goldenGoals = 0;
     this.roverBestSec = null;
+    this.circuitMedals = new Set(); // medal ids earned (gold/silver/bronze)
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -171,6 +174,7 @@ export class Codex {
       if (typeof d.orbBestStreak === 'number') this.orbBestStreak = d.orbBestStreak;
       if (typeof d.goldenGoals === 'number') this.goldenGoals = d.goldenGoals;
       if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
+      if (Array.isArray(d.circuitMedals)) d.circuitMedals.forEach((v) => this.circuitMedals.add(v));
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
       if (d.podHoloCycled) this.podHoloCycled = true;
@@ -194,6 +198,7 @@ export class Codex {
         orbBestStreak: this.orbBestStreak,
         goldenGoals: this.goldenGoals,
         roverBestSec: this.roverBestSec,
+        circuitMedals: [...this.circuitMedals],
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
         podHoloCycled: this.podHoloCycled,
@@ -218,6 +223,7 @@ export class Codex {
     this.orbBestStreak = 0;
     this.goldenGoals = 0;
     this.roverBestSec = null;
+    this.circuitMedals.clear();
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
@@ -249,12 +255,17 @@ export class Codex {
   }
 
   recordRoverLap(sec) {
+    const medal = circuitMedal(sec);
     const isBest = this.roverBestSec === null || sec < this.roverBestSec;
     if (isBest) this.roverBestSec = Math.round(sec * 100) / 100;
+    // A medal tier is a one-time earned record: track only the first lap that
+    // earns it, so the medal ceremony fires once per tier, not per lap.
+    const isNewMedal = Boolean(medal) && !this.circuitMedals.has(medal.id);
+    if (isNewMedal) this.circuitMedals.add(medal.id);
     this._save();
     this.unlockMilestone('circuit');
     this.onChange();
-    return { sec, best: this.roverBestSec, isBest };
+    return { sec, best: this.roverBestSec, isBest, medal, isNewMedal };
   }
 
   visitZone(zoneId) {

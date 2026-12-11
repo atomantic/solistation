@@ -714,7 +714,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
     // Test Serath Rover Circuit (drive through all 5 glowing apron gates!)
     if (circuit) {
-      // Spy on the real play path so the personal-best fanfare can be asserted.
+      // Spy on the real play path so the record/medal fanfares can be asserted.
       const played = [];
       let pristinePlay = false;
       try {
@@ -726,10 +726,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         }
       } catch { /* leave the pristine path alone */ }
       try {
-        // Seed a personal best first, so the HUD status line can be checked for
-        // the BEST readout mid-lap — and, on the record lap, for the fanfare.
-        codex.roverBestSec = 999.9;
-        circuit.bestSec = 999.9;
+        // Seed a gold-tier best first, so the HUD status line can be checked for
+        // the BEST + MEDAL readout mid-lap — and the record lap earns the (new)
+        // gold medal, the headliner of the medal ceremony.
+        codex.roverBestSec = 12.0;
+        circuit.bestSec = 12.0;
         for (const g of circuit.gates) {
           rover.x = g.pos.x;
           rover.z = g.pos.z;
@@ -739,14 +740,20 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           simStep(0.05);
         }
         // After the 5-gate run, the lap is running (waiting on the finish gate) —
-        // the status line must carry the seeded best time.
+        // the status line must carry the seeded best time AND its medal.
         const midLap = circuit.active ? circuit.statusText : null;
         record(
           'Toy: Rover Circuit HUD shows the best lap mid-lap',
-          Boolean(midLap && /BEST/.test(midLap) && midLap.includes('999.90')),
+          Boolean(midLap && /BEST/.test(midLap) && midLap.includes('12.00')),
           midLap ?? 'lap did not start',
         );
-        // Cross Start/Finish gate 0 to finish lap
+        record(
+          'Toy: Rover Circuit HUD shows the best medal mid-lap',
+          Boolean(midLap && /GOLD/.test(midLap)),
+          midLap ?? 'lap did not start',
+        );
+        // Cross Start/Finish gate 0 to finish the lap — a record lap AND the
+        // first gold-medal ceremony, so the medal fanfare fires instead of newRecord.
         rover.x = circuit.gates[0].pos.x;
         rover.z = circuit.gates[0].pos.z;
         rover.speed = 14;
@@ -755,9 +762,42 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         simStep(0.05);
         record('Toy: Rover Circuit full 5-gate lap recorded', codex.roverBestSec !== null && codex.milestones.has('circuit'), `best=${codex.roverBestSec}s`);
         record(
-          'Audio: rover personal-best fanfare fires on a record lap',
+          'Toy: Rover Circuit stamps the lap medal and persists it',
+          codex.circuitMedals.has('gold') && codex.circuitMedals.size === 1,
+          `medals=[${[...codex.circuitMedals].join(', ')}]`,
+        );
+        record(
+          'Audio: circuit medal fanfare fires on the first-tier medal',
+          played.includes('medal') && !played.includes('newRecord'),
+          played.includes('medal') ? '' : `played=[${played.join(', ')}]`,
+        );
+        // A second record lap with no new medal (gold already earned) keeps the
+        // sparkling record fanfare instead of the medal stamp.
+        codex.roverBestSec = 0.99;
+        circuit.bestSec = 0.99;
+        for (const g of circuit.gates) {
+          rover.x = g.pos.x;
+          rover.z = g.pos.z;
+          rover.speed = 12;
+          rover.place();
+          circuit.cooldown = 0;
+          simStep(0.05);
+        }
+        rover.x = circuit.gates[0].pos.x;
+        rover.z = circuit.gates[0].pos.z;
+        rover.speed = 14;
+        rover.place();
+        circuit.cooldown = 0;
+        simStep(0.05);
+        record(
+          'Audio: plain record lap without a new medal keeps the newRecord fanfare',
           played.includes('newRecord'),
           played.includes('newRecord') ? '' : `played=[${played.join(', ')}]`,
+        );
+        record(
+          'Toy: Rover Circuit medal fires only once per tier',
+          played.filter((n) => n === 'medal').length === 1,
+          `medal=${played.filter((n) => n === 'medal').length} newRecord=${played.filter((n) => n === 'newRecord').length}`,
         );
         record(
           'Toy: Rover Circuit carries the persisted best into the circuit',
@@ -1535,6 +1575,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         zones: codex.zones.size === 0,
         milestones: codex.milestones.size === 0,
         roverBestSec: codex.roverBestSec === null,
+        circuitMedals: codex.circuitMedals.size === 0,
         orbBest: codex.orbBest === 0,
         orbBestStreak: codex.orbBestStreak === 0,
         synthCalibrated: !codex.synthCalibrated,
