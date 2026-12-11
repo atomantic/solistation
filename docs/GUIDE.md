@@ -53,7 +53,10 @@ drag to look.
 The game opens on a title screen drifting through the observation bay. Codex
 progress and the spot where you were last standing are saved in the browser, so
 **Continue expedition** puts you back where you left off, on the surface or
-aboard the *Shearwater*. **New expedition** wipes progress after a confirmation.
+aboard the *Shearwater*. **New expedition** wipes progress after a confirmation
+and resets the world itself: the codex, milestones and campaign are cleared, the
+rover and Ibis-7 are parked back where they started, the *Shearwater*'s core and
+mood return to Cruise and Standard, and the photo count starts over.
 
 ## Gamepad
 
