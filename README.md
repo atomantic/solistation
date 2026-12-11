@@ -222,6 +222,9 @@ engage cue (soft ascending chime over a low rumble, replacing the generic door
 swoosh at the start of a dock/undock),
 a distinct milestone fanfare for survey milestones (a warm low anchor, a rising
 arpeggio and a shimmering top octave, fired by the codex milestone toast),
+a struck-lattice crystal ping for every marked cluster that answers the Serath
+radar pulse (pitched to its species frequency, panned to its position, with a
+gentle cascade-in delay),
 interactive scan/chime/drone/coffee/bioscan/radar/relay
 cues, and a toggleable generative pentatonic space-ambient synth pad. Audio
 suspends automatically when hidden or muted.

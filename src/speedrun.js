@@ -482,6 +482,42 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // Scan 3 distinct Serath crystal species & trigger Radar Pulse (completes Chapter 2!)
     triggerRadarPulse();
     record('Scanner: Radar pulse triggered on Serath', Boolean(interactables.pulse), 'pulse active');
+
+    // Audio: marked crystals within hearing answer the pulse. Teleport next to
+    // the first unscanned cluster (the same seam the species loop uses), then
+    // spy on the real play() path and assert the wiring fires the cue at the
+    // cluster's own species frequency.
+    const sparkle = outside.crystals.find((c) => !codex.crystals.has(c.index));
+    if (sparkle && controls?.teleport) {
+      const sparkleY = ctx.groundHeight ? ctx.groundHeight(sparkle.x - 4.2, sparkle.z) : sparkle.y;
+      controls.teleport(new THREE.Vector3(sparkle.x - 4.2, sparkleY, sparkle.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      const played = [];
+      let pristine = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (name, opts) => { played.push({ name, opts }); return orig.call(sound, name, opts); };
+          pristine = true;
+          triggerRadarPulse();
+          const pings = played.filter((p) => p.name === 'crystalPing');
+          const expectedFreq = CRYSTAL_HZ[sparkle.typeIndex % CRYSTAL_HZ.length];
+          const freqOk = pings.some((p) => Math.abs(p.opts.freq - expectedFreq) < 0.5);
+          record(
+            'Audio: crystals answer the radar pulse',
+            pings.length >= 1 && freqOk,
+            pings.length >= 1 ? `${pings.length} ping(s) · nearest ${Math.round(pings[0].opts.freq)} Hz` : 'no pings fired',
+          );
+        } else {
+          record('Audio: crystals answer the radar pulse', false, 'sound unavailable');
+        }
+      } catch (err) {
+        record('Audio: crystals answer the radar pulse', false, String(err?.message || err));
+      } finally {
+        if (pristine) delete sound.play;
+      }
+    }
     const seenTypes = new Set();
     for (const c of outside.crystals) {
       if (seenTypes.has(c.typeIndex)) continue;

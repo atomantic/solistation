@@ -1047,7 +1047,7 @@ export class Sound {
     }
   }
 
-  play(name, { at, gain = 1, pitch = 1 } = {}) {
+  play(name, { at, gain = 1, pitch = 1, freq = null, delay = 0 } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
@@ -1403,6 +1403,51 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'crystalPing') {
+      // Crystal lattice answer to the radar pulse: the marked cluster's species
+      // frequency as a struck-lattice shimmer — fundamental, a high harmonic, and
+      // a slightly detuned overtone, with a gentle wobble on the fundamental so
+      // it reads as a living vibrator rather than a pure tone. Panned to the
+      // cluster, never to a centre speaker, so the pulse genuinely locates it.
+      const t0 = now + (Number.isFinite(delay) ? Math.max(0, delay) : 0);
+      const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 412, 40, 2000) * pitch;
+      const nodes = [];
+      const voices = [
+        { mult: 1.0, type: 'sine', gain: 0.20, decay: 0.9 },
+        { mult: 2.76, type: 'sine', gain: 0.05, decay: 0.42 },
+        { mult: 1.006, type: 'triangle', gain: 0.05, decay: 1.15 },
+      ];
+      let foundOsc = null;
+      let lastOsc = null;
+      for (const v of voices) {
+        const osc = ctx.createOscillator();
+        osc.type = v.type;
+        osc.frequency.setValueAtTime(species * v.mult, t0);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0005, t0);
+        env.gain.linearRampToValueAtTime(v.gain * vol, t0 + 0.03);
+        env.gain.exponentialRampToValueAtTime(0.0006, t0 + v.decay);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(t0);
+        osc.stop(t0 + v.decay + 0.05);
+        nodes.push(osc, env);
+        if (!foundOsc) foundOsc = osc;
+        lastOsc = osc;
+      }
+      // Gentle wobble on the fundamental so the ping never sounds like a tone.
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 4.6;
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.value = species * 0.006;
+      lfo.connect(lfoGain);
+      lfoGain.connect(foundOsc.frequency);
+      lfo.start(t0);
+      lfo.stop(t0 + 1.2);
+      nodes.push(lfo, lfoGain);
+
+      // The detuned triangle is the longest voice, so it anchors cleanup.
+      lastOsc.onended = () => cleanup(nodes);
     } else if (name === 'finaleFanfare') {
       // Shimmering 5-crystal Serath harmonic chord swell
       const chord = [174.61, 261.63, 349.23, 412, 528, 659.25, 784];
