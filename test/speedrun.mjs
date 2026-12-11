@@ -3,6 +3,7 @@
 // Usage:
 //   npm test                          # headless fast speedrun
 //   node test/speedrun.mjs --headed   # visible Chrome window (watch it live!)
+//   node test/speedrun.mjs --audio    # unmute (tests are silent by default)
 //   CHROME_PATH=/path/to/chrome npm test
 import http from 'node:http';
 import { spawn } from 'node:child_process';
@@ -13,6 +14,8 @@ import { extname, join, normalize, resolve } from 'node:path';
 const ROOT = resolve(process.cwd());
 const HEADED = process.argv.includes('--headed');
 const WATCH = HEADED || process.argv.includes('--watch');
+// Tests run silently; pass --audio to hear the game (e.g. with --headed).
+const AUDIO = process.argv.includes('--audio');
 const ssIdx = process.argv.indexOf('--screenshots');
 const SCREENSHOT_DIR = ssIdx >= 0 ? resolve(process.argv[ssIdx + 1] || 'screenshots') : null;
 const TIMEOUT_MS = Number(process.env.SPEEDRUN_TIMEOUT_MS) || 60000;
@@ -118,6 +121,7 @@ async function main() {
     '--use-angle=swiftshader',
     '--enable-unsafe-swiftshader',
     '--autoplay-policy=no-user-gesture-required',
+    ...(AUDIO ? [] : ['--mute-audio']),
     '--no-first-run',
     '--no-default-browser-check',
     // Chrome's sandbox cannot start as root or on most CI runners.

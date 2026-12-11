@@ -27,12 +27,16 @@ npm test             # full playthrough in headless Chrome
 npm run test:headed  # the same run in a visible window
 ```
 
+Test runs are muted. Add `--audio` to hear one, for example
+`node test/speedrun.mjs --headed --audio`.
+
 
 `npm test` plays the whole game end to end with real movement and collisions:
 every zone on the surface and on both decks of the *Shearwater*, every
 interactable, the rover, the flight to orbit and docking, the spacewalk (hull
 collision, tether and all five sensor nodes) and the campaign finale. It needs
-a local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual.
+a local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual. The run
+also fails if any geometry clips within 0.5 m in front of a screen.
 
 GitHub Actions runs `npm run check` and `npm test` on every push to `main` and
 on every pull request. On slow, software-rendered machines raise the runner's

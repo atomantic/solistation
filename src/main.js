@@ -483,9 +483,13 @@ function triggerRadarPulse() {
 
   if (isSpace) {
     interactables.triggerPulse(shuttle.group.position, { space: true });
-    const dShip = Math.round(shuttle.group.position.distanceTo(starship.docking.corridorCenter));
-    const dRelay = Math.round(shuttle.group.position.distanceTo(space.relay.position));
-    ui.flash(`Orbital pulse · Shearwater ${dShip} m · Relay KSO-R4 ${dRelay} m`);
+    navPingedUntil = performance.now() + 2600;
+    const from = shuttle.group.position;
+    const lines = orbitalTargets().map((t) => `${t.name} ${Math.round(from.distanceTo(t.pos))} m, ${vertCue(t.pos.y - from.y)}`);
+    ui.flash(`Orbital pulse · ${lines.join(' · ')} · follow the on-screen ◆ markers`);
+    if (!codex.milestones.has('relay')) {
+      ui.showToast('ORBITAL PULSE', `Relay KSO-R4 ${Math.round(from.distanceTo(space.relay.position))} m away — follow the pink ◆ marker, slow down within 100 m, then press E`, 'cyan');
+    }
     return;
   }
 
@@ -512,7 +516,9 @@ function triggerRadarPulse() {
       delay: i * 0.14,
     });
   }
-  if (unscanned.length) {
+  if (controls.mode === 'fly' && !shuttle.landed && !codex.milestones.has('relay')) {
+    ui.flash(`Ground radar · climb above ${SPACE_AT + 100} m into the orbital belt, then press Q to locate Relay KSO-R4 (now at ${Math.round(shuttle.group.position.y)} m)`);
+  } else if (unscanned.length) {
     ui.flash(`Radar pulse · ${unscanned.length} crystal signatures marked · nearest ${Math.round(unscanned[0].dist)} m`);
   } else {
     ui.flash('Radar pulse · all Serath crystal signatures catalogued!');
@@ -1360,10 +1366,11 @@ async function build() {
   orbs = new GravOrbSystem(scene, starship.interior, {
     mats,
     onBounce: (o, vol) => sound?.play('orbBounce', { at: o.worldPos, gain: 0.55 * vol, pitch: 0.9 + Math.random() * 0.25 }),
-    onScore: () => {
-      const res = codex.recordOrbGoal();
-      sound?.play('goalScore', { gain: 0.9 });
-      ui.showToast('GRAV-ORB GOAL!', `Score ${res.score} · Personal Best: ${res.best}`, 'amber');
+    onScore: (orb, streak) => {
+      const res = codex.recordOrbGoal(streak);
+      sound?.play('goalScore', { gain: 0.9, pitch: 1 + Math.min((streak - 1) * 0.05, 0.35) });
+      const streakBit = streak >= 2 ? ` · Streak ×${streak}` : '';
+      ui.showToast('GRAV-ORB GOAL!', `Score ${res.score} · Personal Best: ${res.best}${streakBit}${res.bestStreak > 1 ? ` · Best Streak: ×${res.bestStreak}` : ''}`, 'amber');
     },
   });
   circuit = new RoverCircuit(scene, groundHeight, {
@@ -1594,6 +1601,7 @@ async function build() {
   setRealm(camera.position.y);
 
   const speedrunCtx = () => ({
+    scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
     missions, orbs, circuit, finale, synth, eva, beginEva, endEva, triggerHarmonicDawn,
@@ -1653,6 +1661,57 @@ const motePos = [];
 const darkSky = new THREE.Color(0x0b0914);
 const fogColor = new THREE.Color();
 const _camFwd = new THREE.Vector3();
+const _navV = new THREE.Vector3();
+let navPingedUntil = 0;
+
+// Orbital targets the pilot can steer toward: the relay until its telemetry is
+// recovered, the Shearwater dock, and any pinned space waypoint.
+function orbitalTargets() {
+  const out = [];
+  if (!codex.milestones.has('relay')) out.push({ id: 'relay', name: 'RELAY KSO-R4', pos: space.relay.position, kind: 'crystal' });
+  out.push({ id: 'shearwater', name: 'SHEARWATER DOCK', pos: starship.docking.corridorCenter, kind: 'poi' });
+  return out;
+}
+
+function vertCue(dy) {
+  if (Math.abs(dy) < 25) return 'level';
+  return `${Math.round(Math.abs(dy))} m ${dy > 0 ? 'above' : 'below'}`;
+}
+
+// Projects orbital targets onto the screen while flying in orbit; targets off
+// screen or behind the camera pin to the screen edge as an arrow.
+function updateNavMarkers(now) {
+  const show = controls.mode === 'fly' && shuttle.space > 0.35 && !shuttle.autopilot && !fade && !ui.hasOpenModal();
+  if (!show) { ui.updateNavMarkers([]); return; }
+  const w = window.innerWidth, h = window.innerHeight;
+  const from = shuttle.group.position;
+  const markers = [];
+  for (const t of orbitalTargets()) {
+    const dist = from.distanceTo(t.pos);
+    if (t.id === 'shearwater' && shuttle.inDockCorridor()) continue;
+    const v = _navV.copy(t.pos).project(camera);
+    const behind = v.z > 1;
+    let nx = behind ? -v.x : v.x, ny = behind ? -v.y : v.y;
+    const margin = 0.88;
+    const edge = behind || Math.abs(nx) > margin || Math.abs(ny) > margin;
+    if (edge) {
+      const k = margin / Math.max(Math.abs(nx), Math.abs(ny), 1e-4);
+      nx *= k; ny *= k;
+    }
+    const x = (nx * 0.5 + 0.5) * w, y = (-ny * 0.5 + 0.5) * h;
+    const pinned = codex.pinnedWaypoint === t.id;
+    markers.push({
+      id: t.id,
+      x, y,
+      edge,
+      angle: Math.atan2(x - w / 2, -(y - h / 2)),
+      kind: pinned ? 'pinned' : t.kind,
+      pinged: now < navPingedUntil,
+      label: `${t.name} · ${Math.round(dist)} m · ${vertCue(t.pos.y - from.y)}`,
+    });
+  }
+  ui.updateNavMarkers(markers);
+}
 
 function stepSimulation(dt, fadeDt, t) {
   if (fade) {
@@ -1906,6 +1965,8 @@ function loop(now) {
         ui.setHint(hintText());
       }
     }
+
+    updateNavMarkers(performance.now());
 
     if (hudAcc > 0.14) {
       hudAcc = 0;

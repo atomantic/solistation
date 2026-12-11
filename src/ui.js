@@ -881,6 +881,41 @@ export class UI {
     }, holdMs);
   }
 
+  // markers: [{ id, x, y (px), label, kind, edge, angle (rad, arrow direction when edge), pinged }]
+  updateNavMarkers(markers = []) {
+    const root = this.navMarkers || (this.navMarkers = document.getElementById('navMarkers'));
+    if (!root) return;
+    this._navEls ??= new Map();
+    const seen = new Set();
+    for (const m of markers) {
+      seen.add(m.id);
+      let el = this._navEls.get(m.id);
+      if (!el) {
+        el = document.createElement('div');
+        el.innerHTML = '<div class="nm-icon"></div><div class="nm-label"></div>';
+        root.appendChild(el);
+        this._navEls.set(m.id, el);
+      }
+      const cls = `nav-marker ${m.kind || 'poi'}${m.edge ? ' edge' : ''}${m.pinged ? ' pinged' : ''}`;
+      if (el.className !== cls) el.className = cls;
+      const icon = el.firstChild;
+      const iconCls = m.edge ? 'nm-icon nm-arrow' : 'nm-icon nm-diamond';
+      if (icon.className !== iconCls) icon.className = iconCls;
+      icon.style.transform = m.edge ? `rotate(${m.angle}rad)` : '';
+      el.hidden = false;
+      if (el.lastChild.textContent !== m.label) {
+        el.lastChild.textContent = m.label;
+        el._halfW = el.offsetWidth / 2;
+      }
+      // keep the whole label on screen, clear of the top bar/compass and the bottom hint bar
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const x = Math.min(Math.max(m.x, (el._halfW || 60) + 8), vw - (el._halfW || 60) - 8);
+      const y = Math.min(Math.max(m.y, 104), vh - 100);
+      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -12px)`;
+    }
+    for (const [id, el] of this._navEls) if (!seen.has(id)) el.hidden = true;
+  }
+
   updateCompass(show, headingRad, markers = []) {
     if (!this.compass || !this.compassTrack) return;
     if (!show) {
@@ -1046,8 +1081,8 @@ export class UI {
         <div class="codex-grid">
           <div class="codex-item found">
             <div class="codex-item-title">HARMONIC GRAV-ORBS</div>
-            <div class="codex-item-sub">BEST SCORE: ${codex.orbBest} GOAL${codex.orbBest === 1 ? '' : 'S'}</div>
-            <p>Walk into or press E to launch the glowing 0.72G orbs in Kestrel Bay or Shearwater Concourse through the floating holo-hoops.</p>
+            <div class="codex-item-sub">BEST SCORE: ${codex.orbBest} GOAL${codex.orbBest === 1 ? '' : 'S'} · BEST STREAK: ×${codex.orbBestStreak}</div>
+            <p>Walk into or press E to launch the glowing 0.72G orbs in Kestrel Bay or Shearwater Concourse through the floating holo-hoops. Chain goals without the orb settling to build a streak.</p>
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">SERATH ROVER CIRCUIT</div>

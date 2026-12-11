@@ -98,6 +98,10 @@ Take off from Kestrel Pad with **Space**. Above 300 m the sky fades to stars,
 gravity lets go, and the asteroid belt begins — follow the six glowing **Orbital
 Telemetry Gates** for a velocity boost up through the belt and fly past derelict
 relay **KSO-R4** (`E` to recover its black-box archive).
+In orbit, on-screen ◆ markers track the relay (until it is recovered) and the
+*Shearwater* dock with their distance and how far above or below you they are;
+a target off screen pins to the screen edge as an arrow. Press **Q** for an
+orbital pulse that refreshes the fix.
 
 Keep climbing past 2000 m as the surface smoothly gives way to Serath in orbit
 and the *Shearwater* (KSO-1) looms ahead with solid hull collisions. Approach
@@ -132,6 +136,11 @@ Aim the center reticle at objects across both realms and press **E**:
 Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
 gates, expedition milestones, and pinnable compass waypoints.
+
+The **Grav-Orb** toy in Kestrel Bay and the Shearwater Concourse scores goals
+through the floating hoop. Consecutive goals without the orb ever settling build
+a streak: the goal toast and the Codex **Toys** tab track `BEST STREAK`
+alongside `BEST SCORE`, and the streak resets once the orb is still for a moment.
 
 ## Photo Mode
 

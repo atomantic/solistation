@@ -24,6 +24,7 @@ body.photo-mode .hint,
 body.photo-mode .keys,
 body.photo-mode .hud,
 body.photo-mode .compass,
+body.photo-mode .nav-markers,
 body.photo-mode .reticle,
 body.photo-mode .panel,
 body.photo-mode .mission-card,
@@ -90,6 +91,28 @@ body.photo-mode .fps {
 .compass-item.poi { color: var(--cyan); font-weight: 700; }
 .compass-item.crystal { color: var(--pink); font-weight: 700; }
 .compass-item.pinned { color: var(--amber); font-weight: 700; }
+
+/* Orbital nav markers: world targets projected onto the screen while flying in orbit */
+.nav-markers { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+.nav-marker {
+  position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; color: var(--cyan); font-weight: 700;
+  text-shadow: 0 1px 3px rgba(10, 6, 20, 0.85); will-change: transform;
+}
+.nav-marker[hidden] { display: none; }
+.nav-marker .nm-diamond {
+  width: 14px; height: 14px; border: 2px solid currentColor; transform: rotate(45deg);
+  box-shadow: 0 0 8px currentColor;
+}
+.nav-marker .nm-arrow {
+  width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent;
+  border-bottom: 14px solid currentColor; filter: drop-shadow(0 0 4px currentColor);
+}
+.nav-marker .nm-label { padding: 2px 6px; border-radius: 4px; background: rgba(16, 10, 28, 0.62); }
+.nav-marker.crystal { color: var(--pink); }
+.nav-marker.pinned { color: var(--amber); }
+.nav-marker.pinged .nm-diamond { animation: nm-ping 0.6s ease-out 4; }
+@keyframes nm-ping { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 14px transparent; } }
 
 /* Active Mission Tracker Card (top-right, shifts cleanly when panel opens) */
 .mission-card {

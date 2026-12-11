@@ -112,7 +112,8 @@ export function console(b, mats, x, y, z, { rotY = 0, w = 1.3, h = 1.15, d = 0.6
   // Upper screen hood
   b.box(w - 0.06, h - 0.74, 0.14, mats.screenBody, 0, 0.74 + (h - 0.74) / 2, -d * 0.22, { matrix: m, rotX: -0.22 });
   const sm = screenMat || mats.screens[screenVariant % mats.screens.length];
-  b.plane(w - 0.18, h - 0.86, sm, 0, 0.74 + (h - 0.74) / 2, -d * 0.22 + 0.085, { matrix: m, rotX: -0.22 });
+  // raised and trimmed so its lower edge clears the slanted control deck
+  b.plane(w - 0.18, h - 0.9, sm, 0, 0.79 + (h - 0.74) / 2, -d * 0.22 + 0.085, { matrix: m, rotX: -0.22 });
   // Status indicator pips
   b.box(0.14, 0.03, 0.05, mats.greenLamp, -w * 0.32, 0.82, d * 0.26, { matrix: m, ink: false });
   b.box(0.14, 0.03, 0.05, mats.shipTeal, -w * 0.14, 0.82, d * 0.26, { matrix: m, ink: false });
