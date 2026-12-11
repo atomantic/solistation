@@ -165,7 +165,7 @@ gates, expedition milestones, and pinnable compass waypoints.
 
 ### Grav-Orb Streak Chain
 
-The hanging **Grav-Orb** toy in Kestrel Bay and the Shearwater Concourse scores
+The **Grav-Orb** toy in Kestrel Bay and the Shearwater Concourse scores
 goals through the floating hoop. Consecutive goals without the orb ever
 settling build a streak — the goal toast and the Codex **Toys** tab track
 `BEST STREAK` alongside the usual `BEST SCORE`, and the streak resets once
