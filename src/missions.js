@@ -10,9 +10,49 @@ export const CHAPTERS = [
     subtitle: 'Survey the station & step onto Serath',
     hint: 'Greet PIP-1 in the bay, cycle the Pod hologram, then exit the Airlock.',
     tasks: [
-      { id: 't_drone', label: 'Greet an outpost drone (PIP-1, TERN-2, or GULL-3)', check: (c) => c.milestones.has('drone') },
-      { id: 't_holo', label: 'Cycle the Observation Pod holo table', check: (c) => c.podHoloCycled },
-      { id: 't_out', label: 'Step outside onto the Serath frontier', check: (c) => c.zones.has('outdoors') },
+      {
+        id: 't_drone',
+        label: 'Greet an outpost drone (PIP-1, TERN-2, or GULL-3)',
+        check: (c) => c.milestones.has('drone'),
+        guide: {
+          where: 'Kestrel Observation Bay (PIP-1), Outdoor Apron (TERN-2), or Shearwater Concourse (GULL-3)',
+          steps: [
+            'Look around the Observation Bay for PIP-1, the floating spherical drone patrolling near the floor.',
+            'Walk close and aim the center reticle at it until [E] GREET PIP-1 DRONE appears.',
+            'Press E to wave and log your first drone greeting.',
+          ],
+          actions: [{ label: 'Go to Observation Bay', go: 'bay' }],
+        },
+      },
+      {
+        id: 't_holo',
+        label: 'Cycle the Observation Pod holo table',
+        check: (c) => c.podHoloCycled,
+        guide: {
+          where: 'Observation Pod (west of Observation Bay)',
+          steps: [
+            'From the Observation Bay, walk through the west sliding doorway and follow the Hallway into the circular Observation Pod.',
+            'Walk up to the glowing holographic projector table in the center of the room.',
+            'Aim at the hologram and press E to cycle its projection.',
+          ],
+          actions: [{ label: 'Go to Observation Pod', go: 'pod' }],
+        },
+      },
+      {
+        id: 't_out',
+        label: 'Step outside onto the Serath frontier',
+        check: (c) => c.zones.has('outdoors'),
+        guide: {
+          where: 'North Airlock from Kestrel Observation Bay',
+          steps: [
+            'In the Observation Bay, face the big window overlooking the landing pad and find the Airlock doorway on the north wall.',
+            'Walk through the automatic sliding airlock doors and follow the exterior ramp down onto the apron.',
+            'Once outside, the Rover is parked to the east and the Ibis-7 Shuttle sits straight ahead on the lit landing pad.',
+          ],
+          waypoint: 'outpost',
+          actions: [{ label: 'Go to Observation Bay', go: 'bay' }],
+        },
+      },
     ],
   },
   {
@@ -22,9 +62,64 @@ export const CHAPTERS = [
     subtitle: 'Sample Serath crystals & power Mining Camp 04',
     hint: 'Press Q outdoors to ping crystal fields, drive the Rover to Mining Camp 04, and try a field toy.',
     tasks: [
-      { id: 't_mining', label: 'Bring Mining Camp 04 Deep-Core Extractor online', check: (c) => c.milestones.has('mining') },
-      { id: 't_crystals', label: 'Catalog 3 distinct Serath crystal species', check: (c) => c.crystalTypes.size >= 3, progress: (c) => `${Math.min(3, c.crystalTypes.size)}/3` },
-      { id: 't_toy', label: 'Score a Grav-Orb hoop OR finish a Rover Circuit lap', check: (c) => c.milestones.has('orb') || c.milestones.has('circuit') },
+      {
+        id: 't_mining',
+        label: 'Bring Mining Camp 04 Deep-Core Extractor online',
+        check: (c) => c.milestones.has('mining'),
+        guide: {
+          where: 'Mining Camp 04 (out on the Serath frontier)',
+          steps: [
+            'Step outside Kestrel Outpost via the north Airlock ramp onto the apron.',
+            'Board the 6-wheel Rover parked east of the landing pad: walk up until [E] BOARD & DRIVE ROVER appears and press E (W/S drive, A/D steer, Shift boost, E exit).',
+            'Follow the ◆ CAMP 04 compass marker across the violet dunes to Mining Camp 04.',
+            'Pull up to the tall Deep-Core Extractor rig, aim at it, and press E to bring it online.',
+          ],
+          waypoint: 'camp',
+          actions: [
+            { label: 'Pin Camp 04', pin: 'camp' },
+            { label: 'Drive Rover', go: 'rover' },
+            { label: 'Fast Travel: Camp 04', go: 'camp' },
+          ],
+        },
+      },
+      {
+        id: 't_crystals',
+        label: 'Catalog 3 distinct Serath crystal species',
+        check: (c) => c.crystalTypes.size >= 3,
+        progress: (c) => `${Math.min(3, c.crystalTypes.size)}/3`,
+        guide: {
+          where: 'Glowing crystal clusters across the Serath surface',
+          steps: [
+            'Go outdoors on foot or in the Rover (walk up to the Rover on the apron and press E to board).',
+            'Press Q to fire a Radar Pulse — tall pink light pillars will mark nearby unscanned crystal clusters.',
+            'Approach glowing clusters of different colors/formations, aim at them, and press E to scan (works on foot or from the Rover!).',
+            'Scan 3 distinct species (5 exist across the frontier).',
+          ],
+          waypoint: 'crystal',
+          actions: [
+            { label: 'Pin Nearest Crystal', pin: 'crystal' },
+            { label: 'Fire Radar Pulse (Q)', cmd: 'radar' },
+            { label: 'Drive Rover', go: 'rover' },
+          ],
+        },
+      },
+      {
+        id: 't_toy',
+        label: 'Score a Grav-Orb hoop OR finish a Rover Circuit lap',
+        check: (c) => c.milestones.has('orb') || c.milestones.has('circuit'),
+        guide: {
+          where: 'Kestrel Observation Bay (Grav-Orb) OR Outdoor Apron (Rover Circuit)',
+          steps: [
+            'Option A (Fastest — Grav-Orb): In Kestrel Observation Bay (or Shearwater Concourse), aim at the glowing floating Grav-Orb and press E to kick it through the floating holographic hoop.',
+            'Option B (Rover Circuit): Outside on the apron, walk up to the Rover and press E to drive it through the golden Start Gate and all 5 glowing checkpoint arches.',
+          ],
+          waypoint: 'rover',
+          actions: [
+            { label: 'Go to Bay (Grav-Orb)', go: 'bay' },
+            { label: 'Drive Rover (Circuit)', go: 'rover' },
+          ],
+        },
+      },
     ],
   },
   {
@@ -32,12 +127,84 @@ export const CHAPTERS = [
     num: 3,
     title: 'Ascent Through the Belt',
     subtitle: 'Fly the Ibis-7 to orbit & dock with Shearwater',
-    hint: 'Board the Ibis-7 (F), fly through Belt Gates, download Relay KSO-R4, and dock at the Flight Deck.',
+    hint: 'Walk up the Ibis-7 ramp (or press E at the hatch), step into the cockpit (E/F), lift off with Space, fly through Belt Gates, scan Relay KSO-R4, and dock.',
     tasks: [
-      { id: 't_liftoff', label: 'Lift off from Serath in the Ibis-7 shuttle', check: (c) => c.milestones.has('liftoff') },
-      { id: 't_gates', label: 'Fly through 3 Orbital Telemetry Gates', check: (c) => c.gates.size >= 3, progress: (c) => `${Math.min(3, c.gates.size)}/3` },
-      { id: 't_relay', label: 'Recover Derelict Relay KSO-R4 telemetry', check: (c) => c.milestones.has('relay') },
-      { id: 't_dock', label: 'Dock aboard the Shearwater Flight Deck', check: (c) => c.milestones.has('dock') },
+      {
+        id: 't_liftoff',
+        label: 'Lift off from Serath in the Ibis-7 shuttle',
+        check: (c) => c.milestones.has('liftoff'),
+        guide: {
+          where: 'Ibis-7 Shuttle on the lit circular Landing Pad outside Kestrel Airlock',
+          steps: [
+            'Exit Kestrel Outpost through the north Airlock ramp and walk straight ahead onto the circular Landing Pad.',
+            'Board the Ibis-7 by walking up its starboard ramp (facing the station) OR aiming at the boarding hatch and pressing E.',
+            'Walk forward into the cockpit and press E or F when [F] PILOT IBIS-7 SHUTTLE appears.',
+            'Press Space to ignite thrusters and lift off! (W/S thrust, A/D turn, mouse or ↑/↓ pitch, Space/Shift climb/descend, X brake/hover-stop, V cockpit view.)',
+          ],
+          waypoint: 'shuttle',
+          actions: [
+            { label: 'Pin Ibis-7', pin: 'shuttle' },
+            { label: 'Board Ibis-7 Cabin', go: 'ship' },
+            { label: 'Jump to Pilot Seat', go: 'fly' },
+          ],
+        },
+      },
+      {
+        id: 't_gates',
+        label: 'Fly through 3 Orbital Telemetry Gates',
+        check: (c) => c.gates.size >= 3,
+        progress: (c) => `${Math.min(3, c.gates.size)}/3`,
+        guide: {
+          where: 'Upper atmosphere & asteroid belt above Kestrel Outpost (300m–2000m altitude)',
+          steps: [
+            'In the Ibis-7 cockpit, hold Space and W to climb past 300m altitude into the orbital asteroid belt.',
+            'Look for the large glowing cyan-and-amber ring gates ascending toward the Shearwater starship.',
+            'Fly straight through 3 gates — each boosts your speed and records telemetry automatically.',
+          ],
+          waypoint: 'shearwater',
+          actions: [
+            { label: 'Pin Shearwater', pin: 'shearwater' },
+            { label: 'Fly Ibis-7', go: 'fly' },
+          ],
+        },
+      },
+      {
+        id: 't_relay',
+        label: 'Recover Derelict Relay KSO-R4 telemetry',
+        check: (c) => c.milestones.has('relay'),
+        guide: {
+          where: 'Asteroid belt in orbit (~500m–900m altitude, marked ◆ RELAY R4)',
+          steps: [
+            'Fly the Ibis-7 up into the asteroid belt and press Q to ping exact distances to Relay KSO-R4 and Shearwater.',
+            'Follow the pink ◆ RELAY R4 marker on your top compass to the tumbling relay satellite.',
+            'Slow down within ~100m, aim toward the relay until [E] DOWNLOAD KSO-R4 BLACK-BOX TELEMETRY appears, and press E.',
+          ],
+          waypoint: 'relay',
+          actions: [
+            { label: 'Pin Relay R4', pin: 'relay' },
+            { label: 'Fly Ibis-7', go: 'fly' },
+          ],
+        },
+      },
+      {
+        id: 't_dock',
+        label: 'Dock aboard the Shearwater Flight Deck',
+        check: (c) => c.milestones.has('dock'),
+        guide: {
+          where: 'Shearwater Starship in high orbit (~3000m altitude, lower starboard bay)',
+          steps: [
+            'Fly the Ibis-7 upward following the ◆ SHEARWATER compass marker until you reach the starship.',
+            'Approach the illuminated Flight Deck docking chevrons on its lower starboard side and slow below 34 m/s.',
+            'When the HUD displays [F] DOCK READY, press F to engage docking autopilot.',
+            'Once cradled on the Flight Deck, press F to exit the pilot seat and walk down the ramp into Deck 02!',
+          ],
+          waypoint: 'shearwater',
+          actions: [
+            { label: 'Pin Shearwater', pin: 'shearwater' },
+            { label: 'Fly Ibis-7', go: 'fly' },
+          ],
+        },
+      },
     ],
   },
   {
@@ -47,10 +214,64 @@ export const CHAPTERS = [
     subtitle: 'Investigate Deck 01 & Deck 02 ship systems',
     hint: 'Explore both decks: Survey Lab assay, Medbay bioscan, Crew Cabin logs, Engineering Drive Core, and the Deck 02 spacewalk.',
     tasks: [
-      { id: 't_assay', label: 'Run a Harmonic Crystal Assay in Survey Lab', check: (c) => c.milestones.has('assay') },
-      { id: 't_logs', label: 'Recover 2 Crew Logs aboard Deck 01', check: (c) => c.logs.size >= 2, progress: (c) => `${Math.min(2, c.logs.size)}/2` },
-      { id: 't_core', label: 'Modulate the Harmonic Drive Core on Deck 02', check: (c) => c.milestones.has('overdrive') },
-      { id: 't_eva', label: 'Align all 5 exterior hull sensor nodes on the Deck 02 spacewalk', check: (c) => c.milestones.has('hullSurvey') },
+      {
+        id: 't_assay',
+        label: 'Run a Harmonic Crystal Assay in Survey Lab',
+        check: (c) => c.milestones.has('assay'),
+        guide: {
+          where: 'Shearwater Deck 01 · Survey Lab (port side of forward Main Spine)',
+          steps: [
+            'Board the Shearwater (dock with Ibis-7 and climb the stairwell to Deck 01, or step on the Observation Pod Transit Pad and press T).',
+            'From the Concourse, walk forward down the Main Spine corridor toward the Bridge.',
+            'Turn port (left) into the Survey Lab, aim at the glowing Crystal Assay Scanner Arch, and press E.',
+          ],
+          actions: [{ label: 'Transit to Shearwater', go: 'starship' }],
+        },
+      },
+      {
+        id: 't_logs',
+        label: 'Recover 2 Crew Logs aboard Deck 01',
+        check: (c) => c.logs.size >= 2,
+        progress: (c) => `${Math.min(2, c.logs.size)}/2`,
+        guide: {
+          where: 'Shearwater Deck 01 · Crew Quarters (starboard side of forward Main Spine)',
+          steps: [
+            'Aboard Shearwater Deck 01, walk down the Main Spine past Medbay and turn starboard (right) into Crew Quarters.',
+            'Walk up to the numbered Crew Cabin doors (they slide open automatically).',
+            'Aim at the desk terminal inside at least 2 cabins and press E to decrypt the crew logs.',
+          ],
+          actions: [{ label: 'Transit to Shearwater', go: 'starship' }],
+        },
+      },
+      {
+        id: 't_core',
+        label: 'Modulate the Harmonic Drive Core on Deck 02',
+        check: (c) => c.milestones.has('overdrive'),
+        guide: {
+          where: 'Shearwater Deck 02 · Engineering (aft end past Hangar Bay)',
+          steps: [
+            'From Shearwater Deck 01 Main Spine, take the L-shaped Stairwell down to Deck 02 (or walk aft from the Flight Deck through Hangar Bay).',
+            'Follow the Lower Spine aft through the Hangar Bay into Engineering.',
+            'Aim at the glowing Harmonic Drive Core Console in front of the spinning core and press E.',
+          ],
+          actions: [{ label: 'Fast Travel: Drive Core', go: 'engineering' }],
+        },
+      },
+      {
+        id: 't_eva',
+        label: 'Align all 5 exterior hull sensor nodes on the Deck 02 spacewalk',
+        check: (c) => c.milestones.has('hullSurvey'),
+        progress: (c) => `${Math.min(5, c.hullNodes?.size ?? 0)}/5`,
+        guide: {
+          where: 'Shearwater Deck 02 · Life Support & EVA Bay (starboard side of the Lower Spine)',
+          steps: [
+            'Take the Stairwell down to Deck 02, step onto the Lower Spine, and walk aft a few metres.',
+            'Turn starboard into Life Support & EVA, aim at the round exterior hatch past the suit lockers, and press E to suit up.',
+            'Outside, press Q to ping the nearest sensor node, thrust over to it, and press E to align it. Repeat for all 5 (F returns you to the airlock).',
+          ],
+          actions: [{ label: 'Fast Travel: Deck 02', go: 'hydroponics' }],
+        },
+      },
     ],
   },
   {
@@ -60,7 +281,20 @@ export const CHAPTERS = [
     subtitle: 'Tune the 5-crystal harmonic array',
     hint: 'Open the Crystal Harmonic Synth (press H or use the Survey Lab tuner) and complete all 3 signal locks.',
     tasks: [
-      { id: 't_synth', label: 'Complete the 3-stage Crystal Synth calibration (H)', check: (c) => c.synthCalibrated },
+      {
+        id: 't_synth',
+        label: 'Complete the 3-stage Crystal Synth calibration (H)',
+        check: (c) => c.synthCalibrated,
+        guide: {
+          where: 'Anywhere via [H] key / topbar SYNTH button, or Survey Lab console',
+          steps: [
+            'Press H (or click SYNTH in the top bar) to open the Crystal Harmonic Synth.',
+            'Click "Start Signal Calibration (3 Rounds)".',
+            'Watch and listen to the illuminated pad sequence, then repeat it with keys 1–5 or by clicking the pads to lock all 3 rounds.',
+          ],
+          actions: [{ label: 'Open Crystal Synth (H)', cmd: 'synth' }],
+        },
+      },
     ],
   },
   {
@@ -70,10 +304,63 @@ export const CHAPTERS = [
     subtitle: 'Ignite the orbital resonance beacon',
     hint: 'Head to the Shearwater Command Bridge and activate the Astrogation Table (E) to ignite Serath’s aurora!',
     tasks: [
-      { id: 't_finale', label: 'Initiate Harmonic Dawn from the Bridge Astrogation Table', check: (c) => c.finaleCompleted },
+      {
+        id: 't_finale',
+        label: 'Initiate Harmonic Dawn from the Bridge Astrogation Table',
+        check: (c) => c.finaleCompleted,
+        guide: {
+          where: 'Shearwater Deck 01 · Command Bridge (forward end of Main Spine)',
+          steps: [
+            'Head to the Command Bridge at the forward end of Shearwater Deck 01.',
+            'Walk past the Command Chair to the glowing central Astrogation Table.',
+            'Aim at the table until [E] INITIATE HARMONIC DAWN appears and press E to awaken Serath’s aurora!',
+          ],
+          actions: [{ label: 'Fast Travel: Bridge', go: 'bridge' }],
+        },
+      },
     ],
   },
 ];
+
+export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } = {}) {
+  if (!taskId) return '';
+  if (mode === 'drive') {
+    if (taskId === 't_mining') return 'You are driving the Rover — follow ◆ CAMP 04 on the compass, then aim at the rig and press E (or E to exit).';
+    if (taskId === 't_crystals') return 'You are in the Rover — press Q to ping nearby crystals, drive close, aim and press E to scan!';
+    if (taskId === 't_liftoff') return 'Press E to step out of the Rover, then head to the Ibis-7 Shuttle on the lit circular landing pad.';
+  }
+  if (mode === 'fly') {
+    if (shuttleDocked && taskId === 't_dock') return 'You are docked on the Shearwater Flight Deck! Press F to leave the pilot seat and walk aboard Deck 02.';
+    if (taskId === 't_liftoff') return 'You are in the pilot seat! Press Space to lift off from the landing pad.';
+    if (taskId === 't_gates' || taskId === 't_relay' || taskId === 't_dock') {
+      return 'You are flying the Ibis-7 — hold Space + W to climb, press Q to ping orbital distances, and press F inside Shearwater’s docking corridor.';
+    }
+  }
+  if (aboard) {
+    if (['t_drone', 't_holo', 't_out', 't_mining', 't_crystals', 't_liftoff'].includes(taskId)) {
+      return 'You are currently aboard the Shearwater in orbit. Use the Concourse Transit Pad (T) or the quick button below to return to Serath.';
+    }
+    if (zone === 'flightDeck' || zone === 'hangar' || zone === 'engineering' || zone === 'hydroponics' || zone === 'cargoHold' || zone === 'evaBay' || zone === 'lowerSpine' || zone === 'stairLower') {
+      if (['t_assay', 't_logs', 't_finale'].includes(taskId)) {
+        return 'You are on Deck 02. Walk forward along the Lower Spine and up the Stairwell to reach Deck 01 (or use the quick travel button below).';
+      }
+    }
+  } else {
+    if (['t_assay', 't_logs', 't_core', 't_finale'].includes(taskId)) {
+      return 'You are on Serath. Reach the Shearwater by flying the Ibis-7 to orbit OR stepping onto the Observation Pod Transit Pad (T).';
+    }
+    if ((zone === 'bay' || zone === 'hallway' || zone === 'pod') && ['t_mining', 't_crystals', 't_liftoff'].includes(taskId)) {
+      return 'You are inside Kestrel Outpost. Head out the north Airlock door and down the ramp to reach the Rover and Ibis-7 Landing Pad.';
+    }
+    if (zone === 'cabin' && taskId === 't_liftoff') {
+      return 'You are inside the Ibis-7 cabin! Walk forward into the cockpit and press E or F to take pilot controls.';
+    }
+    if (zone === 'cockpit' && taskId === 't_liftoff') {
+      return 'You are in the Ibis-7 cockpit! Press E or F to sit in the pilot seat, then press Space to lift off.';
+    }
+  }
+  return '';
+}
 
 export function computeRank(sum, finaleCompleted) {
   const pct = sum.maxScore > 0 ? sum.score / sum.maxScore : 0;
@@ -116,6 +403,7 @@ export class MissionManager {
         label: t.label,
         done: Boolean(t.check(c)),
         progress: t.progress ? t.progress(c) : null,
+        guide: t.guide || null,
       }));
       const doneCount = tasks.filter((t) => t.done).length;
       return {

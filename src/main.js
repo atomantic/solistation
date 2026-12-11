@@ -159,7 +159,7 @@ function activePad() {
 
 function setRealm(camY) {
   const aboard = camY > ABOARD_AT;
-  const surfaceVis = !aboard;
+  const surfaceVis = camY < 540;
   roomGroup.visible = surfaceVis;
   hallGroup.visible = surfaceVis;
   propsGroup.visible = surfaceVis;
@@ -168,12 +168,12 @@ function setRealm(camY) {
   pod.holo.visible = surfaceVis;
   outside.group.visible = surfaceVis;
   roverParts.group.visible = surfaceVis;
-  space.group.visible = surfaceVis;
+  space.group.visible = !aboard;
 
   const shuttleHigh = ship.group.position.y > ABOARD_AT;
   ship.group.visible = controls?.mode === 'fly' || (aboard ? shuttleHigh : !shuttleHigh);
 
-  orbitBackdrop.visible = aboard;
+  orbitBackdrop.visible = camY > 180;
   starship.group.visible = camY > SPACE_AT;
   starship.interior.visible = aboard && controls?.mode !== 'outside' && controls?.mode !== 'fly' && controls?.mode !== 'eva';
 }
@@ -234,7 +234,9 @@ function hintText() {
     if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
     if (shuttle.landed) return isTouch ? 'JUMP to lift off · LEAVE to exit pilot seat' : (shuttle.docked ? 'Docked aboard Shearwater · Space to undock · F to disembark onto Flight Deck' : 'Space to lift off · F to leave the pilot seat');
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
-    return isTouch ? 'Left thumb thrust · right thumb pitch · JUMP up · DOWN descend · PING scan' : 'W/S thrust · mouse pitch/turn · Space/Shift climb/descend · Q scan · L spotlight · V view · fly up to dock with Shearwater';
+    return isTouch
+      ? 'Left thumb thrust · right thumb pitch · JUMP up · DOWN descend · PING scan'
+      : 'W/S thrust · A/D turn · mouse/↑↓ pitch · Space/Shift climb · X brake · V view';
   }
   if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · JUMP up · DOWN down · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
@@ -244,9 +246,9 @@ function hintText() {
   if (pad === 'pod') return 'T to transit to the Shearwater · Tab for Field Survey Codex';
   if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
   if (isTouch) return 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
-  if (controls.locked) return 'WASD move · E interact / orb · Q radar · H synth · J missions · F cockpit · Tab codex · P photo · Esc release';
-  if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · H synth · Tab codex';
-  return 'Click to explore · WASD + mouse · E interact · Q radar · H synth · Tab codex';
+  if (controls.locked) return 'WASD move · E interact / board · Q radar · H synth · J missions · ? help · Tab codex · Esc release';
+  if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · ? help · Tab codex';
+  return 'Click to explore · WASD + mouse · E interact · Q radar · ? help · Tab codex';
 }
 
 function apply(key, value) {
@@ -312,8 +314,22 @@ function boardShip() {
 }
 const _cockpitPos = new THREE.Vector3();
 function inCockpit() {
+  if (!ship?.group?.visible) return false;
   const v = ship.group.worldToLocal(_cockpitPos.copy(controls.pos));
   return v.x > ship.cockpitLocal.x0 && v.x < ship.cockpitLocal.x1 && Math.abs(v.z) < 2.5 && Math.abs(v.y - 0.4) < 1.5;
+}
+function inShip() {
+  if (!ship?.group?.visible) return false;
+  const v = ship.group.worldToLocal(_cockpitPos.copy(controls.pos));
+  return v.x > -8.2 && v.x < 8.7 && Math.abs(v.z) < 2.65 && Math.abs(v.y - 0.4) < 1.8;
+}
+function nearRover(maxDist = 5.5) {
+  return Boolean(rover && controls && controls.pos.y < ABOARD_AT && controls.pos.distanceTo(rover.group.position) < maxDist);
+}
+function nearShipOutside(maxDist = 14) {
+  if (!ship?.group?.visible || !controls || inShip()) return false;
+  return Math.abs(controls.pos.y - ship.group.position.y) < 8
+    && controls.pos.distanceTo(ship.group.position) < maxDist;
 }
 function takeControls() {
   settings.mode = 'walk'; ui.sync();
@@ -365,12 +381,24 @@ function toggleVehicle(kind) {
   }
   if (controls.mode !== 'walk') return;
   if (kind === 'rover') {
-    const d = controls.pos.distanceTo(rover.group.position);
-    if (d < 5 && controls.pos.y < ABOARD_AT) enterRover();
-    else ui.flash('Walk up to the rover first (it is parked on the apron)');
+    if (nearRover(5.5)) enterRover();
+    else if (inShip()) takeControls();
+    else if (nearShipOutside(12)) {
+      sound.play('door', { gain: 0.7 });
+      boardShip();
+      ui.flash('Aboard Ibis-7 · walk into the cockpit ahead and press E or F to pilot');
+    } else {
+      ui.flash('Walk up to the rover (east of the pad) or press ? for Mission Help');
+    }
   } else if (kind === 'ship') {
-    if (inCockpit()) takeControls();
-    else ui.flash('Step into the Ibis-7 cockpit first');
+    if (inShip()) takeControls();
+    else if (nearShipOutside(15)) {
+      sound.play('door', { gain: 0.7 });
+      boardShip();
+      ui.flash('Aboard Ibis-7 · press F or E to take pilot controls');
+    } else {
+      ui.flash('Walk up to the Ibis-7 Shuttle on the landing pad (or press ? for Help)');
+    }
   }
 }
 
@@ -411,6 +439,25 @@ function capturePhoto({ download = true } = {}) {
   }
   ui?.showToast('PHOTO SAVED', saved ? 'Saved to your downloads folder' : 'Captured — download unavailable in this context', 'cyan');
   return url;
+}
+
+function fallbackPrompt() {
+  if (!controls || fade || ui?.hasOpenModal()) return null;
+  if (controls.mode === 'walk') {
+    if (inCockpit()) return { key: 'F', label: 'PILOT IBIS-7 SHUTTLE (OR E)' };
+    if (inShip()) return { key: 'F', label: 'TAKE IBIS-7 PILOT SEAT' };
+    if (nearRover(5.0)) return { key: 'E', label: 'BOARD & DRIVE ROVER' };
+    const pad = activePad();
+    if (pad === 'pod') return { key: 'T', label: 'TRANSIT TO SHEARWATER' };
+    if (pad === 'starship') return { key: 'T', label: 'RETURN TO KESTREL OUTPOST' };
+    return null;
+  }
+  if (controls.mode === 'fly' && !shuttle.autopilot) {
+    if (shuttle.inDockCorridor()) return { key: 'F', label: 'ENGAGE SHEARWATER DOCKING AUTOPILOT' };
+    if (shuttle.landed && shuttle.docked) return { key: 'F', label: 'DISEMBARK TO FLIGHT DECK · SPACE TO UNDOCK' };
+    if (shuttle.landed) return { key: 'Space', label: 'LIFT OFF · F TO EXIT PILOT SEAT' };
+  }
+  return null;
 }
 
 function triggerRadarPulse() {
@@ -502,8 +549,8 @@ export function actionFor() {
   const pad = activePad();
   if (pad === 'pod') return { label: 'TRANSIT', run: () => goTo('starship') };
   if (pad === 'starship') return { label: 'TRANSIT', run: () => goTo('podPad') };
-  if (controls.pos.y < ABOARD_AT && controls.pos.distanceTo(rover.group.position) < 5) return { label: 'ENTER', run: () => toggleVehicle('rover') };
-  if (inCockpit()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
+  if (nearRover(5.5)) return { label: 'ENTER', run: () => toggleVehicle('rover') };
+  if (inCockpit() || inShip()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
   return null;
 }
 
@@ -713,6 +760,18 @@ function getWaypoints() {
   return pts;
 }
 
+function renderHelpState() {
+  if (!missions || !ui || !codex) return;
+  const st = missions.evaluate();
+  ui.renderHelp(st, {
+    zone: controls?.zone || '',
+    mode: controls?.mode || 'walk',
+    aboard: Boolean(camera && camera.position.y > ABOARD_AT),
+    shuttleDocked: Boolean(shuttle?.docked),
+    codex,
+  });
+}
+
 function refreshProgress() {
   if (!missions || !ui || !codex) return;
   const st = missions.checkProgress();
@@ -721,6 +780,7 @@ function refreshProgress() {
     codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
     refreshProgress();
   }, st);
+  if (ui.helpModal && !ui.helpModal.hidden) renderHelpState();
 }
 
 function triggerHarmonicDawn({ showModal = true } = {}) {
@@ -1089,6 +1149,45 @@ function registerWorldInteractables() {
       },
     });
   }
+
+  // 19. Surface Rover Boarding (Apron & Serath frontier)
+  const _roverPos = new THREE.Vector3();
+  interactables.add({
+    id: 'roverBoard',
+    pos: () => rover.group.localToWorld(_roverPos.set(0.4, 1.55, 0)),
+    radius: 2.8, maxDist: 6.5, minDot: 0.72, realm: 'surface', modes: ['walk'],
+    key: 'E',
+    label: 'BOARD & DRIVE ROVER', action: 'ENTER',
+    onInteract: () => enterRover(),
+  });
+
+  // 20. Ibis-7 Shuttle Boarding Hatch (exterior starboard ramp / doorway)
+  const _hatchPos = new THREE.Vector3();
+  interactables.add({
+    id: 'shuttleHatch',
+    pos: () => ship.group.localToWorld(_hatchPos.set(1.3, 1.35, 3.6)),
+    radius: 3.4, maxDist: 9.0, minDot: 0.65, modes: ['walk'],
+    enabled: () => Boolean(ship?.group?.visible && controls && !inShip() && Math.abs(controls.pos.y - ship.group.position.y) < 10),
+    key: 'E',
+    label: 'BOARD IBIS-7 SHUTTLE', action: 'BOARD',
+    onInteract: () => {
+      sound.play('door', { gain: 0.7 });
+      boardShip();
+      ui.flash('Aboard Ibis-7 · walk into the cockpit ahead and press E or F to pilot');
+    },
+  });
+
+  // 21. Ibis-7 Shuttle Cockpit Pilot Controls (inside cabin / cockpit)
+  const _pilotPos = new THREE.Vector3();
+  interactables.add({
+    id: 'shuttlePilot',
+    pos: () => ship.group.localToWorld(_pilotPos.set(7.1, 1.45, 0)),
+    radius: 2.5, maxDist: 6.0, minDot: 0.65, modes: ['walk'],
+    enabled: () => Boolean(ship?.group?.visible && controls && inShip() && Math.abs(controls.pos.y - ship.group.position.y) < 10),
+    key: 'E',
+    label: 'PILOT IBIS-7 SHUTTLE (OR F)', action: 'SEAT',
+    onInteract: () => takeControls(),
+  });
 }
 
 async function build() {
@@ -1120,6 +1219,13 @@ async function build() {
     },
     onCodexToggle: (open) => {
       if (open) refreshProgress();
+    },
+    onHelpOpen: () => renderHelpState(),
+    onPinWaypoint: (wpId) => {
+      codex.pinnedWaypoint = wpId;
+      refreshProgress();
+      const wp = controls ? getWaypoints().find((w) => w.id === wpId) : null;
+      ui.showToast('WAYPOINT PINNED', `Follow ◆ ${wp?.label || wpId.toUpperCase()} on your top compass`, 'amber');
     },
     onJump: () => {
       if (controls.mode === 'drive') leaveVehicle();
@@ -1470,7 +1576,7 @@ async function build() {
 
   const speedrunCtx = () => ({
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
-    outside, space, interactables, life, codex, ui, settings, groundHeight,
+    outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
     missions, orbs, circuit, finale, synth, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
@@ -1484,7 +1590,7 @@ async function build() {
 
   if (params.get('debug') === '1') {
     window.__lilac = {
-      controls, renderer, scene, camera, settings, mats, toon, post, outside, space, THREE,
+      controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
       missions, orbs, circuit, finale, synth, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
@@ -1602,7 +1708,8 @@ function stepSimulation(dt, fadeDt, t) {
     dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
   }
 
-  // Update shuttle exhaust plumes in BOTH surface and orbital flight!
+  // Update shuttle boarding ramp, landing gear & exhaust plumes in BOTH surface and orbital flight!
+  ship.setDeployed(shuttle.gearOpen);
   for (const e of exhaust) {
     const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z));
     e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8));
@@ -1615,36 +1722,42 @@ function stepSimulation(dt, fadeDt, t) {
     starship.update(dt, controls.pos, controls.zone, t);
   }
 
-  if (aboard) {
-    if (orbitBackdrop.userData.planet) orbitBackdrop.userData.planet.rotation.y += dt * 0.008;
-  } else {
-    pod.holo.rotation.y = t * 0.25;
-    pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
-    const mp = outside.motes.geometry.attributes.position;
-    if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
-    for (let i = 0; i < mp.count; i++) {
-      const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
-      mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
+  if (orbitBackdrop.visible && orbitBackdrop.userData.planet) {
+    orbitBackdrop.userData.planet.rotation.y += dt * 0.008;
+  }
+  if (!aboard) {
+    if (outside.group.visible) {
+      pod.holo.rotation.y = t * 0.25;
+      pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
+      const mp = outside.motes.geometry.attributes.position;
+      if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
+      for (let i = 0; i < mp.count; i++) {
+        const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
+        mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
+      }
+      mp.needsUpdate = true;
     }
-    mp.needsUpdate = true;
     for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
   }
 
-  // Sky, twilight stars, and seamless 1000..2000m atmospheric-to-orbital fog handoff
+  // Sky, twilight stars, and seamless curved planet transition into space
   outside.skyRig.position.copy(camera.position);
   const spaceMix = clamp((camera.position.y - SPACE_AT) / 250, 0, 1);
   const sm = spaceMix * spaceMix * (3 - 2 * spaceMix);
   outside.setSpace(sm);
+  outside.setSurfaceFade(clamp((camera.position.y - 260) / 260, 0, 1));
+  orbitBackdrop.userData.setOrbitView?.(
+    clamp((camera.position.y - 180) / 240, 0, 1),
+    clamp((camera.position.y - 240) / 1260, 0, 1),
+  );
   const twilightStars = clamp((0.24 - settings.sun) / 0.22, 0, 1) * 0.72;
   outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = Math.max(sm, twilightStars); });
 
-  // Smooth surface-fade fog pull between 1200m and 1980m so crossing ABOARD_AT never pops!
-  const highFade = (!aboard && camera.position.y > 1200) ? clamp((camera.position.y - 1200) / 760, 0, 1) : 0;
   fogColor.copy(outside.horizon).lerp(darkSky, sm);
   scene.fog.color.copy(fogColor);
   post.clearScene.copy(fogColor);
-  scene.fog.near = lerp(lerp(180, 1200, sm), 400, highFade);
-  scene.fog.far = lerp(lerp(820, 4000, sm), 1250, highFade);
+  scene.fog.near = lerp(180, 1200, sm);
+  scene.fog.far = lerp(820, 4200, sm);
 
   // Living world update (drones, cosmic sky, mining rig, sparks, dust, orbital gates!)
   life.update(dt, t, {
@@ -1680,7 +1793,7 @@ function stepSimulation(dt, fadeDt, t) {
     aboard,
     visibleZones: starship.visibleZones,
   });
-  ui.setInteractPrompt(activeTarget);
+  ui.setInteractPrompt(activeTarget || fallbackPrompt());
   return { aboard, sm };
 }
 

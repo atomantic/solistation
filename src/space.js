@@ -149,8 +149,9 @@ function planetTexture(r) {
   return tex;
 }
 
-// Orbit backdrop added to skyRig: Serath 700 m below the camera with radius 430 m
-// (~38 deg angular radius), toon-lit crescent, lilac-blue rim, and ink limb.
+// Orbit backdrop added to skyRig: Serath below the camera with toon-lit crescent,
+// lilac-blue atmospheric rim, and inked limb. Smoothly fades & scales from a wide
+// curved planetary horizon during ascent to a complete orbital globe beneath Shearwater.
 export function buildOrbitBackdrop(r = makeRng(73)) {
   const group = new THREE.Group();
   const uniforms = {
@@ -165,6 +166,15 @@ export function buildOrbitBackdrop(r = makeRng(73)) {
       uniforms,
       fog: false,
       depthWrite: false,
+      // Fade via constant-alpha blending (blendAlpha) so the fragment alpha stays
+      // free to carry the bloom glow mask; the mask itself fades with the planet.
+      transparent: true,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.ConstantAlphaFactor,
+      blendDst: THREE.OneMinusConstantAlphaFactor,
+      blendSrcAlpha: THREE.ConstantAlphaFactor,
+      blendDstAlpha: THREE.OneMinusConstantAlphaFactor,
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         varying vec3 vNormalW;
@@ -207,6 +217,7 @@ export function buildOrbitBackdrop(r = makeRng(73)) {
         }`,
     })
   );
+  planet.material.blendAlpha = 1;
   planet.position.set(0, -700, 0);
   planet.layers.set(1);
   planet.frustumCulled = false;
@@ -214,5 +225,13 @@ export function buildOrbitBackdrop(r = makeRng(73)) {
   group.add(planet);
   group.userData.uSunDir = uniforms.uSunDir;
   group.userData.planet = planet;
+  group.userData.setOrbitView = (opacity, altMix) => {
+    const op = Math.max(0, Math.min(1, opacity));
+    const am = Math.max(0, Math.min(1, altMix));
+    const ease = am * am * (3 - 2 * am);
+    planet.material.blendAlpha = op;
+    planet.position.y = -820 + ease * 120;
+    planet.scale.setScalar(1.62 - ease * 0.62);
+  };
   return group;
 }
