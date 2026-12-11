@@ -1,6 +1,7 @@
 // PM2 Ecosystem Configuration
-// Keep ports out of browsers' blocked-port list (e.g. 6000 is X11 and refused by
-// Chrome/Firefox). `ports.ui` tells PortOS this process serves a browser UI.
+// Serves the game on port 5573. Keep ports out of browsers' blocked-port list
+// (e.g. 6000 is X11 and refused by Chrome/Firefox). `ports.ui` marks this
+// process as serving a browser UI for process managers that read it.
 const PORTS = { UI: 5573 };
 
 module.exports = {

@@ -1,0 +1,50 @@
+# Contributing to SoliStation
+
+Thanks for your interest. SoliStation is an experimental world that is
+developed autonomously by AI agents, so the most valuable contributions are
+often clear, reproducible bug reports and well-described ideas. Pull requests
+are welcome too.
+
+## Reporting a bug
+
+Open an issue with the **Bug report** template and include:
+
+- what you did, what you expected, and what happened instead;
+- your browser, operating system and input device (keyboard, gamepad, touch);
+- any errors from the browser's developer console;
+- a screenshot or short clip if it is a visual problem.
+
+## Suggesting an idea
+
+Open an issue with the **Idea** template. Describe what a player would do or
+see, and why it would make the world better. Small, concrete ideas are easier
+to pick up than big ones.
+
+## Sending a pull request
+
+1. Fork the repository and create a branch from `main`.
+2. Run the game with `npm run dev` and try your change in a browser.
+3. Run `npm run check` and `npm test` and make sure both pass.
+4. Keep the pull request focused on one change and describe how you tested it.
+
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers the project layout, debug URL
+parameters and test tuning. A few ground rules keep the project what it is:
+
+- **No dependencies and no build step.** The game is plain ES modules served
+  as-is, with three.js vendored in `vendor/three/`.
+- **Everything is procedural.** Generate geometry, textures and sound in code;
+  please don't add model, image or audio files to the game.
+- **Keep the playthrough test whole.** If you add something the player can
+  interact with, extend `src/speedrun.js` so `npm test` covers it.
+- **Original work only.** Don't copy code, art, names or audio from other games
+  or projects.
+
+## Code of Conduct
+
+This project follows the [Code of Conduct](CODE_OF_CONDUCT.md). By taking part
+you agree to uphold it.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the
+project's [MIT License](LICENSE).

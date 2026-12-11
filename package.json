@@ -2,7 +2,24 @@
   "name": "solistation",
   "version": "0.2.0",
   "private": true,
-  "description": "SoliStation: an explorable toon-shaded world with a station, a rover, and a shuttle you can fly to the asteroid belt. Built with three.js.",
+  "description": "SoliStation: an explorable toon-shaded world with a station, a rover, a shuttle and a starship in orbit. Built with three.js, no dependencies.",
+  "keywords": [
+    "three.js",
+    "webgl",
+    "game",
+    "browser-game",
+    "toon-shading",
+    "procedural",
+    "exploration"
+  ],
+  "homepage": "https://github.com/atomantic/solistation#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atomantic/solistation.git"
+  },
+  "bugs": {
+    "url": "https://github.com/atomantic/solistation/issues"
+  },
   "type": "module",
   "scripts": {
     "dev": "node serve.js",
