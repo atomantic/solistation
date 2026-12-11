@@ -1462,6 +1462,57 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'newRecord') {
+      // Personal-best fanfare: a sparkling four-note ascent built on a tight low
+      // anchor, distinct from the slower milestone fanfare (a lower anchor, a
+      // gentler arpeggio) and the quick goalScore run (a bright four-note arpeggio
+      // with no anchor). The anchor is the last node to stop, so cleanup waits for it.
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'triangle';
+      anchor.frequency.setValueAtTime(164.81 * pitch, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0008, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.12 * vol, now + 0.04);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.15);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.2);
+      nodes.push(anchor, anchorEnv);
+
+      const seq = [[392, 0.05], [523.25, 0.16], [659.25, 0.27], [987.77, 0.38]];
+      seq.forEach(([hz, delay], i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+        const st = now + delay;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.20 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.75);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.8);
+        nodes.push(osc, env);
+      });
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      const shimmerAt = now + 0.42;
+      shimmer.frequency.setValueAtTime(1174.66 * pitch, shimmerAt);
+      const shimmerEnv = ctx.createGain();
+      shimmerEnv.gain.setValueAtTime(0.0006, shimmerAt);
+      shimmerEnv.gain.linearRampToValueAtTime(0.08 * vol, shimmerAt + 0.14);
+      shimmerEnv.gain.exponentialRampToValueAtTime(0.0006, shimmerAt + 0.95);
+      shimmer.connect(shimmerEnv);
+      connectOut(shimmerEnv);
+      shimmer.start(shimmerAt);
+      shimmer.stop(shimmerAt + 1.0);
+      nodes.push(shimmer, shimmerEnv);
+
+      anchor.onended = () => cleanup(nodes);
     } else if (name === 'crystalPing') {
       // Crystal lattice answer to the radar pulse: the marked cluster's species
       // frequency as a struck-lattice shimmer — fundamental, a high harmonic, and

@@ -145,6 +145,14 @@ through the floating hoop. Consecutive goals without the orb ever settling build
 a streak: the goal toast and the Codex **Toys** tab track `BEST STREAK`
 alongside `BEST SCORE`, and the streak resets once the orb is still for a moment.
 
+The **Rover Circuit** is a five-gate time trial around the Serath apron. Board
+the rover, cross the yellow Start/Finish gate and follow the cyan gates in
+order — the HUD shows the gate count, the elapsed time and your `BEST LAP`
+while you race. Cross the finish gate to log the lap: a new personal best earns
+its own fanfare and a `NEW ROVER CIRCUIT RECORD!` toast, and the best lap is
+recorded by the Codex **Toys** tab (`BEST LAP`). The circuit resets when the
+lap is abandoned (180 s limit or leaving drive mode).
+
 ## Photo Mode
 
 Press **P** (or the camera button in the top bar) to hide the HUD and enter

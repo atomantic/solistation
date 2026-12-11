@@ -242,6 +242,13 @@ export class RoverCircuit {
     this.group = new THREE.Group();
     scene.add(this.group);
 
+    this.active = false;
+    this.nextIndex = 0;
+    this.elapsed = 0;
+    this.cooldown = 0;
+    // Persistent best lap (synced from the codex by the owner); shown in the HUD during a lap.
+    this.bestSec = null;
+
     // 5 wide checkpoint arches around the open Serath apron (all clear of station, domes, tanks, and pad)
     const specs = [
       { x: 10, z: -30, rotY: 0.45 },   // Gate 1: Start / Finish right next to Rover
@@ -257,7 +264,7 @@ export class RoverCircuit {
     const ringGeo = new THREE.TorusGeometry(3.8, 0.14, 6, 28, Math.PI);
 
     specs.forEach((s, i) => {
-      const y = -2.75; // flat apron elevation
+      const y = typeof groundHeight === 'function' ? groundHeight(s.x, s.z) : -2.75; // apron terrain elevation
       const g = new THREE.Group();
       g.position.set(s.x, y, s.z);
       g.rotation.y = s.rotY;
@@ -278,11 +285,6 @@ export class RoverCircuit {
 
       this.gates.push({ index: i, pos: g.position, group: g, mat, radius: 5.8 });
     });
-
-    this.active = false;
-    this.nextIndex = 0;
-    this.elapsed = 0;
-    this.cooldown = 0;
   }
 
   // Full reset for a fresh expedition: no active lap, gate 0 re-highlighted.
@@ -291,12 +293,14 @@ export class RoverCircuit {
     this.nextIndex = 0;
     this.elapsed = 0;
     this.cooldown = 0;
+    this.bestSec = null;
   }
 
   get statusText() {
     if (!this.active) return null;
     const passed = this.nextIndex === 0 ? this.gates.length : this.nextIndex;
-    return `CIRCUIT GATE ${passed}/${this.gates.length} · ${this.elapsed.toFixed(1)}s`;
+    const best = Number.isFinite(this.bestSec) ? ` · BEST ${this.bestSec.toFixed(2)}s` : '';
+    return `CIRCUIT GATE ${passed}/${this.gates.length} · ${this.elapsed.toFixed(1)}s${best}`;
   }
 
   update(dt, t, { aboard, mode, rover }) {
@@ -518,8 +522,9 @@ export class HarmonicSynth {
   }
 
   stop() {
-    this._clearTimers();
-    if (this.mode === 'playing') this.mode = 'free';
+    // Closing the modal abandons whatever calibration was in progress — playing,
+    // listening or already finished — and leaves the synth in the clean free state.
+    this.reset();
   }
 
   // Full reset for a fresh expedition: calibration abandoned, rounds cleared.

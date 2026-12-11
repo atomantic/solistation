@@ -583,22 +583,59 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
     // Test Serath Rover Circuit (drive through all 5 glowing apron gates!)
     if (circuit) {
-      for (const g of circuit.gates) {
-        rover.x = g.pos.x;
-        rover.z = g.pos.z;
-        rover.speed = 12;
+      // Spy on the real play path so the personal-best fanfare can be asserted.
+      const played = [];
+      let pristinePlay = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (name, opts) => { played.push(typeof name === 'string' ? name : String(name)); return orig.call(sound, name, opts); };
+          pristinePlay = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        // Seed a personal best first, so the HUD status line can be checked for
+        // the BEST readout mid-lap — and, on the record lap, for the fanfare.
+        codex.roverBestSec = 999.9;
+        circuit.bestSec = 999.9;
+        for (const g of circuit.gates) {
+          rover.x = g.pos.x;
+          rover.z = g.pos.z;
+          rover.speed = 12;
+          rover.place();
+          circuit.cooldown = 0;
+          simStep(0.05);
+        }
+        // After the 5-gate run, the lap is running (waiting on the finish gate) —
+        // the status line must carry the seeded best time.
+        const midLap = circuit.active ? circuit.statusText : null;
+        record(
+          'Toy: Rover Circuit HUD shows the best lap mid-lap',
+          Boolean(midLap && /BEST/.test(midLap) && midLap.includes('999.90')),
+          midLap ?? 'lap did not start',
+        );
+        // Cross Start/Finish gate 0 to finish lap
+        rover.x = circuit.gates[0].pos.x;
+        rover.z = circuit.gates[0].pos.z;
+        rover.speed = 14;
         rover.place();
         circuit.cooldown = 0;
         simStep(0.05);
+        record('Toy: Rover Circuit full 5-gate lap recorded', codex.roverBestSec !== null && codex.milestones.has('circuit'), `best=${codex.roverBestSec}s`);
+        record(
+          'Audio: rover personal-best fanfare fires on a record lap',
+          played.includes('newRecord'),
+          played.includes('newRecord') ? '' : `played=[${played.join(', ')}]`,
+        );
+        record(
+          'Toy: Rover Circuit carries the persisted best into the circuit',
+          circuit.bestSec === codex.roverBestSec && circuit.bestSec !== null,
+          `circuit=${circuit.bestSec}s codex=${codex.roverBestSec}s`,
+        );
+      } finally {
+        if (pristinePlay) delete sound.play;
       }
-      // Cross Start/Finish gate 0 to finish lap
-      rover.x = circuit.gates[0].pos.x;
-      rover.z = circuit.gates[0].pos.z;
-      rover.speed = 14;
-      rover.place();
-      circuit.cooldown = 0;
-      simStep(0.05);
-      record('Toy: Rover Circuit full 5-gate lap recorded', codex.roverBestSec !== null && codex.milestones.has('circuit'), `best=${codex.roverBestSec}s`);
     }
 
     leaveVehicle();
@@ -1334,7 +1371,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         coffeeMug: !life?.coffeeMug.visible,
         mining: !life?.miningActive && !life?.miningRig.laser.visible,
         podHolo: life?.podHolo?.name === 'SERATH MESA TOPOGRAPHY',
-        circuit: !circuit?.active && circuit?.nextIndex === 0 && circuit?.elapsed === 0,
+        circuit: !circuit?.active && circuit?.nextIndex === 0 && circuit?.elapsed === 0 && circuit?.bestSec === null,
         synth: synth?.mode === 'free' && synth?.round === 0 && synth?.inputSeq.length === 0,
         orbs: orbs?.orbs.every((o) => o.group.position.distanceTo(o.home) <= 0.01 && o.scoreCooldown === 0 && !o.burstMesh.visible),
         // Vehicles must be parked in their boot spots with no leftover state.
