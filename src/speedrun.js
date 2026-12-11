@@ -289,6 +289,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     codex.reset();
     missions?.reset();
     finale?.reset();
+    sound?.setFinale?.(false);
     starship?.setHarmonicDawn(false);
     goTo('bay');
     await waitFadeClear();
@@ -1085,6 +1086,22 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         postState.allDone && finale?.active,
         `rank=${postState.rank.tier} (${postState.rank.title})`,
       );
+
+      // Audio: the Harmonic Dawn finale must reshape the generative ambient pad
+      // to the Serath harmonic chord set (through the real sound.update path).
+      try {
+        sound?.unlock?.();
+        sound?.update?.({ zone: 'space', camera, spaceMix: 0.85, aboard: true, evaThrust: 0, crystal: null });
+        const chord = sound?.finalePad;
+        const tones = new Set([175, 262, 349, 412, 528, 659, 784]);
+        record(
+          'Audio: Harmonic Dawn reshapes the ambient pad',
+          sound?.finaleActive === true && Array.isArray(chord) && chord.length === 4 && chord.every((hz) => tones.has(hz)) && chord[0] === 175,
+          Array.isArray(chord) ? `chord=[${chord.join(', ')}]` : 'pad reshape did not fire',
+        );
+      } catch (err) {
+        record('Audio: Harmonic Dawn reshapes the ambient pad', false, String(err?.message || err));
+      }
       ui.toggleFinale(false);
       simStep(0.05);
     }

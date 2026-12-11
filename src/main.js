@@ -630,6 +630,7 @@ function resetExpedition() {
   codex.reset();
   missions.reset();
   finale?.reset();
+  sound?.setFinale?.(false);
   starship?.setHarmonicDawn(false);
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
   eva?.setDone(codex.hullNodes);
@@ -787,6 +788,7 @@ function triggerHarmonicDawn({ showModal = true } = {}) {
   if (!finale || !starship || !codex) return;
   finale.ignite();
   starship.setHarmonicDawn(true);
+  sound.setFinale?.(true);
   sound.play('finaleFanfare', { gain: 0.95 });
   interactables.triggerPulse(new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 0.6, ORBIT.z), { space: true });
   interactables.triggerScanBeam(new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 0.6, ORBIT.z), 0xf5d27a);
@@ -1388,6 +1390,7 @@ async function build() {
   if (codex.finaleCompleted) {
     finale.ignite();
     starship.setHarmonicDawn(true);
+    sound.setFinale?.(true);
   }
 
   const hw = ROOM.W / 2, hd = ROOM.D / 2;
