@@ -5,7 +5,7 @@ import { moteTexture } from './textures.js';
 import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones, 4-mode interactive Pod Hologram,
-// animated Mining Camp extractor, cosmic planetary ring & twin moon, drifting
+// animated Mining Camp extractor, cosmic planetary ring, twin moon & Indigo Giant, drifting
 // toon clouds, shooting stars, orbital telemetry gates, rover dust puffs, and
 // animated scan/mist effects.
 
@@ -141,7 +141,7 @@ export function buildInteractiveHolo(podHoloGroup, r) {
   };
 }
 
-// Build cosmic sky vistas added directly to skyRig (Serath planetary ring, twin crescent moon,
+// Build cosmic sky vistas added directly to skyRig (Serath planetary ring, twin crescent moon, the Indigo Giant,
 // drifting toon cloud wisps, and occasional shooting stars).
 export function buildCosmicSky(skyRig, r) {
   const surfaceVista = new THREE.Group();
@@ -235,6 +235,69 @@ export function buildCosmicSky(skyRig, r) {
     clouds.add(cm);
   }
   surfaceVista.add(clouds);
+
+  // Indigo Giant (Varrel): a second, larger world hangs in the high eastern
+  // sky — deep indigo poles, wide violet and teal belts and a warm amber
+  // polar belt, a faint tilted ring around it, slow drift and a gentle band shimmer. Built
+  // directly into the camera-following sky rig (not surfaceVista) so it reads
+  // the same from the surface, the belt and orbit alike, and it never flies
+  // away. Distinct in size and hue from the twin moon (48 r, crescent shader).
+  const giantUniforms = { uTime: { value: 0 } };
+  const giantMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: giantUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cIndigo = vec3(0.30, 0.22, 0.50);
+      const vec3 cViolet = vec3(0.72, 0.42, 0.82);
+      const vec3 cTeal   = vec3(0.20, 0.72, 0.78);
+      const vec3 cAmber  = vec3(0.95, 0.68, 0.40);
+      const vec3 cNight  = vec3(0.09, 0.07, 0.18);
+      // Horizontal belts; the thin wobble keeps the atmosphere feeling alive.
+      float belt(float y, float center, float width) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + 0.10 * sin(uTime * 0.13 + y * 5.0));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cIndigo;
+        col = mix(col, cViolet, belt(y, -0.35, 0.30));
+        col = mix(col, cTeal, belt(y, 0.18, 0.26));
+        col = mix(col, cAmber, belt(y, 0.70, 0.22));
+        col = mix(cNight, col * 1.05, lit);
+        gl_FragColor = vec4(col, mix(0.35, 0.80, lit));
+      }`,
+  });
+  const giantRingMat = new THREE.MeshBasicMaterial({
+    color: 0xf0d29a, transparent: true, opacity: 0.38, depthWrite: false, fog: false, side: THREE.DoubleSide,
+  });
+  const giantGroup = new THREE.Group();
+  const giantMesh = new THREE.Mesh(new THREE.SphereGeometry(118, 40, 28), giantMat);
+  giantMesh.layers.set(1);
+  giantMesh.frustumCulled = false;
+  giantMesh.renderOrder = -2;
+  const giantRing = new THREE.Mesh(new THREE.RingGeometry(98, 178, 72), giantRingMat);
+  giantRing.rotation.set(Math.PI / 2 + 0.42, 0, 0.18);
+  giantRing.layers.set(1);
+  giantRing.frustumCulled = false;
+  giantRing.renderOrder = -1;
+  giantGroup.add(giantMesh, giantRing);
+  giantGroup.position.set(560, 430, -700);
+  skyRig.add(giantGroup);
+  const giantBaseY = giantGroup.position.y;
 
   // Shooting star streak (periodically arcs across high sky / space!)
   const meteorGeo = new THREE.PlaneGeometry(42, 1.4);
@@ -348,8 +411,12 @@ export function buildCosmicSky(skyRig, r) {
     },
     // Tear down every etch (fresh expedition).
     clearEtches,
+    // The Indigo Giant is a long-lived sky landmark: slow drift, gentle band shimmer.
+    giant: { group: giantGroup, mesh: giantMesh, ring: giantRing, radius: 118 },
     update(dt, t, spaceMix, sunHeight, opts = {}) {
       if (opts.onMeteor) boundOnMeteor = opts.onMeteor;
+      giantUniforms.uTime.value = t;
+      giantGroup.position.y = giantBaseY + Math.sin(t * 0.09) * 4;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
@@ -442,7 +509,7 @@ export class LivingWorld {
     this.outside = outside;
     this.starship = starship;
 
-    // 1. Cosmic sky (ring, moon, clouds, meteors)
+    // 1. Cosmic sky (ring, moon, Indigo Giant, clouds, meteors)
     this.cosmicSky = buildCosmicSky(skyRig, r);
 
     // 2. Interactive 4-mode Pod Hologram
