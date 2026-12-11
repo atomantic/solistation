@@ -1104,6 +1104,11 @@ export class UI {
             <p>Board the Rover on the apron and drive through the glowing golden Start Gate to race all 5 checkpoint arches. The HUD shows your live medal pace — GOLD, SILVER or BRONZE — alongside the elapsed time and your best lap, and the next gate pulses in the projected medal's color while you race. A finished lap stamps a medal for its tier — GOLD at 13 s or better, SILVER at 19 s or better, BRONZE at 30 s or better — recorded under MEDALS above, and the first lap to earn a tier gets its own fanfare.</p>
           </div>
           <div class="codex-item found">
+            <div class="codex-item-title">ECHO SHARDS OF RELAY KSO-R4</div>
+            <div class="codex-item-sub">RECOVERED: ${codex.echoShards?.size ?? 0}/5</div>
+            <p>Fly the Ibis-7 through the asteroid belt and slip within range of the five drifting holographic shards, one per Serath crystal species. Each recovery plays its species hum as a bright bell strike and is logged here — sweep all five for the Echo Hunter milestone.</p>
+          </div>
+          <div class="codex-item found">
             <div class="codex-item-title">CRYSTAL HARMONIC SYNTH</div>
             <div class="codex-item-sub">STATUS: ${codex.synthCalibrated ? '✓ CALIBRATED' : 'UNCALIBRATED'}</div>
             <p>Press H anywhere (or visit Survey Lab) to jam on Serath’s 5 crystal frequencies and lock the 4-round harmonic signal.</p>

@@ -15,12 +15,12 @@ import { ToonPost } from './post.js';
 import { Controls } from './controls.js';
 import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings, showFaultOverlay } from './ui.js';
 import { Sound } from './audio.js';
-import { Codex, ZONE_TITLES, CREW_LOGS, CRYSTAL_HZ } from './codex.js';
+import { Codex, ZONE_TITLES, CREW_LOGS, CRYSTAL_HZ, CRYSTAL_TYPES } from './codex.js';
 import { ScreenManager, createWorldScreens } from './screens.js';
 import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
 import { MissionManager } from './missions.js';
-import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth } from './toys.js';
+import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSystem } from './toys.js';
 import { Menu } from './menu.js';
 import { GamepadInput } from './gamepad.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -37,7 +37,7 @@ const ABOARD_AT = 2000;
 const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
-let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth;
+let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards;
 let menu, gamepad, eva;
 let titleDrift = false; // title screen is showing over the cinematic bay drift
 let wasLocked = false;
@@ -640,6 +640,7 @@ function resetExpedition() {
   starship?.setHarmonicDawn(false);
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
   circuit?.reset();
+  echoShards?.reset();
   synth?.reset();
   orbs?.resetAll();
   life?.reset();
@@ -1447,6 +1448,18 @@ async function build() {
   // Carry the persisted best lap into the circuit, so the HUD shows the target
   // time and its medal before the first lap of an expedition is ever run.
   circuit.bestSec = codex.roverBestSec ?? null;
+  echoShards = new EchoShardSystem(scene, {
+    onCollect: (shard) => {
+      const res = codex.recordEchoShard(shard.id);
+      if (!res.isNew) return;
+      sound?.play('shard', { gain: 0.9, freq: CRYSTAL_HZ[shard.speciesIdx % CRYSTAL_HZ.length] });
+      ui.showToast(
+        'ECHO SHARD RECOVERED',
+        `${CRYSTAL_TYPES[shard.speciesIdx % CRYSTAL_TYPES.length].name} · ${res.count}/5 recovered${res.count === 5 ? ' · BELT SWEPT CLEAN!' : ''}`,
+        'cyan',
+      );
+    },
+  });
   finale = new HarmonicFinale(scene, outside.skyRig);
 
   progress(0.91, 'Inking the outlines…');
@@ -1663,7 +1676,7 @@ async function build() {
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, orbs, circuit, finale, synth, eva, beginEva, endEva, triggerHarmonicDawn,
+    missions, orbs, circuit, finale, synth, echoShards, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
     resetExpedition,
@@ -1679,7 +1692,7 @@ async function build() {
     window.__lilac = {
       controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      missions, orbs, circuit, finale, synth, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
+      missions, orbs, circuit, finale, synth, echoShards, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       capturePhoto, getPhotoCount: () => photoCount, resetExpedition,
       runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
@@ -1728,6 +1741,8 @@ let navPingedUntil = 0;
 function orbitalTargets() {
   const out = [];
   if (!codex.milestones.has('relay')) out.push({ id: 'relay', name: 'RELAY KSO-R4', pos: space.relay.position, kind: 'crystal' });
+  const openShard = echoShards?.nextOpen();
+  if (openShard) out.push({ id: 'echo', name: 'ECHO SHARD', pos: openShard.pos, kind: 'crystal' });
   out.push({ id: 'shearwater', name: 'SHEARWATER DOCK', pos: starship.docking.corridorCenter, kind: 'poi' });
   return out;
 }
@@ -1922,6 +1937,7 @@ function stepSimulation(dt, fadeDt, t) {
   // Playable toys & Grand Finale spectacle
   orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones });
   circuit.update(dt, t, { aboard, mode: controls.mode, rover });
+  echoShards.update(dt, t, { shuttle, aboard, spaceMix: sm });
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2058,7 +2074,9 @@ function loop(now) {
               : shuttle.landed
                 ? ' · LANDED'
                 : sm > 0.5 ? ' · ORBIT' : '';
-        ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${tag}`);
+        const echoRemaining = echoShards ? echoShards.shards.filter((s) => !s.collected).length : 0;
+        const echoTag = echoRemaining > 0 ? ` · ECHO ${5 - echoRemaining}/5` : '';
+        ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${tag}${echoTag}`);
       } else if (controls.mode === 'drive') {
         const circuitTag = circuit.statusText ? ` · ${circuit.statusText}` : '';
         ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : '[L] LIGHTS'} · [Q] RADAR${circuitTag}`);

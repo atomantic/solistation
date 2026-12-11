@@ -177,6 +177,16 @@ and a `NEW ROVER CIRCUIT RECORD!` toast; the first lap to earn a medal tier
 replaces that with its own medal fanfare, toast and `MEDALS` record. The
 circuit resets when the lap is abandoned (180 s limit or leaving drive mode).
 
+The **Echo Shards of Relay KSO-R4** are five holographic beacons drifting down
+the ascent lane through the asteroid belt, one per Serath crystal species —
+lilac quartz, cyan beryl, rose selenite, indigo fulgurite and singing spire.
+Fly the Ibis-7 within range of the glowing shard and it is recovered: a bright
+bell strike on its species frequency, a toast and a `RECOVERED` counter in the
+Codex **Toys** tab. The next unrecovered shard shows as a `◆ ECHO SHARD` nav
+marker and an `ECHO n/5` tag in the flight HUD, and recovering all five earns
+the **Echo Hunter** milestone. Collected shards drift to a dim husk for the
+rest of the expedition.
+
 The **Crystal Harmonic Synth** (press **H** anywhere, or the Survey Lab tuner)
 jams on Serath's five crystal frequencies (349 Hz to 784 Hz) and hosts the
 four-round **Signal Calibration**: a Serath Triad, a Harmonic Fifths, a full
@@ -272,7 +282,8 @@ tap or key press and suspends when the tab is hidden or muted.
   a bright solar fanfare (an anchored five-note major ascent with a wide shimmer
   and a sparkling top) for golden grav-orb bonus goals, and distinct cues for
   the Pod holo projector, the Wardroom galley printer and
-  the Hydroponics mist sprayers.
+  the Hydroponics mist sprayers, a bright glass-bell strike (octave over the
+  species frequency with a short rising shimmer) for each Echo Shard recovery.
 - **Music**: a toggleable generative pentatonic synth pad. While the
   *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set
   on a slower breathing rhythm.
