@@ -248,8 +248,30 @@ export function buildCosmicSky(skyRig, r) {
 
   let meteorState = { timer: 4, active: false, age: 0, dur: 1.1, start: new THREE.Vector3(), dir: new THREE.Vector3() };
 
+  // The single meteor-firing path, used both by the natural timer and by the
+  // debug hook — so the cue fires identically in every case.
+  let boundOnMeteor = null;
+  const fireMeteor = (onMeteor) => {
+    meteorState.active = true;
+    meteorState.age = 0;
+    meteorState.dur = 0.85 + Math.random() * 0.55;
+    const az = Math.random() * Math.PI * 2;
+    const el = 0.28 + Math.random() * 0.45;
+    const rad = 760;
+    meteorState.start.set(Math.cos(az) * Math.cos(el) * rad, Math.sin(el) * rad, Math.sin(az) * Math.cos(el) * rad);
+    meteorState.dir.set(-Math.sin(az) * 260, -90 - Math.random() * 70, Math.cos(az) * 260);
+    onMeteor?.();
+  };
+
   return {
-    update(dt, t, spaceMix, sunHeight) {
+    // Fire the meteor right away (the same path the timer takes). opts.onMeteor
+    // overrides the binding the live loop passed to update().
+    triggerMeteor(opts = {}) {
+      const cb = opts.onMeteor ?? boundOnMeteor;
+      fireMeteor(cb);
+    },
+    update(dt, t, spaceMix, sunHeight, opts = {}) {
+      if (opts.onMeteor) boundOnMeteor = opts.onMeteor;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
@@ -259,16 +281,7 @@ export function buildCosmicSky(skyRig, r) {
       // Occasional shooting star (especially magical in twilight or orbit)
       if (!meteorState.active) {
         meteorState.timer -= dt;
-        if (meteorState.timer <= 0) {
-          meteorState.active = true;
-          meteorState.age = 0;
-          meteorState.dur = 0.85 + Math.random() * 0.55;
-          const az = Math.random() * Math.PI * 2;
-          const el = 0.28 + Math.random() * 0.45;
-          const rad = 760;
-          meteorState.start.set(Math.cos(az) * Math.cos(el) * rad, Math.sin(el) * rad, Math.sin(az) * Math.cos(el) * rad);
-          meteorState.dir.set(-Math.sin(az) * 260, -90 - Math.random() * 70, Math.cos(az) * 260);
-        }
+        if (meteorState.timer <= 0) fireMeteor(opts.onMeteor);
       } else {
         meteorState.age += dt;
         const u = meteorState.age / meteorState.dur;
@@ -576,12 +589,12 @@ export class LivingWorld {
     p.vel.set(-f.x * 1.5 + (Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 0.8, -f.z * 1.5 + (Math.random() - 0.5) * 1.2);
   }
 
-  update(dt, t, { aboard, spaceMix, sunHeight, rover, shuttle, visibleZones, onGatePass }) {
+  update(dt, t, { aboard, spaceMix, sunHeight, rover, shuttle, visibleZones, onGatePass, onMeteor }) {
     this.surfaceGroup.visible = !aboard;
     this.orbitalGates.group.visible = !aboard || spaceMix > 0.4;
 
     // 1. Cosmic sky
-    this.cosmicSky.update(dt, t, spaceMix, sunHeight);
+    this.cosmicSky.update(dt, t, spaceMix, sunHeight, { onMeteor });
 
     // 2. Pod hologram animation
     if (!aboard) this.podHolo.update(t);

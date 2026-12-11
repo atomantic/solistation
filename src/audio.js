@@ -260,6 +260,53 @@ export function generateFootstepSample(surface, kind, variant, sampleRate = DEFA
   return out;
 }
 
+// Shooting-star shimmer: two detuned glassy threads falling from ~E7 toward
+// ~C6 over a soft bandpass-noise whoosh that dwindles as the comet drops — the
+// "comet wake" that tells the player something tore across the sky. Distinct
+// from the radar pulse (a low sine sweep down to the ground) and the fast-travel
+// cut (a falling airy swipe with a low anchor) — this one is high, glassy and
+// slow-breathing.
+function playCometCue(ctx, now, { vol, pitch, connectOut, cleanup, noiseBuf }) {
+  const nodes = [];
+  const fall = [
+    [2093.0, 1567.98, 0.30], // E7 → G6
+    [1975.5, 1396.91, 0.22], // E6-ish detune → F6
+  ];
+  for (const [f0, f1, gain] of fall) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(f0 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(f1 * pitch, now + 0.92);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0006, now);
+    env.gain.linearRampToValueAtTime(gain * vol, now + 0.09);
+    env.gain.exponentialRampToValueAtTime(0.0006, now + 1.05);
+    osc.connect(env);
+    connectOut(env);
+    osc.start(now);
+    osc.stop(now + 1.10);
+    nodes.push(osc, env);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'bandpass';
+  filt.Q.value = 3.4;
+  filt.frequency.setValueAtTime(2600 * pitch, now);
+  filt.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.85);
+  const nEnv = ctx.createGain();
+  nEnv.gain.setValueAtTime(0.0005, now);
+  nEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.12);
+  nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.0);
+  src.connect(filt).connect(nEnv);
+  connectOut(nEnv);
+  src.start(now, Math.random() * 2, 1.05);
+  nodes.push(src, filt, nEnv);
+
+  // The noise source runs the full 1.05 s envelope, so it drives the cleanup.
+  src.onended = () => cleanup(nodes);
+}
+
 function makeNoiseBuffer(ctx, seconds, color, seed) {
   const rate = ctx.sampleRate;
   const len = Math.max(1, Math.floor(rate * seconds));
@@ -1964,6 +2011,11 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'comet') {
+      // Shooting star: a falling glass shimmer over a soft whoosh — the same cue
+      // the sky plays when a meteor crosses the sky, so the sky moves like something
+      // quietly tearing the night open.
+      playCometCue(ctx, now, { vol, pitch, connectOut, cleanup, noiseBuf: this._noise.pink });
     } else if (name === 'finaleFanfare') {
       // Shimmering 5-crystal Serath harmonic chord swell
       const chord = [174.61, 261.63, 349.23, 412, 528, 659.25, 784];

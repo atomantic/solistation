@@ -1456,6 +1456,29 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       }
     }
 
+    // Shooting star: the cosmic sky fires a meteor through the same timer/fire
+    // path the live loop takes, and the comet wake must play through the real
+    // sound dispatch path.
+    if (life?.cosmicSky) {
+      const playedComets = [];
+      let pristineComet = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (n, opts) => { playedComets.push(typeof n === 'string' ? n : String(n)); return orig.call(sound, n, opts); };
+          pristineComet = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        life.cosmicSky.triggerMeteor();
+        const fired = playedComets.filter((n) => n === 'comet').length;
+        record('Audio: comet wake fires when a shooting star crosses the sky', fired === 1, `comet=${fired}`);
+      } finally {
+        if (pristineComet) delete sound.play;
+      }
+    }
+
     // Approach & scan Derelict Relay KSO-R4
     const relayPos = space.relay.position.clone();
     ship.group.position.set(relayPos.x - 45, relayPos.y, relayPos.z);
