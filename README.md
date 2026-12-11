@@ -225,6 +225,8 @@ scanned clusters settle into a lower shimmer), 3D-panned
 doors, Engineering Drive Core harmonic drone, a distinct docking-autopilot
 engage cue (soft ascending chime over a low rumble, replacing the generic door
 swoosh at the start of a dock/undock),
+a transit-pad cue for the Pod/Concourse beam jump (a rising airy whoosh with a
+two-note warm chime, distinct from the door swoosh),
 a distinct milestone fanfare for survey milestones (a warm low anchor, a rising
 arpeggio and a shimmering top octave, fired by the codex milestone toast),
 a struck-lattice crystal ping for every marked cluster that answers the Serath

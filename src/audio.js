@@ -1527,6 +1527,43 @@ export class Sound {
         nodes.push(osc, env);
         if (i === chord.length - 1) osc.onended = () => cleanup(nodes);
       });
+    } else if (name === 'transit') {
+      // Transit pad jump: a short rising airy whoosh with a two-note warm
+      // chime — a soft "beam" cue distinct from the door swoosh, liftoff and
+      // the docking chime. Quiet enough to sit under the world fade it accompanies.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 1.7;
+      filt.frequency.setValueAtTime(340, now);
+      filt.frequency.exponentialRampToValueAtTime(1900, now + 0.3);
+      filt.frequency.exponentialRampToValueAtTime(520, now + 0.6);
+      const nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.0008, now);
+      nEnv.gain.linearRampToValueAtTime(0.24 * vol, now + 0.09);
+      nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.64);
+      src.connect(filt).connect(nEnv);
+      connectOut(nEnv);
+      src.start(now, Math.random() * 2, 0.66);
+
+      const nodes = [src, filt, nEnv];
+      [[523.25, 0.07], [783.99, 0.19]].forEach(([hz, d]) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        const st = now + d;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0005, st);
+        env.gain.linearRampToValueAtTime(0.12 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.4);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.42);
+        nodes.push(osc, env);
+      });
+      src.onended = () => cleanup(nodes);
     } else if (panner) {
       panner.disconnect();
     }

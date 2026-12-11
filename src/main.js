@@ -547,8 +547,8 @@ export function actionFor() {
   if (controls.mode !== 'walk') return null;
   if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
   const pad = activePad();
-  if (pad === 'pod') return { label: 'TRANSIT', run: () => goTo('starship') };
-  if (pad === 'starship') return { label: 'TRANSIT', run: () => goTo('podPad') };
+  if (pad === 'pod') return { label: 'TRANSIT', run: () => { sound.play('transit', { gain: 0.8 }); goTo('starship'); } };
+  if (pad === 'starship') return { label: 'TRANSIT', run: () => { sound.play('transit', { gain: 0.8 }); goTo('podPad'); } };
   if (nearRover(5.5)) return { label: 'ENTER', run: () => toggleVehicle('rover') };
   if (inCockpit() || inShip()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
   return null;
@@ -1542,8 +1542,8 @@ async function build() {
         return;
       }
       const pad = activePad();
-      if (pad === 'pod') goTo('starship');
-      else if (pad === 'starship') goTo('podPad');
+      if (pad === 'pod') { sound.play('transit', { gain: 0.8 }); goTo('starship'); }
+      else if (pad === 'starship') { sound.play('transit', { gain: 0.8 }); goTo('podPad'); }
     }
   });
 
