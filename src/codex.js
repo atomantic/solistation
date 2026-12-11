@@ -244,6 +244,7 @@ export class Codex {
   recordOrbGoal(streak = 1, golden = false) {
     // A golden bonus goal scores three points (a triple-point shot through a
     // golden window) instead of the usual single point.
+    const prevBest = this.orbBest;
     this.orbScore += golden ? 3 : 1;
     if (this.orbScore > this.orbBest) this.orbBest = this.orbScore;
     if (streak > this.orbBestStreak) this.orbBestStreak = streak;
@@ -251,7 +252,7 @@ export class Codex {
     this._save();
     this.unlockMilestone('orb');
     this.onChange();
-    return { score: this.orbScore, best: this.orbBest, bestStreak: this.orbBestStreak, streak, golden };
+    return { score: this.orbScore, best: this.orbBest, bestStreak: this.orbBestStreak, streak, golden, isBest: this.orbBest > prevBest };
   }
 
   recordRoverLap(sec) {

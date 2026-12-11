@@ -1389,7 +1389,7 @@ async function build() {
       // rewards (and it is a distinct record, not a long streak).
       if (golden) {
         sound?.play('solar', { gain: 0.95, pitch: 1 + Math.min(Math.max(0, streak - 1) * 0.03, 0.25) });
-        ui.showToast('GOLDEN GOAL!', `Triple-point bonus · Score ${res.score} · Best ${res.best} · Golden ×${codex.goldenGoals}`, 'amber');
+        ui.showToast('GOLDEN GOAL!', `Triple-point bonus · Score ${res.score} · Best ${res.best} · Golden ×${codex.goldenGoals}${res.isBest ? ' · NEW BEST!' : ''}`, 'amber');
         return;
       }
       // A long streak earns its own distinct cascade fanfare (brighter the longer
@@ -1400,6 +1400,12 @@ async function build() {
       } else if (streak >= 3) {
         sound?.play('streak', { gain: 0.9, pitch: 1 + Math.min((streak - 3) * 0.06, 0.4) });
         ui.showToast(`GRAV-ORB STREAK ×${streak}!`, `Score ${res.score} · Personal Best: ${res.best} · Best Streak: ×${res.bestStreak}`, 'cyan');
+      } else if (res.isBest) {
+        // A plain goal that sets a new best score — the orb's own record moment,
+        // in place of the quick goalScore arpeggio.
+        sound?.play('orbBest', { gain: 0.9, pitch: 1 + Math.min((streak - 1) * 0.05, 0.35) });
+        const streakBit = streak >= 2 ? ` · Streak ×${streak}` : '';
+        ui.showToast('NEW GRAV-ORB RECORD!', `Score ${res.score} · Personal Best: ${res.best}${streakBit}${res.bestStreak > 1 ? ` · Best Streak: ×${res.bestStreak}` : ''}`, 'cyan');
       } else {
         sound?.play('goalScore', { gain: 0.9, pitch: 1 + Math.min((streak - 1) * 0.05, 0.35) });
         const streakBit = streak >= 2 ? ` · Streak ×${streak}` : '';

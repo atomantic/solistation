@@ -477,9 +477,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           streakSpy.includes('streak') ? '' : `played=[${streakSpy.join(', ')}]`,
         );
         record(
-          'Audio: quick goalScore arpeggio keeps a 1-2 goal streak',
-          streakSpy.filter((n) => n === 'streak').length === 1 && streakSpy.filter((n) => n === 'goalScore').length >= 1,
-          `played=[${streakSpy.join(', ')}]`,
+          'Audio: record-breaking plain goal keeps the orbBest fanfare',
+          streakSpy.includes('orbBest') && streakSpy.filter((n) => n === 'streak').length === 1,
+          streakSpy.includes('orbBest') ? '' : `played=[${streakSpy.join(', ')}]`,
         );
       } finally {
         if (pristineStreak) delete sound.play;
@@ -522,8 +522,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           dynastySpy.includes('dynasty') ? '' : `played=[${dynastySpy.join(', ')}]`,
         );
         record(
-          'Audio: streak cascade keeps 3-5 goals before the dynasty',
-          dynastySpy.filter((n) => n === 'streak').length === 3 && dynastySpy.filter((n) => n === 'goalScore').length >= 1,
+          'Audio: plain record goal (orbBest) before the cascade and the dynasty',
+          dynastySpy.filter((n) => n === 'orbBest').length === 1
+            && dynastySpy.filter((n) => n === 'streak').length === 3
+            && dynastySpy.filter((n) => n === 'dynasty').length === 1,
           `played=[${dynastySpy.join(', ')}]`,
         );
       } finally {

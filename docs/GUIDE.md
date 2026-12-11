@@ -148,7 +148,12 @@ still for a moment. From a three-goal streak up, the quick goal arpeggio is
 replaced by a distinct rising **streak cascade fanfare** (brighter as the chain
 grows) and the toast turns cyan — the sound of a chain clicking into place.
 From a six-goal streak up the cascade is replaced by the grander **dynasty
-flourish** — a seven-note rise with two shimmers held above it. In
+flourish** — a seven-note rise with two shimmers held above it. A plain
+goal below the cascade threshold that sets a **new personal best** — a goal
+on a one- or two-goal streak — gets its own record moment: a **crystal chime
+fanfare** and a `NEW GRAV-ORB RECORD!` toast in place of the quick goal
+arpeggio. (Golden goals keep their solar fanfare, though a record-breaking
+golden goal is still flagged in its toast.) In
 Mining Camp 04 the orb bounces across a small cleared apron by the deep-core
 rig — each Striker is its own toy, and every goal scores the same codex counter.
 
@@ -260,6 +265,8 @@ tap or key press and suspends when the tab is hidden or muted.
   best fanfare for rover circuit records, a distinct medal stamp for each
   circuit medal tier's first earning, a rising streak cascade for 3+ goal
   grav-orb streaks, a grand dynasty flourish for 6+ goal grav-orb streaks, a
+  bright crystal-chime record fanfare for plain grav-orb goals that set a new
+  best score, a
   rising whoosh for the Pod/Concourse
   transit pads, a falling swipe for fast travel from the panel and mission guides,
   a bright solar fanfare (an anchored five-note major ascent with a wide shimmer

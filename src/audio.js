@@ -1517,6 +1517,59 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'orbBest') {
+      // Grav-Orb personal-best fanfare: a quick crystal-chime run over a soft
+      // sine anchor — the orb's own record moment, distinct from the circuit's
+      // newRecord (a tighter triangle ascent) and the plain goalScore run.
+      // The anchor is the last node to stop, so cleanup waits for it.
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'sine';
+      anchor.frequency.setValueAtTime(130.81 * pitch, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0008, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.12 * vol, now + 0.05);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.3);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.35);
+      nodes.push(anchor, anchorEnv);
+
+      // Pentatonic run with a rising shimmer, brighter the further up it climbs.
+      const seq = [[523.25, 0.05], [659.25, 0.13], [783.99, 0.21], [1046.5, 0.29], [1318.51, 0.37]];
+      seq.forEach(([hz, delay], i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+        const st = now + delay;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.18 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.95);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 1.0);
+        nodes.push(osc, env);
+      });
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      const shimmerAt = now + 0.44;
+      shimmer.frequency.setValueAtTime(2093.0 * pitch, shimmerAt);
+      shimmer.frequency.exponentialRampToValueAtTime(1567.98 * pitch, shimmerAt + 0.5);
+      const shimmerEnv = ctx.createGain();
+      shimmerEnv.gain.setValueAtTime(0.0006, shimmerAt);
+      shimmerEnv.gain.linearRampToValueAtTime(0.075 * vol, shimmerAt + 0.12);
+      shimmerEnv.gain.exponentialRampToValueAtTime(0.0006, shimmerAt + 0.85);
+      shimmer.connect(shimmerEnv);
+      connectOut(shimmerEnv);
+      shimmer.start(shimmerAt);
+      shimmer.stop(shimmerAt + 0.9);
+      nodes.push(shimmer, shimmerEnv);
+
+      anchor.onended = () => cleanup(nodes);
     } else if (name === 'medal') {
       // Circuit medal stamp: a low warm anchor under a triple-ting ascent (three
       // quick, bell-like notes instead of a rising arpeggio) with a wide sparkle —
