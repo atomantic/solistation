@@ -1193,6 +1193,36 @@ export class Sound {
       rum.start(now);
       rum.stop(now + 0.64);
       rum.onended = () => cleanup([rum, rEnv]);
+    } else if (name === 'shutter') {
+      // Photo-mode capture: a tight mechanical click (band-limited noise) with
+      // a small reflective ping behind it — the soft "clack" of a shutter.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(2350, now);
+      filt.Q.value = 4.5;
+      const nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.0008, now);
+      nEnv.gain.linearRampToValueAtTime(0.36 * vol, now + 0.007);
+      nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.085);
+      src.connect(filt).connect(nEnv);
+      connectOut(nEnv);
+      src.start(now, Math.random() * 2, 0.1);
+
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1480 * pitch, now + 0.05);
+      osc.frequency.exponentialRampToValueAtTime(920 * pitch, now + 0.15);
+      const oEnv = ctx.createGain();
+      oEnv.gain.setValueAtTime(0.0006, now + 0.05);
+      oEnv.gain.linearRampToValueAtTime(0.1 * vol, now + 0.062);
+      oEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.21);
+      osc.connect(oEnv);
+      connectOut(oEnv);
+      osc.start(now + 0.05);
+      osc.stop(now + 0.23);
+      osc.onended = () => cleanup([src, filt, nEnv, osc, oEnv]);
     } else if (name === 'scan' || name === 'gate') {
       const notes = name === 'gate' ? [392, 587.33, 784, 1174.66] : [330, 440, 554.37, 659.25];
       const nodes = [];

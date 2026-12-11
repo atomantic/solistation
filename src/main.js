@@ -46,6 +46,7 @@ const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
 let rover, shuttle, exhaust = [];
 let fade = null, lastPad = null, lastDockReady = false;
+let photoCount = 0;
 let lastZoneId = null;
 let stage = 'init';
 let rafId = 0;
@@ -371,6 +372,45 @@ function toggleVehicle(kind) {
     if (inCockpit()) takeControls();
     else ui.flash('Step into the Ibis-7 cockpit first');
   }
+}
+
+function capturePhoto({ download = true } = {}) {
+  if (!renderer || !post || faulted) return null;
+  try {
+    post.render(simTime);
+  } catch (err) {
+    console.warn('Photo capture render failed', err);
+    return null;
+  }
+  let url;
+  try {
+    url = canvas.toDataURL('image/png');
+  } catch (err) {
+    console.warn('Photo capture failed', err);
+    return null;
+  }
+  if (typeof url !== 'string' || !url.startsWith('data:image/png')) return null;
+  photoCount += 1;
+  ui?.setPhotoCount?.(photoCount);
+  sound?.play('shutter', { gain: 0.9 });
+  let saved = false;
+  if (download) {
+    try {
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.href = url;
+      a.download = `solistation-${stamp}.png`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      saved = true;
+    } catch {
+      saved = false;
+    }
+  }
+  ui?.showToast('PHOTO SAVED', saved ? 'Saved to your downloads folder' : 'Captured — download unavailable in this context', 'cyan');
+  return url;
 }
 
 function triggerRadarPulse() {
@@ -1090,6 +1130,7 @@ async function build() {
     onDescend: (on) => { if (controls) controls.touchDescend = on; },
     onHurry: (on) => { if (controls) controls.hurry = on; },
     onResetPos: () => goTo('bay'),
+    onCapture: () => capturePhoto(),
     onResetAll: () => {
       if (fade) return;
       Object.assign(settings, DEFAULTS);
@@ -1432,6 +1473,7 @@ async function build() {
     outside, space, interactables, life, codex, ui, settings, groundHeight,
     missions, orbs, circuit, finale, synth, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
+    capturePhoto, getPhotoCount: () => photoCount,
     setRealm,
     tickWorld: (dt) => {
       simTime += dt;
@@ -1446,6 +1488,7 @@ async function build() {
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
       missions, orbs, circuit, finale, synth, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
+      capturePhoto, getPhotoCount: () => photoCount,
       runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
     };
   }
