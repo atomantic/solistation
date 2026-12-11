@@ -368,14 +368,22 @@ export class RoverCircuit {
     this.bestSec = null;
   }
 
+  // The medal the lap running right now is on pace for — null once no tier is
+  // reachable, so a slow lap reads as no-medal rather than gold-with-jammed-timer.
+  get projectedMedal() {
+    if (!this.active) return null;
+    return circuitMedal(this.elapsed);
+  }
+
   get statusText() {
     if (!this.active) return null;
     const passed = this.nextIndex === 0 ? this.gates.length : this.nextIndex;
+    const pace = this.projectedMedal ? ` · ${this.projectedMedal.label} PACE` : '';
     const medal = circuitMedal(this.bestSec);
     const best = Number.isFinite(this.bestSec)
       ? ` · BEST ${this.bestSec.toFixed(2)}s${medal ? ` · ${medal.label}` : ''}`
       : '';
-    return `CIRCUIT GATE ${passed}/${this.gates.length} · ${this.elapsed.toFixed(1)}s${best}`;
+    return `CIRCUIT GATE ${passed}/${this.gates.length} · ${this.elapsed.toFixed(1)}s${pace}${best}`;
   }
 
   update(dt, t, { aboard, mode, rover }) {
@@ -392,12 +400,16 @@ export class RoverCircuit {
       }
     }
 
-    // Highlight next gate cleanly
+    // Highlight next gate cleanly. The next gate pulses in the projected medal
+    // color — gold/silver/bronze while the lap is still on pace for it — so the
+    // HUD readout is also visible on the track itself. The Start/Finish gate
+    // keeps its own gold identity.
+    const projected = this.projectedMedal;
     for (const g of this.gates) {
       const isNext = g.index === this.nextIndex;
       const pulse = 0.78 + 0.22 * Math.sin(t * 5.0);
       g.mat.opacity = isNext ? pulse : 0.26;
-      g.mat.color.setHex(isNext ? (g.index === 0 ? 0xf5d27a : 0x8ef4ff) : 0x62b8aa);
+      g.mat.color.setHex(isNext ? (g.index === 0 ? 0xf5d27a : projected ? projected.color : 0x8ef4ff) : 0x62b8aa);
       g.group.scale.setScalar(isNext ? 1.0 + 0.03 * Math.sin(t * 5.0) : 0.96);
     }
 
