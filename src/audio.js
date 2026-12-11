@@ -1614,6 +1614,117 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       src.onended = () => cleanup(nodes);
+    } else if (name === 'mist') {
+      // Botanical mist sprayers: a soft, low, airy hiss that swells slowly —
+      // a hazy humidity cue, distinct from the crisp transit whoosh and the
+      // coffee pour. Two faint droplet plinks ride above it.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.Q.value = 0.9;
+      filt.frequency.setValueAtTime(420, now);
+      filt.frequency.exponentialRampToValueAtTime(1500, now + 0.32);
+      const nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.0008, now);
+      nEnv.gain.linearRampToValueAtTime(0.16 * vol, now + 0.14);
+      nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.72);
+      src.connect(filt).connect(nEnv);
+      connectOut(nEnv);
+      src.start(now, Math.random() * 2, 0.74);
+
+      const nodes = [src, filt, nEnv];
+      [[1318.52, 0.10, 0.05], [1567.98, 0.30, 0.04]].forEach(([hz, d, g]) => {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        const st = now + d;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0004, st);
+        env.gain.linearRampToValueAtTime(g * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0005, st + 0.28);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.30);
+        nodes.push(osc, env);
+      });
+      src.onended = () => cleanup(nodes);
+    } else if (name === 'print') {
+      // Ration/meal printer: a short servo tick, a paper feed nudge, then a
+      // soft completion beep — the mechanical rhythm of a unit warming up,
+      // distinct from the coffee pour and the generic chime.
+      const nodes = [];
+      let lastOsc = null;
+      const ticks = [
+        { f: 440, at: 0.0, gain: 0.10 },
+        { f: 660, at: 0.13, gain: 0.12 },
+        { f: 554, at: 0.27, gain: 0.09 },
+      ];
+      for (const tk of ticks) {
+        const osc = ctx.createOscillator();
+        osc.type = 'square';
+        const st = now + tk.at;
+        osc.frequency.setValueAtTime(tk.f * pitch, st);
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.value = 2400 * pitch;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0004, st);
+        env.gain.linearRampToValueAtTime(tk.gain * vol, st + 0.012);
+        env.gain.exponentialRampToValueAtTime(0.0005, st + 0.10);
+        osc.connect(filt).connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.12);
+        nodes.push(osc, filt, env);
+        lastOsc = osc;
+      }
+      lastOsc.onended = () => cleanup(nodes);
+    } else if (name === 'holo') {
+      // Holographic projector retune: a crisp rising zap over a soft shimmer
+      // with a slow wobble — a "light refraction" feel, distinct from the
+      // chime and the crystal ping.
+      const nodes = [];
+      const zap = ctx.createOscillator();
+      zap.type = 'triangle';
+      zap.frequency.setValueAtTime(320 * pitch, now);
+      zap.frequency.exponentialRampToValueAtTime(880 * pitch, now + 0.16);
+      const zapEnv = ctx.createGain();
+      zapEnv.gain.setValueAtTime(0.0006, now);
+      zapEnv.gain.linearRampToValueAtTime(0.14 * vol, now + 0.03);
+      zapEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.26);
+      zap.connect(zapEnv);
+      connectOut(zapEnv);
+      zap.start(now);
+      zap.stop(now + 0.28);
+      nodes.push(zap, zapEnv);
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      const shimmerAt = now + 0.08;
+      shimmer.frequency.setValueAtTime(1760 * pitch, shimmerAt);
+      const shimmerEnv = ctx.createGain();
+      shimmerEnv.gain.setValueAtTime(0.0004, shimmerAt);
+      shimmerEnv.gain.linearRampToValueAtTime(0.07 * vol, shimmerAt + 0.06);
+      shimmerEnv.gain.exponentialRampToValueAtTime(0.0005, shimmerAt + 0.55);
+      shimmer.connect(shimmerEnv);
+      connectOut(shimmerEnv);
+      shimmer.start(shimmerAt);
+      shimmer.stop(shimmerAt + 0.58);
+      nodes.push(shimmer, shimmerEnv);
+
+      const wobble = ctx.createOscillator();
+      wobble.frequency.value = 7.5;
+      const wobbleGain = ctx.createGain();
+      wobbleGain.gain.value = 28 * pitch;
+      wobble.connect(wobbleGain);
+      wobbleGain.connect(shimmer.frequency);
+      wobble.start(now);
+      wobble.stop(now + 0.6);
+      nodes.push(wobble, wobbleGain);
+
+      shimmer.onended = () => cleanup(nodes);
     } else if (panner) {
       panner.disconnect();
     }

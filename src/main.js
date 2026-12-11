@@ -633,6 +633,10 @@ function resetExpedition() {
   sound?.setFinale?.(false);
   starship?.setHarmonicDawn(false);
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  circuit?.reset();
+  synth?.reset();
+  orbs?.resetAll();
+  life?.reset();
   eva?.setDone(codex.hullNodes);
   refreshProgress();
 }
@@ -855,7 +859,7 @@ function registerWorldInteractables() {
     onInteract: () => {
       const name = life.podHolo.cycle();
       codex.markFlag('podHoloCycled');
-      sound.play('chime', { gain: 0.85, pitch: 1.1 });
+      sound.play('holo', { gain: 0.75 });
       ui.showToast('HOLOGRAPHIC TABLE', `Displaying: ${name}`, 'cyan');
     },
   });
@@ -1012,7 +1016,7 @@ function registerWorldInteractables() {
     radius: 0.9, maxDist: 3.2, realm: 'aboard', zone: 'wardroom',
     label: 'PRINT VIOLET-ALGAE RATION', action: 'PRINT',
     onInteract: () => {
-      sound.play('chime', { gain: 0.75, pitch: 0.9 });
+      sound.play('print', { gain: 0.85 });
       ui.showToast('GALLEY PRINTER', 'Warm hydroponic violet-kale & citrus flatbread dispensed');
     },
   });
@@ -1090,7 +1094,7 @@ function registerWorldInteractables() {
     onInteract: () => {
       life.triggerHydroMist();
       codex.markFlag('hydroMisted');
-      sound.play('coffee', { gain: 0.75 });
+      sound.play('mist', { gain: 0.8 });
       screenMgr.markAllDirty();
       ui.showToast('HYDROPONICS BAY', 'Nutrient mist sprayers engaged · humidity rising to 88%');
     },
@@ -1595,6 +1599,7 @@ async function build() {
     missions, orbs, circuit, finale, synth, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
+    resetExpedition,
     setRealm,
     tickWorld: (dt) => {
       simTime += dt;
@@ -1609,7 +1614,7 @@ async function build() {
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
       missions, orbs, circuit, finale, synth, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
-      capturePhoto, getPhotoCount: () => photoCount,
+      capturePhoto, getPhotoCount: () => photoCount, resetExpedition,
       runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
     };
   }

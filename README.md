@@ -96,6 +96,7 @@ the on-screen hints switch to controller labels while you use it.
 | RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
 | RT / LT | Hurry | Boost | Climb / descend | Up / down |
 | View | Field Survey Codex | Codex | Codex | Codex |
+| Guide | Mission Help | Mission Help | Mission Help | Mission Help |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
 | Menu | Pause | Pause | Pause | Pause |
 
@@ -235,6 +236,10 @@ arpeggio and a shimmering top octave, fired by the codex milestone toast),
 a struck-lattice crystal ping for every marked cluster that answers the Serath
 radar pulse (pitched to its species frequency, panned to its position, with a
 gentle cascade-in delay),
+distinct cues for the Observation Pod holo projector (a crisp rising zap over a
+wobbled shimmer), the Wardroom galley printer (short servo ticks over a paper
+nudge) and the Hydroponics nutrient-mist sprayers (a low airy haze with faint
+droplet plinks),
 interactive scan/chime/drone/coffee/bioscan/radar/relay
 cues, and a toggleable generative pentatonic space-ambient synth pad. While
 Operation Harmonic Dawn is burning, the generative pad switches to the Serath
