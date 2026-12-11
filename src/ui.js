@@ -144,6 +144,10 @@ export class UI {
     this.isCoarse = matchMedia('(pointer: coarse)').matches;
     this.photoMode = false;
     this.photoCount = this.$('photoCount');
+    this.photoCaptureStrip = this.$('photoCapture');
+    if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', 'true');
+    const captureBtnInit = this.$('photoCaptureBtn');
+    if (captureBtnInit) captureBtnInit.tabIndex = -1;
     this._toastQueue = [];
     this._toastActive = false;
     this._synthRef = null;
@@ -902,6 +906,9 @@ export class UI {
   togglePhotoMode(force) {
     this.photoMode = force ?? !this.photoMode;
     document.body.classList.toggle('photo-mode', this.photoMode);
+    if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', String(!this.photoMode));
+    const captureBtn = this.$('photoCaptureBtn');
+    if (captureBtn) captureBtn.tabIndex = this.photoMode ? 0 : -1;
     if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · Enter captures · press P to restore interface', 'cyan');
   }
 
