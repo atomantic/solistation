@@ -638,6 +638,19 @@ function resetExpedition() {
   orbs?.resetAll();
   life?.reset();
   eva?.setDone(codex.hullNodes);
+  // Vehicles must be put back where they parked at boot — a New expedition that
+  // leaves the shuttle mid-air (or the rover on the far side of the apron with
+  // its headlights on) is worse than a missing reset, not better.
+  rover?.reset();
+  shuttle?.reset();
+  for (const e of exhaust) { e.visible = false; e.scale.setScalar(0.01); }
+  ship?.setDeployed(shuttle?.gearOpen ?? 1);
+  starship?.setDockOpen(false);
+  photoCount = 0;
+  ui?.setPhotoCount?.(0);
+  ui?.clearToasts?.();
+  lastPad = null;
+  lastZoneId = null;
   refreshProgress();
 }
 

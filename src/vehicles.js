@@ -36,6 +36,9 @@ export class Rover {
     this.headlights = false;
     this.x = group.position.x;
     this.z = group.position.z;
+    // Remember where the rover was parked at boot so a fresh expedition can
+    // put it back rather than leave it wherever the last lap left it.
+    this.home = { x: this.x, z: this.z };
     this.heading = 0;
     this.speed = 0;
     this.throttle = 0;
@@ -52,6 +55,23 @@ export class Rover {
     this.headlights = !this.headlights;
     if (this.headlightGroup) this.headlightGroup.visible = this.headlights;
     return this.headlights;
+  }
+
+  // Park the rover back in its home spot. Called by the New-expedition reset,
+  // so it must restore everything visible: position, heading, speed, and
+  // headlights — anything else left behind is a stale vehicle in the world.
+  reset() {
+    this.headlights = false;
+    if (this.headlightGroup) this.headlightGroup.visible = false;
+    this.x = this.home.x;
+    this.z = this.home.z;
+    this.heading = 0;
+    this.speed = 0;
+    this.throttle = 0;
+    this.pitch = 0;
+    this.roll = 0;
+    this.cam.reset();
+    this.place();
   }
 
   place() {
@@ -137,6 +157,34 @@ export class Shuttle {
     this._desiredLook = new THREE.Vector3();
     this._alignVel = new THREE.Vector3();
     this.space = 0;
+    // Remember the boot position/orientation (the landing pad) so a fresh
+    // expedition can put the shuttle back instead of leaving it mid-air.
+    this.homePos = this.group.position.clone();
+  }
+
+  // Put the shuttle back on the pad, parked and idle: no drift, no thrust,
+  // no docking, gear & ramp deployed, searchlight off. Called by the New-
+  // expedition reset — leaving any of these behind leaves a stale vehicle
+  // (frozen mid-air, docked on the wrong deck, or with a stale plume).
+  reset() {
+    this.landed = true;
+    this.docked = false;
+    this.autopilot = null;
+    this.thrust = 0;
+    this.boostTimer = 0;
+    this.space = 0;
+    this.yaw = 0;
+    this.pitch = 0;
+    this.roll = 0;
+    this.vel.set(0, 0, 0);
+    this.gearOpen = 1;
+    this.cockpit = false;
+    this.spotlight = false;
+    if (this.spotlightGroup) this.spotlightGroup.visible = false;
+    this.cam.reset();
+    this.group.position.copy(this.homePos);
+    this.group.quaternion.identity();
+    this.group.updateMatrixWorld(true);
   }
 
   get forward() { return new THREE.Vector3(1, 0, 0).applyQuaternion(this.group.quaternion); }
