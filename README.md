@@ -272,7 +272,8 @@ movement and collisions: every zone on the surface and both decks, every
 interactable, the rover, the flight to orbit and docking, the spacewalk (hull
 collision, tether, all five sensor nodes) and the campaign finale. It needs a
 local Chrome or Chromium; set `CHROME_PATH` if it is somewhere unusual. `npm run
-test:headed` shows the run in a window. GitHub Actions runs `npm run check` and
+test:headed` shows the run in a window. Runs are muted; add `--audio`
+(`node test/speedrun.mjs --headed --audio`) to hear them. GitHub Actions runs `npm run check` and
 `npm test` on every push to `main` and every pull request. The runner's
 budgets are tunable: `SPEEDRUN_START_MS` (default 30000) bounds how long
 Chrome takes to start its DevTools endpoint, `SPEEDRUN_LOAD_MS` (default

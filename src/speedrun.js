@@ -76,8 +76,86 @@ function createOverlay() {
  * tests every travel mode (transit pads, rover, shuttle flight + docking, fast travel,
  * outside view), and aims at & triggers every interactable in the game.
  */
+// Every live and static screen must have clear space in front of it: cast short
+// rays off a spread of points on each screen triangle and report any other
+// visible geometry within `clearance` metres (props clipping through monitors,
+// wall dressing hidden behind pipes, and so on).
+function auditScreenClearance(scene, screens, mats, { clearance = 0.5, skip = [] } = {}) {
+  const screenMats = new Map();
+  for (const [key, v] of Object.entries(screens || {})) if (v?.material) screenMats.set(v.material, key);
+  (mats?.screens || []).forEach((m, i) => { if (!screenMats.has(m)) screenMats.set(m, `static${i}`); });
+  scene.updateMatrixWorld(true);
+  const meshes = [];
+  scene.traverse((o) => { if (o.isMesh && o.geometry?.attributes?.position) meshes.push(o); });
+  // moving parts (sliding doors carry little signs) retract behind frames by design
+  const skipped = new Set();
+  for (const root of skip) root?.traverse?.((o) => skipped.add(o));
+  const ray = new THREE.Raycaster();
+  ray.layers.enableAll();
+  ray.far = clearance;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const n = new THREE.Vector3(), p = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  const q = new THREE.Vector3(), back = new THREE.Vector3();
+  // dense barycentric grid (~7 cm apart on a 1 m screen) so thin slabs cannot slip between samples
+  const samples = [];
+  const N = 12;
+  for (let i = 0; i < N; i++) for (let j = 0; i + j < N - 1; j++) samples.push([(i + 0.33) / N, (j + 0.33) / N]);
+  const boxes = new Map(meshes.map((o) => {
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    return [o, o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)];
+  }));
+  const reach = new THREE.Box3();
+  const solid = (hit, self) => hit.object !== self && hit.object.visible !== false && hit.object.material?.visible !== false
+    && !(hit.object.material?.transparent && (hit.object.material.opacity ?? 1) < 0.25);
+  const problems = [];
+  let screenTris = 0;
+  for (const m of meshes) {
+    const mats_ = Array.isArray(m.material) ? m.material : [m.material];
+    const { index, attributes: { position } } = m.geometry;
+    const total = index ? index.count : position.count;
+    const groups = m.geometry.groups.length ? m.geometry.groups : [{ start: 0, count: total, materialIndex: 0 }];
+    for (const g of groups) {
+      const key = screenMats.get(mats_[g.materialIndex ?? 0]);
+      if (!key || skipped.has(m)) continue;
+      for (let t = g.start; t < g.start + g.count; t += 3) {
+        const vi = (k) => (index ? index.getX(t + k) : t + k);
+        a.fromBufferAttribute(position, vi(0)).applyMatrix4(m.matrixWorld);
+        b.fromBufferAttribute(position, vi(1)).applyMatrix4(m.matrixWorld);
+        c.fromBufferAttribute(position, vi(2)).applyMatrix4(m.matrixWorld);
+        n.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a)).normalize();
+        screenTris++;
+        reach.makeEmpty().expandByPoint(a).expandByPoint(b).expandByPoint(c).expandByScalar(clearance);
+        const near = meshes.filter((o) => o !== m && boxes.get(o).intersectsBox(reach));
+        if (!near.length) continue;
+        for (const [u, v] of samples) {
+          p.copy(a).multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v).addScaledVector(n, 0.004);
+          // Look out from the screen, then back in from `clearance` away: a ray that starts
+          // inside a prop poking through the screen only meets back faces, which are culled.
+          ray.set(p, n);
+          ray.far = clearance;
+          let hit = ray.intersectObjects(near, false).find((h) => solid(h, m));
+          if (!hit) {
+            ray.set(q.copy(p).addScaledVector(n, clearance), back.copy(n).negate());
+            ray.far = clearance - 0.002;
+            hit = ray.intersectObjects(near, false).find((h) => solid(h, m));
+            if (hit) hit = { ...hit, distance: clearance - hit.distance };
+          }
+          if (hit) {
+            const at = hit.point.toArray().map((x) => x.toFixed(2)).join(', ');
+            const col = hit.object.material?.color ? ` by #${hit.object.material.color.getHexString()}` : '';
+            problems.push(`${key} facing (${n.toArray().map((x) => x.toFixed(1)).join(', ')}) blocked ${hit.distance.toFixed(2)} m out at (${at})${col}`);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return { screenTris, problems };
+}
+
 export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   const {
+    scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, interactables, life, codex, ui,
     missions, orbs, circuit, finale, synth, eva,
@@ -1053,6 +1131,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     ship.group.updateMatrixWorld(true);
     shuttle.cam.reset();
     simStep(0.05);
+    triggerRadarPulse();
+    const pulseHint = ui.hint?.textContent || '';
+    record('Space: orbital pulse reports Relay KSO-R4 range & altitude', /RELAY KSO-R4 \d+ m, (level|\d+ m (above|below))/.test(pulseHint), pulseHint.slice(0, 70));
     record('Space: spherical Serath backdrop active & flat ground hidden', !outside.group.visible && Boolean(ctx.orbitBackdrop?.visible), `y=${ship.group.position.y.toFixed(0)}`);
     await interactWith('derelictRelay', {
       verify: () => (codex.logs.has('relay') && codex.milestones.has('relay')) || 'relay telemetry not decoded',
@@ -1336,6 +1417,13 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       .map((it) => it.id)
       .filter((id) => !id.startsWith('crystal-'));
     const missedInteractables = uniqueInteractables.filter((id) => !interactedIds.has(id));
+    const doorMeshes = [...(room?.doors || []), ...(starship?.doors || [])].map((d) => d.mesh || d.group || d);
+    const clearance = auditScreenClearance(scene, screens, mats, { skip: doorMeshes });
+    record(
+      'Render: no geometry clipping in front of any screen',
+      clearance.screenTris > 0 && clearance.problems.length === 0,
+      clearance.problems.length ? `${clearance.problems.length} blocked: ${clearance.problems.slice(0, 40).join(' · ')}` : `${clearance.screenTris} screen triangles clear`,
+    );
     record(
       'Coverage: all unique world interactables triggered',
       missedInteractables.length === 0,

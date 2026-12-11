@@ -829,7 +829,8 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
     const engWall = {
       matrix: wallFrame(new THREE.Vector3(-21.5, -4.0, sz * 5.2), sz > 0 ? 0 : Math.PI),
       uMin: -4.6, uMax: 4.6, vMin: 0.6, vMax: 8.4,
-      exclude: [[-1.6, 1.6, 5.2, 7.8]],
+      // second band: the side engine nacelle (y -1.4..2.2) sits just outboard of this wall
+      exclude: [[-1.6, 1.6, 5.2, 7.8], [-4.6, 4.6, 2.3, 6.3]],
     };
     decorateWall(b, mats, r, engWall, { density: 0.48, cell: 1.8 });
     vent(b, mats, r, engWall, -3.2, 2.2, 1.8, 1.1);
@@ -1081,6 +1082,7 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
 
     walls.west.exclude.push([-1.6, 1.6, 0, 1.8]);
     walls.east.exclude.push([-0.6, 1.5, 0, 2.2]);
+    walls.south.exclude.push([-3.5, -2.5, 0, 2.3]); // lockers in the south-east corner
     decorateWall(zb, mats, r, walls.west, { density: 0.6, cell: 1.1 });
     decorateWall(zb, mats, r, walls.east, { density: 0.65, cell: 1.1 });
     decorateWall(zb, mats, r, walls.south, { density: 0.6, cell: 1.1 });
@@ -1406,8 +1408,9 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
     zb.box(2.3, 0.03, 0.12, mats.stripes, 11.6, y0 + 0.09, -1.32, { ink: false });
     obstacles.push(crate(zb, mats, 12.1, y0 + 0.08, -2.15, { w: 0.78, h: 0.62, d: 0.72, accentMat: mats.crystal, origin }));
     obstacles.push(propConsole(zb, mats, 7.55, y0, -2.4, { rotY: Math.PI / 2, w: 1.15, screenMat: sMat('cargo', mats.screens[1]), origin }));
-    screen(zb, mats, r, walls.east, 0, 2.0, 1.35, 1.0, 1, sMat('cargo', mats.screens[1]));
-    walls.east.exclude.push([-0.8, 0.8, 1.2, 2.8]);
+    // shifted north so the crate rack's end post stays clear of the screen
+    screen(zb, mats, r, walls.east, 0.15, 2.0, 1.35, 1.0, 1, sMat('cargo', mats.screens[1]));
+    walls.east.exclude.push([-0.65, 0.95, 1.2, 2.8]);
     walls.west.exclude.push([-1.2, 1.2, 0, 1.8]);
     decorateWall(zb, mats, r, walls.west, { density: 0.5, cell: 1.1 });
     decorateWall(zb, mats, r, walls.north, { density: 0.45, cell: 1.1 });
@@ -1424,15 +1427,16 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
       windows: { north: [{ u0: 14.2 - cx, u1: 18.8 - cx, v0: 1.1, v1: 2.75, kind: 'window', panes: 3 }] },
     });
     // Tiered botanical grow racks with UV light bars
-    obstacles.push(growRack(zb, mats, 14.3, y0, -3.45, { w: 1.75, seed: 1, origin }));
+    obstacles.push(growRack(zb, mats, 15.3, y0, -3.45, { w: 1.75, seed: 1, origin }));
     obstacles.push(growRack(zb, mats, 18.4, y0, -3.45, { w: 1.75, seed: 2, origin }));
-    obstacles.push(growRack(zb, mats, 18.95, y0, -2.1, { rotY: -Math.PI / 2, w: 1.45, seed: 3, origin }));
+    obstacles.push(growRack(zb, mats, 18.95, y0, -2.1, { rotY: -Math.PI / 2, w: 1.45, h: 1.8, tiers: 2, seed: 3, origin }));
     obstacles.push(pottedPlant(zb, mats, 13.75, y0, -2.1, { scale: 1.15, seed: 7, origin }));
-    obstacles.push(pottedPlant(zb, mats, 16.4, y0, -3.55, { scale: 1.25, seed: 9, origin }));
+    obstacles.push(pottedPlant(zb, mats, 16.6, y0, -3.55, { scale: 1.25, seed: 9, origin }));
     // Interactive Mist & Nutrient Control Console
     obstacles.push(propConsole(zb, mats, 13.72, y0, -2.95, { rotY: Math.PI / 2, w: 1.05, screenMat: sMat('hydroponics', mats.screens[0]), origin }));
-    screen(zb, mats, r, walls.east, 0.2, 2.25, 1.25, 0.9, 0, sMat('hydroponics', mats.screens[0]));
-    walls.east.exclude.push([-0.6, 1.0, 1.5, 2.9]);
+    // mounted high: the short grow rack along this wall sits in front of the lower half
+    screen(zb, mats, r, walls.east, 0.2, 2.95, 1.25, 0.9, 0, sMat('hydroponics', mats.screens[0]));
+    walls.east.exclude.push([-0.6, 1.0, 2.2, 3.6]);
     decorateWall(zb, mats, r, walls.west, { density: 0.45, cell: 1.1 });
     zoneGroups.set(z.id, zb.finish(interior));
   }
@@ -1519,6 +1523,14 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
         zb.cyl(0.26, 0.26, z.height - 0.8, 10, mats.pipe, mx, y0 + z.height / 2, sz * 3.45);
         zb.cyl(0.32, 0.32, 0.2, 10, mats.shipTeal, mx, y0 + 2.2, sz * 3.45, { ink: false });
         zb.cyl(0.32, 0.32, 0.2, 10, mats.shipTeal, mx, y0 + 5.6, sz * 3.45, { ink: false });
+      }
+    }
+    // keep wall-dressing screens and panels out from behind the manifold pipes
+    for (const side of ['north', 'south']) {
+      const inv = walls[side].matrix.clone().invert();
+      for (const mx of [-17.6, -15.2, -10.8]) {
+        const u = new THREE.Vector3(mx, y0, side === 'north' ? -3.45 : 3.45).applyMatrix4(inv).x;
+        walls[side].exclude.push([u - 0.45, u + 0.45, -1, 99]);
       }
     }
 

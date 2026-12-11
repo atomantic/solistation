@@ -42,6 +42,11 @@ export function buildHallway(scene, { builder: b, mats, rng: r, lights = scene }
   pipeH(b, mats, r, sideB, -xc, h - 0.65, len - 1.2);
   sideA.exclude.push([x0, x1, h - 0.85, h - 0.45]);
   sideB.exclude.push([-x1, -x0, h - 0.85, h - 0.45]);
+  // keep wall dressing off the structural ribs (they stand 0.22 m proud of the walls)
+  for (let x = x1 - 2; x > x0 + 0.6; x -= 2) {
+    sideA.exclude.push([x - 0.2, x + 0.2, 0, h]);
+    sideB.exclude.push([-x - 0.2, -x + 0.2, 0, h]);
+  }
   decorateWall(b, mats, r, sideA, { density: 0.55, cell: 1.1 });
   decorateWall(b, mats, r, sideB, { density: 0.55, cell: 1.1 });
 

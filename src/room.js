@@ -125,7 +125,7 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   b.box(1.4, 0.08, 2.9, mats.ledge, hw - 0.75, 0.92, -5.0);
   for (let i = 0; i < 3; i++) b.box(0.12, 0.05, 0.6, mats.frame, hw - 0.6, 0.98, -5.9 + i * 0.9, { ink: false });
   b.plane(0.9, 0.7, sMat('bayStatus', mats.screens[1]), hw - 0.4, 1.45, -5.0, { rotY: -Math.PI / 2 });
-  b.box(1.0, 0.8, 0.1, mats.screenBody, hw - 0.33, 1.45, -5.0);
+  b.box(0.1, 0.8, 1.0, mats.screenBody, hw - 0.33, 1.45, -5.0);
   obstacles.push({ x0: hw - 1.5, x1: hw, z0: -6.6, z1: -3.4, y0: -0.5, y1: H });
   b.box(0.6, 0.45, 2.4, mats.ledge, hw - 0.4, 0.225, 3.1);
   b.box(0.7, 0.06, 2.5, mats.panelDark, hw - 0.4, 0.48, 3.1);
