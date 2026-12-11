@@ -364,6 +364,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       bayOrb.vel.set(-4.5, 0.6, -4.5);
       for (let i = 0; i < 8; i++) simStep(0.03);
       record('Toy: Grav-Orb scores through holo-hoop', codex.orbBest >= 1 && codex.milestones.has('orb'), `best=${codex.orbBest}`);
+      record('Toy: Grav-Orb streak recorded for a scored hoop', codex.orbBestStreak >= 1 && bayOrb.streak >= 1, `streak=${bayOrb.streak} best=${codex.orbBestStreak}`);
+      // Let the orb settle for long enough that the streak lapses and the counter resets.
+      bayOrb.vel.set(0, 0, 0);
+      for (let i = 0; i < 160; i++) simStep(0.05);
+      record('Toy: Grav-Orb streak lapses once the orb settles', bayOrb.streak === 0, `streak after settling=${bayOrb.streak}`);
     }
 
     // =========================================================================
@@ -1239,6 +1244,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         milestones: codex.milestones.size === 0,
         roverBestSec: codex.roverBestSec === null,
         orbBest: codex.orbBest === 0,
+        orbBestStreak: codex.orbBestStreak === 0,
         synthCalibrated: !codex.synthCalibrated,
         hullNodes: codex.hullNodes.size === 0,
         finale: !finale?.active,
