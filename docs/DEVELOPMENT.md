@@ -82,7 +82,7 @@ src/textures.js   procedural canvas textures: speckle, decals, emblem, motes
 src/screens.js    throttled live canvas displays, nameplates & deck directories
 src/codex.js      Field Survey Codex, original lore, milestones & persistence
 src/interact.js   analytical gaze targeting, 3D radar pulse & scan beams
-src/life.js       autonomous drones, 4-mode holo, mining rig, cosmic sky, gates
+src/life.js       autonomous drones, 4-mode holo, mining rig, cosmic sky (ring, moon, Indigo Giant, clouds, meteors), gates
 src/greebles.js   wall dressing generator: plates, screens, pipes, vents, pads
 src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubbers
 src/room.js       observation bay, mood lighting, hallway door, airlock & ramp

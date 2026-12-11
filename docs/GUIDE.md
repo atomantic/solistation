@@ -127,9 +127,11 @@ Aim the center reticle at objects across both realms and press **E**:
   pulse marking up to six nearby unscanned crystal formations; scan clusters to
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
   deep-core laser extractor and ore conveyor; enjoy Serath's planetary ring,
-  companion moon, drifting clouds, twilight bioluminescence and shooting stars
-  that sweep the sky with a soft falling glass shimmer, via **Living sky cycle**
-  or the Sun height slider.
+  companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
+  faint tilted ring, hanging high in the eastern sky from the surface, the belt
+  and orbit alike), drifting clouds, twilight bioluminescence and shooting
+  stars that sweep the sky with a soft falling glass shimmer, via **Living sky
+  cycle** or the Sun height slider.
 - **The Shearwater**: greet **GULL-3** along the spine; take the **Bridge
   Command Chair**; pulse the bridge astrogation plot; brew steaming *Serath
   Roast* or print rations in the Wardroom; run harmonic crystal assays in the

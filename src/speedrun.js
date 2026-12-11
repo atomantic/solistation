@@ -387,6 +387,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       unbounded.length ? `${unbounded.length} obstacle(s) missing y0/y1` : `${controls.obstacles.length} bounded obstacles`,
     );
 
+    // The Indigo Giant hangs in the camera-following sky rig (not surfaceVista,
+    // which fades out in orbit), so it reads identically from Serath, the belt
+    // and orbit. A regression here would only be caught by a human staring at
+    // the sky — assert the wiring instead.
+    const giant = life?.cosmicSky?.giant;
+    record(
+      'World: Indigo Giant hangs in the sky rig',
+      Boolean(giant)
+        && giant.group.visible
+        && giant.group.parent === outside.skyRig
+        && Boolean(giant.mesh && giant.mesh.visible && giant.mesh.parent === giant.group)
+        && Boolean(giant.ring && giant.ring.visible),
+      giant ? `group@(${giant.group.position.x.toFixed(0)}, ${giant.group.position.y.toFixed(1)}, ${giant.group.position.z.toFixed(0)}) r=${giant.radius.toFixed(0)}` : 'missing',
+    );
+
     // Reset codex, missions, finale, toys and life-support state through the
     // real New-Expedition path (the same one the menu and "Reset All" call).
     if (typeof resetExpedition === 'function') resetExpedition();
