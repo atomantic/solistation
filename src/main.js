@@ -1415,18 +1415,31 @@ async function build() {
     onLapComplete: (sec) => {
       const res = codex.recordRoverLap(sec);
       circuit.bestSec = res.best;
-      // A new personal best gets its own fanfare; an ordinary completed lap keeps the quick goal cue.
+      // A medal ceremony — the first lap to earn a tier — is the headliner:
+      // it replaces the record fanfare and is its own toast. Ordinary record
+      // laps keep the sparkling new-record fanfare; a plain completed lap keeps
+      // the quick goal cue.
+      if (res.isNewMedal && res.medal) {
+        sound?.play('medal', { gain: 0.95, pitch: res.medal.id === 'gold' ? 1.25 : res.medal.id === 'silver' ? 1.1 : 1.0 });
+        ui.showToast(
+          `NEW CIRCUIT MEDAL — ${res.medal.label}!`,
+          `Lap time ${sec.toFixed(2)}s · Best: ${res.best.toFixed(2)}s`,
+          'cyan',
+        );
+        return;
+      }
+      const medalBit = res.medal ? ` · ${res.medal.label}` : '';
       if (res.isBest) sound?.play('newRecord', { gain: 0.9 });
       else sound?.play('goalScore', { gain: 0.95 });
       ui.showToast(
         res.isBest ? 'NEW ROVER CIRCUIT RECORD!' : 'ROVER CIRCUIT COMPLETE',
-        `Lap time ${sec.toFixed(2)}s · Best: ${res.best.toFixed(2)}s`,
+        `Lap time ${sec.toFixed(2)}s · Best: ${res.best.toFixed(2)}s${medalBit}`,
         'amber',
       );
     },
   });
   // Carry the persisted best lap into the circuit, so the HUD shows the target
-  // time before the first lap of an expedition is ever run.
+  // time and its medal before the first lap of an expedition is ever run.
   circuit.bestSec = codex.roverBestSec ?? null;
   finale = new HarmonicFinale(scene, outside.skyRig);
 

@@ -161,11 +161,14 @@ out, so a golden bonus is earned by re-engaging, not by waiting.
 
 The **Rover Circuit** is a five-gate time trial around the Serath apron. Board
 the rover, cross the yellow Start/Finish gate and follow the cyan gates in
-order — the HUD shows the gate count, the elapsed time and your `BEST LAP`
-while you race. Cross the finish gate to log the lap: a new personal best earns
-its own fanfare and a `NEW ROVER CIRCUIT RECORD!` toast, and the best lap is
-recorded by the Codex **Toys** tab (`BEST LAP`). The circuit resets when the
-lap is abandoned (180 s limit or leaving drive mode).
+order — the HUD shows the gate count, the elapsed time and your `BEST LAP` (with
+its medal) while you race. Cross the finish gate to log the lap. Each lap
+stamps a **medal** by its tier — **GOLD** at 13 s or better, **SILVER** at 19 s
+or better, **BRONZE** at 30 s or better — recorded in the Codex **Toys** tab
+(`MEDALS`) alongside the `BEST LAP`. A new personal best earns its own fanfare
+and a `NEW ROVER CIRCUIT RECORD!` toast; the first lap to earn a medal tier
+replaces that with its own medal fanfare, toast and `MEDALS` record. The
+circuit resets when the lap is abandoned (180 s limit or leaving drive mode).
 
 The **Crystal Harmonic Synth** (press **H** anywhere, or the Survey Lab tuner)
 jams on Serath's five crystal frequencies (349 Hz to 784 Hz) and hosts the
@@ -252,7 +255,8 @@ tap or key press and suspends when the tab is hidden or muted.
 - **Events**: scan, chime, drone, coffee, bioscan, radar and relay cues, a
   docking-autopilot chime, a fanfare for survey milestones, a distinct
   overdrive chord-lock fanfare for the final Crystal Synth round, the personal-
-  best fanfare for rover circuit records, a rising streak cascade for 3+ goal
+  best fanfare for rover circuit records, a distinct medal stamp for each
+  circuit medal tier's first earning, a rising streak cascade for 3+ goal
   grav-orb streaks, a grand dynasty flourish for 6+ goal grav-orb streaks, a
   rising whoosh for the Pod/Concourse
   transit pads, a falling swipe for fast travel from the panel and mission guides,
