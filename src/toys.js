@@ -111,8 +111,23 @@ export class GravOrbSystem {
   resetOrb(id) {
     const o = this.orbs.find((x) => x.id === id);
     if (!o) return;
+    this._resetOrb(o);
+  }
+
+  _resetOrb(o) {
     o.group.position.copy(o.home);
     o.vel.set(0, 2.2, 0);
+    o.scoreCooldown = 0;
+    o.flashT = 0;
+    o.prevHoopSide = 0;
+    o.burstMesh.visible = false;
+    o.burstMat.opacity = 0;
+    o.hoopMat.color.setHex(0x7fe3c8);
+  }
+
+  // Full reset for a fresh expedition: every orb home, unscored, idle.
+  resetAll() {
+    for (const o of this.orbs) this._resetOrb(o);
   }
 
   update(dt, t, { aboard, playerPos, playerVel, visibleZones }) {
@@ -248,6 +263,14 @@ export class RoverCircuit {
       this.gates.push({ index: i, pos: g.position, group: g, mat, radius: 5.8 });
     });
 
+    this.active = false;
+    this.nextIndex = 0;
+    this.elapsed = 0;
+    this.cooldown = 0;
+  }
+
+  // Full reset for a fresh expedition: no active lap, gate 0 re-highlighted.
+  reset() {
     this.active = false;
     this.nextIndex = 0;
     this.elapsed = 0;
@@ -481,6 +504,16 @@ export class HarmonicSynth {
   stop() {
     this._clearTimers();
     if (this.mode === 'playing') this.mode = 'free';
+  }
+
+  // Full reset for a fresh expedition: calibration abandoned, rounds cleared.
+  reset() {
+    this._clearTimers();
+    this.mode = 'free';
+    this.round = 0;
+    this.inputSeq = [];
+    this.status = 'Free Play — press keys 1–5 or click pads, or start Signal Calibration.';
+    this.waveAmp = 0;
   }
 
   startCalibration() {

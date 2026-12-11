@@ -83,7 +83,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     missions, orbs, circuit, finale, synth, eva,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
-    setRealm, tickWorld, isFading,
+    setRealm, tickWorld, isFading, resetExpedition,
   } = ctx;
 
   const hud = overlay ? createOverlay() : null;
@@ -197,7 +197,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   }
 
   // Aim the live camera at a registered interactable, verify Interactables selects it, and trigger it.
-  async function interactWith(id, { verify = null, label = null } = {}) {
+  // `expectCue` additionally asserts the real sound.play() path fires that cue.
+  async function interactWith(id, { verify = null, label = null, expectCue = null } = {}) {
     const name = label || `Interact: ${id}`;
     const item = interactables.items.find((it) => it.id === id);
     if (!item) {
@@ -233,10 +234,33 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       return false;
     }
 
-    const triggered = interactables.triggerActive();
+    let cueFailure = null;
+    let triggered = false;
+    if (expectCue && sound && typeof sound.play === 'function') {
+      const played = [];
+      let pristine = false;
+      try {
+        sound?.unlock?.();
+        const orig = sound.play;
+        sound.play = (n, o) => { played.push(n); return orig.call(sound, n, o); };
+        pristine = true;
+        triggered = interactables.triggerActive();
+        if (!played.includes(expectCue)) {
+          cueFailure = `cue ${expectCue} not played (played: ${played.join(', ') || 'none'})`;
+        }
+      } finally {
+        if (pristine) delete sound.play;
+      }
+    } else {
+      triggered = interactables.triggerActive();
+    }
     simStep(0.02);
     await nextFrame();
 
+    if (cueFailure) {
+      record(name, false, cueFailure);
+      return false;
+    }
     if (!triggered) {
       record(name, false, 'triggerActive returned false');
       return false;
@@ -285,12 +309,16 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       unbounded.length ? `${unbounded.length} obstacle(s) missing y0/y1` : `${controls.obstacles.length} bounded obstacles`,
     );
 
-    // Reset codex, missions & finale cleanly
-    codex.reset();
-    missions?.reset();
-    finale?.reset();
-    sound?.setFinale?.(false);
-    starship?.setHarmonicDawn(false);
+    // Reset codex, missions, finale, toys and life-support state through the
+    // real New-Expedition path (the same one the menu and "Reset All" call).
+    if (typeof resetExpedition === 'function') resetExpedition();
+    else {
+      codex.reset();
+      missions?.reset();
+      finale?.reset();
+      sound?.setFinale?.(false);
+      starship?.setHarmonicDawn(false);
+    }
     goTo('bay');
     await waitFadeClear();
 
@@ -372,7 +400,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // Pod Holo Table
     await walkRoute('Walk: Pod -> Holo Table', [[POD.cx + 2.2, POD.cz]], { expectZone: 'pod' });
     const holoBefore = life.podHolo.name;
-    await interactWith('podHolo', { verify: () => life.podHolo.name !== holoBefore || 'holo mode did not change' });
+    await interactWith('podHolo', { expectCue: 'holo', verify: () => life.podHolo.name !== holoBefore || 'holo mode did not change' });
 
     // Pod Transit Pad (step right onto pad center & verify walking off works too)
     await walkRoute('Walk: Pod -> Orbital Transit Pad', [[pod.pad.x, pod.pad.z]], { expectZone: 'pod', tol: 0.25 });
@@ -612,15 +640,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } finally {
         if (pristine) delete sound.play;
       }
-
-      // Audio: the photo-capture shutter cue must fire without throwing.
-      try {
-        sound?.unlock?.();
-        sound?.play?.('shutter', { gain: 0.9 });
-        record('Audio: photo shutter cue never throws', true);
-      } catch (err) {
-        record('Audio: photo shutter cue never throws', false, String(err?.message || err));
-      }
     } catch (err) {
       record('Audio: crystal resonance hum never throws', false, String(err?.message || err));
     }
@@ -698,7 +717,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     );
     await interactWith('coffeeStation', { verify: () => life.coffeeMug.visible || 'coffee mug did not spawn' });
     await walkRoute('Walk: Wardroom -> Food Printer', [[8.6, -3.7]], { expectZone: 'wardroom' });
-    await interactWith('foodPrinter');
+    await interactWith('foodPrinter', { expectCue: 'print' });
 
     // Wardroom -> Main Spine (Aft) -> Medbay
     await walkRoute(
@@ -816,7 +835,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       [[15.5, 0], [15.9, 0], [15.9, -2.2], [14.9, -2.6]],
       { expectZone: 'hydroponics' },
     );
-    await interactWith('hydroMist', { verify: () => life.mistTimer > 0 || 'botanical mist did not trigger' });
+    await interactWith('hydroMist', { expectCue: 'mist', verify: () => life.mistTimer > 0 || 'botanical mist did not trigger' });
 
     // Hydroponics -> Lower Spine -> Cargo Hold
     await walkRoute(
@@ -1041,18 +1060,28 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     ship.group.updateMatrixWorld(true);
     simStep(0.05);
     record('Docking: in Shearwater dock corridor', shuttle.inDockCorridor(), `dist=${ship.group.position.distanceTo(starship.docking.corridorCenter).toFixed(1)}m`);
-    // Audio: the docking-autopilot engage cue (wired through the real startDock
-    // event path) must never throw. Where the browser lets the AudioContext run,
-    // it should actually synthesize; otherwise the call path must still be safe.
+    // Audio: the docking-autopilot engage cue must fire through the real
+    // startDock → onDockEvent → sound.play path when the context runs.
     let dockCue = null;
     try {
       sound?.unlock?.();
-      shuttle.startDock();
-      dockCue = sound?.ctx?.state === 'running' ? 'synthesized' : 'context-unavailable';
+      const played = [];
+      let pristine = false;
+      try {
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (n, o) => { played.push(n); return orig.call(sound, n, o); };
+          pristine = true;
+        }
+        shuttle.startDock();
+      } finally {
+        if (pristine) delete sound.play;
+      }
+      dockCue = played.includes('dock') ? 'synthesized' : `cue missing: ${played.join(', ') || 'none'}`;
     } catch (err) {
       dockCue = String(err?.message || err);
     }
-    record('Audio: docking autopilot cue path', dockCue === 'synthesized' || dockCue === 'context-unavailable', dockCue === 'synthesized' ? 'synthesized' : dockCue);
+    record('Audio: docking autopilot cue path', dockCue === 'synthesized', dockCue === 'synthesized' ? 'synthesized' : dockCue);
     for (let i = 0; i < 120 && !shuttle.docked; i++) {
       simStep(0.05);
       if (!fast && i % 2 === 0) await nextFrame();
@@ -1136,11 +1165,19 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
     // Verify all 4 Codex tabs render cleanly without errors
     ui.toggleCodex(true);
-    for (const tab of ['missions', 'zones', 'archive', 'toys']) {
+    const tabMarkers = {
+      missions: 'Operation Harmonic Dawn',
+      zones: 'Pin Compass Waypoint',
+      archive: 'Crew Logs',
+      toys: 'Playable World Toys',
+    };
+    const tabMissing = [];
+    for (const [tab, marker] of Object.entries(tabMarkers)) {
       ui.setCodexTab(tab);
       await nextFrame();
+      if (!ui.codexBody.innerHTML.includes(marker)) tabMissing.push(`${tab}: missing "${marker}"`);
     }
-    record('UI: all 4 Codex tabs render cleanly', ui.codexBody.innerHTML.length > 200, 'missions/zones/archive/toys');
+    record('UI: all 4 Codex tabs render cleanly', tabMissing.length === 0, tabMissing.length ? tabMissing.join('; ') : 'missions/zones/archive/toys');
     ui.toggleCodex(false);
 
     // Verify Mission Help modal also renders post-completion state cleanly
@@ -1162,7 +1199,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       ui.togglePhotoMode(true);
       await nextFrame();
       const photosBefore = getPhotoCount();
-      const captured = capturePhoto({ download: false });
+      // Spy on the real capturePhoto path and assert the shutter cue fires.
+      const played = [];
+      let pristine = false;
+      let captured = null;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const orig = sound.play;
+          sound.play = (n, o) => { played.push(n); return orig.call(sound, n, o); };
+          pristine = true;
+        }
+        captured = capturePhoto({ download: false });
+      } finally {
+        if (pristine) delete sound.play;
+      }
       const photosAfter = getPhotoCount();
       ui.togglePhotoMode(false);
       await nextFrame();
@@ -1170,6 +1221,45 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         'Photo Mode: Enter captures a PNG snapshot of the current view',
         typeof captured === 'string' && captured.startsWith('data:image/png') && captured.length > 200 && photosAfter === photosBefore + 1 && ui.photoMode === false,
         `photos=${photosBefore}->${photosAfter}`,
+      );
+      record(
+        'Audio: photo shutter cue fires via the real capturePhoto path',
+        played.includes('shutter'),
+        played.includes('shutter') ? '' : `played=[${played.join(', ')}]`,
+      );
+    }
+
+    // New expedition must fully tear down toy/life state — the exact path the
+    // menu's "New expedition" and the panel's "Reset All" use. The mid-run state
+    // is deliberately dirty (everything was exercised above), so a pristine
+    // post-reset state proves the path actually did all of this:
+    if (typeof resetExpedition === 'function') {
+      const pristineState = () => ({
+        zones: codex.zones.size === 0,
+        milestones: codex.milestones.size === 0,
+        roverBestSec: codex.roverBestSec === null,
+        orbBest: codex.orbBest === 0,
+        synthCalibrated: !codex.synthCalibrated,
+        hullNodes: codex.hullNodes.size === 0,
+        finale: !finale?.active,
+        finaleActive: !sound?.finaleActive,
+        harmonicDawn: !starship?.harmonicDawn,
+        coffeeMug: !life?.coffeeMug.visible,
+        mining: !life?.miningActive && !life?.miningRig.laser.visible,
+        podHolo: life?.podHolo?.name === 'SERATH MESA TOPOGRAPHY',
+        circuit: !circuit?.active && circuit?.nextIndex === 0 && circuit?.elapsed === 0,
+        synth: synth?.mode === 'free' && synth?.round === 0 && synth?.inputSeq.length === 0,
+        orbs: orbs?.orbs.every((o) => o.group.position.distanceTo(o.home) <= 0.01 && o.scoreCooldown === 0 && !o.burstMesh.visible),
+      });
+      const before = pristineState();
+      const hadDirtyState = Object.values(before).some((ok) => !ok);
+      resetExpedition();
+      const after = pristineState();
+      const failed = Object.entries(after).filter(([, ok]) => !ok).map(([key]) => key);
+      record(
+        'Reset: New expedition tears down pristine state',
+        failed.length === 0 && hadDirtyState,
+        failed.length ? `post-reset: ${failed.join(', ')}` : hadDirtyState ? 'torn down: codex/finale/toys/life' : 'already pristine (nothing to reset!)',
       );
     }
 

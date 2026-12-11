@@ -182,7 +182,14 @@ export class Builder {
     for (const [key, list] of this.groups) {
       const material = key.flat ? key.material : key;
       const merged = mergeGeometries(list, false);
-      if (!merged) continue;
+      if (!merged) {
+        // Mismatched attribute sets make the whole group vanish silently —
+        // always surface it, or a missing surface is indistinguishable from
+        // a far-away one.
+        console.warn(`Builder: could not merge ${list.length} geometry(ies) for "${material?.name || 'unnamed material'}" — group dropped`);
+        for (const g of list) g.dispose();
+        continue;
+      }
       const mesh = new THREE.Mesh(merged, material);
       mesh.layers.set(layer);
       mesh.frustumCulled = false;
@@ -191,11 +198,16 @@ export class Builder {
     }
     if (this.ink.length) {
       const merged = mergeGeometries(this.ink, false);
-      const lines = new THREE.LineSegments(merged, new THREE.LineBasicMaterial({ color: this.inkColor }));
-      lines.layers.set(1); // excluded from the normal/depth pass
-      lines.frustumCulled = false;
-      group.add(lines);
-      for (const g of this.ink) g.dispose();
+      if (!merged) {
+        console.warn(`Builder: could not merge ${this.ink.length} ink edge set(s) — ink skipped`);
+        for (const g of this.ink) g.dispose();
+      } else {
+        const lines = new THREE.LineSegments(merged, new THREE.LineBasicMaterial({ color: this.inkColor }));
+        lines.layers.set(1); // excluded from the normal/depth pass
+        lines.frustumCulled = false;
+        group.add(lines);
+        for (const g of this.ink) g.dispose();
+      }
     }
     this.groups.clear();
     this.ink.length = 0;
