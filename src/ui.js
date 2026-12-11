@@ -1101,7 +1101,7 @@ export class UI {
           <div class="codex-item found">
             <div class="codex-item-title">SERATH ROVER CIRCUIT</div>
             <div class="codex-item-sub">BEST LAP: ${codex.roverBestSec !== null ? `${codex.roverBestSec.toFixed(2)} s` : 'NOT YET SET'} · MEDALS: ${meds.length ? meds.map((m) => m.label).join(' · ') : 'NONE YET'}</div>
-            <p>Board the Rover on the apron and drive through the glowing golden Start Gate to race all 5 checkpoint arches. A finished lap stamps a medal for its tier — GOLD at 13 s or better, SILVER at 19 s or better, BRONZE at 30 s or better — recorded under MEDALS above, and the first lap to earn a tier gets its own fanfare.</p>
+            <p>Board the Rover on the apron and drive through the glowing golden Start Gate to race all 5 checkpoint arches. The HUD shows your live medal pace — GOLD, SILVER or BRONZE — alongside the elapsed time and your best lap, and the next gate pulses in the projected medal's color while you race. A finished lap stamps a medal for its tier — GOLD at 13 s or better, SILVER at 19 s or better, BRONZE at 30 s or better — recorded under MEDALS above, and the first lap to earn a tier gets its own fanfare.</p>
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">CRYSTAL HARMONIC SYNTH</div>

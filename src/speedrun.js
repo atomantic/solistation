@@ -752,6 +752,46 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           Boolean(midLap && /GOLD/.test(midLap)),
           midLap ?? 'lap did not start',
         );
+        // The live pace readout: a fresh lap is on pace for gold, and the pace
+        // drops (then disappears) as the lap burns toward bronze and past it.
+        record(
+          'Toy: Rover Circuit HUD shows the projected medal pace mid-lap',
+          Boolean(midLap && /GOLD PACE/.test(midLap)),
+          midLap ?? 'lap did not start',
+        );
+        const savedElapsed = circuit.elapsed;
+        circuit.elapsed = 25;
+        const bronzeLap = circuit.statusText;
+        record(
+          'Toy: Rover Circuit pace drops to bronze when the lap runs long',
+          Boolean(bronzeLap && /BRONZE PACE/.test(bronzeLap)),
+          bronzeLap ?? 'lap did not start',
+        );
+        circuit.elapsed = 60;
+        const noMedalLap = circuit.statusText;
+        record(
+          'Toy: Rover Circuit hides the pace once no medal is reachable',
+          Boolean(noMedalLap && !/PACE/.test(noMedalLap)),
+          noMedalLap ?? 'lap did not start',
+        );
+        // The next gate pulses in the projected medal's color, so the pace is
+        // visible on the track itself — gold while on pace, dim off the lap.
+        const savedNext = circuit.nextIndex;
+        circuit.nextIndex = 1;
+        circuit.elapsed = 10;
+        circuit.update(0.05, 1.0, { aboard: false, mode: 'drive', rover });
+        record(
+          'Toy: Rover Circuit next gate pulses in the projected medal color',
+          circuit.gates[1].mat.color.getHex() === 0xffd700,
+          `color=${circuit.gates[1].mat.color.getHex()}`,
+        );
+        record(
+          'Toy: Rover Circuit off-lap gates stay dim',
+          circuit.gates[2].mat.color.getHex() === 0x62b8aa,
+          `color=${circuit.gates[2].mat.color.getHex()}`,
+        );
+        circuit.nextIndex = savedNext;
+        circuit.elapsed = savedElapsed;
         // Cross Start/Finish gate 0 to finish the lap — a record lap AND the
         // first gold-medal ceremony, so the medal fanfare fires instead of newRecord.
         rover.x = circuit.gates[0].pos.x;

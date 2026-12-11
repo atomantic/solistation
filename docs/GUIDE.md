@@ -160,9 +160,11 @@ Codex **Toys** tab. The window closes the instant the goal lands or time runs
 out, so a golden bonus is earned by re-engaging, not by waiting.
 
 The **Rover Circuit** is a five-gate time trial around the Serath apron. Board
-the rover, cross the yellow Start/Finish gate and follow the cyan gates in
-order — the HUD shows the gate count, the elapsed time and your `BEST LAP` (with
-its medal) while you race. Cross the finish gate to log the lap. Each lap
+the rover, cross the yellow Start/Finish gate and follow the gates in
+order — the HUD shows the gate count, the elapsed time, your live medal pace
+and your `BEST LAP` (with its medal) while you race. The next gate pulses in the
+color of the medal you're on pace for, so the track itself shows your pace.
+Cross the finish gate to log the lap — each lap
 stamps a **medal** by its tier — **GOLD** at 13 s or better, **SILVER** at 19 s
 or better, **BRONZE** at 30 s or better — recorded in the Codex **Toys** tab
 (`MEDALS`) alongside the `BEST LAP`. A new personal best earns its own fanfare
