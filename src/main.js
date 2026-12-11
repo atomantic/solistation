@@ -411,6 +411,20 @@ function triggerRadarPulse() {
     .slice(0, 6);
 
   interactables.triggerPulse(origin, { space: false, pingTargets: unscanned });
+  // Crystals within hearing answer the pulse with a resonant shimmer pitched to
+  // their species frequency — the radar is a question; the crystals answer it.
+  // Hearing range matches the crystal hum's 40 m, so a marked cluster is only
+  // "heard" where it would also hum.
+  for (let i = 0; i < unscanned.length; i++) {
+    const c = unscanned[i];
+    if (c.dist > 40) continue;
+    sound.play('crystalPing', {
+      at: { x: c.x, y: c.y + 2.2, z: c.z },
+      freq: CRYSTAL_HZ[c.typeIndex % CRYSTAL_HZ.length],
+      gain: clamp(0.62 - c.dist / 120, 0.2, 0.5),
+      delay: i * 0.14,
+    });
+  }
   if (unscanned.length) {
     ui.flash(`Radar pulse · ${unscanned.length} crystal signatures marked · nearest ${Math.round(unscanned[0].dist)} m`);
   } else {
