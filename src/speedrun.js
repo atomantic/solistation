@@ -443,6 +443,48 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       for (let i = 0; i < 8; i++) simStep(0.03);
       record('Toy: Grav-Orb scores through holo-hoop', codex.orbBest >= 1 && codex.milestones.has('orb'), `best=${codex.orbBest}`);
       record('Toy: Grav-Orb streak recorded for a scored hoop', codex.orbBestStreak >= 1 && bayOrb.streak >= 1, `streak=${bayOrb.streak} best=${codex.orbBestStreak}`);
+
+      // Chain two more goals (scoreCooldown bypassed, the same way the circuit
+      // test zeroes the gate cooldown) so the streak reaches 3 — the threshold
+      // where the quick goalScore arpeggio is replaced by the distinct streak cascade.
+      const streakSpy = [];
+      let pristineStreak = false;
+      try {
+        sound?.unlock?.();
+        if (sound && typeof sound.play === 'function') {
+          const origStreak = sound.play;
+          sound.play = (name, opts) => { streakSpy.push(typeof name === 'string' ? name : String(name)); return origStreak.call(sound, name, opts); };
+          pristineStreak = true;
+        }
+      } catch { /* leave the pristine path alone */ }
+      try {
+        const bayScoreBefore = codex.orbScore;
+        for (let goal = 0; goal < 2; goal++) {
+          bayOrb.scoreCooldown = 0;
+          bayOrb.calmT = 0;
+          bayOrb.group.position.copy(bayOrb.hoop).add(new THREE.Vector3(0.4, 0, 0.4));
+          bayOrb.vel.set(-4.5, 0.6, -4.5);
+          for (let i = 0; i < 8; i++) simStep(0.03);
+        }
+        record(
+          'Toy: Grav-Orb chains a 3-goal streak',
+          bayOrb.streak >= 3 && codex.orbBestStreak >= 3 && codex.orbScore >= bayScoreBefore + 2,
+          `streak=${bayOrb.streak} best=${codex.orbBestStreak}`,
+        );
+        record(
+          'Audio: streak cascade fanfare fires on the 3-goal streak',
+          streakSpy.includes('streak'),
+          streakSpy.includes('streak') ? '' : `played=[${streakSpy.join(', ')}]`,
+        );
+        record(
+          'Audio: quick goalScore arpeggio keeps a 1-2 goal streak',
+          streakSpy.filter((n) => n === 'streak').length === 1 && streakSpy.filter((n) => n === 'goalScore').length >= 1,
+          `played=[${streakSpy.join(', ')}]`,
+        );
+      } finally {
+        if (pristineStreak) delete sound.play;
+      }
+
       // Let the orb settle for long enough that the streak lapses and the counter resets.
       bayOrb.vel.set(0, 0, 0);
       for (let i = 0; i < 160; i++) simStep(0.05);

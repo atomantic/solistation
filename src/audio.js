@@ -1517,6 +1517,60 @@ export class Sound {
       nodes.push(shimmer, shimmerEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'streak') {
+      // Grav-Orb streak cascade: a rising pentatonic run that snaps in like a
+      // chain of goals clicked into place — quick 5-note ascent on a low warm
+      // anchor, with a sparkling top octave held above it. Pitch escalates with
+      // the streak length so a long chain lands brighter than a short one.
+      // Distinct from the bright goalScore run (no anchor, 4 notes), the
+      // milestone anchor + gentle arpeggio and the newRecord sparkling ascent.
+      // The anchor is the last node to stop, so cleanup waits for it.
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'sine';
+      anchor.frequency.setValueAtTime(130.81 * pitch, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0008, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.04);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.05);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.1);
+      nodes.push(anchor, anchorEnv);
+
+      const seq = [[523.25, 0.05], [587.33, 0.10], [698.46, 0.15], [783.99, 0.20], [1046.5, 0.25]];
+      seq.forEach(([hz, delay], i) => {
+        const osc = ctx.createOscillator();
+        osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+        const st = now + delay;
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.19 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.5);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.54);
+        nodes.push(osc, env);
+      });
+
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'sine';
+      const shimmerAt = now + 0.32;
+      shimmer.frequency.setValueAtTime(1567.98 * pitch, shimmerAt);
+      const shimmerEnv = ctx.createGain();
+      shimmerEnv.gain.setValueAtTime(0.0006, shimmerAt);
+      shimmerEnv.gain.linearRampToValueAtTime(0.085 * vol, shimmerAt + 0.12);
+      shimmerEnv.gain.exponentialRampToValueAtTime(0.0006, shimmerAt + 0.88);
+      shimmer.connect(shimmerEnv);
+      connectOut(shimmerEnv);
+      shimmer.start(shimmerAt);
+      shimmer.stop(shimmerAt + 0.92);
+      nodes.push(shimmer, shimmerEnv);
+
+      anchor.onended = () => cleanup(nodes);
     } else if (name === 'overdrive') {
       // Overdrive chord-lock fanfare: a low power anchor, a five-note ascent
       // (the 5 crystal channels in the Overdrive scramble order) and a

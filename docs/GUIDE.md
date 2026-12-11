@@ -144,9 +144,11 @@ The **Grav-Orb** toy in Kestrel Bay, the Shearwater Concourse and Mining Camp 04
 scores goals through the floating hoop. Consecutive goals without the orb ever
 settling build a streak: the goal toast and the Codex **Toys** tab track
 `BEST STREAK` alongside `BEST SCORE`, and the streak resets once the orb is
-still for a moment. In Mining Camp 04 the orb bounces across a small cleared
-apron by the deep-core rig — each Striker is its own toy, and every goal scores
-the same codex counter.
+still for a moment. From a three-goal streak up, the quick goal arpeggio is
+replaced by a distinct rising **streak cascade fanfare** (brighter as the chain
+grows) and the toast turns cyan — the sound of a chain clicking into place. In
+Mining Camp 04 the orb bounces across a small cleared apron by the deep-core
+rig — each Striker is its own toy, and every goal scores the same codex counter.
 
 The **Rover Circuit** is a five-gate time trial around the Serath apron. Board
 the rover, cross the yellow Start/Finish gate and follow the cyan gates in
@@ -241,7 +243,8 @@ tap or key press and suspends when the tab is hidden or muted.
 - **Events**: scan, chime, drone, coffee, bioscan, radar and relay cues, a
   docking-autopilot chime, a fanfare for survey milestones, a distinct
   overdrive chord-lock fanfare for the final Crystal Synth round, the personal-
-  best fanfare for rover circuit records, a rising whoosh for the Pod/Concourse
+  best fanfare for rover circuit records, a rising streak cascade for 3+ goal
+  grav-orb streaks, a rising whoosh for the Pod/Concourse
   transit pads, a falling swipe for fast travel from the panel and mission guides,
   and distinct cues for the Pod holo projector, the Wardroom galley printer and
   the Hydroponics mist sprayers.
