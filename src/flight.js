@@ -42,6 +42,13 @@ export const COURSES = [
     [-10,6], [11,-6], [-10,4], [10,-7], [-11,-2], [10,8], [-10,-4], [11,1],
     [-8,7], [10,-2], [-4,-8], [2,3],
   ] },
+  // Long, sweeping crescent: gates arc away on a wide radius, so smooth boost
+  // through the middle dip earns gold more than rapid flicks. 20 gates at a dense
+  // 94 m spacing with the field's fastest cruise speed.
+  { name: 'Meridian', speed: 72, radius: 8, spacing: 94, medals: targets(19.5, 25.5, 29), points: [
+    [0,0], [16,2], [22,9], [15,15], [3,14], [-10,14], [-20,12], [-23,3], [-14,-5], [-3,-9],
+    [9,-8], [17,-3], [16,5], [8,11], [-4,14], [-15,10], [-19,0], [-12,-10], [0,-13], [10,-8],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -55,6 +62,9 @@ export const COURSE_LOOK = [
   { tint: 'hue-rotate(-75deg) saturate(1.35) brightness(.92)', fog: 0x5b4b8c },
   // Desaturated slate dusk — distinct from every saturated course look.
   { tint: 'saturate(.32) brightness(.72) contrast(1.22)', fog: 0x43475f },
+  // A cold teal dawn: the sky shifts from the base violet-peach into a jade
+  // lit-through-fog look, distinct from every other course.
+  { tint: 'hue-rotate(138deg) saturate(1.18) brightness(1.02)', fog: 0x1d5c63 },
 ];
 
 export const SAMPLE_RATE = 15;
