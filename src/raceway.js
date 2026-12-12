@@ -29,12 +29,12 @@ function makeGate() {
 
 // Build the canyon in short sections so the renderer can cull past and
 // distant spires. The open centre lane spans the full steering envelope.
-function spires(seed) {
+function spires(seed, palette) {
   const r = rng(seed);
   const b = new Builder();
-  const rock = new THREE.MeshLambertMaterial({ color: 0x573577, flatShading: true });
-  const cap = new THREE.MeshLambertMaterial({ color: 0xd16985, flatShading: true });
-  const dark = solid(0x251b4f), light = solid(0xffbb68), crystal = solid(0x65f7ff);
+  const rock = new THREE.MeshLambertMaterial({ color: palette.rock, flatShading: true });
+  const cap = new THREE.MeshLambertMaterial({ color: palette.cap, flatShading: true });
+  const dark = solid(palette.dark), light = solid(palette.light), crystal = solid(palette.crystal);
   for (const side of [-1, 1]) {
     for (let i = 0; i < 15; i++) {
       const radius = r.range(6, 30), x = (r.range(42, 117) + radius) * side;
@@ -56,7 +56,7 @@ function spires(seed) {
       b.box(.6, .6, .6, light, x, y + 8, z, { ink: false });
     }
   }
-  const water = solid(0x573578);
+  const water = solid(palette.water);
   b.box(320, 1, 320, water, 0, -50, -160, { ink: false });
   for (let j = 0; j < 200; j++) {
     b.box(r.range(1, 13), .1, r.range(.2, .8), j % 5 ? rock : cap, r.range(-80, 80), -49.46, -r.next() * 320, { ink: false });
@@ -70,8 +70,7 @@ export class Raceway {
   constructor(scene) {
     this.root = new THREE.Group();
     scene.add(this.root);
-    this.blocks = [spires(121), spires(485), spires(872)];
-    this.root.add(...this.blocks);
+    this.blocks = [];
     this.rings = Array.from({ length: 5 }, makeGate);
     this.rings.forEach(({ ring }) => this.root.add(ring));
     this.dots = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.53), solid(0xfffacf), 48);
@@ -83,6 +82,23 @@ export class Raceway {
     this.root.add(this.streaks);
     const r = rng(345);
     this.dust = Array.from({ length: 130 }, () => [r.range(-37, 37), r.range(-23, 23), r.range(0, 115)]);
+  }
+
+  // The canyon is rebuilt per course — same silhouettes, own materials and
+  // own seeded spire arrangement — so no two courses read as the same stretch
+  // of track. Old blocks and materials are disposed; the streak material is
+  // swapped in place.
+  setCourse(index, canyon) {
+    for (const block of this.blocks) {
+      this.root.remove(block);
+      block.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    }
+    const offset = index * 137;
+    this.blocks = [121, 485, 872].map(seed => spires(seed + offset, canyon));
+    this.root.add(...this.blocks);
+    this.streaks.material.dispose();
+    this.streaks.material = solid(canyon.streak);
+    this.courseIndex = index;
   }
 
   update(run) {

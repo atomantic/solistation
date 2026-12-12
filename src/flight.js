@@ -58,25 +58,43 @@ export const COURSES = [
     [4.5,-0.2], [4.8,4], [-0.2,7.6], [-8.2,6.3], [-13.2,-1], [-2.8,-3], [1,-5.6], [7.4,-4.2],
     [10.8,2.1], [6.6,9.8], [-1.3,3.7],
   ] },
+  // Slack tide: lunging far to one side, then settling back to the centre,
+  // alternating each cluster. 25 gates at a tied-densest spacing with the
+  // field's fastest cruise speed.
+  { name: 'Aurora', speed: 76, radius: 8, spacing: 92, medals: targets(22.5, 29.5, 35.5), points: [
+    [0,0],
+    [14,2], [20,5], [11,0], [1,-3],
+    [-8,4], [-17,7], [-10,1], [0,-4],
+    [11,6], [19,3], [8,-5], [-1,-8],
+    [-11,-2], [-19,3], [-9,7], [3,5],
+    [14,-5], [21,-9], [6,-11], [0,-5],
+    [-6,2], [0,6], [7,5], [0,1],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
-// tinted into, and the canyon fog colour. A course with no entry degrades to
-// the first course's look, so a mismatch is a bug the test suite checks.
+// tinted into, the canyon fog colour and the canyon's own materials — each
+// course is its own canyon, not just a different sky over the same spires.
+// The first course's canyon is the historical default (identical seeds and
+// palette), so existing saves look exactly as before. A course with no entry
+// degrades to the first course's look, so a mismatch is a bug the test suite
+// checks.
 export const COURSE_LOOK = [
-  { tint: null, fog: 0xffab99 },
-  { tint: 'hue-rotate(-115deg) brightness(.8)', fog: 0x859de6 },
-  { tint: 'hue-rotate(-42deg) saturate(1.6)', fog: 0xf782cb },
-  { tint: 'hue-rotate(-14deg) saturate(2.1) brightness(.96)', fog: 0xff7043 },
-  { tint: 'hue-rotate(-75deg) saturate(1.35) brightness(.92)', fog: 0x5b4b8c },
+  { tint: null, fog: 0xffab99, canyon: { rock: 0x573577, cap: 0xd16985, dark: 0x251b4f, light: 0xffbb68, crystal: 0x65f7ff, water: 0x573578, streak: 0xffebc7 } },
+  { tint: 'hue-rotate(-115deg) brightness(.8)', fog: 0x859de6, canyon: { rock: 0x4a4d7a, cap: 0x8a95c9, dark: 0x22264a, light: 0xdfe7ff, crystal: 0x8ef4ff, water: 0x3d4172, streak: 0xd9e4ff } },
+  { tint: 'hue-rotate(-42deg) saturate(1.6)', fog: 0xf782cb, canyon: { rock: 0x6e3a63, cap: 0xc76ba8, dark: 0x33152f, light: 0xffc4e3, crystal: 0x9ff0ff, water: 0x5d3560, streak: 0xffd6ec } },
+  { tint: 'hue-rotate(-14deg) saturate(2.1) brightness(.96)', fog: 0xff7043, canyon: { rock: 0x6b3a2a, cap: 0xe07840, dark: 0x2e1a14, light: 0xffd9a0, crystal: 0xffd166, water: 0x5a2d20, streak: 0xffd9a0 } },
+  { tint: 'hue-rotate(-75deg) saturate(1.35) brightness(.92)', fog: 0x5b4b8c, canyon: { rock: 0x41365f, cap: 0x7a6ba8, dark: 0x1c1733, light: 0xcabdff, crystal: 0x9ff0ff, water: 0x2d2547, streak: 0xd9ccff } },
   // Desaturated slate dusk — distinct from every saturated course look.
-  { tint: 'saturate(.32) brightness(.72) contrast(1.22)', fog: 0x43475f },
+  { tint: 'saturate(.32) brightness(.72) contrast(1.22)', fog: 0x43475f, canyon: { rock: 0x3e4256, cap: 0x5e6480, dark: 0x1c1e2a, light: 0xb8c0d4, crystal: 0x8ef4ff, water: 0x2b2e3c, streak: 0xdfe3ee } },
   // A cold teal dawn: the sky shifts from the base violet-peach into a jade
   // lit-through-fog look, distinct from every other course.
-  { tint: 'hue-rotate(138deg) saturate(1.18) brightness(1.02)', fog: 0x1d5c63 },
+  { tint: 'hue-rotate(138deg) saturate(1.18) brightness(1.02)', fog: 0x1d5c63, canyon: { rock: 0x335c5f, cap: 0x52a39e, dark: 0x16333a, light: 0xa8f5d8, crystal: 0xc8ffe8, water: 0x1f4440, streak: 0xa8f5d8 } },
   // A golden-hour look: the sky shifts from the base violet-peach into warm
   // amber with a lit-through-haze fog, distinct from every other course.
-  { tint: 'hue-rotate(38deg) saturate(1.5) brightness(1.12)', fog: 0xd08a4a },
+  { tint: 'hue-rotate(38deg) saturate(1.5) brightness(1.12)', fog: 0xd08a4a, canyon: { rock: 0x6b4a26, cap: 0xd09a4a, dark: 0x2c1e10, light: 0xffdca0, crystal: 0xfff3b0, water: 0x583f1e, streak: 0xffdca0 } },
+  // A deep crimson dusk: distinct from every other course's sky and canyon.
+  { tint: 'hue-rotate(-30deg) saturate(1.9) brightness(.88)', fog: 0x5e1f2c, canyon: { rock: 0x5a2634, cap: 0xd15f5a, dark: 0x26111a, light: 0xffc2a8, crystal: 0xffd0b0, water: 0x4a1e28, streak: 0xffc2a8 } },
 ];
 
 export const SAMPLE_RATE = 15;
