@@ -222,6 +222,22 @@ export const COURSES = [
     [-1.43,6.65], [-6.06,7.43], [-9.32,8.22],
     [0,0],
   ] },
+  // Stairway: the gates zigzag full-width — the stick snaps 21 m between
+  // opposite edges every gate — while the envelope climbs steadily from about
+  // -8 m to +9 m, so the stick sweeps a steep, stair-stepped climb through the
+  // lane rather than a spiral, a ridge or a switch-back. Unlike Duskline's
+  // flat alternating sides, the lane rises monotonically the whole way; unlike
+  // Highline's narrow ridge and Helix's corkscrew, the sweep is full-width
+  // with a near-stepped rise. 24 gates (1 start + 22 envelope + 1 finish) at a
+  // 94 m spacing with the field's fastest cruise speed.
+  { name: 'Stairway', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+    [0,0],
+    [10.5,-8.18], [-10.5,-7.36], [10.5,-6.55], [-10.5,-5.73], [10.5,-4.91], [-10.5,-4.09],
+    [10.5,-3.27], [-10.5,-2.45], [10.5,-1.64], [-10.5,-0.82], [10.5,0], [-10.5,0.82],
+    [10.5,1.64], [-10.5,2.45], [10.5,3.27], [-10.5,4.09], [10.5,4.91], [-10.5,5.73],
+    [10.5,6.55], [-10.5,7.36], [10.5,8.18], [-10.5,9],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -284,6 +300,10 @@ export const COURSE_LOOK = [
   // desaturated and pale rather than the rose-gold vividness of Corona or the
   // slate dusk of Duskline.
   { tint: 'brightness(1.42) saturate(1.06) contrast(.95)', fog: 0xe9e2d4, canyon: { rock: 0x3f4a5e, cap: 0x7d8aa0, dark: 0x242d3c, light: 0xf0ebdd, crystal: 0x9ff0ff, water: 0x2b3547, streak: 0xf6ecd6 } },
+  // A midnight slate: a deep indigo-dusk sky over a steel-blue canyon with
+  // cyan glass — the thin air of the night climb, deliberately dark and
+  // cool rather than the pale surveyor's dawn or the abyssal nightfall.
+  { tint: 'hue-rotate(-72deg) saturate(.9) brightness(.62)', fog: 0x1a2436, canyon: { rock: 0x1f2a44, cap: 0x3d4f6e, dark: 0x0f1420, light: 0x9fc4e0, crystal: 0x8ef4ff, water: 0x1a2438, streak: 0xa8c8e8 } },
 ];
 
 export const SAMPLE_RATE = 15;
