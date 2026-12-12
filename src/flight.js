@@ -204,15 +204,16 @@ export const COURSES = [
     [9.22,2.47], [4.77,1.98],
     [0,0],
   ] },
-  // Helix: the gates trace a rising corkscrew — x = 10.5 sin(1.75 rotations)
-  // while the envelope climbs steadily from -9 to +9 — so the stick sweeps a
-  // gentle climb through the lower lane into the upper lane, rotating ~1.75
-  // times. Unlike Zenith's alternating-radii coil and Vortex's collapse, the
-  // radius is constant and the envelope rises monotonically; like Hourglass and
-  // Trefoil it starts and ends dead centre, but the rise keeps the lane read
-  // as a helix rather than a coil, a figure-eight or a cloverleaf. 24 gates
-  // (1 start + 22 envelope + 1 finish) at a 94 m spacing with the field's
-  // fastest cruise speed.
+  // Helix: the gates trace a rising corkscrew — x = 10.5 sin(~1.75 rotations
+  // of t) while the envelope climbs steadily from about -8 to +8 — so the
+  // stick sweeps a gentle climb through the lower lane into the upper lane,
+  // rotating through ~1.6 turns across the gates. Unlike Zenith's
+  // alternating-radii coil and Vortex's collapse, the radius is constant and
+  // the envelope rises monotonically; like Hourglass and Trefoil it starts
+  // and ends dead centre, but the rise keeps the lane read as a helix rather
+  // than a coil, a figure-eight or a cloverleaf. 24 gates (1 start + 22
+  // envelope + 1 finish) at a 94 m spacing with the field's fastest cruise
+  // speed.
   { name: 'Helix', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
     [0,0],
     [4.83,-8.22], [8.58,-7.43], [10.40,-6.65], [9.89,-5.87], [7.17,-5.09], [2.83,-4.30],
