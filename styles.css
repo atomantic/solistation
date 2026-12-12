@@ -730,12 +730,25 @@ body.racing #titleScreen { display:none; }
 .race-menu h2 { margin:0; text-transform:uppercase; font:italic 950 clamp(32px,5vw,84px)/1 system-ui,sans-serif; letter-spacing:-.05em; }
 #summary { margin-bottom:10px; text-wrap:pretty; font:500 16px/1.5 system-ui,sans-serif; }
 #summary b { display:block; color:#99ffea; margin-bottom:4px; }
+#summary div { color:#ffc197; font:600 13px/1.5 monospace; }
+.flight [data-medal="Gold"] { --metal:#ffda73; }
+.flight [data-medal="Silver"] { --metal:#d1edff; }
+.flight [data-medal="Bronze"] { --metal:#ffad82; }
+#targets { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+#targets div {
+  background:#141232e6; border-bottom:3px solid var(--metal); color:var(--metal);
+  text-align:center; padding:9px 0; font:bold 12px monospace; letter-spacing:.08em; text-transform:uppercase;
+}
+#targets b { display:block; font:italic 900 22px/1.2 system-ui,sans-serif; letter-spacing:0; text-transform:none; }
+#targets .active { background:var(--metal); color:#19132d; }
+#targets .active::before { content:'★ '; }
+#medalNote { margin:8px 0; font:600 15px/1.4 system-ui,sans-serif; }
 #courses { display:grid; gap:10px; }
 #courses[hidden] { display:none; }
 #courses button { justify-content:space-between; padding-inline:16px; gap:6px; }
 #courses button::after { display:none; }
 #courses .accent span { color:#48213d; }
-#courses span { font-size:11px; letter-spacing:.04em; }
+#courses span { font-size:11px; letter-spacing:.04em; text-align:right; }
 .flight-actions { display:flex; justify-content:space-between; margin:8px 0 auto; }
 .flight .back { font:600 15px system-ui,sans-serif; text-align:left; padding:8px 0; }
 .telemetry { position:absolute; inset:0; pointer-events:none; text-shadow:0 2px 8px #100929; background:linear-gradient(#0b102bcc,transparent 22%,transparent 76%,#100928a1); }
@@ -743,6 +756,10 @@ body.racing #titleScreen { display:none; }
 .telemetry strong { display:block; font:italic 900 clamp(22px,3vw,46px)/1.2 system-ui,sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.045em; }
 .timing, .gate-count, #hold, .engine, #burn { position:absolute; top:5%; }
 .timing, .engine { left:5%; }
+#medalPace {
+  display:inline-block; margin-top:4px; padding:4px 8px; background:#141232e6;
+  color:var(--metal,#fff9eb); border-left:3px solid; letter-spacing:.06em; text-transform:uppercase;
+}
 .gate-count { right:calc(5% + 68px); text-align:right; }
 .engine, #burn { top:auto; bottom:6%; }
 .engine strong { display:inline; }
@@ -793,5 +810,8 @@ body.racing #titleScreen { display:none; }
   .race-menu .launch { height:38px; font-size:14px; }
   .race-menu .title-kicker { display:none; }
   .race-menu #summary { font-size:14px; margin:0; }
+  #targets div { padding:4px 0; }
+  #targets b { display:inline; margin-left:4px; font-size:16px; }
+  #medalNote { margin:4px 0; font-size:14px; }
   #courses { gap:6px; }
 }

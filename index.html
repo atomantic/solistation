@@ -352,8 +352,16 @@
 
     <section class="flight" id="flight" hidden aria-label="Sky Run">
       <div class="telemetry" hidden>
-        <div class="timing"><small id="route"></small><strong id="clock"></strong></div>
-        <div class="gate-count"><small>GATES</small><strong id="gates"></strong></div>
+        <div class="timing">
+          <small id="route"></small>
+          <strong id="clock"></strong>
+          <small id="medalPace"></small>
+        </div>
+        <div class="gate-count">
+          <small>CLEARED</small>
+          <strong id="gates"></strong>
+          <small id="nextGate"></small>
+        </div>
         <button id="hold" type="button" aria-label="Pause flight">Ⅱ</button>
         <div class="engine">
           <strong id="velocity"></strong> <small>M/S</small>
@@ -368,6 +376,10 @@
         <div class="title-kicker"><i></i> KITE &nbsp; / &nbsp; TIME TRIAL</div>
         <h2 id="raceTitle">Sky Run</h2>
         <div id="summary"></div>
+        <div id="medalReport" hidden>
+          <div id="targets" role="group" aria-label="Medal time limits"></div>
+          <div id="medalNote"></div>
+        </div>
         <div id="courses"></div>
         <button class="launch accent" id="resumeRun" type="button">Resume</button>
         <button class="launch" id="retry" type="button">Fly again</button>
