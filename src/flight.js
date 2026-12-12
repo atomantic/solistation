@@ -25,6 +25,21 @@ export const COURSES = [
     [-19,5], [0,-6], [20,-9], [9,6], [-10,9], [-21,-4], [0,0], [21,8],
     [7,-9], [-13,-6], [-2,10], [16,2], [1,-10], [-18,1], [0,8],
   ] },
+  { name: 'Ember Drift', speed: 68, radius: 8, spacing: 96, medals: targets(22.5, 28.5, 33.5), points: [
+    [0,0], [11,0], [-12,3], [2,-8], [16,-2], [9,9], [-11,-6], [2,-12],
+    [-2,3], [15,-7], [19,5], [-4,9], [0,-9], [-9,2], [8,0], [14,-4],
+    [-5,-7], [11,7], [-6,5], [1,-8], [12,10], [-6,-3],
+  ] },
+];
+
+// One palette per course, in the same order: what the washed-out base sky is
+// tinted into, and the canyon fog colour. A course with no entry degrades to
+// the first course's look, so a mismatch is a bug the test suite checks.
+export const COURSE_LOOK = [
+  { tint: null, fog: 0xffab99 },
+  { tint: 'hue-rotate(-115deg) brightness(.8)', fog: 0x859de6 },
+  { tint: 'hue-rotate(-42deg) saturate(1.6)', fog: 0xf782cb },
+  { tint: 'hue-rotate(-14deg) saturate(2.1) brightness(.96)', fog: 0xff7043 },
 ];
 
 export const SAMPLE_RATE = 15;

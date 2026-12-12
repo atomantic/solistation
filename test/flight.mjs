@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { COURSES, Flight, flightMedal, formatTime, SAMPLE_RATE } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, Flight, flightMedal, formatTime, SAMPLE_RATE } from '../src/flight.js';
+
+assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 
 const dt = 1 / 120;
 function fly(index, boostGates) {

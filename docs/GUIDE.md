@@ -69,7 +69,8 @@ priority. Select the same pin again to clear it.
 ## Sky Run
 
 Choose **Sky Run** on the title screen. Start with First Light, then try
-Rift Valley and Terminal Velocity. All three courses are available immediately.
+Rift Valley, Terminal Velocity and Ember Drift. All four courses are available
+immediately.
 The race leaves your expedition and its save untouched.
 
 | Action | Keyboard | Touch or mouse | Gamepad |
@@ -97,6 +98,7 @@ For Gold, hold boost through the turns and clear every gate.
 | First Light | 25s | 32s | 42s |
 | Rift Valley | 26s | 32s | 42s |
 | Terminal Velocity | 25s | 31s | 41s |
+| Ember Drift | 22.5s | 28.5s | 33.5s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see
