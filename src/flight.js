@@ -101,6 +101,19 @@ export const COURSES = [
     [10,-1], [19,2], [7,-3],
     [-4,-2], [-15,-1], [-5,1], [8,-2], [0,0],
   ] },
+  // Vortex: a tightening spiral — gates rotate on a near-golden step while the
+  // envelope shrinks from a 14.5 m arc to a 3.0 m pinch, so the stick traces a
+  // tightening circle that ends dead centre. Unlike Zenith's alternating-radii
+  // coil, the radius shrinks monotonically, and unlike Meridian's wide crescent
+  // the whole path collapses toward the finish. 22 gates at a 104 m spacing
+  // with a near-fastest cruise speed.
+  { name: 'Vortex', speed: 74, radius: 8, spacing: 104, medals: targets(22.5, 28.5, 33), points: [
+    [0,0],
+    [13.9,-4], [-2.2,-13.7], [-13.3,0.5], [-1.1,12.7], [11.9,2.5],
+    [3.7,-11], [-9.9,-4.7], [-5.6,8.8], [7.6,6.3], [6.7,-6.4],
+    [-5.2,-7], [-7.1,4.1], [3,7], [6.7,-1.9], [-1,-6.3],
+    [-5.9,0.2], [-0.4,5.3], [4.6,1], [1.3,-3.9], [-3.2,-1.5], [-1.6,2.5],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -131,6 +144,9 @@ export const COURSE_LOOK = [
   // A verdant highland dawn: a fresh green sky distinct from the teal dawn,
   // amber golden hour and the crimson dusk.
   { tint: 'hue-rotate(96deg) saturate(1.35) brightness(1.04)', fog: 0x3a7d5a, canyon: { rock: 0x2f4a33, cap: 0x5c9a62, dark: 0x16241a, light: 0xd8f5c0, crystal: 0xc8ffd8, water: 0x243a2a, streak: 0xd8f5c0 } },
+  // An abyssal nightfall: a dark indigo-dusk sky and a dark glass-rock canyon
+  // distinct from the silver-blue polar dawn and every warm tint.
+  { tint: 'hue-rotate(-40deg) saturate(.75) brightness(.66)', fog: 0x141a30, canyon: { rock: 0x1e1b3a, cap: 0x2e2450, dark: 0x0e0a1c, light: 0x7ee0d8, crystal: 0x8cffe8, water: 0x141226, streak: 0xc9b8ff } },
 ];
 
 export const SAMPLE_RATE = 15;
