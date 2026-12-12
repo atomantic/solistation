@@ -128,6 +128,22 @@ export const COURSES = [
     [1.34,7.84], [-6.53,-5.06], [8.54,-0.7], [-6.03,6.52], [0.05,-9.19],
     [6.38,7.04],
   ] },
+  // Compass: the gates step 90° through the cardinal points at a fixed 12.5 m
+  // radius, so the stick traces a perfect diamond — right lobe, up lobe, left
+  // lobe, down lobe, then back — instead of a spiral, ridge or switch-back.
+  // Every gate is a full 90° flick away from the last, and the course ends dead
+  // centre. 24 gates (1 start + 22 cardinal + 1 finish) at a 94 m spacing with
+  // the field's fastest cruise speed.
+  { name: 'Compass', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+    [0,0],
+    [12.5,0], [0,12.5], [-12.5,0], [0,-12.5],
+    [12.5,0], [0,12.5], [-12.5,0], [0,-12.5],
+    [12.5,0], [0,12.5], [-12.5,0], [0,-12.5],
+    [12.5,0], [0,12.5], [-12.5,0], [0,-12.5],
+    [12.5,0], [0,12.5], [-12.5,0], [0,-12.5],
+    [12.5,0], [0,12.5],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -165,6 +181,11 @@ export const COURSE_LOOK = [
   // violet canyon and gold lamplight, distinct from the golden amber of Zenith
   // and the peachy base of First Light.
   { tint: 'hue-rotate(12deg) saturate(1.4) brightness(1.2)', fog: 0xf0d8c2, canyon: { rock: 0x35264d, cap: 0x6e4f86, dark: 0x150c22, light: 0xffd98c, crystal: 0xffe9b0, water: 0x20152f, streak: 0xffe9b0 } },
+  // A pale surveyor's dawn: a washed-out misty sky over a cold slate-grey
+  // canyon, deliberately softer and desaturated than every other look —
+  // distinct from Duskline's slate dusk (dark and contrasty) and the polar
+  // dawn's saturation.
+  { tint: 'saturate(.55) brightness(1.1) contrast(.9)', fog: 0xb9c9c4, canyon: { rock: 0x3d444c, cap: 0x6d7680, dark: 0x191d24, light: 0xd6dbd4, crystal: 0x8fe0ff, water: 0x1d242b, streak: 0xe9eae0 } },
 ];
 
 export const SAMPLE_RATE = 15;
