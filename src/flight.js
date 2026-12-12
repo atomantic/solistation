@@ -160,6 +160,29 @@ export const COURSES = [
     [-2.84,-2.79], [3.31,-0.05], [-2.00,2.09],
     [0,0],
   ] },
+  // Infinity: the gates trace a figure-eight — a smooth x = sin t, y = sin 2t
+  // loop that crosses the centre between the two lobes — so the stick sweeps
+  // through two mirrored diamonds per loop: up-over the right lobe, back
+  // through the crossing, then up-over the left lobe. Unlike Meridian's
+  // smooth crescent, the spirals' monotonic envelopes and Compass's cardinal
+  // 90° flicks, the stick crosses itself and sweeps back through the centre
+  // twice, so the two loops read as mirrored characters rather than one
+  // continuous arc — distinct from every other course's signature. 25 gates
+  // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
+  // fastest cruise speed.
+  { name: 'Infinity', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+    [0,0],
+    [3.88,4.25], [7.5,7.36], [10.61,8.5], [12.99,7.36],
+    [14.49,4.25], [15,0],
+    [14.49,-4.25], [12.99,-7.36], [10.61,-8.5], [7.5,-7.36],
+    [3.88,-4.25],
+    [0,0],
+    [-3.88,4.25], [-7.5,7.36], [-10.61,8.5], [-12.99,7.36],
+    [-14.49,4.25], [-15,0],
+    [-14.49,-4.25], [-12.99,-7.36], [-10.61,-8.5], [-7.5,-7.36],
+    [-3.88,-4.25],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -207,6 +230,11 @@ export const COURSE_LOOK = [
   // sepia and desaturated rather than saturated amber, jade or violet, and
   // distinct from Compass's silver-slate surveyor's dawn.
   { tint: 'saturate(.6) sepia(.28) brightness(1.02)', fog: 0x8a6a4a, canyon: { rock: 0x3d2c22, cap: 0x6a4a36, dark: 0x1a120c, light: 0xe8d0a8, crystal: 0xffc858, water: 0x241a12, streak: 0xf0dfb8 } },
+  // A double-star mint: a bright saturated teal-mint sky over a cold glass-
+  // teal canyon, the double-sun look of a figure-eight — deliberately vivid
+  // and crystalline rather than Meridian's muted jade dawn, Lowline's verdant
+  // highlands or Vortex's abyssal nightfall.
+  { tint: 'hue-rotate(132deg) saturate(1.6) brightness(1.04)', fog: 0x1d4a44, canyon: { rock: 0x22333a, cap: 0x4a7a68, dark: 0x101a20, light: 0xa8f0d8, crystal: 0xfff3b0, water: 0x18242c, streak: 0xd9f5e8 } },
 ];
 
 export const SAMPLE_RATE = 15;
