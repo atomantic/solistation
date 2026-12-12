@@ -238,6 +238,23 @@ export const COURSES = [
     [10.5,6.55], [-10.5,7.36], [10.5,8.18], [-10.5,9],
     [0,0],
   ] },
+  // Weave: the gates trace a crossing weave — the lane swings out to the
+  // upper-right lobe, dips to the lower centre, rises to the far-left lobe,
+  // then crosses the centre mid-course, peaks at the top centre and sweeps the
+  // lower-left bottom back to the centre finish. Unlike Compass's 90° cardinal
+  // diamond and Infinity's two-lobe figure-eight, the path visits the centre
+  // mid-course; unlike Zenith's alternating-radii coil, the lobes are
+  // asymmetric — a right lobe and a left lobe at different heights. 25 gates
+  // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
+  // fastest cruise speed.
+  { name: 'Weave', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+    [0,0],
+    [6.5,5.66], [11.26,8], [13,5.66], [11.26,0], [6.5,-5.66], [0,-8],
+    [-6.5,-5.66], [-11.26,0], [-13,5.66], [-11.26,8], [-6.5,5.66], [0,0],
+    [6.5,-5.66], [11.26,-8], [13,-5.66], [11.26,0], [6.5,5.66], [0,8],
+    [-6.5,5.66], [-11.26,0], [-13,-5.66], [-11.26,-8], [-6.5,-5.66],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -304,6 +321,11 @@ export const COURSE_LOOK = [
   // cyan glass — the thin air of the night climb, deliberately dark and
   // cool rather than the pale surveyor's dawn or the abyssal nightfall.
   { tint: 'hue-rotate(-72deg) saturate(.9) brightness(.62)', fog: 0x1a2436, canyon: { rock: 0x1f2a44, cap: 0x3d4f6e, dark: 0x0f1420, light: 0x9fc4e0, crystal: 0x8ef4ff, water: 0x1a2438, streak: 0xa8c8e8 } },
+  // An emerald tide: a saturated deep-green sky over a glass-teal canyon — the
+  // emerald-water colour of the weave — deliberately verdant and lustrous
+  // rather than Meridian's muted jade dawn, Infinity's bright double-star mint
+  // or Lowline's soft highland green.
+  { tint: 'hue-rotate(158deg) saturate(1.35) brightness(1.04)', fog: 0x173c34, canyon: { rock: 0x24382e, cap: 0x3f7550, dark: 0x0c1f18, light: 0xa8e0b8, crystal: 0xd9ffe8, water: 0x182e24, streak: 0xc8f0b8 } },
 ];
 
 export const SAMPLE_RATE = 15;
