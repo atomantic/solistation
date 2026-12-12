@@ -3,7 +3,7 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, Flight, flightMedal, formatTime, SAMPLE_RATE } from './flight.js';
+import { COURSES, COURSE_LOOK, Flight, flightMedal, formatTime, SAMPLE_RATE } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp } from './util.js';
 
@@ -225,7 +225,8 @@ export class SkyRun {
     if (this.tint === index) return;
     this.tint = index;
     if (this.scene.background !== this.sky) this.scene.background.dispose();
-    if (!index) {
+    const filter = COURSE_LOOK[index]?.tint;
+    if (!index || !filter) {
       this.scene.background = this.sky;
       return;
     }
@@ -234,7 +235,7 @@ export class SkyRun {
     copy.width = image.width;
     copy.height = image.height;
     const ctx = copy.getContext('2d');
-    ctx.filter = index === 1 ? 'hue-rotate(-115deg) brightness(.8)' : 'hue-rotate(-42deg) saturate(1.6)';
+    ctx.filter = filter;
     ctx.drawImage(image, 0, 0);
     this.scene.background = new THREE.CanvasTexture(copy);
     this.scene.background.colorSpace = THREE.SRGBColorSpace;
@@ -244,7 +245,8 @@ export class SkyRun {
     this.track ??= new Raceway(this.scene);
     this.track.root.visible = true;
     this.tintSky(index);
-    this.scene.fog = new THREE.Fog([0xffab99, 0x859de6, 0xf782cb][index], 52, 362);
+    const look = COURSE_LOOK[index];
+    this.scene.fog = new THREE.Fog(look?.fog ?? 0xffab99, 52, 362);
     this.run = new Flight(index);
     this.index = index;
     this.countdown = 2.4;

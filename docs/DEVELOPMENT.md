@@ -31,7 +31,7 @@ Test runs are muted. Add `--audio` to hear one, for example
 `node test/speedrun.mjs --headed --audio`.
 
 
-`npm test` checks perfect runs, boost, ghost samples and penalties on all three Sky Run courses, then plays the campaign end to end with real movement and collisions:
+`npm test` checks perfect runs, boost, ghost samples and penalties on all four Sky Run courses, then plays the campaign end to end with real movement and collisions:
 every zone on the surface and on both decks of the *Shearwater*, every
 interactable, the rover, the flight to orbit and docking, the spacewalk (hull
 collision, tether and all five sensor nodes) and the campaign finale. It needs
