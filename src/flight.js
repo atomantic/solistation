@@ -183,6 +183,27 @@ export const COURSES = [
     [-3.88,-4.25],
     [0,0],
   ] },
+  // Trefoil: the gates trace a three-lobed cloverleaf — r = cos 3t through the
+  // lower-left, upper-left and right petals — so the stick sweeps three
+  // distinct out-and-back pikes: out over one lobe, back through the centre,
+  // out over the next and back, then out over the last and back. Unlike
+  // Hourglass's pinched-ends squeeze and Infinity's two mirrored diamond lobes,
+  // the stick crosses the centre three times and visits three lobes, each
+  // swept at a different angle — a three-pronged spear rather than a crescent,
+  // a spiral or a switch-back. 25 gates (1 start + 23 envelope + 1 finish) at a
+  // 94 m spacing with the field's fastest cruise speed.
+  { name: 'Trefoil', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+    [0,0],
+    [-4.1,-3.14], [-6.75,-6.75], [-7.59,-9.89], [-6.75,-11.69], [-4.77,-11.52],
+    [-2.47,-9.22], [-0.67,-5.12],
+    [0,0],
+    [-0.67,5.12], [-2.47,9.22], [-4.77,11.52], [-6.75,11.69], [-7.59,9.89],
+    [-6.75,6.75], [-4.1,3.14],
+    [0,0],
+    [4.77,-1.98], [9.22,-2.47], [12.37,-1.63], [13.5,0], [12.37,1.63],
+    [9.22,2.47], [4.77,1.98],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -235,6 +256,11 @@ export const COURSE_LOOK = [
   // and crystalline rather than Meridian's muted jade dawn, Lowline's verdant
   // highlands or Vortex's abyssal nightfall.
   { tint: 'hue-rotate(132deg) saturate(1.6) brightness(1.04)', fog: 0x1d4a44, canyon: { rock: 0x22333a, cap: 0x4a7a68, dark: 0x101a20, light: 0xa8f0d8, crystal: 0xfff3b0, water: 0x18242c, streak: 0xd9f5e8 } },
+  // A Triple-bloom asterism: a dusty magenta bloom over a plum-glass
+  // canyon, the three-pronged stars of a trefoil — deliberately vivid but
+  // desaturated rather than Aurora's saturated crimson, Starfall's muted violet
+  // or Zenith's golden amber.
+  { tint: 'hue-rotate(-52deg) saturate(1.35) brightness(1.06)', fog: 0x4a2c5c, canyon: { rock: 0x3d2a4a, cap: 0x8a5a8a, dark: 0x18101f, light: 0xffc4e3, crystal: 0xb0a0ff, water: 0x2a1c38, streak: 0xf5dceb } },
 ];
 
 export const SAMPLE_RATE = 15;
