@@ -271,6 +271,21 @@ export const COURSES = [
     [-6.54,2.12], [-2.93,-0.95], [-4.04,-5.56], [0,-3.08],
     [0,0],
   ] },
+  // Nadir: a descending funnel — the lane drops steadily from about +8.5 to
+  // -8.5 while the lateral envelope collapses from the full sides at the top
+  // to a narrow pinch at the bottom — like plunging down a funnel, neither a
+  // spiral, a staircase nor a ridge: the lane falls unrotated and the sweep
+  // narrows as it falls, distinct from Stairway's climb and from Vortex's
+  // rotating tightening spiral. 22 gates (1 start + 20 envelope + 1 finish)
+  // at a 94 m spacing with the field's fastest cruise speed.
+  { name: 'Nadir', speed: 76, radius: 8, spacing: 94, medals: targets(19, 25.5, 29.5), points: [
+    [0,0],
+    [10.5,8.5], [10.09,7.61], [-9.67,6.71], [-9.26,5.82], [-8.84,4.92],
+    [8.43,4.03], [8.01,3.13], [-7.6,2.24], [-7.18,1.34], [-6.77,0.45],
+    [6.36,-0.45], [5.94,-1.34], [5.53,-2.24], [-5.11,-3.13], [-4.7,-4.03],
+    [4.28,-4.92], [3.87,-5.82], [3.45,-6.71], [-3.04,-7.61], [-2.63,-8.5],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -347,6 +362,11 @@ export const COURSE_LOOK = [
   // more saturated than Lowline's pale verdant highlands, Meridian's jade
   // dawn and Weave's luminous emerald tide.
   { tint: 'hue-rotate(115deg) saturate(1.5) brightness(.78)', fog: 0x123326, canyon: { rock: 0x1c3527, cap: 0x3d6b4a, dark: 0x0b1a12, light: 0xd9f0c8, crystal: 0xffd071, water: 0x16281d, streak: 0xffe8b0 } },
+  // A plunging emerald dusk: a saturated teal-green sky over a steel-blue
+  // canyon — the plunging-into-depths look of a funnel — deliberately
+  // saturated and teal-tinted rather than Stairway's midnight slate, Vortex's
+  // abyssal nightfall or Weave's brighter emerald tide.
+  { tint: 'hue-rotate(-100deg) saturate(1.45) brightness(1.0)', fog: 0x182748, canyon: { rock: 0x2b3f66, cap: 0x5e7fa8, dark: 0x131c30, light: 0xc4dcf5, crystal: 0xa8f2ff, water: 0x1f2c4a, streak: 0xd6e6ff } },
 ];
 
 export const SAMPLE_RATE = 15;
