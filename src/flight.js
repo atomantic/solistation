@@ -70,6 +70,24 @@ export const COURSES = [
     [14,-5], [21,-9], [6,-11], [0,-5],
     [-6,2], [0,6], [7,5], [0,1],
   ] },
+  // Highline: a vertical ridge — gates climb and dip across a narrow
+  // horizontal envelope, so the stick works mostly in Y. 25 gates at a tied-densest
+  // spacing with the field's fastest cruise speed.
+  { name: 'Highline', speed: 76, radius: 8, spacing: 92, medals: targets(22, 28.5, 34), points: [
+    [0,0],
+    [2,-5], [5,-6],
+    [-1,-3], [1,-6],
+    [-6,-2], [-4,2],
+    [2,4], [7,3],
+    [6,-1], [-1,-2],
+    [-5,0], [-2,5],
+    [5,8], [10,7],
+    [2,3], [-5,4],
+    [-1,-1], [6,-4],
+    [4,3], [-3,6],
+    [3,9], [-2,7],
+    [-1,3], [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -95,6 +113,8 @@ export const COURSE_LOOK = [
   { tint: 'hue-rotate(38deg) saturate(1.5) brightness(1.12)', fog: 0xd08a4a, canyon: { rock: 0x6b4a26, cap: 0xd09a4a, dark: 0x2c1e10, light: 0xffdca0, crystal: 0xfff3b0, water: 0x583f1e, streak: 0xffdca0 } },
   // A deep crimson dusk: distinct from every other course's sky and canyon.
   { tint: 'hue-rotate(-30deg) saturate(1.9) brightness(.88)', fog: 0x5e1f2c, canyon: { rock: 0x5a2634, cap: 0xd15f5a, dark: 0x26111a, light: 0xffc2a8, crystal: 0xffd0b0, water: 0x4a1e28, streak: 0xffc2a8 } },
+  // A cool silver-blue polar dawn: distinct from every warm/saturated look.
+  { tint: 'hue-rotate(-105deg) saturate(1.25) brightness(1.08)', fog: 0x6f7fae, canyon: { rock: 0x2e3a5c, cap: 0x7f8fc4, dark: 0x171f33, light: 0xbfd0ff, crystal: 0xa8ffe8, water: 0x26304e, streak: 0xcdd8ff } },
 ];
 
 export const SAMPLE_RATE = 15;
