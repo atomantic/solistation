@@ -255,6 +255,22 @@ export const COURSES = [
     [-6.5,5.66], [-11.26,0], [-13,-5.66], [-11.26,-8], [-6.5,-5.66],
     [0,0],
   ] },
+  // Nova: the gates trace a five-pointed star outline — five apices on a
+  // 72-degree step with a valley midway between each — then sweep a second,
+  // smaller star rotated a half-step inside the first, and finish dead centre.
+  // The path points at five directions like a starburst rather than the three
+  // lobes of Trefoil, the four cardinals of Compass or the two-lobed figure
+  // of Infinity: a genuine five-pointed asterism, neither spiral nor ridge nor
+  // lattice. 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing
+  // with the field's fastest cruise speed.
+  { name: 'Nova', speed: 76, radius: 8, spacing: 94, medals: targets(19.5, 26.5, 30), points: [
+    [0,0],
+    [0,-12.5], [3.29,-4.53], [11.89,-3.86], [5.33,1.73], [7.35,10.11], [0,5.6],
+    [-7.35,10.11], [-5.33,1.73], [-11.89,-3.86], [-3.29,-4.53],
+    [4.04,-5.56], [2.93,-0.95], [6.54,2.12], [1.81,2.49], [0,6.88], [-1.81,2.49],
+    [-6.54,2.12], [-2.93,-0.95], [-4.04,-5.56], [0,-3.08],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -326,6 +342,11 @@ export const COURSE_LOOK = [
   // rather than Meridian's muted jade dawn, Infinity's bright double-star mint
   // or Lowline's soft highland green.
   { tint: 'hue-rotate(158deg) saturate(1.35) brightness(1.04)', fog: 0x173c34, canyon: { rock: 0x24382e, cap: 0x3f7550, dark: 0x0c1f18, light: 0xa8e0b8, crystal: 0xd9ffe8, water: 0x182e24, streak: 0xc8f0b8 } },
+  // A deep emerald dusk: a saturated, dimmed green sky over a dark glass-
+  // green canyon with warm amber starlight crystals — deliberately darker and
+  // more saturated than Lowline's pale verdant highlands, Meridian's jade
+  // dawn and Weave's luminous emerald tide.
+  { tint: 'hue-rotate(115deg) saturate(1.5) brightness(.78)', fog: 0x123326, canyon: { rock: 0x1c3527, cap: 0x3d6b4a, dark: 0x0b1a12, light: 0xd9f0c8, crystal: 0xffd071, water: 0x16281d, streak: 0xffe8b0 } },
 ];
 
 export const SAMPLE_RATE = 15;
