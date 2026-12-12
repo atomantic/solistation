@@ -49,6 +49,15 @@ export const COURSES = [
     [0,0], [16,2], [22,9], [15,15], [3,14], [-10,14], [-20,12], [-23,3], [-14,-5], [-3,-9],
     [9,-8], [17,-3], [16,5], [8,11], [-4,14], [-15,10], [-19,0], [-12,-10], [0,-13], [10,-8],
   ] },
+  // A tight coil: gates spiral around the lane on a near-golden rotation at
+  // alternating radii, so the stick flicks are short and frequent rather than
+  // one smooth arc. 27 gates at a dense spacing with the field's fastest cruise.
+  { name: 'Zenith', speed: 74, radius: 8, spacing: 92, medals: targets(23.5, 31.5, 36.5), points: [
+    [0,0], [4.4,0.8], [3.5,4.9], [-2.5,7.3], [-9.9,4.3], [-12.5,-3.9], [-1.8,-3.5], [2.7,-5.2],
+    [8.4,-2.5], [9.8,4.4], [3.4,10.9], [-2.4,3.2], [-6.6,1.1], [-7.2,-4.4], [-1.4,-9.4], [8.5,-8.7],
+    [4.5,-0.2], [4.8,4], [-0.2,7.6], [-8.2,6.3], [-13.2,-1], [-2.8,-3], [1,-5.6], [7.4,-4.2],
+    [10.8,2.1], [6.6,9.8], [-1.3,3.7],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -65,6 +74,9 @@ export const COURSE_LOOK = [
   // A cold teal dawn: the sky shifts from the base violet-peach into a jade
   // lit-through-fog look, distinct from every other course.
   { tint: 'hue-rotate(138deg) saturate(1.18) brightness(1.02)', fog: 0x1d5c63 },
+  // A golden-hour look: the sky shifts from the base violet-peach into warm
+  // amber with a lit-through-haze fog, distinct from every other course.
+  { tint: 'hue-rotate(38deg) saturate(1.5) brightness(1.12)', fog: 0xd08a4a },
 ];
 
 export const SAMPLE_RATE = 15;

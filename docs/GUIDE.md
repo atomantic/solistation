@@ -69,7 +69,7 @@ priority. Select the same pin again to clear it.
 ## Sky Run
 
 Choose **Sky Run** on the title screen. Start with First Light, then try
-Rift Valley, Terminal Velocity, Ember Drift, Starfall, Duskline and Meridian. All seven courses are available
+Rift Valley, Terminal Velocity, Ember Drift, Starfall, Duskline, Meridian and Zenith. All eight courses are available
 immediately.
 The race leaves your expedition and its save untouched.
 
@@ -102,6 +102,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Starfall | 22.5s | 30.5s | 35.5s |
 | Duskline | 19.5s | 25.5s | 29.5s |
 | Meridian | 19.5s | 25.5s | 29s |
+| Zenith | 23.5s | 31.5s | 36.5s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see
