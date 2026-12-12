@@ -114,6 +114,20 @@ export const COURSES = [
     [-5.2,-7], [-7.1,4.1], [3,7], [6.7,-1.9], [-1,-6.3],
     [-5.9,0.2], [-0.4,5.3], [4.6,1], [1.3,-3.9], [-3.2,-1.5], [-1.6,2.5],
   ] },
+  // Corona: a widening spiral — gates rotate on a near-golden step while the
+  // envelope grows from a 3.0 m pinch to a 9.5 m bloom, so the stick traces
+  // an opening circle that ends wide. The mirror image of Vortex: the radius
+  // grows monotonically rather than collapsing, so the fight is about holding
+  // a smooth arc outward instead of coiling inward. 22 gates at a 104 m spacing
+  // with a near-fastest cruise speed.
+  { name: 'Corona', speed: 74, radius: 8, spacing: 104, medals: targets(22.5, 28.5, 33), points: [
+    [0,0],
+    [-3.31,0.14], [2.56,-2.55], [-0.18,3.92], [-2.72,-3.25], [4.51,0.61],
+    [-3.99,2.77], [1.13,-5.04], [2.72,4.75], [-5.51,-1.76], [5.53,-2.56],
+    [-2.47,5.91], [-2.27,-6.32], [6.22,3.27], [-7.09,1.87], [4.14,-6.43],
+    [1.34,7.84], [-6.53,-5.06], [8.54,-0.7], [-6.03,6.52], [0.05,-9.19],
+    [6.38,7.04],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -147,6 +161,10 @@ export const COURSE_LOOK = [
   // An abyssal nightfall: a dark indigo-dusk sky and a dark glass-rock canyon
   // distinct from the silver-blue polar dawn and every warm tint.
   { tint: 'hue-rotate(-40deg) saturate(.75) brightness(.66)', fog: 0x141a30, canyon: { rock: 0x1e1b3a, cap: 0x2e2450, dark: 0x0e0a1c, light: 0x7ee0d8, crystal: 0x8cffe8, water: 0x141226, streak: 0xc9b8ff } },
+  // A radiant rose-gold sunrise: a brightened warm sky with a near-black
+  // violet canyon and gold lamplight, distinct from the golden amber of Zenith
+  // and the peachy base of First Light.
+  { tint: 'hue-rotate(12deg) saturate(1.4) brightness(1.2)', fog: 0xf0d8c2, canyon: { rock: 0x35264d, cap: 0x6e4f86, dark: 0x150c22, light: 0xffd98c, crystal: 0xffe9b0, water: 0x20152f, streak: 0xffe9b0 } },
 ];
 
 export const SAMPLE_RATE = 15;
