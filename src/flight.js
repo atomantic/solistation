@@ -204,6 +204,23 @@ export const COURSES = [
     [9.22,2.47], [4.77,1.98],
     [0,0],
   ] },
+  // Helix: the gates trace a rising corkscrew — x = 10.5 sin(1.75 rotations)
+  // while the envelope climbs steadily from -9 to +9 — so the stick sweeps a
+  // gentle climb through the lower lane into the upper lane, rotating ~1.75
+  // times. Unlike Zenith's alternating-radii coil and Vortex's collapse, the
+  // radius is constant and the envelope rises monotonically; like Hourglass and
+  // Trefoil it starts and ends dead centre, but the rise keeps the lane read
+  // as a helix rather than a coil, a figure-eight or a cloverleaf. 24 gates
+  // (1 start + 22 envelope + 1 finish) at a 94 m spacing with the field's
+  // fastest cruise speed.
+  { name: 'Helix', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+    [0,0],
+    [4.83,-8.22], [8.58,-7.43], [10.40,-6.65], [9.89,-5.87], [7.17,-5.09], [2.83,-4.30],
+    [-2.14,-3.52], [-6.63,-2.74], [-9.63,-1.96], [-10.48,-1.17], [-8.97,-0.39], [-5.46,0.39],
+    [-0.72,1.17], [4.18,1.96], [8.14,2.74], [10.28,3.52], [10.11,4.30], [7.67,5.09], [3.52,5.87],
+    [-1.43,6.65], [-6.06,7.43], [-9.32,8.22],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -261,6 +278,11 @@ export const COURSE_LOOK = [
   // desaturated rather than Aurora's saturated crimson, Starfall's muted violet
   // or Zenith's golden amber.
   { tint: 'hue-rotate(-52deg) saturate(1.35) brightness(1.06)', fog: 0x4a2c5c, canyon: { rock: 0x3d2a4a, cap: 0x8a5a8a, dark: 0x18101f, light: 0xffc4e3, crystal: 0xb0a0ff, water: 0x2a1c38, streak: 0xf5dceb } },
+  // A thin-air crest: a pale, near-white sky with a frosted slate-blue
+  // canyon — the thin, washed-out air of the upper lane — deliberately
+  // desaturated and pale rather than the rose-gold vividness of Corona or the
+  // slate dusk of Duskline.
+  { tint: 'brightness(1.42) saturate(1.06) contrast(.95)', fog: 0xe9e2d4, canyon: { rock: 0x3f4a5e, cap: 0x7d8aa0, dark: 0x242d3c, light: 0xf0ebdd, crystal: 0x9ff0ff, water: 0x2b3547, streak: 0xf6ecd6 } },
 ];
 
 export const SAMPLE_RATE = 15;
