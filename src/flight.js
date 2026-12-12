@@ -30,6 +30,11 @@ export const COURSES = [
     [-2,3], [15,-7], [19,5], [-4,9], [0,-9], [-9,2], [8,0], [14,-4],
     [-5,-7], [11,7], [-6,5], [1,-8], [12,10], [-6,-3],
   ] },
+  { name: 'Starfall', speed: 68, radius: 8, spacing: 102, medals: targets(22.5, 30.5, 35.5), points: [
+    [0,0], [11,2], [-6,8], [-13,-2], [-1,-8], [10,-4], [15,5], [3,9],
+    [-9,4], [-11,-6], [0,-9], [12,-5], [9,8], [-4,6], [-10,-2], [6,-8],
+    [14,-3], [-8,9], [2,-5], [11,2], [-5,-7], [1,4],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -40,6 +45,7 @@ export const COURSE_LOOK = [
   { tint: 'hue-rotate(-115deg) brightness(.8)', fog: 0x859de6 },
   { tint: 'hue-rotate(-42deg) saturate(1.6)', fog: 0xf782cb },
   { tint: 'hue-rotate(-14deg) saturate(2.1) brightness(.96)', fog: 0xff7043 },
+  { tint: 'hue-rotate(-75deg) saturate(1.35) brightness(.92)', fog: 0x5b4b8c },
 ];
 
 export const SAMPLE_RATE = 15;
