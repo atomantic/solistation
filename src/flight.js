@@ -144,6 +144,22 @@ export const COURSES = [
     [12.5,0], [0,12.5],
     [0,0],
   ] },
+  // Hourglass: the gates rotate on a near-golden step while the envelope
+  // pinches in the middle — a narrow ~2.9 m waist at both ends blooming into
+  // a 10.5 m middle — so the stick traces a legume/hourglass that is neither a
+  // spiral, a ridge nor a switch-back. Unlike Vortex's monotonic collapse and
+  // Corona's monotonic growth, the radius pinches at both ends, so the course
+  // starts and ends dead centre. 24 gates (1 start + 22 envelope + 1 finish)
+  // at a 94 m spacing with the field's fastest cruise speed.
+  { name: 'Hourglass', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+    [0,0],
+    [-2.88,-0.31], [2.57,-2.09], [-0.38,3.96], [-3.10,-3.72],
+    [5.82,0.49], [-5.23,4.48], [0.56,-7.90], [5.84,6.66], [-9.61,-0.57],
+    [7.57,-6.81], [-0.49,10.45], [-7.10,-7.69], [10.17,0.35], [-7.00,6.62],
+    [0.19,-8.86], [5.51,5.69], [-6.89,-0.06], [4.14,-4.11], [0.01,4.84],
+    [-2.84,-2.79], [3.31,-0.05], [-2.00,2.09],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -186,6 +202,11 @@ export const COURSE_LOOK = [
   // distinct from Duskline's slate dusk (dark and contrasty) and the polar
   // dawn's saturation.
   { tint: 'saturate(.55) brightness(1.1) contrast(.9)', fog: 0xb9c9c4, canyon: { rock: 0x3d444c, cap: 0x6d7680, dark: 0x191d24, light: 0xd6dbd4, crystal: 0x8fe0ff, water: 0x1d242b, streak: 0xe9eae0 } },
+  // A bronze stasis: a desaturated warm parchment sky over a dark umber
+  // canyon, the waiting-between-sand hours of an hourglass — deliberately
+  // sepia and desaturated rather than saturated amber, jade or violet, and
+  // distinct from Compass's silver-slate surveyor's dawn.
+  { tint: 'saturate(.6) sepia(.28) brightness(1.02)', fog: 0x8a6a4a, canyon: { rock: 0x3d2c22, cap: 0x6a4a36, dark: 0x1a120c, light: 0xe8d0a8, crystal: 0xffc858, water: 0x241a12, streak: 0xf0dfb8 } },
 ];
 
 export const SAMPLE_RATE = 15;
