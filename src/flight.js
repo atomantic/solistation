@@ -105,7 +105,7 @@ export const COURSES = [
   // envelope shrinks from a 14.5 m arc to a 3.0 m pinch, so the stick traces a
   // tightening circle that ends dead centre. Unlike Zenith's alternating-radii
   // coil, the radius shrinks monotonically, and unlike Meridian's wide crescent
-  // the whole path collapses toward the finish. 22 gates at a dense spacing
+  // the whole path collapses toward the finish. 22 gates at a 104 m spacing
   // with a near-fastest cruise speed.
   { name: 'Vortex', speed: 74, radius: 8, spacing: 104, medals: targets(22.5, 28.5, 33), points: [
     [0,0],
