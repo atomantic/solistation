@@ -28,8 +28,9 @@
 ## What it is
 
 **Sky Run** puts you straight into a race in the Kite. Chase your best
-flight through three canyon courses. Fly through the small inner rings to
-recharge your boost faster. Each missed gate adds three seconds.
+flight through three canyon courses and watch your pace against the
+[medal targets](docs/GUIDE.md#sky-run-medals). Fly through the small inner
+rings to recharge your boost faster. Each missed gate adds three seconds.
 
 **Expedition** starts at Kestrel Outpost, a small survey station on Serath. Walk the
 observation bay, hallway and round pod; greet the station's survey drones; step

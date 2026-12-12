@@ -86,6 +86,25 @@ saves its fastest adjusted time in this browser. On your next attempt the
 translucent Kite follows the flight that earned that time. It fades when
 you overlap so it cannot obscure your view.
 
+### Sky Run medals
+
+Match or beat a target on the race clock, including penalties, to earn a
+medal. A clean flight at cruising speed earns Bronze on every course.
+For Gold, hold boost through the turns and clear every gate.
+
+| Course | Gold | Silver | Bronze |
+| --- | ---: | ---: | ---: |
+| First Light | 25s | 32s | 42s |
+| Rift Valley | 26s | 32s | 42s |
+| Terminal Velocity | 25s | 31s | 41s |
+
+After the first gate, the badge below the clock shows your projected medal
+if you keep your average speed and clear every remaining gate. Pause to see
+the projected finish time and which gates you missed. At the finish, check
+how much time you need to shave off for the next medal. The course list
+shows the medal for your saved best, including flights saved before medals
+were added.
+
 ## Gamepad
 
 Any standard-mapping controller works as soon as you press a button on it, and

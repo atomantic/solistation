@@ -1,18 +1,26 @@
 import { clamp, damp } from './util.js';
 
+// Clean flights at cruise earn bronze. Silver takes some boost, and
+// even at full boost a single three-second miss costs gold.
+const targets = (gold, silver, bronze) => [
+  { name: 'Gold', limit: gold },
+  { name: 'Silver', limit: silver },
+  { name: 'Bronze', limit: bronze },
+];
+
 // Flight coordinates are metres, positive Y up and distance downrange.
 // Each course starts straight and introduces one manoeuvre at a time.
 export const COURSES = [
-  { name: 'First Light', speed: 48, radius: 12, spacing: 110, points: [
+  { name: 'First Light', speed: 48, radius: 12, spacing: 110, medals: targets(25, 32, 42), points: [
     [0,0], [9,0], [17,4], [6,8], [-9,6], [-18,0], [-14,-7], [0,-9],
     [13,-3], [18,6], [7,10], [-7,4], [-16,-3], [-9,-7], [0,0],
   ] },
-  { name: 'Rift Valley', speed: 55, radius: 10, spacing: 104, points: [
+  { name: 'Rift Valley', speed: 55, radius: 10, spacing: 104, medals: targets(26, 32, 42), points: [
     [0,0], [-12,-4], [-21,-9], [-3,-4], [13,6], [20,10], [6,1], [-13,-7],
     [-16,6], [1,10], [18,3], [5,-8], [-14,-10], [-20,4], [-2,9], [16,-1],
     [7,-10], [-10,-2], [0,8],
   ] },
-  { name: 'Terminal Velocity', speed: 64, radius: 8, spacing: 98, points: [
+  { name: 'Terminal Velocity', speed: 64, radius: 8, spacing: 98, medals: targets(25, 31, 41), points: [
     [0,0], [15,6], [3,10], [-14,0], [-18,-10], [2,-4], [19,7], [0,10],
     [-19,5], [0,-6], [20,-9], [9,6], [-10,9], [-21,-4], [0,0], [21,8],
     [7,-9], [-13,-6], [-2,10], [16,2], [1,-10], [-18,1], [0,8],
@@ -20,8 +28,15 @@ export const COURSES = [
 ];
 
 export const SAMPLE_RATE = 15;
+// Judge the same millisecond the pilot sees on the clock.
+const milliseconds = seconds => Math.round(seconds * 1000);
+export function flightMedal(course, seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  return course.medals.find(m => milliseconds(seconds) <= milliseconds(m.limit)) ?? null;
+}
+
 export const formatTime = seconds => {
-  const ms = Math.round(seconds * 1000);
+  const ms = milliseconds(seconds);
   return Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0')
     + '.' + String(ms % 1000).padStart(3, '0');
 };
@@ -33,12 +48,21 @@ export class Flight {
     this.x = this.y = this.d = this.vx = this.vy = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
+    this.missed = [];
     this.charge = 1;
     this.samples = [[0, 0, 0]];
   }
 
   get finished() { return this.next === this.gates.length; }
   get time() { return this.elapsed + this.penalty; }
+
+  // Extrapolate average flying speed after the first gate. A penalty
+  // already incurred counts once, regardless of where it happened.
+  get projectedTime() {
+    if (!this.next) return null;
+    if (this.finished) return this.time;
+    return this.elapsed * this.gates.at(-1).d / this.d + this.penalty;
+  }
 
   step(dt, x, y, boost) {
     if (this.finished) return;
@@ -63,6 +87,7 @@ export class Flight {
     this.next++;
     const error = Math.hypot(gate.x - this.x, gate.y - this.y);
     if (error > this.course.radius) {
+      this.missed.push(this.next);
       this.chain = 0;
       this.penalty += 3;
       return 'miss';

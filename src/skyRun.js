@@ -3,7 +3,7 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, Flight, formatTime, SAMPLE_RATE } from './flight.js';
+import { COURSES, Flight, flightMedal, formatTime, SAMPLE_RATE } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp } from './util.js';
 
@@ -157,6 +157,7 @@ export class SkyRun {
     if (!this.panel.hidden) {
       this.syncSound();
       $('courses').hidden = !select;
+      $('medalReport').hidden = select;
       $('resumeRun').hidden = !paused;
       $('retry').hidden = $('routes').hidden = select;
       $('retry').textContent = paused ? 'Restart' : 'Fly again';
@@ -165,24 +166,59 @@ export class SkyRun {
       if (select) {
         const input = matchMedia('(pointer: coarse)').matches ? 'Drag to steer. Hold BOOST to accelerate.'
           : 'Steer with WASD or arrows and boost with Space. On gamepad, use the left stick and A.';
-        $('summary').textContent = input + ' Hit the inner rings to refuel faster. Miss a gate and add 3 seconds.';
+        $('summary').textContent = input + ' Hit inner rings to refuel faster. Each miss adds 3 seconds to the clock.';
         COURSES.forEach((c, i) => {
           const best = this.best[i];
           const btn = $('courses').children[i];
           const label = document.createElement('span');
-          label.textContent = best ? formatTime(best.time) : c.points.length + ' GATES';
+          const medal = flightMedal(c, best?.time);
+          label.textContent = best ? (medal ? medal.name.toUpperCase() + ' · ' : '') + formatTime(best.time)
+            : c.points.length + ' GATES';
           btn.replaceChildren(c.name, label);
         });
-      } else {
-        const r = this.run;
-        const best = this.best[this.index];
-        const headline = paused ? r.course.name : this.record ? 'Personal best' : 'Best ' + formatTime(best.time);
-        $('summary').innerHTML = '<b>' + headline + ' · ' + formatTime(r.time) + '</b>'
-          + r.hits + '/' + r.next + ' gates · ' + r.perfect + ' perfect · +' + r.penalty + 's penalties';
-      }
+      } else this.showReport();
       document.activeElement.blur();
       this.focusStep(1);
     } else document.activeElement.blur();
+  }
+
+  showReport() {
+    const r = this.run;
+    const best = this.best[this.index];
+    const headline = document.createElement('b');
+    headline.textContent = r.course.name + ' · ' + formatTime(r.time);
+    if (r.finished) headline.textContent += this.record ? ' · Personal best' : ' · Best ' + formatTime(best.time);
+    $('summary').replaceChildren(headline, r.hits + '/' + r.gates.length + ' gates cleared · ' + r.perfect + ' perfect · +' + r.penalty + 's');
+    if (r.missed.length) {
+      const misses = document.createElement('div');
+      misses.textContent = (r.missed.length === 1 ? 'Missed gate ' : 'Missed gates ') + r.missed.join(', ');
+      $('summary').append(misses);
+    }
+
+    const time = r.projectedTime;
+    const medal = flightMedal(r.course, time);
+    const { medals } = r.course;
+    $('targets').replaceChildren(...medals.map(target => {
+      const cell = document.createElement('div');
+      cell.dataset.medal = target.name;
+      cell.classList.toggle('active', target === medal);
+      const limit = document.createElement('b');
+      limit.textContent = target.limit + 's';
+      cell.append(target.name, limit);
+      return cell;
+    }));
+    const note = $('medalNote');
+    if (!r.finished) {
+      note.textContent = time == null ? 'Cross the first gate to see your pace.'
+        : 'Projected finish ' + formatTime(time) + (medal ? ' · ' + medal.name + ' pace' : ' · Outside medals');
+      return;
+    }
+    note.textContent = medal ? medal.name + ' earned' : 'No medal';
+    const next = medal ? medals[medals.indexOf(medal) - 1] : medals.at(-1);
+    if (next) {
+      const gap = Math.round(time * 1000) - next.limit * 1000;
+      note.textContent += ' · ' + (gap / 1000).toFixed(3) + 's to ' + next.name;
+    }
   }
 
   tintSky(index) {
@@ -216,7 +252,18 @@ export class SkyRun {
     this.remainder = 0;
     this.show('race');
     $('route').textContent = this.run.course.name.toUpperCase();
+    this.updatePace();
     this.sound.play('chime');
+  }
+
+  updatePace() {
+    const r = this.run;
+    const medal = flightMedal(r.course, r.projectedTime);
+    const pace = $('medalPace');
+    const label = !r.next ? 'Gold ≤ ' + r.course.medals[0].limit + 's' : medal ? medal.name + ' pace' : 'Off pace';
+    if (pace.textContent === label) return;
+    pace.textContent = label;
+    pace.dataset.medal = medal?.name ?? '';
   }
 
   advance(dt) {
@@ -244,6 +291,7 @@ export class SkyRun {
       this.sound.play(result === 'miss' ? 'alert' : result === 'perfect' ? 'gate' : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
+    this.updatePace();
     if (r.finished) {
       this.record = !this.best[this.index] || r.time < this.best[this.index].time;
       if (this.record) {
@@ -291,6 +339,7 @@ export class SkyRun {
     }
     $('clock').textContent = formatTime(r.time);
     $('gates').textContent = r.hits + ' / ' + r.gates.length;
+    $('nextGate').textContent = r.finished ? '' : 'NEXT ' + (r.next + 1);
     $('velocity').textContent = Math.round(r.speed);
     $('fuel').style.transform = 'scaleX(' + r.charge + ')';
   }
