@@ -243,10 +243,11 @@ export class SkyRun {
 
   start(index) {
     this.track ??= new Raceway(this.scene);
+    const look = COURSE_LOOK[index] ?? COURSE_LOOK[0];
+    this.track.setCourse(index, look.canyon);
     this.track.root.visible = true;
     this.tintSky(index);
-    const look = COURSE_LOOK[index];
-    this.scene.fog = new THREE.Fog(look?.fog ?? 0xffab99, 52, 362);
+    this.scene.fog = new THREE.Fog(look.fog ?? 0xffab99, 52, 362);
     this.run = new Flight(index);
     this.index = index;
     this.countdown = 2.4;
