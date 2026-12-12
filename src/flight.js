@@ -35,6 +35,13 @@ export const COURSES = [
     [-9,4], [-11,-6], [0,-9], [12,-5], [9,8], [-4,6], [-10,-2], [6,-8],
     [14,-3], [-8,9], [2,-5], [11,2], [-5,-7], [1,4],
   ] },
+  // Sharp switch-backs: gates alternate sides by 20+ m, so holding boost
+  // through every turn is the only way to keep gold pace.
+  { name: 'Duskline', speed: 70, radius: 9, spacing: 100, medals: targets(19.5, 25.5, 29.5), points: [
+    [0,0], [12,4], [-11,-5], [10,-3], [-12,5], [10,7], [-11,-5], [9,-5],
+    [-10,6], [11,-6], [-10,4], [10,-7], [-11,-2], [10,8], [-10,-4], [11,1],
+    [-8,7], [10,-2], [-4,-8], [2,3],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -46,6 +53,8 @@ export const COURSE_LOOK = [
   { tint: 'hue-rotate(-42deg) saturate(1.6)', fog: 0xf782cb },
   { tint: 'hue-rotate(-14deg) saturate(2.1) brightness(.96)', fog: 0xff7043 },
   { tint: 'hue-rotate(-75deg) saturate(1.35) brightness(.92)', fog: 0x5b4b8c },
+  // Desaturated slate dusk — distinct from every saturated course look.
+  { tint: 'saturate(.32) brightness(.72) contrast(1.22)', fog: 0x43475f },
 ];
 
 export const SAMPLE_RATE = 15;
