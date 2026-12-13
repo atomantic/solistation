@@ -530,6 +530,26 @@ export const COURSES = [
     [11.50,-5.09], [8.13,-5.82], [0.00,-6.55], [-8.13,-7.27], [-11.50,-8.00],
     [0,0],
   ] },
+  // Tornado: the lane swirls on a steady rotation while the envelope falls —
+  // a descending corkscrew whose radius shrinks from an 11.5 m ring at the top
+  // to a 3.0 m pinch at the base, so the stick traces a falling, tightening
+  // funnel rather than a flat descend, a rising corkscrew or a flat-sweep
+  // funnel. Unlike Plunge's constant-radius descend and Nadir's narrowing
+  // flat funnel, the radius shrinks monotonically as the lane falls, so the
+  // gates cluster into a tight knot at the base; unlike Vortex's tightening
+  // spiral the radius shrinks while the lane falls monotonically, and unlike
+  // Helix's rising corkscrew the lane never rises. 25 gates (1 start +
+  // 23 envelope + 1 finish) at a 94 m spacing with the field's fastest cruise
+  // speed.
+  { name: 'Tornado', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+    [0,0],
+    [7.88,7.33], [10.79,6.67], [7.38,6.00], [0.00,5.33], [-6.88,4.67],
+    [-9.37,4.00], [-6.38,3.33], [0.00,2.67], [5.88,2.00], [7.96,1.33],
+    [5.38,0.67], [0.00,0.00], [-4.88,-0.67], [-6.54,-1.33], [-4.38,-2.00],
+    [0.00,-2.67], [3.87,-3.33], [5.13,-4.00], [3.37,-4.67], [0.00,-5.33],
+    [-2.87,-6.00], [-3.71,-6.67], [-2.37,-7.33],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -701,6 +721,12 @@ export const COURSE_LOOK = [
   // midnight slate, Moiré's indigo-glass nocturne, Heartbeat's ember-amber
   // obsidian and Orbit's icy total eclipse.
   { tint: 'hue-rotate(150deg) saturate(.55) brightness(.5) contrast(1.14)', fog: 0x0d1a20, canyon: { rock: 0x182028, cap: 0x2e4a4a, dark: 0x0a0f14, light: 0x7fe0d0, crystal: 0xa8ffe8, water: 0x0f1a20, streak: 0xd0f2e8 } },
+  // A storm-shadow vortex: a near-black violet storm sky over a cold
+  // slate-charcoal canyon with electric-teal glass and pale silver-blue
+  // lamplight — the eye of the funnel — deliberately desaturated and stark
+  // rather than amber, teal or verdant, and distinct from Moiré's brass-copper
+  // indigo nocturne, Vortex's abyssal indigo and Plunge's teal trench.
+  { tint: 'contrast(1.3) brightness(.72) saturate(.68) hue-rotate(-12deg)', fog: 0x1e1a2c, canyon: { rock: 0x262334, cap: 0x453f5c, dark: 0x110f18, light: 0xbcc2e0, crystal: 0x6fffe8, water: 0x17141f, streak: 0xe0d8ee } },
 ];
 
 export const SAMPLE_RATE = 15;
