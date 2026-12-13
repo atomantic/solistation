@@ -468,6 +468,25 @@ export const COURSES = [
     [0.00,3.00], [-8.84,2.97], [-12.50,2.90], [-8.84,2.77], [0.00,2.60], [8.84,2.38], [12.50,2.12], [8.84,1.83], [0.00,1.50], [-8.84,1.15], [-12.50,0.78], [-8.84,0.39],
     [0,0],
   ] },
+  // Orbit: the lane ramps out from the centre and sweeps a wide ellipse — a
+  // roughly 312-degree out-and-back circumnavigation with no snaps,
+  // just one smooth continuous lap — then ramps back to the centre finish —
+  // so the stick traces one unbroken elliptical ring rather than a spiral,
+  // a ridge, a lattice or a snap-zigzag. Unlike Horseshoe's flat 330° circle
+  // and Heartbeat's pulsing ring, the lap holds a fixed wide ellipse (a 12.5 m
+  // half-width x 7.5 m half-height), and unlike Meridian's single smooth
+  // crescent and Serpent's smooth side-to-side wave the lane returns to its
+  // own centre line before the finish. 25 gates (1 start + 23 envelope + 1
+  // finish) at a 94 m spacing with the field's fastest cruise speed.
+  { name: 'Orbit', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+    [0,0],
+    [2.3,0.60], [4.9,1.20], [7.7,1.90],
+    [11.41,3.06], [9.06,5.17], [5.67,6.69], [1.62,7.44], [-2.61,7.34], [-6.54,6.39],
+    [-9.72,4.72], [-11.78,2.50], [-12.50,0], [-11.78,-2.50], [-9.72,-4.72],
+    [-6.54,-6.39], [-2.61,-7.34], [1.62,-7.44], [5.67,-6.69], [9.06,-5.17], [11.41,-3.06],
+    [9.60,-2.25], [6.00,-1.45], [2.90,-0.65],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -615,6 +634,14 @@ export const COURSE_LOOK = [
   // Octave's saturated aurora emerald, Highline's silver polar dawn, Helix's
   // pale thin-air crest or Heartbeat's ember-amber obsidian dusk.
   { tint: 'hue-rotate(-64deg) saturate(1.1) brightness(.62)', fog: 0x16323a, canyon: { rock: 0x1f2a2e, cap: 0x3d5a5e, dark: 0x0d1215, light: 0xf0d9b0, crystal: 0xffd071, water: 0x131c20, streak: 0xe6d9c2 } },
+  // An icy total eclipse: a cold teal-indigo sky over a near-black charcoal
+  // canyon with silver-blue spire caps, icy teal lamplight and pale ice-glass —
+  // the ring of light around the dark disc — deliberately darker and colder
+  // than every past night look (Vortex's abyssal indigo, Stairway's midnight
+  // slate, Moiré's indigo-glass nocturne, Heartbeat's ember-amber obsidian
+  // and Serpent's dusk-sand teal-navy) and distinct from every warm, verdant,
+  // rose and silver-blue look in the catalogue.
+  { tint: 'hue-rotate(-86deg) saturate(1.25) brightness(.58)', fog: 0x16202e, canyon: { rock: 0x1e2738, cap: 0x8a9cb4, dark: 0x0e1218, light: 0xa9d3ee, crystal: 0xa8ffe8, water: 0x16202e, streak: 0xd4e4f5 } },
 ];
 
 export const SAMPLE_RATE = 15;
