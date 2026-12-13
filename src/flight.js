@@ -397,6 +397,25 @@ export const COURSES = [
     [-0.55, 3.48], [-4.19, 8.22], [-8.06, 8.06], [-8.22, 4.19], [-3.48, 0.55],
     [0,0],
   ] },
+  // Heartbeat: the lane traces a breathing ring — the gates sweep a full circle
+  // at a steady rotation while the radius swells from a narrow 3.3 m waist to a
+  // 10.7 m bloom three times across the course, so the stick traces one smooth
+  // ring that pulses like a heartbeat rather than coiling, tapering, diving
+  // or climbing. Unlike Horseshoe's constant-radius open ring and Vortex's
+  // collapse and Corona's growth, the radius is the feature, not the
+  // rotation; unlike Zenith's alternating-radii coil the swell is a steady
+  // smooth sinusoid, and unlike Hourglass's pinched-middle squeeze the waists
+  // land mid-course and at both ends, never as one pinch at the start.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing with the
+  // field's fastest cruise speed.
+  { name: 'Heartbeat', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [2.40, 2.23], [0.37, 5.24], [-5.49, 6.80], [-10.62, 1.51], [-7.78, -5.42],
+    [-1.29, -5.97], [1.79, -3.00], [3.76, -1.09], [6.25, 3.15], [3.50, 9.46],
+    [-4.05, 9.69], [-7.20, 3.25], [-4.28, -1.44], [-1.56, -2.88], [1.32, -5.09],
+    [7.38, -4.69], [10.54, 1.96], [5.64, 7.63], [-0.69, 6.06], [-2.65, 2.27],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -517,6 +536,14 @@ export const COURSE_LOOK = [
   // Peaks or the dusty plum of Apex, and distinct from every slate, night and
   // verdant look in the catalogue.
   { tint: 'hue-rotate(-18deg) saturate(1.35) brightness(1.13)', fog: 0x63324a, canyon: { rock: 0x4a2c42, cap: 0xcf7a8a, dark: 0x22121f, light: 0xffc9a8, crystal: 0xffe0d0, water: 0x2c1e2c, streak: 0xffe0d0 } },
+  // An obsidian pulse: a near-black ember-amber sky over a dark glass-obsidian
+  // canyon with incandescent gold lamplight, copper spire caps and amber glass —
+  // the heartbeat glowing in the dark — deliberately darker and moodier than
+  // every past night look (Vortex's abyssal indigo, Stairway's midnight slate,
+  // Moiré's indigo-glass nocturne, Trident's teal aurora), warmer and more
+  // saturated than Zenith's bright golden hour, and distinct from every
+  // verdant, slate and dusk look in the catalogue.
+  { tint: 'hue-rotate(42deg) saturate(1.7) brightness(.62) contrast(1.18)', fog: 0x3a2418, canyon: { rock: 0x2c1e22, cap: 0xe3a44e, dark: 0x100b09, light: 0xffd98c, crystal: 0xffc858, water: 0x181008, streak: 0xf0d0a0 } },
 ];
 
 export const SAMPLE_RATE = 15;
