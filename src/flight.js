@@ -307,6 +307,23 @@ export const COURSES = [
     [-10.5,-4.5], [-10.5,-7.0],
     [0,0],
   ] },
+  // Moiré: the gates trace a 3:2 Lissajous — three horizontal lobes over two
+  // vertical ones — so the stick sweeps a dense lattice of small, frequent
+  // flicks rather than one smooth arc: the path passes the vertical centre
+  // axis at four gates (start, two passes and the finish). Distinct from
+  // Infinity's 1:2 figure-eight (two mirrored lobes), Compass's four
+  // cardinal flicks, Trefoil's three petals and Nova's five-point star.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing with the
+  // field's fastest cruise speed.
+  { name: 'Moiré', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [9.38,5.07], [11.70,8.38], [5.21,8.77], [-5.21,6.12],
+    [-11.70,1.34], [-9.38,-3.90], [0,-7.79], [9.38,-8.97],
+    [11.70,-7.04], [5.21,-2.65], [-5.21,2.65], [-11.70,7.04],
+    [-9.38,8.97], [0,7.79], [9.38,3.90], [11.70,-1.34],
+    [5.21,-6.12], [-5.21,-8.77], [-11.70,-8.38], [-9.38,-5.07],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -393,6 +410,12 @@ export const COURSE_LOOK = [
   // deliberately rosy and luminous rather than the midnight slate of Stairway,
   // the plunging teal of Nadir or the rose-gold glare of Corona.
   { tint: 'hue-rotate(-58deg) saturate(1.5) brightness(1.12)', fog: 0x2a3355, canyon: { rock: 0x2e2440, cap: 0x8a5f8c, dark: 0x140d20, light: 0xffd9b8, crystal: 0xaef2ff, water: 0x1c1530, streak: 0xffe0c0 } },
+  // An indigo-glass nocturne: a dark, steep-contrast sky over a cold plum
+  // canyon with brass lamplight and copper glass — the night interference
+  // pattern of a moiré, deliberately moodier than Vortex's abyssal nightfall
+  // (a hue-shifted indigo) and Stairway's midnight slate (a steel-blue night),
+  // and still the base sky's own violet-peach hues rather than a color rotation.
+  { tint: 'brightness(.6) contrast(1.26) saturate(.78)', fog: 0x241c34, canyon: { rock: 0x2c2436, cap: 0x51445e, dark: 0x14101c, light: 0xeec27e, crystal: 0xff9e64, water: 0x1c1626, streak: 0xdcc8de } },
 ];
 
 export const SAMPLE_RATE = 15;
