@@ -552,7 +552,7 @@ export const COURSES = [
   ] },
   // Pendulum: the lane sweeps side to side with a steadily decaying amplitude —
   // a pendulum losing energy — flat and level throughout while the stick traces
-  // a big 12.5 m swing that tapers to a 2.5 m wiggle over just under three full
+  // a big 12.5 m swing that tapers to a 2.5 m wiggle over two-and-a-half full
   // oscillations, so it is neither a wave nor a ridge nor a spiral but a flat
   // damped swing. Unlike Serpent's constant-amplitude side-to-side wave and
   // Swell's broadening swing, the envelope shrinks monotonically as the flight
