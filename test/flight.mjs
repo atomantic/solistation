@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, PULSE, SAMPLE_RATE, TWISTS } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, PULSE, SAMPLE_RATE, surgeAt, TWISTS } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -44,13 +44,17 @@ for (const [i, course] of COURSES.entries()) {
   assert.ok(r.samples.every((p, j) => !j || p[2] > r.samples[j - 1][2]));
   const slow = new Flight(i);
   const cruiseTime = course.points.length * course.spacing / course.speed;
+  // A surge course's cruise speed varies under the kite, so neither its
+  // closed-form finish time nor its projected finish time has a constant-speed
+  // closed form.
+  const surge = course.twist === 'surge';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
-    if (slow.step(dt, 0, 0, false)) {
+    if (slow.step(dt, 0, 0, false) && !surge) {
       assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
     }
   }
   assert.ok(slow.finished && slow.time > r.time);
-  assert.ok(Math.abs(slow.elapsed - cruiseTime) < 1e-6);
+  if (!surge) assert.ok(Math.abs(slow.elapsed - cruiseTime) < 1e-6);
   // Wind and swaying gates move the judged positions, so only still air
   // over fixed gates has a closed-form list of misses. Breathing rings move
   // the judged window, so pulse is excluded too.
@@ -128,3 +132,26 @@ const byTwist = twist => COURSES.findIndex(c => c.twist === twist);
 }
 assert.equal(new Flight(0).wind.x, 0);
 
+{
+  // Surge: the cruise speed the kite flies is the cruise speed of the course
+  // at elapsed time shifted by the lane's own breath, so an idle kite does
+  // not fly at a constant pace.
+  const r = new Flight(byTwist('surge'));
+  // Idle flight, no wind: the ring a gate offers and the judged radius stay
+  // fixed, so the only moving part is the pace.
+  const start = r.speed;
+  for (let i = 0; i < 300; i++) r.step(dt, 0, 0, false);
+  assert.ok(Math.abs(r.speed - start) > 1, 'surge moves the cruise speed over time');
+  for (let t = 0; t < 6; t += .1) {
+    assert.ok(Math.abs(surgeAt(t, r.seed) - 1) <= .26, 'surge stays within its swing');
+  }
+  // A boost multiplies the surge, so the two senses reinforce rather than
+  // cancel: the fastest pace is still above the cruise speed.
+  const b = new Flight(byTwist('surge'));
+  let fastest = 0;
+  for (let i = 0; i < 240; i++) {
+    b.step(dt, 0, 0, true);
+    fastest = Math.max(fastest, b.speed);
+  }
+  assert.ok(fastest > b.course.speed * 1.4, 'surge lets boost push well past cruise');
+}

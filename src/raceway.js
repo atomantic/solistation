@@ -171,6 +171,30 @@ const KITS = {
       b.box(r.range(1.5, 9), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.5, .5) });
     }
   },
+  // Surge: stacked cantilevered slabs perched on slender masts over a floor
+  // of racing light streaks — the surging pace made visible, distinct from
+  // Towers' windowed skyline and Beacons' slender capped masts, and from the
+  // canyon's flat-topped spires.
+  surges(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const w = r.range(4, 9), top = r.range(-24, 46);
+        const x = side * (r.range(45, 118) + w), z = r.range(-320, 0);
+        b.cyl(w * .28, w * .6, top + 120, 6, m.rock, x, (top - 120) / 2, z, { ink: false });
+        for (let k = 0; k < 5; k++) {
+          if (r.chance(.3)) continue;
+          const y = top - 6 - k * r.range(7, 12);
+          b.box(w * r.range(1.7, 2.7), 1.5, w * .9, k % 2 ? m.cap : m.light, x + r.range(-2, 2), y, z, { rotZ: r.range(-.16, .16), ink: false });
+        }
+        b.box(2.2, 2.2, 2.2, m.crystal, x, top + 1.8, z, { ink: false });
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 150; j++) {
+      b.box(r.range(2, 12), .1, r.range(.2, .6), j % 4 ? m.streak : m.crystal, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
+    }
+  },
   // Fumes: terraces of hexagonal basalt columns over a floor of embers.
   columns(b, r, m) {
     for (const side of [-1, 1]) {
@@ -273,15 +297,17 @@ export class Raceway {
     });
     this.dots.count = n;
     this.dots.instanceMatrix.needsUpdate = true;
-    // Streaks lean and drift with the wind, so a gale is visible before it
-    // is felt.
+    // Streaks lengthen as the kite's pace rises — a gale leans them with the
+    // wind, and a surge course stretches them with the current, so the pace
+    // reads before the clock does.
     const dt = Math.max(0, run.elapsed - this.clock);
     this.clock = run.elapsed;
     const { wind } = run;
     this.air.x += wind.x * dt * 1.6;
     this.air.y += wind.y * dt * 1.6;
     this.slant.setFromUnitVectors(this.axis.set(0, 0, 1), this.spot.set(wind.x * .9, wind.y * .9, run.speed).normalize());
-    this.scale.set(1, 1, run.boosting ? 8 : 1.3);
+    const speedRatio = run.speed / run.course.speed;
+    this.scale.set(1, 1, run.boosting ? 8 : 1.3 * Math.max(.55, speedRatio));
     const wrap = (v, half) => ((v + half) % (2 * half) + 2 * half) % (2 * half) - half;
     this.dust.forEach(([x, y, z], i) => {
       this.spot.set(wrap(x + this.air.x, 37), wrap(y + this.air.y, 23), (z + d) % 115 - 97);

@@ -24,8 +24,17 @@ export const TWISTS = {
     blurb: 'Only perfect passes refill boost. Precision buys speed.' },
   pulse: { name: 'Pulse', kit: 'beacons', weight: .35,
     blurb: 'Each gate breathes. The wide ring is your window — fly it when it is open.' },
+  surge: { name: 'Surge', kit: 'surges', weight: .3,
+    blurb: 'The pace surges and ebbs along the course. Ride the rise, hold through the fall.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
+
+// Surge: the cruise speed of the kite rises and falls as the flight runs —
+// the lane surges into faster air and slackens into slower, so gold pace is
+// about riding the swells rather than chasing a fixed speed. The swing is
+// bounded at ±26% around cruise and repeats every ~4.6 s per course seed.
+export const SURGE = { swing: .26, tempo: 1.36 };
+export const surgeAt = (t, seed = 0) => 1 + SURGE.swing * Math.sin(SURGE.tempo * t + seed * 1.1);
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -648,6 +657,24 @@ export const COURSES = [
     [-7.55,0], [0,0], [5.76,0], [5.51,0], [1.32,0],
     [0,0],
   ] },
+  // Undertow: the lane seesaws — the gates step between +7.6 and -7.6 m in
+  // three-gate blocks while the lateral sweep eases forward on a single broad
+  // lobe — so the stick holds a smooth sideways glide and snaps high or low
+  // on a steady rhythm. Unlike Stairway's per-gate x snaps and Twin Peaks'
+  // two crests, the lane rides a constant-amplitude seesaw that starts and
+  // ends flat centre; unlike Meridian's smooth crescent it never arcs; unlike
+  // Serpent's and Swell's broad waves it never swells — it just seesaws.
+  // 25 gates (1 start + 23 envelope + 1 finish) at a 94 m spacing with the
+  // field's fastest cruise speed, and the surge twist: the lane's pace rises
+  // and falls underneath the seesaw.
+  { name: 'Undertow', twist: 'surge', speed: 74, radius: 8, spacing: 94, medals: targets(22.5, 29.5, 34.5), points: [
+    [0,0],
+    [1.19,7.6], [2.36,7.6], [3.5,7.6], [4.58,-7.6], [5.58,-7.6], [6.5,-7.6],
+    [7.32,7.6], [8.02,7.6], [8.6,7.6], [9.04,-7.6], [9.33,-7.6], [9.48,-7.6],
+    [9.48,7.6], [9.33,7.6], [9.04,7.6], [8.6,-7.6], [8.02,-7.6], [7.32,-7.6],
+    [6.5,7.6], [5.58,7.6], [4.58,7.6], [3.5,-7.6], [2.36,-7.6],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -839,6 +866,13 @@ export const COURSE_LOOK = [
   // luminous lagoon dusk or Weave's bright emerald tide, and distinct from
   // every warm, slate and ember look in the catalogue.
   { tint: 'hue-rotate(150deg) saturate(1.28) brightness(.58) contrast(1.14)', fog: 0x182832, canyon: { rock: 0x1e2c33, cap: 0x4be8c2, dark: 0x0c1216, light: 0xbff0dc, crystal: 0xa8ffe0, water: 0x131e24, streak: 0xd8f0e2 } },
+  // A flare: a hot, contrasty sunrise over a near-black basalt canyon with
+  // white-hot slab caps, cream lamplight and mint glass — the stacked-slab
+  // wave front in the making. Deliberately hotter and darker than every
+  // ember and amber look (Zenith's golden amber, Heartbeat's obsidian pulse,
+  // Twin Peaks' twin-beacon alpenglow), distinct from every slate, teal,
+  // verdant and night look in the catalogue.
+  { tint: 'hue-rotate(-14deg) saturate(1.75) brightness(1.1) contrast(1.12)', fog: 0x6b2f16, canyon: { rock: 0x241612, cap: 0xf2e0c0, dark: 0x100a06, light: 0xffffdf, crystal: 0xa8ffe8, water: 0x1a100a, streak: 0xffe8c8 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -921,7 +955,8 @@ export class Flight {
   step(dt, x, y, boost) {
     if (this.finished) return;
     this.boosting = boost && this.charge > 0;
-    this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1), 4, dt);
+    const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed) : 1;
+    this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
     const gate = this.gates[this.next];
     const crossing = this.d + this.speed * dt >= gate.d;
     // Carry overshoot through intermediate gates. Only the finish line
