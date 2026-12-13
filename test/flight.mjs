@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, DIFFICULTY, Flight, flightMedal, formatTime, PULSE, SAMPLE_RATE, TWISTS } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -52,8 +52,9 @@ for (const [i, course] of COURSES.entries()) {
   assert.ok(slow.finished && slow.time > r.time);
   assert.ok(Math.abs(slow.elapsed - cruiseTime) < 1e-6);
   // Wind and swaying gates move the judged positions, so only still air
-  // over fixed gates has a closed-form list of misses.
-  if (!['gale', 'drift'].includes(course.twist)) {
+  // over fixed gates has a closed-form list of misses. Breathing rings move
+  // the judged window, so pulse is excluded too.
+  if (!['gale', 'drift', 'pulse'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -93,6 +94,22 @@ const byTwist = twist => COURSES.findIndex(c => c.twist === twist);
   r.y = r.gates[1].y;
   while (!(result = r.step(dt, 0, 0, false)));
   assert.ok(result === 'perfect' && r.charge > charge);
+}
+{
+  const r = new Flight(byTwist('pulse'));
+  const gate = r.gates[3];
+  let lo = Infinity, hi = -Infinity;
+  for (let t = 0; t < 8; t += .1) {
+    const v = r.liveRadius(gate, t);
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  assert.ok(hi - lo > .1 * r.course.radius, 'pulse rings breathe');
+  assert.ok(lo >= r.course.radius * (1 - PULSE.swell) && hi <= r.course.radius * (1 + PULSE.swell),
+    'pulse stays within its swell');
+  // Wide enough that a pass decided against the shrunk window is decided
+  // differently at the widened window.
+  assert.ok(hi - lo >= r.course.radius * .4, 'the breathing is wide enough to be felt');
 }
 assert.equal(new Flight(0).wind.x, 0);
 

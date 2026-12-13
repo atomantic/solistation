@@ -628,6 +628,15 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
     }
     for (let i = 0; i < 24; i++) fill(i % 3 ? pal.crystal : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 16), 1.2));
+  } else if (kit === 'beacons') {
+    for (let i = 0; i < 11; i++) {
+      const x = side(), tw = r.range(6, 12), top = r.range(h * .1, h * .5);
+      fill(pal.rock, () => ctx.rect(x - tw / 2, top, tw, ground - top));
+      fill(pal.cap, () => ctx.rect(x - tw * .58, top, tw * 1.16, 2.5));
+      for (let k = 0; k < 3; k++) if (r.chance(.55)) fill(pal.light, () => ctx.rect(x - tw / 2, top + 6 + k * r.range(7, 12), tw, 1.4));
+      fill(pal.crystal, () => ctx.rect(x - 2.2, top - 6, 4.4, 4.4));
+    }
+    for (let i = 0; i < 16; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
   } else {
     for (let i = 0; i < 10; i++) {
       const x = side(), s = r.range(10, 26), top = r.range(h * .3, h * .7);

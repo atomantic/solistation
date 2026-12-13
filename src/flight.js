@@ -22,6 +22,8 @@ export const TWISTS = {
     blurb: 'A night run. Only the next two gates are lit.' },
   fumes: { name: 'Fumes', kit: 'columns', weight: .3,
     blurb: 'Only perfect passes refill boost. Precision buys speed.' },
+  pulse: { name: 'Pulse', kit: 'beacons', weight: .35,
+    blurb: 'Each gate breathes. The wide ring is your window — fly it when it is open.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -37,6 +39,16 @@ export function swayAt(gate, t) {
     x: clamp(gate.bx + SWAY.x * Math.sin(SWAY.rate * t + gate.phase), -24, 24),
     y: clamp(gate.by + SWAY.y * Math.cos(SWAY.rate * .8 * t + gate.phase * 1.3), -12.5, 12.5),
   };
+}
+
+// Pulse: the judged ring breathes around its charted radius, so the window
+// for a clean pass opens and closes while you fly it. Each gate breathes on
+// its own rhythm, so the field reads as a set of beacons rather than a
+// metronome. The swell is bounded at ±24%: wide enough to matter, narrow
+// enough that the ring never reads as degenerate.
+export const PULSE = { swell: .24, tempo: 2.1 };
+export function pulseRadius(gate, t, radius) {
+  return radius * (1 + PULSE.swell * Math.sin(PULSE.tempo * t + gate.phase));
 }
 
 // Difficulty mixes how hard the stick must work between gates, how fast and
@@ -617,6 +629,25 @@ export const COURSES = [
     [-0.60,0], [2.08,0], [3.46,0], [3.22,0], [1.78,0],
     [0,0],
   ] },
+  // Tide: the lane swells on a flat line — a lateral wave whose envelope grows
+  // from a narrow ripple to a 12.2 m swing as the flight runs, then shrinks
+  // back to a ripple at the finish, so the stick traces a broadening-then-
+  // narrowing crescendo rather than one steady swing or one flat glide. Unlike
+  // Swell's monotonic broadening wave, Pendulum's monotonic decay and Serpent's
+  // constant-amplitude wave, the sweep thickens and then thins; unlike Helix's
+  // corkscrew and Heartbeat's pulsing ring, the lane never rotates or dips.
+  // 25 gates (1 start + 23 envelope + 1 finish) at a 94 m spacing with a
+  // 74 m/s cruise speed, and the breathing ring — each gate's window swells
+  // and shrinks on its own rhythm, so the sweep is the easy part and the
+  // judgement window is the fight.
+  { name: 'Tide', twist: 'pulse', speed: 74, radius: 8, spacing: 94, medals: targets(22.0, 28.5, 33.0), points: [
+    [0,0],
+    [3.46,0], [5.51,0], [2.2,0], [-4.87,0], [-9.33,0], [-6.01,0],
+    [3.4,0], [11.08,0], [9.83,0], [0,0], [-10.3,0], [-12.17,0],
+    [-3.93,0], [7.35,0], [12.15,0], [6.85,0], [-3.4,0], [-9.73,0],
+    [-7.55,0], [0,0], [5.76,0], [5.51,0], [1.32,0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -801,6 +832,13 @@ export const COURSE_LOOK = [
   // tide, Lowline's verdant highlands, Plunge's near-black teal trench and
   // Serpent's inky dusk-sand teal-navy.
   { tint: 'hue-rotate(155deg) saturate(.98) brightness(.74) contrast(1.08)', fog: 0x14323a, canyon: { rock: 0x1f2e2e, cap: 0xd4b06a, dark: 0x0e1616, light: 0xf0deb0, crystal: 0xbef2d8, water: 0x142428, streak: 0xdfc99e } },
+  // A phosphorescent beacon: a deep, vivid teal-indigo night sky over a
+  // charcoal-glass canyon with bright mint spire caps — the breathing ring —
+  // deliberately dark and vivid rather than Plunge's desaturated teal trench
+  // (150°, saturate .55), Pendulum's muted brass teal-glass room, Swell's
+  // luminous lagoon dusk or Weave's bright emerald tide, and distinct from
+  // every warm, slate and ember look in the catalogue.
+  { tint: 'hue-rotate(150deg) saturate(1.28) brightness(.58) contrast(1.14)', fog: 0x182832, canyon: { rock: 0x1e2c33, cap: 0x4be8c2, dark: 0x0c1216, light: 0xbff0dc, crystal: 0xa8ffe0, water: 0x131e24, streak: 0xd8f0e2 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -838,6 +876,13 @@ export class Flight {
   gateAt(i, t) {
     const gate = this.gates[i];
     return this.twist === 'drift' ? swayAt(gate, t) : gate;
+  }
+
+  // The ring a gate offers the pilot at a given time: the charted radius
+  // unless the course breathes. Drift does not shrink the ring — it moves
+  // the gate — so only a pulse course breathes.
+  liveRadius(gate, t) {
+    return this.twist === 'pulse' ? pulseRadius(gate, t, this.course.radius) : this.course.radius;
   }
 
   // Gates already flown keep the position they were judged at.
@@ -880,8 +925,9 @@ export class Flight {
     }
     if (!crossing) return;
     this.next++;
+    const radius = this.liveRadius(gate, this.elapsed);
     const error = Math.hypot(gate.x - this.x, gate.y - this.y);
-    if (error > this.course.radius) {
+    if (error > radius) {
       this.missed.push(this.next);
       this.chain = 0;
       this.penalty += 3;
@@ -889,7 +935,7 @@ export class Flight {
     }
     this.hits++;
     this.chain++;
-    const perfect = error <= this.course.radius * .35;
+    const perfect = error <= radius * .35;
     if (perfect) this.perfect++;
     const refuel = this.twist === 'fumes' ? (perfect ? .34 : 0) : perfect ? .55 : .22;
     this.charge = Math.min(1, this.charge + refuel);

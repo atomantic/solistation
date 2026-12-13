@@ -74,9 +74,9 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-thirty-seven courses are available immediately.
+thirty-eight courses are available immediately.
 
-Each course has one of five styles, and each style flies differently:
+Each course has one of six styles, and each style flies differently:
 
 | Style | Scenery | Twist |
 | --- | --- | --- |
@@ -85,6 +85,7 @@ Each course has one of five styles, and each style flies differently:
 | Drift | Crystal shards | Gates sway while you approach. Aim where they will be. |
 | Blackout | Night skyline of beacon towers | Short sight lines. Only the next two gates are lit. |
 | Fumes | Basalt columns over embers | You start with little boost, and only perfect passes refill it. |
+| Pulse | Beacon spires over a lamp-lit floor | Each gate breathes — the window for a clean pass opens and closes as you approach. Fly it as the ring is wide. |
 
 The race leaves your expedition and its save untouched.
 
