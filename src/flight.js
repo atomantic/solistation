@@ -436,13 +436,13 @@ export const COURSE_LOOK = [
   // (a hue-shifted indigo) and Stairway's midnight slate (a steel-blue night),
   // and still the base sky's own violet-peach hues rather than a color rotation.
   { tint: 'brightness(.6) contrast(1.26) saturate(.78)', fog: 0x241c34, canyon: { rock: 0x2c2436, cap: 0x51445e, dark: 0x14101c, light: 0xeec27e, crystal: 0xff9e64, water: 0x1c1626, streak: 0xdcc8de } },
-  // A twin-beacon alpenglow: a warm, saturated apricot — alpenglow sky over
+  // A twin-beacon alpenglow: a warm, saturated apricot alpenglow sky over
   // a cold dark plum canyon with copper-capped spires and amber lamplight —
   // the warm, two-summit ridge of the course, deliberately brighter and more
   // saturated than Zenith's golden-hour amber (a deeper, single-summit glow)
   // and distinct from both Apex's rosy rose-alpenglow and the thin pale
   // air of Helix's crest.
-  { tint: 'hue-rotate(22deg) saturate(1.42) brightness(1.16)', fog: 0x53314a, canyon: { rock: 0x2c2033, cap: 0xe0854c, dark: 0x18101c, light: 0xffc27e, crystal: 0xfff0b8, water: 0x241a2e, streak: 0xffe0ae } },
+  { tint: 'hue-rotate(24deg) saturate(1.55) brightness(1.18)', fog: 0x53314a, canyon: { rock: 0x2c2033, cap: 0xe0854c, dark: 0x18101c, light: 0xffc27e, crystal: 0xfff0b8, water: 0x241a2e, streak: 0xffe0ae } },
 ];
 
 export const SAMPLE_RATE = 15;
