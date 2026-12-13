@@ -369,7 +369,9 @@
           <small>BOOST</small>
         </div>
         <button id="burn" type="button">BOOST</button>
+        <div id="wind" hidden><i aria-hidden="true">➤</i><small>WIND</small><b></b></div>
         <div id="cue" aria-live="polite"></div>
+        <div id="twistTip"></div>
         <div id="bearing" aria-hidden="true">➤</div>
       </div>
       <div class="race-menu">
@@ -380,7 +382,12 @@
           <div id="targets" role="group" aria-label="Medal time limits"></div>
           <div id="medalNote"></div>
         </div>
-        <div id="courses"></div>
+        <div id="picker" hidden>
+          <div id="progress"></div>
+          <div id="filters"></div>
+          <div id="courses" role="list" aria-label="Courses"></div>
+          <p id="noMatch" hidden>No courses match these filters. <button id="clearFilters" type="button">Clear filters</button></p>
+        </div>
         <button class="launch accent" id="resumeRun" type="button">Resume</button>
         <button class="launch" id="retry" type="button">Fly again</button>
         <button class="launch" id="routes" type="button">Change course</button>

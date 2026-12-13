@@ -744,12 +744,67 @@ body.racing #titleScreen { display:none; }
 #targets .active { background:var(--metal); color:#19132d; }
 #targets .active::before { content:'★ '; }
 #medalNote { margin:8px 0; font:600 15px/1.4 system-ui,sans-serif; }
-#courses { display:grid; gap:10px; }
-#courses[hidden] { display:none; }
-#courses button { justify-content:space-between; padding-inline:16px; gap:6px; }
-#courses button::after { display:none; }
-#courses .accent span { color:#48213d; }
-#courses span { font-size:11px; letter-spacing:.04em; text-align:right; }
+/* Course picker: a filterable grid of preview cards. */
+.race-menu.picking { background:linear-gradient(90deg,#100d2ff7,#170e36e6 55%,#170e36b8); }
+.race-menu.picking > * { width:min(1240px,100%); }
+.race-menu.picking .title-kicker { margin-top:0; }
+.race-menu.picking h2 { font-size:clamp(30px,3.6vw,56px); }
+.race-menu.picking #summary { max-width:720px; margin-bottom:0; font-size:14px; color:#e2d7f4; }
+.race-menu.picking .flight-actions { order:-1; margin:0; }
+#picker { display:flex; flex-direction:column; gap:12px; }
+#progress { display:flex; gap:22px; font:600 13px monospace; letter-spacing:.06em; color:#e2d7f4; text-transform:uppercase; }
+#progress b { font:italic 900 22px system-ui,sans-serif; color:#fff9eb; letter-spacing:-.02em; }
+#progress span:first-child b { color:#ffda73; }
+#filters { display:grid; gap:6px; }
+.filter-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.filter-row small { width:84px; font:bold 10px monospace; letter-spacing:.14em; text-transform:uppercase; color:#ffc197; }
+.flight .chip { padding:5px 11px; border:1px solid #eadbff44; border-radius:99px; background:#181437cf; font:600 13px system-ui,sans-serif; }
+.flight .chip em { margin-left:6px; font:bold 10px monospace; font-style:normal; opacity:.6; }
+.flight .chip:hover { background:#433770; }
+.flight .chip[aria-pressed="true"] { background:#ff8156; color:#20152a; border-color:transparent; }
+#courses { display:grid; grid-template-columns:repeat(auto-fill,minmax(212px,1fr)); gap:12px; padding-bottom:12px; }
+.flight .course-card {
+  position:relative; display:flex; flex-direction:column; overflow:hidden; text-align:left;
+  border:1px solid #eadbff33; border-radius:6px; background:#141232f0; transition:transform .15s,border-color .15s;
+}
+.flight .course-card:hover, .flight .course-card:focus-visible { transform:translateY(-3px); border-color:#fff9ebcc; }
+.flight .course-card:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.course-card[data-medal] { border-bottom:3px solid var(--metal,#eadbff33); }
+.course-card canvas { display:block; width:100%; aspect-ratio:32/15; }
+.cc-medal {
+  position:absolute; top:8px; right:8px; padding:3px 7px; border-radius:3px;
+  font:bold 10px monospace; letter-spacing:.12em; text-transform:uppercase; background:#0e0b2acc; color:#e2d7f4;
+}
+.cc-medal[data-state="medal"] { background:var(--metal); color:#19132d; }
+.cc-medal[data-state="medal"]::before { content:'★ '; }
+.cc-medal[data-state="new"] { color:#99ffea; }
+.cc-body { display:grid; gap:5px; padding:9px 11px 11px; }
+.cc-body b { font:italic 900 18px/1.1 system-ui,sans-serif; letter-spacing:-.02em; }
+.cc-meta { display:flex; justify-content:space-between; align-items:center; gap:6px; }
+.cc-twist { font:bold 10px monospace; font-style:normal; letter-spacing:.12em; text-transform:uppercase; padding:2px 6px; border-radius:3px; background:var(--tw); color:#19132d; }
+.cc-twist[data-twist="classic"] { --tw:#ffc197; }
+.cc-twist[data-twist="gale"] { --tw:#bfe6ff; }
+.cc-twist[data-twist="drift"] { --tw:#b7a6ff; }
+.cc-twist[data-twist="blackout"] { --tw:#6c7192; color:#fff9eb; }
+.cc-twist[data-twist="fumes"] { --tw:#ffb35c; }
+.cc-tier { font:bold 10px monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--lv); }
+.cc-tier::before { content:'▮▯▯▯'; margin-right:5px; letter-spacing:1px; }
+.cc-tier[data-tier="0"] { --lv:#82f4cc; }
+.cc-tier[data-tier="1"] { --lv:#ffe27a; }
+.cc-tier[data-tier="1"]::before { content:'▮▮▯▯'; }
+.cc-tier[data-tier="2"] { --lv:#ff9c6b; }
+.cc-tier[data-tier="2"]::before { content:'▮▮▮▯'; }
+.cc-tier[data-tier="3"] { --lv:#ff6b8f; }
+.cc-tier[data-tier="3"]::before { content:'▮▮▮▮'; }
+.cc-best { font:500 12px/1.3 monospace; color:#e2d7f4; }
+#noMatch { font:500 15px system-ui,sans-serif; }
+#noMatch button { text-decoration:underline; font-weight:700; }
+#wind { position:absolute; top:5%; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 10px; background:#141232cc; border-left:3px solid #bfe6ff; }
+#wind[hidden] { display:none; }
+.fuel.fumes #fuel { background:#ffb35c; box-shadow:0 0 9px #ff9c4a; }
+#wind i { font-style:normal; color:#bfe6ff; display:inline-block; }
+#wind b { font:italic 900 20px system-ui,sans-serif; }
+#twistTip { position:absolute; left:50%; top:33%; transform:translateX(-50%); width:min(90vw,520px); text-align:center; font:600 16px/1.4 system-ui,sans-serif; color:#fffad9; }
 .flight-actions { display:flex; justify-content:space-between; margin:8px 0 auto; }
 .flight .back { font:600 15px system-ui,sans-serif; text-align:left; padding:8px 0; }
 .telemetry { position:absolute; inset:0; pointer-events:none; text-shadow:0 2px 8px #100929; background:linear-gradient(#0b102bcc,transparent 22%,transparent 76%,#100928a1); }
@@ -815,4 +870,13 @@ body.racing #titleScreen { display:none; }
   #targets b { display:inline; margin-left:4px; font-size:16px; }
   #medalNote { margin:4px 0; font-size:14px; }
   #courses { gap:6px; }
+  .race-menu.picking .title-kicker, .race-menu.picking #summary { display:none; }
+}
+@media (max-width: 620px) {
+  #courses { grid-template-columns:repeat(2,1fr); gap:8px; }
+  .cc-body { padding:6px 8px 8px; }
+  .cc-body b { font-size:15px; }
+  .cc-meta { flex-direction:column; align-items:flex-start; }
+  .filter-row small { width:100%; }
+  .flight .chip { padding:4px 9px; font-size:12px; }
 }

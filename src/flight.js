@@ -8,8 +8,55 @@ const targets = (gold, silver, bronze) => [
   { name: 'Bronze', limit: bronze },
 ];
 
+// A twist changes how a course flies, not just how it looks. Each one has its
+// own scenery kit in raceway.js and a difficulty weight. Courses without a
+// twist are classic canyon runs.
+export const TWISTS = {
+  classic: { name: 'Classic', kit: 'canyon', weight: 0,
+    blurb: 'A clean racing line through the canyon spires.' },
+  gale: { name: 'Gale', kit: 'islands', weight: .3,
+    blurb: 'Crosswinds shove the kite off line. Lean into the gusts.' },
+  drift: { name: 'Drift', kit: 'shards', weight: .35,
+    blurb: 'Gates sway on their moorings. Aim where they will be.' },
+  blackout: { name: 'Blackout', kit: 'towers', weight: .25,
+    blurb: 'A night run. Only the next two gates are lit.' },
+  fumes: { name: 'Fumes', kit: 'columns', weight: .3,
+    blurb: 'Only perfect passes refill boost. Precision buys speed.' },
+};
+export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
+
+// Gale: a gusting crosswind that varies downrange, in metres per second.
+export function windAt(d, seed = 0) {
+  const gust = .62 + .38 * Math.sin(d / 71 + seed * 1.7);
+  return { x: 10.5 * Math.sin(d / 205 + seed) * gust, y: 3.6 * Math.cos(d / 151 + seed * .6) };
+}
+// Drift: each gate sways around its charted point while it waits.
+const SWAY = { x: 4, y: 2.2, rate: 1.25 };
+export function swayAt(gate, t) {
+  return {
+    x: clamp(gate.bx + SWAY.x * Math.sin(SWAY.rate * t + gate.phase), -24, 24),
+    y: clamp(gate.by + SWAY.y * Math.cos(SWAY.rate * .8 * t + gate.phase * 1.3), -12.5, 12.5),
+  };
+}
+
+// Difficulty mixes how hard the stick must work between gates, how fast and
+// tight the course is, and the twist. Tiers are what the course cards show.
+export const DIFFICULTY = ['Easy', 'Medium', 'Hard', 'Expert'];
+export function courseDifficulty(course) {
+  const pts = [[0, 0], ...course.points];
+  const window = course.spacing / (course.speed * 1.55);
+  const demand = pts.slice(1).map(([x, y], i) =>
+    Math.max(Math.abs(x - pts[i][0]) / 29, Math.abs(y - pts[i][1]) / 22) / window).sort((a, b) => b - a);
+  const mean = demand.reduce((a, b) => a + b, 0) / demand.length;
+  const peak = demand.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(5, demand.length);
+  const score = 1.2 * mean + .5 * peak + .35 * (course.speed - 48) / 28 + .25 * (12 - course.radius) / 4 + twistOf(course).weight;
+  const tier = score < 1 ? 0 : score < 1.35 ? 1 : score < 1.65 ? 2 : 3;
+  return { score, tier, name: DIFFICULTY[tier] };
+}
+
 // Flight coordinates are metres, positive Y up and distance downrange.
 // Each course starts straight and introduces one manoeuvre at a time.
+// A course may set `twist` to one of the TWISTS keys above.
 export const COURSES = [
   { name: 'First Light', speed: 48, radius: 12, spacing: 110, medals: targets(25, 32, 42), points: [
     [0,0], [9,0], [17,4], [6,8], [-9,6], [-18,0], [-14,-7], [0,-9],
@@ -25,7 +72,7 @@ export const COURSES = [
     [-19,5], [0,-6], [20,-9], [9,6], [-10,9], [-21,-4], [0,0], [21,8],
     [7,-9], [-13,-6], [-2,10], [16,2], [1,-10], [-18,1], [0,8],
   ] },
-  { name: 'Ember Drift', speed: 68, radius: 8, spacing: 96, medals: targets(22.5, 28.5, 33.5), points: [
+  { name: 'Ember Drift', twist: 'fumes', speed: 68, radius: 8, spacing: 96, medals: targets(22.5, 28.5, 33.5), points: [
     [0,0], [11,0], [-12,3], [2,-8], [16,-2], [9,9], [-11,-6], [2,-12],
     [-2,3], [15,-7], [19,5], [-4,9], [0,-9], [-9,2], [8,0], [14,-4],
     [-5,-7], [11,7], [-6,5], [1,-8], [12,10], [-6,-3],
@@ -52,7 +99,7 @@ export const COURSES = [
   // A tight coil: gates spiral around the lane on a near-golden rotation at
   // alternating radii, so the stick flicks are short and frequent rather than
   // one smooth arc. 27 gates at a dense spacing with the field's fastest cruise.
-  { name: 'Zenith', speed: 74, radius: 8, spacing: 92, medals: targets(23.5, 31.5, 36.5), points: [
+  { name: 'Zenith', twist: 'drift', speed: 74, radius: 8, spacing: 92, medals: targets(23.5, 31.5, 36.5), points: [
     [0,0], [4.4,0.8], [3.5,4.9], [-2.5,7.3], [-9.9,4.3], [-12.5,-3.9], [-1.8,-3.5], [2.7,-5.2],
     [8.4,-2.5], [9.8,4.4], [3.4,10.9], [-2.4,3.2], [-6.6,1.1], [-7.2,-4.4], [-1.4,-9.4], [8.5,-8.7],
     [4.5,-0.2], [4.8,4], [-0.2,7.6], [-8.2,6.3], [-13.2,-1], [-2.8,-3], [1,-5.6], [7.4,-4.2],
@@ -61,7 +108,7 @@ export const COURSES = [
   // Slack tide: lunging far to one side, then settling back to the centre,
   // alternating each cluster. 25 gates at a tied-densest spacing with the
   // field's fastest cruise speed.
-  { name: 'Aurora', speed: 76, radius: 8, spacing: 92, medals: targets(22.5, 29.5, 35.5), points: [
+  { name: 'Aurora', twist: 'gale', speed: 76, radius: 8, spacing: 92, medals: targets(22.5, 29.5, 35.5), points: [
     [0,0],
     [14,2], [20,5], [11,0], [1,-3],
     [-8,4], [-17,7], [-10,1], [0,-4],
@@ -73,7 +120,7 @@ export const COURSES = [
   // Highline: a vertical ridge — gates climb and dip across a narrow
   // horizontal envelope, so the stick works mostly in Y. 25 gates at a tied-densest
   // spacing with the field's fastest cruise speed.
-  { name: 'Highline', speed: 76, radius: 8, spacing: 92, medals: targets(22, 28.5, 34), points: [
+  { name: 'Highline', twist: 'gale', speed: 76, radius: 8, spacing: 92, medals: targets(22, 28.5, 34), points: [
     [0,0],
     [2,-5], [5,-6],
     [-1,-3], [1,-6],
@@ -92,7 +139,7 @@ export const COURSES = [
   // in long, wide arcs while the vertical stays almost flat, so the stick works
   // mostly in X. 25 gates at a tied-densest spacing with the field's fastest
   // cruise speed.
-  { name: 'Lowline', speed: 76, radius: 8, spacing: 92, medals: targets(21.5, 28, 34), points: [
+  { name: 'Lowline', twist: 'gale', speed: 76, radius: 8, spacing: 92, medals: targets(21.5, 28, 34), points: [
     [0,0],
     [16,-1], [22,2], [11,3], [1,-2],
     [-11,1], [-20,4], [-9,-3], [0,-4],
@@ -107,7 +154,7 @@ export const COURSES = [
   // coil, the radius shrinks monotonically, and unlike Meridian's wide crescent
   // the whole path collapses toward the finish. 22 gates at a 104 m spacing
   // with a near-fastest cruise speed.
-  { name: 'Vortex', speed: 74, radius: 8, spacing: 104, medals: targets(22.5, 28.5, 33), points: [
+  { name: 'Vortex', twist: 'blackout', speed: 74, radius: 8, spacing: 104, medals: targets(22.5, 28.5, 33), points: [
     [0,0],
     [13.9,-4], [-2.2,-13.7], [-13.3,0.5], [-1.1,12.7], [11.9,2.5],
     [3.7,-11], [-9.9,-4.7], [-5.6,8.8], [7.6,6.3], [6.7,-6.4],
@@ -120,7 +167,7 @@ export const COURSES = [
   // grows monotonically rather than collapsing, so the fight is about holding
   // a smooth arc outward instead of coiling inward. 22 gates at a 104 m spacing
   // with a near-fastest cruise speed.
-  { name: 'Corona', speed: 74, radius: 8, spacing: 104, medals: targets(22.5, 28.5, 33), points: [
+  { name: 'Corona', twist: 'drift', speed: 74, radius: 8, spacing: 104, medals: targets(22.5, 28.5, 33), points: [
     [0,0],
     [-3.31,0.14], [2.56,-2.55], [-0.18,3.92], [-2.72,-3.25], [4.51,0.61],
     [-3.99,2.77], [1.13,-5.04], [2.72,4.75], [-5.51,-1.76], [5.53,-2.56],
@@ -151,7 +198,7 @@ export const COURSES = [
   // Corona's monotonic growth, the radius pinches at both ends, so the course
   // starts and ends dead centre. 24 gates (1 start + 22 envelope + 1 finish)
   // at a 94 m spacing with the field's fastest cruise speed.
-  { name: 'Hourglass', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+  { name: 'Hourglass', twist: 'fumes', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
     [0,0],
     [-2.88,-0.31], [2.57,-2.09], [-0.38,3.96], [-3.10,-3.72],
     [5.82,0.49], [-5.23,4.48], [0.56,-7.90], [5.84,6.66], [-9.61,-0.57],
@@ -170,7 +217,7 @@ export const COURSES = [
   // continuous arc — distinct from every other course's signature. 25 gates
   // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
   // fastest cruise speed.
-  { name: 'Infinity', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+  { name: 'Infinity', twist: 'drift', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
     [0,0],
     [3.88,4.25], [7.5,7.36], [10.61,8.5], [12.99,7.36],
     [14.49,4.25], [15,0],
@@ -214,7 +261,7 @@ export const COURSES = [
   // than a coil, a figure-eight or a cloverleaf. 24 gates (1 start + 22
   // envelope + 1 finish) at a 94 m spacing with the field's fastest cruise
   // speed.
-  { name: 'Helix', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+  { name: 'Helix', twist: 'gale', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
     [0,0],
     [4.83,-8.22], [8.58,-7.43], [10.40,-6.65], [9.89,-5.87], [7.17,-5.09], [2.83,-4.30],
     [-2.14,-3.52], [-6.63,-2.74], [-9.63,-1.96], [-10.48,-1.17], [-8.97,-0.39], [-5.46,0.39],
@@ -230,7 +277,7 @@ export const COURSES = [
   // Highline's narrow ridge and Helix's corkscrew, the sweep is full-width
   // with a near-stepped rise. 24 gates (1 start + 22 envelope + 1 finish) at a
   // 94 m spacing with the field's fastest cruise speed.
-  { name: 'Stairway', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+  { name: 'Stairway', twist: 'blackout', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
     [0,0],
     [10.5,-8.18], [-10.5,-7.36], [10.5,-6.55], [-10.5,-5.73], [10.5,-4.91], [-10.5,-4.09],
     [10.5,-3.27], [-10.5,-2.45], [10.5,-1.64], [-10.5,-0.82], [10.5,0], [-10.5,0.82],
@@ -247,7 +294,7 @@ export const COURSES = [
   // asymmetric — a right lobe and a left lobe at different heights. 25 gates
   // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
   // fastest cruise speed.
-  { name: 'Weave', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
+  { name: 'Weave', twist: 'gale', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28, 32), points: [
     [0,0],
     [6.5,5.66], [11.26,8], [13,5.66], [11.26,0], [6.5,-5.66], [0,-8],
     [-6.5,-5.66], [-11.26,0], [-13,5.66], [-11.26,8], [-6.5,5.66], [0,0],
@@ -263,7 +310,7 @@ export const COURSES = [
   // of Infinity: a genuine five-pointed asterism, neither spiral nor ridge nor
   // lattice. 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing
   // with the field's fastest cruise speed.
-  { name: 'Nova', speed: 76, radius: 8, spacing: 94, medals: targets(19.5, 26.5, 30), points: [
+  { name: 'Nova', twist: 'drift', speed: 76, radius: 8, spacing: 94, medals: targets(19.5, 26.5, 30), points: [
     [0,0],
     [0,-12.5], [3.29,-4.53], [11.89,-3.86], [5.33,1.73], [7.35,10.11], [0,5.6],
     [-7.35,10.11], [-5.33,1.73], [-11.89,-3.86], [-3.29,-4.53],
@@ -278,7 +325,7 @@ export const COURSES = [
   // narrows as it falls, distinct from Stairway's climb and from Vortex's
   // rotating tightening spiral. 22 gates (1 start + 20 envelope + 1 finish)
   // at a 94 m spacing with the field's fastest cruise speed.
-  { name: 'Nadir', speed: 76, radius: 8, spacing: 94, medals: targets(19, 25.5, 29.5), points: [
+  { name: 'Nadir', twist: 'fumes', speed: 76, radius: 8, spacing: 94, medals: targets(19, 25.5, 29.5), points: [
     [0,0],
     [10.5,8.5], [10.09,7.61], [-9.67,6.71], [-9.26,5.82], [-8.84,4.92],
     [8.43,4.03], [8.01,3.13], [-7.6,2.24], [-7.18,1.34], [-6.77,0.45],
@@ -295,7 +342,7 @@ export const COURSES = [
   // narrowing sweep and from the narrow ridges of Highline/Lowline. 22 gates
   // (1 start + 20 envelope + 1 finish) at a 94 m spacing with the field's
   // fastest cruise speed.
-  { name: 'Apex', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+  { name: 'Apex', twist: 'fumes', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
     [0,0],
     [10.5,-4.5], [10.5,-2.06], [10.5,0.26], [10.5,2.41],
     [-10.5,4.31], [-10.5,5.94],
@@ -315,7 +362,7 @@ export const COURSES = [
   // cardinal flicks, Trefoil's three petals and Nova's five-point star.
   // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing with the
   // field's fastest cruise speed.
-  { name: 'Moiré', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+  { name: 'Moiré', twist: 'blackout', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
     [0,0],
     [9.38,5.07], [11.70,8.38], [5.21,8.77], [-5.21,6.12],
     [-11.70,1.34], [-9.38,-3.90], [0,-7.79], [9.38,-8.97],
@@ -335,7 +382,7 @@ export const COURSES = [
   // the start, and the sweep keeps its full-width stick snaps in 1–4 gate blocks.
   // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing with the
   // field's fastest cruise speed.
-  { name: 'Twin Peaks', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+  { name: 'Twin Peaks', twist: 'fumes', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
     [0,0],
     [10.5,-4.5], [10.5,-2.06], [10.5,0.26], [10.5,2.41],
     [-10.5,3.85], [-10.5,5.37], [-10.5,6.71],
@@ -354,7 +401,7 @@ export const COURSES = [
   // into a monotonic slope — it sweeps one lobe and ripples three times on
   // the way, settling dead centre. 22 gates (1 start + 20 envelope + 1 finish)
   // at a 94 m spacing with the field's fastest cruise speed.
-  { name: 'Trident', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+  { name: 'Trident', twist: 'fumes', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
     [0,0],
     [3.68,6.65], [7.04,8.29], [9.77,3.69], [11.64,-3.69], [12.47,-8.29],
     [12.19,-6.65], [10.83,0], [8.50,6.65], [5.42,8.29], [1.86,3.69],
@@ -389,7 +436,7 @@ export const COURSES = [
   // path sweeps through the centre rather than cutting chords across the
   // quadrants. 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing
   // with the field's fastest cruise speed.
-  { name: 'Quadfoil', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+  { name: 'Quadfoil', twist: 'fumes', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
     [0,0],
     [3.48, 0.55], [8.22, 4.19], [8.06, 8.06], [4.19, 8.22], [0.55, 3.48],
     [0.55, -3.48], [4.19, -8.22], [8.06, -8.06], [8.22, -4.19], [3.48, -0.55],
@@ -408,7 +455,7 @@ export const COURSES = [
   // land mid-course and at both ends, never as one pinch at the start.
   // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing with the
   // field's fastest cruise speed.
-  { name: 'Heartbeat', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+  { name: 'Heartbeat', twist: 'blackout', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
     [0,0],
     [2.40, 2.23], [0.37, 5.24], [-5.49, 6.80], [-10.62, 1.51], [-7.78, -5.42],
     [-1.29, -5.97], [1.79, -3.00], [3.76, -1.09], [6.25, 3.15], [3.50, 9.46],
@@ -425,7 +472,7 @@ export const COURSES = [
   // pikes; unlike Trefoil's three 120-degree pikes, the path is four
   // orthogonal pikes. 22 gates (1 start + 20 envelope + 1 finish) at a 94 m
   // spacing with the field's fastest cruise speed.
-  { name: 'Reticle', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+  { name: 'Reticle', twist: 'drift', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
     [0,0],
     [6.25, 0], [12.5, 0], [6.25, 0], [2.5, 0], [0, 0],
     [0, 6.25], [0, 12.5], [0, 6.25], [0, 2.5], [0, 0],
@@ -443,7 +490,7 @@ export const COURSES = [
   // a waist, so the stick whips between apices rather than sweeping a smooth
   // arc. 18 gates (1 start + 16 envelope + 1 finish) at a 94 m spacing with
   // the field's fastest cruise speed.
-  { name: 'Octave', speed: 76, radius: 8, spacing: 94, medals: targets(16.5, 21, 26), points: [
+  { name: 'Octave', twist: 'drift', speed: 76, radius: 8, spacing: 94, medals: targets(16.5, 21, 26), points: [
     [0,0],
     [12.5, 0], [4.62, 1.91], [8.84, 8.84], [1.91, 4.62], [0, 12.5], [-1.91, 4.62],
     [-8.84, 8.84], [-4.62, 1.91], [-12.5, 0], [-4.62, -1.91], [-8.84, -8.84],
@@ -462,7 +509,7 @@ export const COURSES = [
   // the envelope with the vertical ripple small and symmetric. 25 gates
   // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
   // fastest cruise speed.
-  { name: 'Serpent', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+  { name: 'Serpent', twist: 'blackout', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
     [0,0],
     [8.84,0.39], [12.50,0.78], [8.84,1.15], [0.00,1.50], [-8.84,1.83], [-12.50,2.12], [-8.84,2.38], [0.00,2.60], [8.84,2.77], [12.50,2.90], [8.84,2.97],
     [0.00,3.00], [-8.84,2.97], [-12.50,2.90], [-8.84,2.77], [0.00,2.60], [8.84,2.38], [12.50,2.12], [8.84,1.83], [0.00,1.50], [-8.84,1.15], [-12.50,0.78], [-8.84,0.39],
@@ -478,7 +525,7 @@ export const COURSES = [
   // crescent and Serpent's smooth side-to-side wave the lane returns to its
   // own centre line before the finish. 25 gates (1 start + 23 envelope + 1
   // finish) at a 94 m spacing with the field's fastest cruise speed.
-  { name: 'Orbit', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+  { name: 'Orbit', twist: 'blackout', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
     [0,0],
     [2.3,0.60], [4.9,1.20], [7.7,1.90],
     [11.41,3.06], [9.06,5.17], [5.67,6.69], [1.62,7.44], [-2.61,7.34], [-6.54,6.39],
@@ -501,7 +548,7 @@ export const COURSES = [
   // corkscrew, the lane never settles off-centre; unlike Aurora's lunging
   // clusters the lane never stops sweeping. 25 gates (1 start + 23 envelope +
   // 1 finish) at a 94 m spacing with the field's fastest cruise speed.
-  { name: 'Swell', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+  { name: 'Swell', twist: 'gale', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
     [0,0],
     [2.00,0.22], [3.36,0.43], [2.95,0.64],
     [0.58,0.83], [-2.70,1.01], [-5.00,1.17],
@@ -522,7 +569,7 @@ export const COURSES = [
   // Apex's crest, the lane never snaps and never crests; unlike Vortex's
   // shrinking spiral the radius never shrinks. 25 gates (1 start + 23 envelope +
   // 1 finish) at a 94 m spacing with the field's fastest cruise speed.
-  { name: 'Plunge', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+  { name: 'Plunge', twist: 'blackout', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
     [0,0],
     [0.00,8.00], [8.13,7.27], [11.50,6.55], [8.13,5.82], [0.00,5.09], [-8.13,4.36],
     [-11.50,3.64], [-8.13,2.91], [0.00,2.18], [8.13,1.45], [11.50,0.73], [8.13,0.00],
@@ -541,7 +588,7 @@ export const COURSES = [
   // Helix's rising corkscrew the lane never rises. 25 gates (1 start +
   // 23 envelope + 1 finish) at a 94 m spacing with the field's fastest cruise
   // speed.
-  { name: 'Tornado', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+  { name: 'Tornado', twist: 'gale', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
     [0,0],
     [7.88,7.33], [10.79,6.67], [7.38,6.00], [0.00,5.33], [-6.88,4.67],
     [-9.37,4.00], [-6.38,3.33], [0.00,2.67], [5.88,2.00], [7.96,1.33],
@@ -562,7 +609,7 @@ export const COURSES = [
   // the stick widens and tapers twice-and-a-half across the course. 25 gates
   // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
   // fastest cruise speed.
-  { name: 'Pendulum', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+  { name: 'Pendulum', twist: 'drift', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
     [0,0],
     [7.36,0], [11.27,0], [10.39,0], [5.42,0], [-1.36,0], [-7.07,0],
     [-9.50,0], [-7.94,0], [-3.35,0], [2.16,0], [6.28,0], [7.50,0],
@@ -773,13 +820,30 @@ export const formatTime = seconds => {
 export class Flight {
   constructor(index) {
     this.course = COURSES[index];
-    this.gates = this.course.points.map(([x, y], i) => ({ x, y, d: (i + 1) * this.course.spacing }));
+    this.twist = this.course.twist ?? 'classic';
+    this.seed = index;
+    this.gates = this.course.points.map(([x, y], i) =>
+      ({ x, y, bx: x, by: y, phase: i * 1.9 + index, d: (i + 1) * this.course.spacing }));
     this.x = this.y = this.d = this.vx = this.vy = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
-    this.charge = 1;
+    this.wind = { x: 0, y: 0 };
+    this.charge = this.twist === 'fumes' ? .3 : 1;
     this.samples = [[0, 0, 0]];
+    this.sway();
+  }
+
+  // Where gate i will sit at a given time: fixed unless the course drifts.
+  gateAt(i, t) {
+    const gate = this.gates[i];
+    return this.twist === 'drift' ? swayAt(gate, t) : gate;
+  }
+
+  // Gates already flown keep the position they were judged at.
+  sway() {
+    if (this.twist !== 'drift') return;
+    for (let i = this.next; i < this.gates.length; i++) Object.assign(this.gates[i], swayAt(this.gates[i], this.elapsed));
   }
 
   get finished() { return this.next === this.gates.length; }
@@ -803,11 +867,13 @@ export class Flight {
     // ends a physics step early.
     if (crossing && this.next === this.gates.length - 1) dt = (gate.d - this.d) / this.speed;
     this.elapsed += dt;
+    this.sway();
     if (this.boosting) this.charge = Math.max(0, this.charge - dt * .29);
+    if (this.twist === 'gale') this.wind = windAt(this.d, this.seed);
     this.vx = damp(this.vx, x * 29, 10, dt);
     this.vy = damp(this.vy, y * 22, 10, dt);
-    this.x = clamp(this.x + this.vx * dt, -26, 26);
-    this.y = clamp(this.y + this.vy * dt, -14, 14);
+    this.x = clamp(this.x + (this.vx + this.wind.x) * dt, -26, 26);
+    this.y = clamp(this.y + (this.vy + this.wind.y) * dt, -14, 14);
     this.d += this.speed * dt;
     if (this.elapsed * SAMPLE_RATE >= this.samples.length) {
       this.samples.push([this.x, this.y, this.d].map(v => Math.round(v * 100) / 100));
@@ -825,7 +891,8 @@ export class Flight {
     this.chain++;
     const perfect = error <= this.course.radius * .35;
     if (perfect) this.perfect++;
-    this.charge = Math.min(1, this.charge + (perfect ? .55 : .22));
+    const refuel = this.twist === 'fumes' ? (perfect ? .34 : 0) : perfect ? .55 : .22;
+    this.charge = Math.min(1, this.charge + refuel);
     return perfect ? 'perfect' : 'clear';
   }
 }

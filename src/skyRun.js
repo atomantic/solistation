@@ -3,11 +3,26 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, COURSE_LOOK, Flight, flightMedal, formatTime, SAMPLE_RATE } from './flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf } from './flight.js';
 import { Raceway } from './raceway.js';
-import { clamp, lerp } from './util.js';
+import { clamp, lerp, rng } from './util.js';
 
 const $ = id => document.getElementById(id);
+const FILTER_KEY = 'solistation-kite-filters';
+
+// The course picker's three filter rows. Each option tests a course's card
+// state: its difficulty tier, twist key and best medal.
+const FILTERS = [
+  { key: 'tier', label: 'Difficulty', options: [['all', 'All'], ...DIFFICULTY.map((name, i) => [String(i), name])],
+    test: (v, c) => c.tier === Number(v) },
+  { key: 'progress', label: 'Progress', options: [['all', 'All'], ['unflown', 'Unflown'], ['medal', 'Medal earned'],
+    ['nogold', 'No gold yet'], ['gold', 'Gold']],
+    test: (v, c) => v === 'unflown' ? !c.best : v === 'medal' ? !!c.medal : v === 'gold' ? c.medal === 'Gold' : c.medal !== 'Gold' },
+  { key: 'twist', label: 'Style', options: [['all', 'All'], ...Object.entries(TWISTS).map(([k, t]) => [k, t.name])],
+    test: (v, c) => c.twist === v },
+];
+const hex = n => '#' + n.toString(16).padStart(6, '0');
+const tau = Math.PI * 2;
 
 export class SkyRun {
   constructor(renderer, sound, toggleSound) {
@@ -56,12 +71,7 @@ export class SkyRun {
       } catch { /* storage unavailable */ }
       return null;
     });
-    COURSES.forEach((course, i) => {
-      const btn = document.createElement('button');
-      btn.className = 'launch' + (i ? '' : ' accent');
-      btn.onclick = () => this.start(i);
-      $('courses').append(btn);
-    });
+    this.buildPicker();
     $('titleRun').onclick = () => this.show('select');
     $('exitRun').onclick = () => this.show('title');
     $('routes').onclick = () => this.show('select');
@@ -86,7 +96,7 @@ export class SkyRun {
         if (e.code === 'KeyR' && !e.repeat) this.start(this.index);
       } else if (e.code.startsWith('Arrow')) {
         e.preventDefault();
-        this.focusStep(['ArrowUp','ArrowLeft'].includes(e.code) ? -1 : 1);
+        this.navigate(e.code.slice(5).toLowerCase());
       }
     });
     window.addEventListener('keyup', e => this.keys.delete(e.code));
@@ -116,18 +126,201 @@ export class SkyRun {
   }
 
   focusStep(dir) {
-    const buttons = [...this.panel.querySelectorAll('button')].filter(b => b.offsetParent);
+    const buttons = this.focusable();
     const index = buttons.indexOf(document.activeElement);
     buttons[(index + buttons.length + dir) % buttons.length]?.focus();
+  }
+
+  focusable() {
+    return [...this.panel.querySelectorAll('button')].filter(b => b.offsetParent);
+  }
+
+  // Arrow keys and the d-pad move to the nearest button on screen in that
+  // direction, so the card grid, filter chips and actions share one map.
+  // With nothing that way, step through the list instead.
+  navigate(dir) {
+    const from = document.activeElement;
+    const buttons = this.focusable();
+    if (!buttons.includes(from)) return this.focusStep(1);
+    const a = from.getBoundingClientRect();
+    const [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+    let best = null, bestScore = Infinity;
+    for (const b of buttons) {
+      if (b === from) continue;
+      const r = b.getBoundingClientRect();
+      const dx = (r.left + r.right - a.left - a.right) / 2, dy = (r.top + r.bottom - a.top - a.bottom) / 2;
+      const along = dx * ux + dy * uy, across = Math.abs(dx * uy) + Math.abs(dy * ux);
+      if (along < 4) continue;
+      const score = along + across * 2.5;
+      if (score < bestScore) { best = b; bestScore = score; }
+    }
+    if (best) best.focus();
+    else this.focusStep(dir === 'up' || dir === 'left' ? -1 : 1);
   }
 
   gamepad(x, y, boost, pressed, step) {
     this.pad = { x, y, boost };
     if (this.mode === 'race') {
       if (pressed(9)) this.pause();
-    } else if (pressed(1)) this.show(this.mode === 'paused' ? 'race' : 'title');
-    else if (step) this.focusStep(step);
+      return;
+    }
+    const now = performance.now();
+    let side = pressed(14) ? -1 : pressed(15) ? 1 : 0;
+    if (!side && Math.abs(x) > .6 && Math.abs(x) > Math.abs(y) && now > (this.padNav ?? 0)) side = Math.sign(x);
+    if (side) this.padNav = now + 220;
+    if (pressed(1)) this.show(this.mode === 'paused' ? 'race' : 'title');
+    else if (side) this.navigate(side < 0 ? 'left' : 'right');
+    else if (step && (pressed(12) || pressed(13) || Math.abs(y) >= Math.abs(x))) this.navigate(step < 0 ? 'up' : 'down');
     else if (pressed(0) && this.panel.contains(document.activeElement)) document.activeElement.click();
+  }
+
+  // One card per course, built once. Filters only hide and show them.
+  buildPicker() {
+    try { this.filters = { ...JSON.parse(localStorage.getItem(FILTER_KEY)) }; } catch { this.filters = {}; }
+    for (const f of FILTERS) {
+      if (!f.options.some(([v]) => v === this.filters[f.key])) this.filters[f.key] = 'all';
+    }
+    this.cards = COURSES.map((course, i) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'course-card';
+      card.setAttribute('role', 'listitem');
+      card.onclick = () => this.start(i);
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 150;
+      const medal = document.createElement('span');
+      medal.className = 'cc-medal';
+      const body = document.createElement('span');
+      body.className = 'cc-body';
+      const twist = twistOf(course), level = courseDifficulty(course);
+      const name = document.createElement('b');
+      name.textContent = course.name;
+      const meta = document.createElement('span');
+      meta.className = 'cc-meta';
+      const style = document.createElement('i');
+      style.className = 'cc-twist';
+      style.dataset.twist = course.twist ?? 'classic';
+      style.textContent = twist.name;
+      const tier = document.createElement('span');
+      tier.className = 'cc-tier';
+      tier.dataset.tier = level.tier;
+      tier.textContent = level.name;
+      tier.setAttribute('aria-label', 'Difficulty ' + level.name);
+      meta.append(style, tier);
+      const best = document.createElement('span');
+      best.className = 'cc-best';
+      body.append(name, meta, best);
+      card.append(canvas, medal, body);
+      card.title = twist.name + ': ' + twist.blurb;
+      $('courses').append(card);
+      return { card, canvas, medal, best, course, index: i, tier: level.tier, twist: course.twist ?? 'classic' };
+    });
+    for (const f of FILTERS) {
+      const row = document.createElement('div');
+      row.className = 'filter-row';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', f.label);
+      const label = document.createElement('small');
+      label.textContent = f.label;
+      row.append(label);
+      f.chips = f.options.map(([value, text]) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.dataset.value = value;
+        chip.append(text, document.createElement('em'));
+        chip.onclick = () => {
+          this.filters[f.key] = value;
+          try { localStorage.setItem(FILTER_KEY, JSON.stringify(this.filters)); } catch { /* session only */ }
+          this.applyFilters();
+        };
+        row.append(chip);
+        return chip;
+      });
+      $('filters').append(row);
+    }
+    $('clearFilters').onclick = () => {
+      FILTERS.forEach(f => { this.filters[f.key] = 'all'; });
+      try { localStorage.removeItem(FILTER_KEY); } catch { /* session only */ }
+      this.applyFilters();
+      this.cards[0].card.focus();
+    };
+  }
+
+  // Refresh each card's best time and medal, then the filters and progress.
+  refreshPicker() {
+    if (!this.previewed) this.paintPreviews();
+    for (const c of this.cards) {
+      c.best = this.best[c.index];
+      c.medal = flightMedal(c.course, c.best?.time)?.name ?? null;
+      c.card.dataset.medal = c.medal ?? '';
+      c.card.querySelector('.cc-medal').textContent = c.medal ?? (c.best ? 'Flown' : 'New');
+      c.card.querySelector('.cc-medal').dataset.state = c.medal ? 'medal' : c.best ? 'flown' : 'new';
+      c.card.querySelector('.cc-best').textContent = (c.best ? 'Best ' + formatTime(c.best.time) : 'Gold ≤ ' + c.course.medals[0].limit + 's')
+        + ' · ' + c.course.points.length + ' gates';
+    }
+    const gold = this.cards.filter(c => c.medal === 'Gold').length;
+    const medals = this.cards.filter(c => c.medal).length;
+    const flown = this.cards.filter(c => c.best).length;
+    $('progress').replaceChildren(...[[gold, 'gold'], [medals, 'medals'], [flown, 'flown']].map(([n, label]) => {
+      const cell = document.createElement('span');
+      const b = document.createElement('b');
+      b.textContent = n;
+      cell.append(b, ' / ' + COURSES.length + ' ' + label);
+      return cell;
+    }));
+    this.applyFilters();
+  }
+
+  applyFilters() {
+    const passes = (c, skip) => FILTERS.every(f => f === skip || this.filters[f.key] === 'all' || f.test(this.filters[f.key], c));
+    let shown = 0;
+    for (const c of this.cards) {
+      c.card.hidden = !passes(c);
+      if (!c.card.hidden) shown++;
+    }
+    // Each chip counts the courses it would show alongside the other rows.
+    for (const f of FILTERS) {
+      f.chips.forEach(chip => {
+        const value = chip.dataset.value;
+        chip.setAttribute('aria-pressed', String(this.filters[f.key] === value));
+        chip.querySelector('em').textContent = this.cards.filter(c => passes(c, f) && (value === 'all' || f.test(value, c))).length;
+      });
+    }
+    $('noMatch').hidden = shown > 0;
+  }
+
+  // Each card shows the course's own tinted sky, its twist's scenery in
+  // silhouette, and the gate path as the pilot will see it from behind.
+  paintPreviews() {
+    this.previewed = true;
+    const sky = this.sky.image;
+    const base = document.createElement('canvas');
+    base.width = 320;
+    base.height = 150;
+    const crop = sky.height * base.width / base.height;
+    base.getContext('2d').drawImage(sky, (sky.width - crop) * .6, 0, crop, sky.height, 0, 0, base.width, base.height);
+    for (const c of this.cards) {
+      const ctx = c.canvas.getContext('2d');
+      const look = COURSE_LOOK[c.index] ?? COURSE_LOOK[0];
+      const pal = look.canyon;
+      const { width: w, height: h } = c.canvas;
+      ctx.filter = look.tint ?? 'none';
+      ctx.drawImage(base, 0, 0);
+      ctx.filter = 'none';
+      if (c.twist === 'blackout') {
+        ctx.fillStyle = '#05040fa0';
+        ctx.fillRect(0, 0, w, h);
+      }
+      const fog = ctx.createLinearGradient(0, h * .45, 0, h);
+      fog.addColorStop(0, hex(look.fog ?? 0xffab99) + '00');
+      fog.addColorStop(1, hex(look.fog ?? 0xffab99) + 'aa');
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, 0, w, h);
+      silhouette(ctx, twistOf(c.course).kit, c.index, pal, w, h);
+      trace(ctx, c.course, pal, w, h, c.twist);
+    }
   }
 
   pause() {
@@ -156,7 +349,8 @@ export class SkyRun {
     if (title) { $('titleRun').focus(); return; }
     if (!this.panel.hidden) {
       this.syncSound();
-      $('courses').hidden = !select;
+      $('picker').hidden = !select;
+      this.panel.classList.toggle('picking', select);
       $('medalReport').hidden = select;
       $('resumeRun').hidden = !paused;
       $('retry').hidden = $('routes').hidden = select;
@@ -167,18 +361,14 @@ export class SkyRun {
         const input = matchMedia('(pointer: coarse)').matches ? 'Drag to steer. Hold BOOST to accelerate.'
           : 'Steer with WASD or arrows and boost with Space. On gamepad, use the left stick and A.';
         $('summary').textContent = input + ' Hit inner rings to refuel faster. Each miss adds 3 seconds to the clock.';
-        COURSES.forEach((c, i) => {
-          const best = this.best[i];
-          const btn = $('courses').children[i];
-          const label = document.createElement('span');
-          const medal = flightMedal(c, best?.time);
-          label.textContent = best ? (medal ? medal.name.toUpperCase() + ' · ' : '') + formatTime(best.time)
-            : c.points.length + ' GATES';
-          btn.replaceChildren(c.name, label);
-        });
+        this.refreshPicker();
       } else this.showReport();
       document.activeElement.blur();
-      this.focusStep(1);
+      const last = select && this.cards[this.index ?? 0]?.card;
+      const first = select && this.cards.find(c => !c.card.hidden)?.card;
+      if (last && !last.hidden) last.focus();
+      else if (first) first.focus();
+      else this.focusStep(1);
     } else document.activeElement.blur();
   }
 
@@ -225,7 +415,9 @@ export class SkyRun {
     if (this.tint === index) return;
     this.tint = index;
     if (this.scene.background !== this.sky) this.scene.background.dispose();
-    const filter = COURSE_LOOK[index]?.tint;
+    // A blackout run dims its sky further so the lit gates carry the lane.
+    const night = COURSES[index]?.twist === 'blackout';
+    const filter = [COURSE_LOOK[index]?.tint, night && 'brightness(.62) saturate(.8)'].filter(Boolean).join(' ');
     if (!index || !filter) {
       this.scene.background = this.sky;
       return;
@@ -244,17 +436,22 @@ export class SkyRun {
   start(index) {
     this.track ??= new Raceway(this.scene);
     const look = COURSE_LOOK[index] ?? COURSE_LOOK[0];
-    this.track.setCourse(index, look.canyon);
+    const twist = twistOf(COURSES[index]);
+    this.track.setCourse(index, look.canyon, twist.kit);
     this.track.root.visible = true;
     this.tintSky(index);
-    this.scene.fog = new THREE.Fog(look.fog ?? 0xffab99, 52, 362);
+    const night = COURSES[index].twist === 'blackout';
+    this.scene.fog = new THREE.Fog(look.fog ?? 0xffab99, night ? 16 : 52, night ? 165 : 362);
     this.run = new Flight(index);
     this.index = index;
     this.countdown = 2.4;
     this.feedback = 0;
     this.remainder = 0;
     this.show('race');
-    $('route').textContent = this.run.course.name.toUpperCase();
+    $('route').textContent = (this.run.course.name + (this.run.twist === 'classic' ? '' : ' · ' + twist.name)).toUpperCase();
+    $('twistTip').textContent = this.run.twist === 'classic' ? '' : twist.blurb;
+    $('wind').hidden = this.run.twist !== 'gale';
+    $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
   }
@@ -294,6 +491,7 @@ export class SkyRun {
       this.sound.play(result === 'miss' ? 'alert' : result === 'perfect' ? 'gate' : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
+    if (r.elapsed > 2.5) $('twistTip').textContent = '';
     this.updatePace();
     if (r.finished) {
       this.record = !this.best[this.index] || r.time < this.best[this.index].time;
@@ -345,6 +543,11 @@ export class SkyRun {
     $('nextGate').textContent = r.finished ? '' : 'NEXT ' + (r.next + 1);
     $('velocity').textContent = Math.round(r.speed);
     $('fuel').style.transform = 'scaleX(' + r.charge + ')';
+    if (r.twist === 'gale') {
+      const { x, y } = r.wind;
+      $('wind').querySelector('i').style.transform = 'rotate(' + Math.atan2(-y, x) + 'rad)';
+      $('wind').querySelector('b').textContent = Math.round(Math.hypot(x, y));
+    }
   }
 
   render(dt) {
@@ -378,4 +581,102 @@ export class SkyRun {
     this.jets.scale.z = 1.35 + .045 * Math.sin(t * 21);
     camera.updateProjectionMatrix();
   }
+}
+
+// Card art: the twist's scenery kit as flat silhouettes at the card's edges,
+// leaving the middle clear for the gate path.
+function silhouette(ctx, kit, seed, pal, w, h) {
+  const r = rng(seed * 31 + 7);
+  const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
+  const ground = h * .9;
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' ? pal.dark : pal.water);
+  ctx.fillRect(0, ground, w, h - ground);
+  const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
+  if (kit === 'islands') {
+    for (let i = 0; i < 12; i++) {
+      const x = i % 3 ? side() : r.range(0, w), y = i % 3 ? r.range(h * .35, h * .75) : r.range(h * .08, h * .28);
+      const s = r.range(7, 20);
+      fill(pal.rock, () => { ctx.moveTo(x - s, y); ctx.lineTo(x + s, y); ctx.lineTo(x + s * .15, y + s * 1.3); ctx.lineTo(x - s * .2, y + s * 1.1); });
+      fill(pal.cap, () => ctx.rect(x - s, y - 2, s * 2, 3));
+    }
+    for (let i = 0; i < 14; i++) fill(i % 2 ? pal.streak : pal.light, () => ctx.ellipse(r.range(0, w), ground + r.range(-4, 4), r.range(14, 34), r.range(3, 7), 0, 0, tau));
+  } else if (kit === 'shards') {
+    for (let i = 0; i < 12; i++) {
+      const x = side(), s = r.range(14, 58), lean = r.range(-.35, .35), y = ground + 2;
+      fill(i % 3 ? pal.crystal : pal.light, () => {
+        ctx.moveTo(x - s * .12, y); ctx.lineTo(x + lean * s, y - s); ctx.lineTo(x + s * .12, y); ctx.lineTo(x + lean * s * .2, y + 4);
+      });
+    }
+    for (let i = 0; i < 3; i++) {
+      const x = r.range(.1, .9) * w, y = r.range(.08, .25) * h, s = r.range(6, 11);
+      fill(pal.crystal, () => { ctx.moveTo(x, y - s); ctx.lineTo(x + s * .3, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s * .3, y); });
+    }
+  } else if (kit === 'towers') {
+    for (let i = 0; i < 14; i++) {
+      const x = side(), tw = r.range(6, 15), top = r.range(h * .15, h * .6);
+      fill(pal.rock, () => ctx.rect(x - tw / 2, top, tw, ground - top));
+      for (let k = 0; k < 4; k++) if (r.chance(.6)) fill(pal.light, () => ctx.rect(x - tw / 2, top + 5 + k * r.range(6, 11), tw, 1.5));
+      fill(pal.crystal, () => ctx.arc(x, top - 4, 1.8, 0, tau));
+    }
+  } else if (kit === 'columns') {
+    for (let i = 0; i < 9; i++) {
+      const cx = side(), top = r.range(h * .3, h * .7);
+      for (let j = 0; j < 5; j++) {
+        const x = cx + j * 6 - 12, y = top + r.range(0, 14);
+        fill(pal.rock, () => ctx.rect(x, y, 5.4, ground - y));
+        fill(pal.cap, () => ctx.rect(x, y, 5.4, 2));
+      }
+    }
+    for (let i = 0; i < 24; i++) fill(i % 3 ? pal.crystal : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 16), 1.2));
+  } else {
+    for (let i = 0; i < 10; i++) {
+      const x = side(), s = r.range(10, 26), top = r.range(h * .3, h * .7);
+      fill(pal.rock, () => { ctx.moveTo(x - s, ground); ctx.lineTo(x - s * .7, top); ctx.lineTo(x + s * .7, top); ctx.lineTo(x + s, ground); });
+      fill(pal.cap, () => ctx.rect(x - s * .7, top - 1, s * 1.4, 3));
+      fill(pal.crystal, () => { ctx.moveTo(x - 2, top); ctx.lineTo(x, top - 8); ctx.lineTo(x + 2, top); });
+    }
+  }
+}
+
+// The gate path as seen from the cockpit: every gate's offset in the lane,
+// joined in flying order, with the first gate marked.
+function trace(ctx, course, pal, w, h, twist) {
+  const scale = Math.min(w * .3 / 26, h * .34 / 14);
+  const cx = w / 2, cy = h * .46;
+  const at = ([x, y]) => [cx + x * scale, cy - y * scale];
+  const pts = [[0, 0], ...course.points].map(at);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  if (twist === 'gale') {
+    ctx.strokeStyle = hex(pal.streak) + '66';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 9; i++) {
+      const y = h * (.12 + i * .085), x = w * (.08 + (i * .37) % .8);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 34, y - 6);
+      ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = '#0b0820aa';
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  pts.forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.stroke();
+  ctx.strokeStyle = hex(pal.streak);
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash(twist === 'drift' ? [2.5, 2.5] : []);
+  ctx.strokeStyle = hex(pal.crystal);
+  pts.slice(1).forEach(([x, y]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, course.radius * scale * .2, 0, tau);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  const [sx, sy] = pts[1];
+  ctx.fillStyle = '#fffad9';
+  ctx.beginPath();
+  ctx.arc(sx, sy, 3, 0, tau);
+  ctx.fill();
 }

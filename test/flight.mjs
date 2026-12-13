@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, Flight, flightMedal, formatTime, SAMPLE_RATE } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
+for (const course of COURSES) {
+  assert.ok(!course.twist || TWISTS[course.twist], course.name + ' names a known twist');
+}
+const tiers = COURSES.map(c => courseDifficulty(c).tier);
+DIFFICULTY.forEach((name, tier) => assert.ok(tiers.includes(tier), 'some course is rated ' + name));
 
 const dt = 1 / 120;
 function fly(index, boostGates) {
@@ -9,10 +14,11 @@ function fly(index, boostGates) {
   assert.equal(r.projectedTime, null);
   // Aim at each gate with legal stick inputs.
   for (let tick = 0; tick < 6000 && !r.finished; tick++) {
-    const gate = r.gates[r.next];
-    const t = Math.max(.13, (gate.d - r.d) / r.speed);
-    const aim = v => Math.min(1, Math.max(-1, v / t * 1.07));
-    r.step(dt, aim((gate.x - r.x) / 29), aim((gate.y - r.y) / 22), r.next < boostGates);
+    // Lead a drifting gate and lean into the wind.
+    const t = Math.max(.13, (r.gates[r.next].d - r.d) / r.speed);
+    const gate = r.gateAt(r.next, r.elapsed + t);
+    const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
+    r.step(dt, aim(gate.x - r.x, r.wind.x, 29), aim(gate.y - r.y, r.wind.y, 22), r.next < boostGates);
     assert.ok(r.charge >= 0 && r.charge <= 1);
   }
   assert.ok(r.finished);
@@ -45,10 +51,48 @@ for (const [i, course] of COURSES.entries()) {
   }
   assert.ok(slow.finished && slow.time > r.time);
   assert.ok(Math.abs(slow.elapsed - cruiseTime) < 1e-6);
-  assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
+  // Wind and swaying gates move the judged positions, so only still air
+  // over fixed gates has a closed-form list of misses.
+  if (!['gale', 'drift'].includes(course.twist)) {
+    assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
+  }
   assert.equal(flightMedal(course, slow.time), null);
   assert.equal(slow.penalty, 3 * (slow.next - slow.hits));
   assert.ok(slow.penalty > 0);
   console.log(course.name, r.perfect, 'perfect gates in', formatTime(r.time));
 }
 assert.equal(formatTime(59.9999), '1:00.000');
+
+// Each twist changes the simulation in the way its card promises.
+const byTwist = twist => COURSES.findIndex(c => c.twist === twist);
+{
+  const r = new Flight(byTwist('gale'));
+  for (let i = 0; i < 240; i++) r.step(dt, 0, 0, false);
+  assert.ok(Math.hypot(r.wind.x, r.wind.y) > 1 && Math.abs(r.x) > 1, 'gale pushes an idle kite off line');
+}
+{
+  const r = new Flight(byTwist('drift'));
+  const start = { x: r.gates[3].x, y: r.gates[3].y };
+  for (let i = 0; i < 120; i++) r.step(dt, 0, 0, false);
+  assert.ok(Math.hypot(r.gates[3].x - start.x, r.gates[3].y - start.y) > .5, 'drift gates sway');
+  while (!r.next) r.step(dt, 0, 0, false);
+  const judged = { x: r.gates[0].x, y: r.gates[0].y };
+  for (let i = 0; i < 60; i++) r.step(dt, 0, 0, false);
+  assert.deepEqual({ x: r.gates[0].x, y: r.gates[0].y }, judged, 'a flown gate stays where it was judged');
+}
+{
+  const r = new Flight(byTwist('fumes'));
+  assert.ok(r.charge < .5, 'fumes starts with a low tank');
+  // The first gate is dead centre: a pass 4 m wide clears without refuelling.
+  r.x = r.gates[0].x + 4;
+  const charge = r.charge;
+  let result;
+  while (!(result = r.step(dt, 0, 0, false)));
+  assert.ok(result === 'clear' && r.charge === charge, 'fumes refuels only on perfect passes');
+  r.x = r.gates[1].x;
+  r.y = r.gates[1].y;
+  while (!(result = r.step(dt, 0, 0, false)));
+  assert.ok(result === 'perfect' && r.charge > charge);
+}
+assert.equal(new Flight(0).wind.x, 0);
+

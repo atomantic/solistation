@@ -68,10 +68,24 @@ priority. Select the same pin again to clear it.
 
 ## Sky Run
 
-Choose **Sky Run** on the title screen. Start with First Light, then try
-Rift Valley, Terminal Velocity, Ember Drift, Starfall, Duskline, Meridian, Zenith, Aurora, Highline, Lowline, Vortex, Corona, Compass, Hourglass, Infinity, Trefoil, Helix, Stairway, Weave, Nova, Nadir, Apex, Moiré, Twin Peaks, Trident, Horseshoe, Quadfoil, Heartbeat, Reticle, Octave, Serpent, Orbit, Swell, Plunge, Tornado and Pendulum. All thirty-seven courses are available
-immediately — and every course's canyon is rebuilt to its own materials and
-spire arrangement, so no two courses read as the same stretch of track.
+Choose **Sky Run** on the title screen to open the course picker. Each card
+shows the course's sky, its scenery, the shape of its gate path as you will
+fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
+best time and medal. Filter the cards by difficulty, by progress (unflown,
+medal earned, no gold yet, gold) and by style; the picker remembers your
+filters. Arrow keys and the d-pad move between cards and filter chips. All
+thirty-seven courses are available immediately.
+
+Each course has one of five styles, and each style flies differently:
+
+| Style | Scenery | Twist |
+| --- | --- | --- |
+| Classic | Canyon spires | A clean racing line, nothing else. |
+| Gale | Floating islands over a cloud sea | A gusting crosswind pushes the Kite off line. The WIND gauge shows its direction and strength. |
+| Drift | Crystal shards | Gates sway while you approach. Aim where they will be. |
+| Blackout | Night skyline of beacon towers | Short sight lines. Only the next two gates are lit. |
+| Fumes | Basalt columns over embers | You start with little boost, and only perfect passes refill it. |
+
 The race leaves your expedition and its save untouched.
 
 | Action | Keyboard | Touch or mouse | Gamepad |
@@ -82,7 +96,8 @@ The race leaves your expedition and its save untouched.
 | Restart | R | Pause → Restart | Menu → Restart |
 
 Follow the diamonds into the cyan gate. The small inner circle gives a perfect
-clear and refills 55% of the boost meter. The outer ring gives 22%. Missing
+clear and refills 55% of the boost meter. The outer ring gives 22% (on Fumes
+courses, 34% and nothing). Missing
 a gate breaks your streak and adds three seconds to the clock. Each course
 saves its fastest adjusted time in this browser. On your next attempt the
 translucent Kite follows the flight that earned that time. It fades when
@@ -137,7 +152,7 @@ For Gold, hold boost through the turns and clear every gate.
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see
 the projected finish time and which gates you missed. At the finish, check
-how much time you need to shave off for the next medal. The course list
+how much time you need to shave off for the next medal. The course picker
 shows the medal for your saved best, including flights saved before medals
 were added.
 

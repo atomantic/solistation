@@ -27,40 +27,152 @@ function makeGate() {
   return { ring, lit };
 }
 
-// Build the canyon in short sections so the renderer can cull past and
-// distant spires. The open centre lane spans the full steering envelope.
-function spires(seed, palette) {
-  const r = rng(seed);
-  const b = new Builder();
-  const rock = new THREE.MeshLambertMaterial({ color: palette.rock, flatShading: true });
-  const cap = new THREE.MeshLambertMaterial({ color: palette.cap, flatShading: true });
-  const dark = solid(palette.dark), light = solid(palette.light), crystal = solid(palette.crystal);
+// Build the scenery in short sections so the renderer can cull past and
+// distant pieces. The open centre lane spans the full steering envelope, so
+// nothing is placed inside |x| < 36 below the lane ceiling.
+function kitMaterials(palette) {
+  return {
+    rock: new THREE.MeshLambertMaterial({ color: palette.rock, flatShading: true }),
+    cap: new THREE.MeshLambertMaterial({ color: palette.cap, flatShading: true }),
+    dark: solid(palette.dark), light: solid(palette.light), crystal: solid(palette.crystal),
+    water: solid(palette.water), streak: solid(palette.streak),
+  };
+}
+
+function lampPosts(b, r, m) {
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 15; i++) {
-      const radius = r.range(6, 30), x = (r.range(42, 117) + radius) * side;
-      const y = r.range(-38, 39), z = r.range(-320, 0);
-      for (let j = 0; j < 6; j++) {
-        const px = x + r.range(-radius, radius) * .64;
-        const pz = z + r.range(-radius, radius);
-        const h = y - r.range(0, 16), size = radius * r.range(.27, .58);
-        b.cyl(size, size * 1.4, 180, 6, rock, px, h - 90, pz, { ink: false });
-        b.cyl(size * .97, size, 1.5, 6, cap, px, h, pz, { ink: false });
-        if (j < 3) b.cyl(0, 2.2, 15, 5, crystal, px, h + 7, pz, { rotZ: r.range(-.3, .3), ink: false });
-      }
-    }
     for (let i = 0; i < 8; i++) {
       const x = side * 36, z = -40 * i, y = r.range(-26, 12);
-      b.cyl(1, 2, 164, 6, dark, x, y - 82, z, { ink: false });
-      for (let k = 0; k < 3; k++) b.cyl(1.3, 1.3, .66, 6, light, x, y - 2 * k, z, { ink: false });
-      b.cyl(.11, .11, 8, 6, dark, x, y + 4, z, { ink: false });
-      b.box(.6, .6, .6, light, x, y + 8, z, { ink: false });
+      b.cyl(1, 2, 164, 6, m.dark, x, y - 82, z, { ink: false });
+      for (let k = 0; k < 3; k++) b.cyl(1.3, 1.3, .66, 6, m.light, x, y - 2 * k, z, { ink: false });
+      b.cyl(.11, .11, 8, 6, m.dark, x, y + 4, z, { ink: false });
+      b.box(.6, .6, .6, m.light, x, y + 8, z, { ink: false });
     }
   }
-  const water = solid(palette.water);
-  b.box(320, 1, 320, water, 0, -50, -160, { ink: false });
+}
+
+function floor(b, r, m, litter = m.rock, accent = m.cap) {
+  b.box(320, 1, 320, m.water, 0, -50, -160, { ink: false });
   for (let j = 0; j < 200; j++) {
-    b.box(r.range(1, 13), .1, r.range(.2, .8), j % 5 ? rock : cap, r.range(-80, 80), -49.46, -r.next() * 320, { ink: false });
+    b.box(r.range(1, 13), .1, r.range(.2, .8), j % 5 ? litter : accent, r.range(-80, 80), -49.46, -r.next() * 320, { ink: false });
   }
+}
+
+const KITS = {
+  // Classic: flat-topped spires with crystal tips either side of the lane.
+  canyon(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 15; i++) {
+        const radius = r.range(6, 30), x = (r.range(42, 117) + radius) * side;
+        const y = r.range(-38, 39), z = r.range(-320, 0);
+        for (let j = 0; j < 6; j++) {
+          const px = x + r.range(-radius, radius) * .64;
+          const pz = z + r.range(-radius, radius);
+          const h = y - r.range(0, 16), size = radius * r.range(.27, .58);
+          b.cyl(size, size * 1.4, 180, 6, m.rock, px, h - 90, pz, { ink: false });
+          b.cyl(size * .97, size, 1.5, 6, m.cap, px, h, pz, { ink: false });
+          if (j < 3) b.cyl(0, 2.2, 15, 5, m.crystal, px, h + 7, pz, { rotZ: r.range(-.3, .3), ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    floor(b, r, m);
+  },
+  // Gale: floating islands at every height over a sea of cloud, with
+  // pennant masts that show which way the wind is pulling.
+  islands(b, r, m) {
+    for (let i = 0; i < 34; i++) {
+      const high = i % 3 === 0;
+      const size = r.range(5, high ? 10 : 22);
+      const x = high ? r.range(-120, 120) : r.sign() * r.range(44 + size, 140);
+      const y = high ? r.range(42, 78) : r.range(-30, 42), z = r.range(-320, 0);
+      b.cyl(size, size * .18, size * r.range(1.1, 1.8), 7, m.rock, x, y - size * .7, z, { ink: false, rotY: r.next() });
+      b.cyl(size * 1.02, size, 1.2, 7, m.cap, x, y, z, { ink: false });
+      for (let k = 0; k < 3; k++) {
+        const a = r.next() * tau, d = r.range(0, size * .6);
+        b.cyl(0, r.range(1.2, 2.6), r.range(4, 9), 5, m.crystal, x + d * Math.cos(a), y + 3, z + d * Math.sin(a), { ink: false });
+      }
+      if (i % 4 === 1) {
+        b.cyl(.15, .15, 14, 5, m.dark, x, y + 7, z, { ink: false });
+        b.box(5, 1.6, .1, m.light, x + 2.5, y + 12.5, z, { ink: false });
+      }
+    }
+    // A cloud sea: overlapping lumpy billows over a pale base.
+    b.box(320, 1, 320, m.cap, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 160; j++) {
+      const g = new THREE.IcosahedronGeometry(r.range(6, 15), 1).scale(r.range(1.2, 2), r.range(.5, .8), 1);
+      g.translate(r.range(-130, 130), -50 + r.range(0, 4), -r.next() * 320);
+      b.add(g, j % 3 ? m.light : m.streak, { ink: false });
+    }
+  },
+  // Drift: a field of tilted crystal shards growing out of dark scree, with
+  // a few shards hanging loose in the air like the gates.
+  shards(b, r, m) {
+    for (let i = 0; i < 44; i++) {
+      const loose = i % 5 === 0;
+      const x = loose ? r.range(-110, 110) : r.sign() * r.range(42, 135);
+      const y = loose ? r.range(30, 60) : r.range(-50, -10), z = r.range(-320, 0);
+      const h = r.range(10, loose ? 18 : 64), w = h * r.range(.1, .2);
+      const g = new THREE.OctahedronGeometry(1, 0).scale(w, h, w)
+        .rotateZ(loose ? r.range(-.5, .5) : -Math.sign(x) * r.range(.05, .5)).rotateX(r.range(-.3, .3));
+      g.translate(x, y + (loose ? 0 : h * .6), z);
+      b.add(g, i % 3 ? m.crystal : m.light, { ink: false });
+      if (!loose) b.cyl(w * 2.2, w * 3.4, 6, 6, m.rock, x, y - 1, z, { ink: false });
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = r.sign() * r.range(40, 120), z = r.range(-320, 0), s = r.range(4, 14);
+      const g = new THREE.DodecahedronGeometry(s, 0).scale(1.3, .6, 1);
+      g.translate(x, -46 + s * .3, z);
+      b.add(g, i % 2 ? m.rock : m.cap, { ink: false });
+    }
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+  },
+  // Blackout: a skyline of tall dark masts with lit window bands and beacon
+  // lamps, the only light along the night lane.
+  towers(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 20; i++) {
+        const w = r.range(4, 11), x = side * (r.range(42, 130) + w), z = r.range(-320, 0);
+        const top = r.range(-10, 60);
+        b.box(w, top + 140, w, m.rock, x, (top - 140) / 2, z, { ink: false });
+        b.box(w * 1.06, 1.2, w * 1.06, m.cap, x, top, z, { ink: false });
+        for (let k = 0; k < 5; k++) {
+          if (r.chance(.4)) continue;
+          b.box(w * 1.02, .5, w * 1.02, m.light, x, top - 6 - k * r.range(5, 11), z, { ink: false });
+        }
+        b.cyl(.12, .12, 6, 4, m.dark, x, top + 3, z, { ink: false });
+        b.box(.9, .9, .9, m.crystal, x, top + 6.4, z, { ink: false });
+      }
+    }
+    lampPosts(b, r, m);
+    floor(b, r, m, m.dark, m.light);
+  },
+  // Fumes: terraces of hexagonal basalt columns over a floor of embers.
+  columns(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const cx = side * r.range(48, 125), cz = r.range(-320, 0), top = r.range(-36, 30);
+        for (let j = 0; j < 9; j++) {
+          const s = r.range(2.4, 4.4);
+          const x = cx + r.range(-9, 9), z = cz + r.range(-9, 9);
+          if (Math.abs(x) - s < 40) continue;
+          const h = top - r.range(0, 12);
+          b.cyl(s, s, 120, 6, m.rock, x, h - 60, z, { ink: false });
+          b.cyl(s * .98, s * .98, .8, 6, m.cap, x, h + .1, z, { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 160; j++) {
+      b.box(r.range(2, 16), .12, r.range(.2, .7), j % 3 ? m.crystal : m.light, r.range(-90, 90), -49.4, -r.next() * 320, { ink: false, rotY: r.range(-.5, .5) });
+    }
+  },
+};
+
+function scenery(kit, seed, palette) {
+  const b = new Builder();
+  (KITS[kit] ?? KITS.canyon)(b, rng(seed), kitMaterials(palette));
   const group = b.finish(new THREE.Group());
   group.children.forEach(mesh => { mesh.frustumCulled = true; });
   return group;
@@ -82,23 +194,30 @@ export class Raceway {
     this.root.add(this.streaks);
     const r = rng(345);
     this.dust = Array.from({ length: 130 }, () => [r.range(-37, 37), r.range(-23, 23), r.range(0, 115)]);
+    this.air = new THREE.Vector2();
+    this.slant = new THREE.Quaternion();
+    this.axis = new THREE.Vector3();
+    this.scale = new THREE.Vector3();
+    this.spot = new THREE.Vector3();
   }
 
-  // The canyon is rebuilt per course — same silhouettes, own materials and
-  // own seeded spire arrangement — so no two courses read as the same stretch
-  // of track. Old blocks and materials are disposed; the streak material is
-  // swapped in place.
-  setCourse(index, canyon) {
+  // The scenery is rebuilt per course from the twist's kit, with the course's
+  // own materials and seeded arrangement, so no two courses read as the same
+  // stretch of track. Old blocks and materials are disposed; the streak
+  // material is swapped in place.
+  setCourse(index, canyon, kit = 'canyon') {
     for (const block of this.blocks) {
       this.root.remove(block);
       block.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
     }
     const offset = index * 137;
-    this.blocks = [121, 485, 872].map(seed => spires(seed + offset, canyon));
+    this.blocks = [121, 485, 872].map(seed => scenery(kit, seed + offset, canyon));
     this.root.add(...this.blocks);
     this.streaks.material.dispose();
     this.streaks.material = solid(canyon.streak);
     this.courseIndex = index;
+    this.air.set(0, 0);
+    this.clock = 0;
   }
 
   update(run) {
@@ -106,16 +225,19 @@ export class Raceway {
     this.blocks.forEach((block, i) => {
       block.position.z = d - i * 320 - 960 * Math.floor((d - i * 320 + 540) / 960);
     });
+    // Blackout lights only the gate just flown and the next two.
+    const dark = run.twist === 'blackout';
     let n = 0;
     this.rings.forEach(({ ring, lit }, i) => {
       const index = next + i - 1;
       const gate = gates[index];
-      ring.visible = !!gate && gate.d - d > -26;
+      ring.visible = !!gate && gate.d - d > -26 && !(dark && i > 2);
       if (!ring.visible) return;
       ring.position.set(gate.x, gate.y, d - gate.d);
       ring.scale.setScalar(course.radius);
       ring.rotation.z = run.elapsed * .28 + index;
       lit.color.setHex(i === 0 ? (run.chain ? 0x96ffaf : 0xff4141) : i === 1 ? 0x61ffff : 0xffb056);
+      if (dark && i > 1) return;
       const prev = gates[index - 1] || { x: 0, y: 0, d: 0 };
       for (let j = 1; j < 12; j++) {
         const t = j / 12;
@@ -126,9 +248,19 @@ export class Raceway {
     });
     this.dots.count = n;
     this.dots.instanceMatrix.needsUpdate = true;
-    const length = run.boosting ? 8 : 1.3;
+    // Streaks lean and drift with the wind, so a gale is visible before it
+    // is felt.
+    const dt = Math.max(0, run.elapsed - this.clock);
+    this.clock = run.elapsed;
+    const { wind } = run;
+    this.air.x += wind.x * dt * 1.6;
+    this.air.y += wind.y * dt * 1.6;
+    this.slant.setFromUnitVectors(this.axis.set(0, 0, 1), this.spot.set(wind.x * .9, wind.y * .9, run.speed).normalize());
+    this.scale.set(1, 1, run.boosting ? 8 : 1.3);
+    const wrap = (v, half) => ((v + half) % (2 * half) + 2 * half) % (2 * half) - half;
     this.dust.forEach(([x, y, z], i) => {
-      this.streaks.setMatrixAt(i, this.matrix.makeScale(1, 1, length).setPosition(x, y, (z + d) % 115 - 97));
+      this.spot.set(wrap(x + this.air.x, 37), wrap(y + this.air.y, 23), (z + d) % 115 - 97);
+      this.streaks.setMatrixAt(i, this.matrix.compose(this.spot, this.slant, this.scale));
     });
     this.streaks.instanceMatrix.needsUpdate = true;
   }
