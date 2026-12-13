@@ -487,6 +487,32 @@ export const COURSES = [
     [9.60,-2.25], [6.00,-1.45], [2.90,-0.65],
     [0,0],
   ] },
+  // Swell: the lane swells from a 2.5 m narrow ripple into a full 12.5 m
+  // side-to-side wave — the envelope broadens monotonically across the course
+  // as the flight runs, so it is a single crescendo rather than a flat wave —
+  // so the stick traces one broadening wave rather than a spiral, a ridge, a
+  // lattice or a snap-zigzag. Unlike Serpent's uniform-amplitude smooth wave,
+  // the swing thickens as the flight runs; unlike Vortex's shrinking spiral
+  // and Corona's growing ring the wave is one flat swell with no rotation and
+  // no ring, just a line that broadens as it runs. The lane holds a small
+  // symmetric crest (a gentle 1.6 m rise at mid-course), starts pinned dead
+  // centre, and ends at the full left extreme — a full-width flick back to
+  // the centre finish. Unlike Orbit's ramp-out wide ellipse and Helix's rising
+  // corkscrew, the lane never settles off-centre; unlike Aurora's lunging
+  // clusters the lane never stops sweeping. 25 gates (1 start + 23 envelope +
+  // 1 finish) at a 94 m spacing with the field's fastest cruise speed.
+  { name: 'Swell', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+    [0,0],
+    [2.00,0.22], [3.36,0.43], [2.95,0.64],
+    [0.58,0.83], [-2.70,1.01], [-5.00,1.17],
+    [-4.74,1.31], [-1.61,1.42], [2.95,1.51],
+    [6.45,1.57], [6.68,1.60], [3.07,1.60],
+    [-2.73,1.57], [-7.62,1.51], [-8.69,1.42],
+    [-4.91,1.31], [2.01,1.17], [8.44,1.01],
+    [10.66,0.83], [7.07,0.64], [-0.79,0.43],
+    [-8.82,0.22], [-12.50,0.00],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -642,6 +668,14 @@ export const COURSE_LOOK = [
   // and Serpent's dusk-sand teal-navy) and distinct from every warm, verdant,
   // rose and silver-blue look in the catalogue.
   { tint: 'hue-rotate(-86deg) saturate(1.25) brightness(.58)', fog: 0x16202e, canyon: { rock: 0x1e2738, cap: 0x8a9cb4, dark: 0x0e1218, light: 0xa9d3ee, crystal: 0xa8ffe8, water: 0x16202e, streak: 0xd4e4f5 } },
+  // An aquatic lagoon dusk: a luminous green-teal sky over a dark glass-teal
+  // canyon with mint spire caps, silver lamplight and bright cyan glass — the
+  // gathering swell at a coast — deliberately saturated and shimmering rather
+  // than Serpent's inky dusk-sand teal-navy, Octave's violet aurora emerald,
+  // Weave's luminous emerald tide or Quadfoil's rose petal dusk, and distinct
+  // from the jade dawn of Meridian, the midnight slate of Stairway and every
+  // warm, slate and slate-blue look in the catalogue.
+  { tint: 'hue-rotate(212deg) saturate(1.32) brightness(1.04)', fog: 0x17404b, canyon: { rock: 0x27424c, cap: 0x5a9081, dark: 0x101f27, light: 0xd0f0e2, crystal: 0xaef5ff, water: 0x14303b, streak: 0xd8f2e8 } },
 ];
 
 export const SAMPLE_RATE = 15;
