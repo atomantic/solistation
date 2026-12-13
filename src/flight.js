@@ -362,6 +362,24 @@ export const COURSES = [
     [-12.47,8.29], [-11.64,3.69], [-9.77,-3.69], [-7.04,-8.29], [-3.68,-6.65],
     [0,0],
   ] },
+  // Horseshoe: an open ring — the lane arcs a near-complete circle at a
+  // constant 11.2 m radius, sweeping through 330 degrees from the right edge
+  // over the top, around the left and back to the right, leaving a 30
+  // degree opening at the right and never settling into a monotonic slope.
+  // Unlike Vortex's monotonic collapse and Corona's monotonic growth, the
+  // radius holds constant; unlike Zenith's alternating-radii coil and
+  // Helix's rising corkscrew, the lane is a flat circumnavigation. The stick
+  // traces one unbroken ring that only dips in and out at the start and the
+  // finish. 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing
+  // with the field's fastest cruise speed.
+  { name: 'Horseshoe', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [10.82, 2.90], [9.46, 6.00], [7.24, 8.55], [4.36, 10.32], [1.08, 11.15],
+    [-2.30, 10.96], [-5.47, 9.78], [-8.13, 7.70], [-10.06, 4.92], [-11.07, 1.69],
+    [-11.07, -1.69], [-10.06, -4.92], [-8.13, -7.70], [-5.47, -9.78], [-2.30, -10.96],
+    [1.08, -11.15], [4.36, -10.32], [7.24, -8.55], [9.46, -6.00], [10.82, -2.90],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -468,6 +486,13 @@ export const COURSE_LOOK = [
   // and cooler than the emerald tide of Weave. Distinct from the warm amber
   // twin-beacon alpenglow of Twin Peaks and the rose-alpenglow summit of Apex.
   { tint: 'hue-rotate(-84deg) saturate(1.7) brightness(1.02)', fog: 0x241d38, canyon: { rock: 0x352e52, cap: 0xd8d4e8, dark: 0x14101f, light: 0xcfe8ff, crystal: 0x6fffe8, water: 0x1e1a33, streak: 0xe8f0ff } },
+  // An olive-gold aperture: a warm, saturated jade-gold midday sky over a
+  // muted khaki rock canyon with honey-capped spires, cream lamplight and mint
+  // glass — the wide-open ring's open sky — deliberately mid-bright and
+  // verdant-warm rather than Zenith's golden-hour amber, Lowline's verdant
+  // dawn or Weave's luminous emerald tide, and distinct from every blue/teal
+  // night look in the catalogue.
+  { tint: 'hue-rotate(70deg) saturate(1.45) brightness(1.05)', fog: 0x2e4026, canyon: { rock: 0x4a5230, cap: 0xc9a85e, dark: 0x1f2414, light: 0xf2e0a0, crystal: 0xaef2c8, water: 0x2a331c, streak: 0xf6ecc8 } },
 ];
 
 export const SAMPLE_RATE = 15;
