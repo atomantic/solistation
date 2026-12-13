@@ -511,8 +511,8 @@ export const COURSE_LOOK = [
   // night look in the catalogue.
   { tint: 'hue-rotate(70deg) saturate(1.45) brightness(1.05)', fog: 0x2e4026, canyon: { rock: 0x4a5230, cap: 0xc9a85e, dark: 0x1f2414, light: 0xf2e0a0, crystal: 0xaef2c8, water: 0x2a331c, streak: 0xf6ecc8 } },
   // A petal dusk: a warm, luminous rose-gold bloom over a dusty plum-mauve
-  // canyon with peach lamplight and cream-pink glass — the cloverlight look
-  // of the course, deliberately rosy and luminous rather than Aurora's
+  // canyon with peach lamplight and cream-pink glass — the four-petal clover
+  // look of the course, deliberately rosy and luminous rather than Aurora's
   // deeper crimson dusk (a redder, darker bloom), the warmer apricot of Twin
   // Peaks or the dusty plum of Apex, and distinct from every slate, night and
   // verdant look in the catalogue.
