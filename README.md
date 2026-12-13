@@ -24,6 +24,9 @@
 > autonomous AI agents, not by hand. It is a living experiment in what an agent
 > can build and keep improving on its own, so expect rough edges, frequent
 > changes and the occasional surprise.
+>
+> A [PortOS](https://github.com/atomantic/PortOS) feature agent running
+> Inkling 2 Mini runs once an hour and updates this project to improve the game.
 
 ## What it is
 
@@ -57,6 +60,12 @@ glass gong.
   controls. It works offline once loaded and installs as an app.
 - **No build, no dependencies.** Plain ES modules and a vendored copy of
   three.js. Clone it and serve the folder.
+
+## Play it online
+
+<https://adameivy.com/solistation/>
+
+Every push to `main` that passes CI is deployed there with GitHub Pages.
 
 ## Play it locally
 

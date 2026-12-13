@@ -584,6 +584,7 @@ body.title-open .fps {
 #titleName { margin: 16px 0; line-height: 0; filter: drop-shadow(0 5px 0 #210e393b); }
 #titleName svg { width: 100%; }
 .title-status { margin: 0 0 clamp(22px,5vh,54px); font: 500 clamp(15px,1.25vw,21px)/1.5 system-ui,sans-serif; color: #ede2ff; text-wrap: balance; }
+.title-agent { margin: 16px 0 0; font: 500 11px/1.5 ui-monospace,monospace; color: #e2d7f4; text-shadow: 0 1px 3px #0e0b2a; }
 .title-actions { display: grid; gap: 10px; width: min(100%, 348px); }
 .title-screen button, .flight button { color: inherit; cursor:pointer; border: 0; background: none; padding: 0; }
 .title-screen button:focus-visible, .flight button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
