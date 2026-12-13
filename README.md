@@ -63,7 +63,7 @@ glass gong.
 
 ## Play it online
 
-<https://atomantic.github.io/solistation/>
+<https://adameivy.com/solistation/>
 
 Every push to `main` that passes CI is deployed there with GitHub Pages.
 
