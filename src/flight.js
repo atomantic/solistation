@@ -286,6 +286,27 @@ export const COURSES = [
     [4.28,-4.92], [3.87,-5.82], [3.45,-6.71], [-3.04,-7.61], [-2.63,-8.5],
     [0,0],
   ] },
+  // Apex: a crest-shaped zigzag — the lane rises from about -7 m at the start
+  // to a +9 m peak midway, then falls symmetrically back to about -7 m,
+  // while the stick snaps full-width (±10.5 m) in irregular 1–4 gate blocks, so
+  // the lane reads as a crest rather than a climb, a descent or a ridge: long
+  // sustained sweeps through the valley to either side of the peak, distinct
+  // from Stairway's steep steady climb (per-gate snaps), from Nadir's falling
+  // narrowing sweep and from the narrow ridges of Highline/Lowline. 22 gates
+  // (1 start + 20 envelope + 1 finish) at a 94 m spacing with the field's
+  // fastest cruise speed.
+  { name: 'Apex', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [10.5,-4.5], [10.5,-2.06], [10.5,0.26], [10.5,2.41],
+    [-10.5,4.31], [-10.5,5.94],
+    [10.5,7.25], [10.5,8.21], [10.5,8.81],
+    [-10.5,9.0], [-10.5,8.81], [-10.5,8.21],
+    [10.5,7.25], [10.5,5.94],
+    [-10.5,4.31], [-10.5,2.41], [-10.5,0.26],
+    [10.5,-2.06],
+    [-10.5,-4.5], [-10.5,-7.0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -367,6 +388,11 @@ export const COURSE_LOOK = [
   // saturated and teal-tinted rather than Stairway's midnight slate, Vortex's
   // abyssal nightfall or Weave's brighter emerald tide.
   { tint: 'hue-rotate(-100deg) saturate(1.45) brightness(1.0)', fog: 0x182748, canyon: { rock: 0x2b3f66, cap: 0x5e7fa8, dark: 0x131c30, light: 0xc4dcf5, crystal: 0xa8f2ff, water: 0x1f2c4a, streak: 0xd6e6ff } },
+  // A rose-alpenglow summit: a luminous, vivid violet-blue sky over a warm
+  // dusty-plum canyon with peach lamplight — the cresting dawn of a peak,
+  // deliberately rosy and luminous rather than the midnight slate of Stairway,
+  // the plunging teal of Nadir or the rose-gold glare of Corona.
+  { tint: 'hue-rotate(-58deg) saturate(1.5) brightness(1.12)', fog: 0x2a3355, canyon: { rock: 0x2e2440, cap: 0x8a5f8c, dark: 0x140d20, light: 0xffd9b8, crystal: 0xaef2ff, water: 0x1c1530, streak: 0xffe0c0 } },
 ];
 
 export const SAMPLE_RATE = 15;
