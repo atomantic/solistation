@@ -625,7 +625,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -673,6 +673,19 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.crystal, () => ctx.rect(x - 2.2, top - 6, 4.4, 4.4));
     }
     for (let i = 0; i < 16; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
+  } else if (kit === 'surges') {
+    for (let i = 0; i < 11; i++) {
+      const x = side(), tw = r.range(6, 10), top = r.range(h * .1, h * .42);
+      fill(pal.rock, () => ctx.rect(x - tw / 2, top, tw, ground - top));
+      for (let k = 0; k < 4; k++) {
+        if (r.chance(.35)) continue;
+        const y = top + 6 + k * r.range(8, 13);
+        if (y >= ground - 6) continue;
+        fill(k % 2 ? pal.light : pal.cap, () => ctx.rect(x - tw * 1.3, y, tw * 2.6, 2.2));
+      }
+      fill(pal.crystal, () => ctx.rect(x - 1.9, top - 5, 3.8, 3.8));
+    }
+    for (let i = 0; i < 18; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 14), 1.2));
   } else {
     for (let i = 0; i < 10; i++) {
       const x = side(), s = r.range(10, 26), top = r.range(h * .3, h * .7);
@@ -700,6 +713,21 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.moveTo(x, y);
       ctx.lineTo(x + 34, y - 6);
       ctx.stroke();
+    }
+  } else if (twist === 'surge') {
+    // Chevrons sweeping the lane — the pace surging ahead of the eye.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 5; i++) {
+      const x = w * (.14 + (i * .19) % .72), y = h * (.16 + i * .16);
+      for (let j = 0; j < 2; j++) {
+        const xx = x + j * 5;
+        ctx.beginPath();
+        ctx.moveTo(xx, y - 5);
+        ctx.lineTo(xx + 6, y);
+        ctx.lineTo(xx, y + 5);
+        ctx.stroke();
+      }
     }
   }
   ctx.strokeStyle = '#0b0820aa';
