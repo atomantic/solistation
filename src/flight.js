@@ -450,6 +450,24 @@ export const COURSES = [
     [-1.91, -4.62], [0, -12.5], [1.91, -4.62], [8.84, -8.84], [4.62, -1.91],
     [0,0],
   ] },
+  // Serpent: the lane sweeps a long, smooth side-to-side wave — just under
+  // three full oscillations across the full ±12.5 m envelope while the lane
+  // rides a gentle arc ridge (rising to a 3.0 m crest at mid-course and
+  // settling back to the centre line at the finish) — so the stick traces a
+  // slithering wave rather than a snap-zigzag, a spiral, a crescent or a
+  // ridge. Unlike
+  // Stairway's steep climb with per-gate snaps, Highline/Lowline's narrow
+  // envelopes, Meridian's single smooth crescent and Weave's criss-cross
+  // lattice, the oscillation is one unbroken smooth wave run dead centre of
+  // the envelope with the vertical ripple small and symmetric. 25 gates
+  // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
+  // fastest cruise speed.
+  { name: 'Serpent', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+    [0,0],
+    [8.84,0.39], [12.50,0.78], [8.84,1.15], [0.00,1.50], [-8.84,1.83], [-12.50,2.12], [-8.84,2.38], [0.00,2.60], [8.84,2.77], [12.50,2.90], [8.84,2.97],
+    [0.00,3.00], [-8.84,2.97], [-12.50,2.90], [-8.84,2.77], [0.00,2.60], [8.84,2.38], [12.50,2.12], [8.84,1.83], [0.00,1.50], [-8.84,1.15], [-12.50,0.78], [-8.84,0.39],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -591,6 +609,12 @@ export const COURSE_LOOK = [
   // and saturated rather than Weave's luminous emerald tide, Highline's soft
   // verdant highlands, Meridian's jade dawn or Stairway's midnight slate.
   { tint: 'hue-rotate(-135deg) saturate(1.12) brightness(.78)', fog: 0x2a1f45, canyon: { rock: 0x281f45, cap: 0x7a68a8, dark: 0x100b22, light: 0xe0ccf0, crystal: 0xaef2e0, water: 0x1c1532, streak: 0xecd9f5 } },
+  // A dusk-sand serpent: a deep teal-navy sky over a charcoal-slate canyon
+  // with warm amber lamplight, hot ember crystals and pale sand streaks — the
+  // slither across the dry desert — deliberately inky and cool rather than
+  // Octave's saturated aurora emerald, Highline's silver polar dawn, Helix's
+  // pale thin-air crest or Heartbeat's ember-amber obsidian dusk.
+  { tint: 'hue-rotate(-64deg) saturate(1.1) brightness(.62)', fog: 0x16323a, canyon: { rock: 0x1f2a2e, cap: 0x3d5a5e, dark: 0x0d1215, light: 0xf0d9b0, crystal: 0xffd071, water: 0x131c20, streak: 0xe6d9c2 } },
 ];
 
 export const SAMPLE_RATE = 15;
