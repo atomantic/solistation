@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, DIFFICULTY, Flight, flightMedal, formatTime, PULSE, SAMPLE_RATE, TWISTS } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, PULSE, SAMPLE_RATE, TWISTS } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -63,6 +63,21 @@ for (const [i, course] of COURSES.entries()) {
   console.log(course.name, r.perfect, 'perfect gates in', formatTime(r.time));
 }
 assert.equal(formatTime(59.9999), '1:00.000');
+
+// Arcade routes: every course has its own address, and anything else is not
+// a Sky Run address at all.
+const slugs = COURSES.map(courseSlug);
+assert.equal(new Set(slugs).size, slugs.length, 'course slugs are unique');
+slugs.forEach((slug, i) => {
+  assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  assert.equal(parseSkyRoute('#/sky/' + slug), i);
+});
+assert.equal(courseSlug({ name: 'Moiré' }), 'moire');
+assert.equal(parseSkyRoute('#/sky/FIRST-LIGHT/'), 0);
+assert.equal(parseSkyRoute('#/sky'), -1);
+assert.equal(parseSkyRoute('#/sky/'), -1);
+assert.equal(parseSkyRoute('#/sky/no-such-course'), -1);
+for (const hash of ['', '#', '#/', '#/skyline', '#sky', '#/sky/a/b']) assert.equal(parseSkyRoute(hash), null, hash);
 
 // Each twist changes the simulation in the way its card promises.
 const byTwist = twist => COURSES.findIndex(c => c.twist === twist);

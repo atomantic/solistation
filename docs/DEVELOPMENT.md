@@ -69,6 +69,11 @@ URL parameters that help when testing or debugging:
 | `?depth=24` | adds a stencil buffer |
 | `?near=0.5` | overrides the camera near plane |
 
+Sky Run routes live in the hash, so static hosting needs no rewrite rules:
+`#/sky` is the course picker and `#/sky/<slug>` flies a course
+(`courseSlug` and `parseSkyRoute` in `src/flight.js`). Routes apply only when
+the title screen is in use, so `?debug=1` and `?speedrun=1` ignore them.
+
 ## Project layout
 
 ```

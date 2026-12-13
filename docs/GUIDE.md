@@ -76,6 +76,13 @@ medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
 thirty-eight courses are available immediately.
 
+Sky Run has its own addresses, so you can bookmark or share them:
+`#/sky` opens the course picker and `#/sky/<course>` flies a course, for
+example `https://adameivy.com/solistation/#/sky/first-light`. The course part
+is the name in lower case, with accents dropped and spaces turned into
+hyphens (`twin-peaks`, `moire`). Back and Forward step between the title,
+the picker and the course.
+
 Each course has one of six styles, and each style flies differently:
 
 | Style | Scenery | Twist |

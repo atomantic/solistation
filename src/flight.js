@@ -842,6 +842,22 @@ export const COURSE_LOOK = [
 ];
 
 export const SAMPLE_RATE = 15;
+
+// URL-safe course names for arcade routes: 'Moiré' -> 'moire'.
+export const courseSlug = course => course.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+// Arcade routes live in the hash so static hosting needs no rewrites:
+// #/sky is the course picker and #/sky/<slug> flies that course. Returns null
+// for any other hash, -1 for the picker (or an unknown course), or the
+// course index.
+export function parseSkyRoute(hash) {
+  const match = /^#\/sky(?:\/([^/?#]*))?\/?$/.exec(hash);
+  if (!match) return null;
+  if (!match[1]) return -1;
+  const slug = decodeURIComponent(match[1]).toLowerCase();
+  return COURSES.findIndex(c => courseSlug(c) === slug);
+}
 // Judge the same millisecond the pilot sees on the clock.
 const milliseconds = seconds => Math.round(seconds * 1000);
 export function flightMedal(course, seconds) {

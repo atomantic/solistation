@@ -22,6 +22,7 @@ import { LivingWorld } from './life.js';
 import { MissionManager } from './missions.js';
 import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSystem, SignalBell } from './toys.js';
 import { SkyRun } from './skyRun.js';
+import { parseSkyRoute } from './flight.js';
 import { Menu } from './menu.js';
 import { GamepadInput } from './gamepad.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -1791,7 +1792,22 @@ async function build() {
     }
     // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
     const wantTitle = params.get('title');
-    if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) openTitle({ initial: true });
+    if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) {
+      openTitle({ initial: true });
+      skyRun?.route();
+      // Arcade links (#/sky, #/sky/<course>) and Back/Forward drive Sky Run.
+      // A Sky Run address opens the title from the expedition too.
+      const followRoute = () => {
+        if (!menu.titleOpen) {
+          if (parseSkyRoute(location.hash) === null) return;
+          if (menu.pauseOpen) menu.showPause(false);
+          openTitle();
+        }
+        if (menu.titleOpen) skyRun.route();
+      };
+      addEventListener('popstate', followRoute);
+      addEventListener('hashchange', followRoute);
+    }
     registerServiceWorker();
   }
 }

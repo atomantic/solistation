@@ -3,7 +3,7 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, COURSE_LOOK, courseDifficulty, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf } from './flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp, rng } from './util.js';
 
@@ -327,8 +327,44 @@ export class SkyRun {
     if (this.mode === 'race') this.show('paused');
   }
 
+  // Bring the arcade in line with a hash route (see parseSkyRoute). Calling it
+  // again for the screen already showing does nothing, so popstate and
+  // hashchange can both call it.
+  route(hash = location.hash) {
+    const index = parseSkyRoute(hash);
+    if (index === null) {
+      if (this.mode !== 'title') this.show('title');
+    } else if (index < 0) {
+      // An unknown course falls back to the picker and its own address.
+      if (this.mode !== 'select') this.show('select');
+      else if (location.hash !== '#/sky') history.replaceState(history.state, '', '#/sky');
+    } else if (!(this.run && this.index === index)) this.start(index);
+  }
+
+  // Keep the address bar on the screen showing. Going deeper pushes a history
+  // entry, so Back walks out of a race to the picker and then to the title.
+  // Going back up returns through those entries when this session pushed
+  // them, and otherwise replaces the current one.
+  syncUrl() {
+    const depth = this.mode === 'title' ? 0 : this.mode === 'select' ? 1 : 2;
+    const course = COURSES[this.index];
+    const hash = ['', '#/sky', '#/sky/' + courseSlug(course ?? COURSES[0])][depth];
+    this.baseTitle ??= document.title;
+    document.title = depth === 2 ? course.name + ' · Sky Run · ' + this.baseTitle
+      : depth === 1 ? 'Sky Run · ' + this.baseTitle : this.baseTitle;
+    if (location.hash === hash) return;
+    const state = history.state?.sky, root = history.state?.root;
+    const url = hash || location.pathname + location.search;
+    if (depth === (state ?? -1) + 1 || (state == null && depth > 0 && !location.hash)) {
+      history.pushState({ sky: depth, root: root ?? state ?? depth - 1 }, '', url);
+    } else if (state != null && depth < state && depth >= root) {
+      history.go(depth - state);
+    } else history.replaceState({ sky: depth }, '', url);
+  }
+
   show(mode) {
     this.mode = mode;
+    this.syncUrl();
     if (mode !== 'race') this.score.update(false);
     this.keys.clear();
     this.drag = this.burn = this.pad = null;
