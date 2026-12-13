@@ -324,6 +324,26 @@ export const COURSES = [
     [5.21,-6.12], [-5.21,-8.77], [-11.70,-8.38], [-9.38,-5.07],
     [0,0],
   ] },
+  // Twin Peaks: the lane rises twice — a first crest, a dip back down into
+  // a valley, then a higher second crest — so the stick sweeps two out-and-back
+  // peaks with a settle between them, like plunging up the lower valley to a
+  // first ridge-line, back down into the notch, and up again to the summit.
+  // Distinct from Apex's single symmetric crest (one peak, one ramp), Stairway's
+  // monotonic climb, Nadir's falling funnel and Highline/Lowline's narrow
+  // envelopes, and from Compass/Weave's centre-crossing paths: the lane falls
+  // only at the end, the two peaks are separated by a dip that stays well above
+  // the start, and the sweep keeps its full-width stick snaps in 1–4 gate blocks.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing with the
+  // field's fastest cruise speed.
+  { name: 'Twin Peaks', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [10.5,-4.5], [10.5,-2.06], [10.5,0.26], [10.5,2.41],
+    [-10.5,3.85], [-10.5,5.37], [-10.5,6.71],
+    [10.5,4.92], [10.5,3.66], [-10.5,3.00], [-10.5,3.66],
+    [-10.5,4.92], [-10.5,6.28], [-10.5,7.36], [-10.5,8.18], [10.5,8.71], [10.5,8.81],
+    [-10.5,6.17], [-10.5,3.66], [10.5,0.26],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -416,6 +436,13 @@ export const COURSE_LOOK = [
   // (a hue-shifted indigo) and Stairway's midnight slate (a steel-blue night),
   // and still the base sky's own violet-peach hues rather than a color rotation.
   { tint: 'brightness(.6) contrast(1.26) saturate(.78)', fog: 0x241c34, canyon: { rock: 0x2c2436, cap: 0x51445e, dark: 0x14101c, light: 0xeec27e, crystal: 0xff9e64, water: 0x1c1626, streak: 0xdcc8de } },
+  // A twin-beacon alpenglow: a warm, saturated apricot alpenglow sky over
+  // a cold dark plum canyon with copper-capped spires and amber lamplight —
+  // the warm, two-summit ridge of the course, deliberately brighter and more
+  // saturated than Zenith's golden-hour amber (a deeper, single-summit glow)
+  // and distinct from both Apex's rosy rose-alpenglow and the thin pale
+  // air of Helix's crest.
+  { tint: 'hue-rotate(24deg) saturate(1.55) brightness(1.18)', fog: 0x53314a, canyon: { rock: 0x2c2033, cap: 0xe0854c, dark: 0x18101c, light: 0xffc27e, crystal: 0xfff0b8, water: 0x241a2e, streak: 0xffe0ae } },
 ];
 
 export const SAMPLE_RATE = 15;
