@@ -416,6 +416,23 @@ export const COURSES = [
     [7.38, -4.69], [10.54, 1.96], [5.64, 7.63], [-0.69, 6.06], [-2.65, 2.27],
     [0,0],
   ] },
+  // Reticle: the lane traces a cardinal plus — the stick sweeps out through
+  // the right, up, left and down pikes and back through the dead-centre pass
+  // between each, so the stick reads as a crosshair rather than any spiral,
+  // ring, ridge or crest. Unlike Quadfoil's four petals on the diagonals,
+  // the pikes aim at the cardinal points; unlike Compass's cardinal chords
+  // that cut across the quadrants, the path passes dead centre between
+  // pikes; unlike Trefoil's three 120-degree pikes, the path is four
+  // orthogonal pikes. 22 gates (1 start + 20 envelope + 1 finish) at a 94 m
+  // spacing with the field's fastest cruise speed.
+  { name: 'Reticle', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [6.25, 0], [12.5, 0], [6.25, 0], [2.5, 0], [0, 0],
+    [0, 6.25], [0, 12.5], [0, 6.25], [0, 2.5], [0, 0],
+    [-6.25, 0], [-12.5, 0], [-6.25, 0], [-2.5, 0], [0, 0],
+    [0, -6.25], [0, -12.5], [0, -6.25], [0, -2.5], [0, 0],
+    [0, 0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -544,6 +561,13 @@ export const COURSE_LOOK = [
   // saturated than Zenith's bright golden hour, and distinct from every
   // verdant, slate and dusk look in the catalogue.
   { tint: 'hue-rotate(42deg) saturate(1.7) brightness(.62) contrast(1.18)', fog: 0x3a2418, canyon: { rock: 0x2c1e22, cap: 0xe3a44e, dark: 0x100b09, light: 0xffd98c, crystal: 0xffc858, water: 0x181008, streak: 0xf0d0a0 } },
+  // A cold indigo dawn: a luminous deep-indigo-blue sky over a dark
+  // slate-indigo canyon with lavender-steel-capped spires, cool silver-blue
+  // lamplight and icy cyan glass — the crosshair in the cold dawn — deliberately
+  // more saturated and luminous than Starfall's muted violet and Duskline's
+  // slate dusk, and distinct from the warm silver-blue polar dawn of Highline
+  // and every dark night look (Vortex, Stairway, Moiré, Trident, Heartbeat).
+  { tint: 'hue-rotate(-48deg) saturate(1.42) brightness(1.02)', fog: 0x3d4470, canyon: { rock: 0x252a4a, cap: 0x6f74a8, dark: 0x12142a, light: 0xd4daf2, crystal: 0xaef2ff, water: 0x1a1f38, streak: 0xdde2ff } },
 ];
 
 export const SAMPLE_RATE = 15;
