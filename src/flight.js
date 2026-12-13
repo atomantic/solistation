@@ -433,6 +433,23 @@ export const COURSES = [
     [0, -6.25], [0, -12.5], [0, -6.25], [0, -2.5], [0, 0],
     [0, 0],
   ] },
+  // Octave: the lane traces an eight-pointed star outline — eight apices on
+  // a 45-degree step with a tight 5.0 m valley midway between each — so the
+  // stick traces a genuine eight-pointed asterism rather than the three
+  // petals of Trefoil, the four diagonal petals of Quadfoil, the four
+  // cardinal pikes of Reticle or Nova's stacked five-point stars: a single
+  // clean outline with every 45-degree turn a full 45-degree sweep, and no
+  // dead-centre gate mid-course. Unlike every other course, the valleys hold
+  // a waist, so the stick whips between apices rather than sweeping a smooth
+  // arc. 18 gates (1 start + 16 envelope + 1 finish) at a 94 m spacing with
+  // the field's fastest cruise speed.
+  { name: 'Octave', speed: 76, radius: 8, spacing: 94, medals: targets(16.5, 21, 26), points: [
+    [0,0],
+    [12.5, 0], [4.62, 1.91], [8.84, 8.84], [1.91, 4.62], [0, 12.5], [-1.91, 4.62],
+    [-8.84, 8.84], [-4.62, 1.91], [-12.5, 0], [-4.62, -1.91], [-8.84, -8.84],
+    [-1.91, -4.62], [0, -12.5], [1.91, -4.62], [8.84, -8.84], [4.62, -1.91],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -568,6 +585,12 @@ export const COURSE_LOOK = [
   // slate dusk, and distinct from the warm silver-blue polar dawn of Highline
   // and every dark night look (Vortex, Stairway, Moiré, Trident, Heartbeat).
   { tint: 'hue-rotate(-48deg) saturate(1.42) brightness(1.02)', fog: 0x3d4470, canyon: { rock: 0x252a4a, cap: 0x6f74a8, dark: 0x12142a, light: 0xd4daf2, crystal: 0xaef2ff, water: 0x1a1f38, streak: 0xdde2ff } },
+  // An aurora emerald: a deep emerald-teal storm sky over a dark indigo-violet
+  // canyon with mint ice-glass spires, silver lamplight and pale silver streaks
+  // — the eight-pointed star lit by the northern lights — deliberately verdant
+  // and saturated rather than Weave's luminous emerald tide, Highline's soft
+  // verdant highlands, Meridian's jade dawn or Stairway's midnight slate.
+  { tint: 'hue-rotate(-135deg) saturate(1.12) brightness(.78)', fog: 0x2a1f45, canyon: { rock: 0x281f45, cap: 0x7a68a8, dark: 0x100b22, light: 0xe0ccf0, crystal: 0xaef2e0, water: 0x1c1532, streak: 0xecd9f5 } },
 ];
 
 export const SAMPLE_RATE = 15;
