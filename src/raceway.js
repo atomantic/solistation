@@ -147,6 +147,30 @@ const KITS = {
     lampPosts(b, r, m);
     floor(b, r, m, m.dark, m.light);
   },
+  // Pulse: slender beacon masts with a single bright cap each, rising over a
+  // dark floor ringed with faint light panels — the breathing ring's own
+  // beacons, distinct from Towers' windowed skyline and the canyon's
+  // flat-topped spires.
+  beacons(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 16; i++) {
+        const w = r.range(3, 7), top = r.range(-20, 58);
+        const x = side * (r.range(44, 118) + w), z = r.range(-320, 0);
+        b.cyl(w * .55, w, top + 130, 6, m.rock, x, (top - 130) / 2, z, { ink: false });
+        b.cyl(w * .62, w * .55, 2.2, 6, m.cap, x, top, z, { ink: false });
+        b.box(1.5, 1.5, 1.5, m.crystal, x, top + 2.4, z, { ink: false });
+        for (let k = 0; k < 4; k++) {
+          if (r.chance(.35)) continue;
+          b.cyl(w * .58, w * .58, .6, 6, m.light, x, top - 8 - k * r.range(7, 13), z, { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 140; j++) {
+      b.box(r.range(1.5, 9), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.5, .5) });
+    }
+  },
   // Fumes: terraces of hexagonal basalt columns over a floor of embers.
   columns(b, r, m) {
     for (const side of [-1, 1]) {
@@ -221,7 +245,7 @@ export class Raceway {
   }
 
   update(run) {
-    const { gates, d, next, course } = run;
+    const { gates, d, next } = run;
     this.blocks.forEach((block, i) => {
       block.position.z = d - i * 320 - 960 * Math.floor((d - i * 320 + 540) / 960);
     });
@@ -234,7 +258,8 @@ export class Raceway {
       ring.visible = !!gate && gate.d - d > -26 && !(dark && i > 2);
       if (!ring.visible) return;
       ring.position.set(gate.x, gate.y, d - gate.d);
-      ring.scale.setScalar(course.radius);
+      // A pulse course breathes its rings around the charted radius.
+      ring.scale.setScalar(run.liveRadius(gate, run.elapsed));
       ring.rotation.z = run.elapsed * .28 + index;
       lit.color.setHex(i === 0 ? (run.chain ? 0x96ffaf : 0xff4141) : i === 1 ? 0x61ffff : 0xffb056);
       if (dark && i > 1) return;

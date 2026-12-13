@@ -752,6 +752,7 @@ body.racing #titleScreen { display:none; }
 .race-menu.picking #summary { max-width:720px; margin-bottom:0; font-size:14px; color:#e2d7f4; }
 .race-menu.picking .flight-actions { order:-1; margin:0; }
 #picker { display:flex; flex-direction:column; gap:12px; }
+#picker[hidden] { display:none; }
 #progress { display:flex; gap:22px; font:600 13px monospace; letter-spacing:.06em; color:#e2d7f4; text-transform:uppercase; }
 #progress b { font:italic 900 22px system-ui,sans-serif; color:#fff9eb; letter-spacing:-.02em; }
 #progress span:first-child b { color:#ffda73; }
