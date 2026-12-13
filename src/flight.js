@@ -344,6 +344,24 @@ export const COURSES = [
     [-10.5,6.17], [-10.5,3.66], [10.5,0.26],
     [0,0],
   ] },
+  // Trident: a 1:3 Lissajous — x = 12.5 sin t (one sideways lobe, right then
+  // left) while y = 8.5 sin 3t (three vertical ripples spread evenly over the
+  // same sweep) — so the stick sweeps a single wide right-to-left lobe that
+  // ripples three times vertically rather than the flat chase of Infinity's
+  // 1:2 figure-eight or Moiré's 3:2 lattice: one sideways lobe with three
+  // prongs, not three sideways lobes with two ripples. Unlike Zenith's
+  // tightening coil and Helix's rising corkscrew, the lane never settles
+  // into a monotonic slope — it sweeps one lobe and ripples three times on
+  // the way, settling dead centre. 22 gates (1 start + 20 envelope + 1 finish)
+  // at a 94 m spacing with the field's fastest cruise speed.
+  { name: 'Trident', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [3.68,6.65], [7.04,8.29], [9.77,3.69], [11.64,-3.69], [12.47,-8.29],
+    [12.19,-6.65], [10.83,0], [8.50,6.65], [5.42,8.29], [1.86,3.69],
+    [-1.86,-3.69], [-5.42,-8.29], [-8.50,-6.65], [-10.83,0], [-12.19,6.65],
+    [-12.47,8.29], [-11.64,3.69], [-9.77,-3.69], [-7.04,-8.29], [-3.68,-6.65],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -443,6 +461,13 @@ export const COURSE_LOOK = [
   // and distinct from both Apex's rosy rose-alpenglow and the thin pale
   // air of Helix's crest.
   { tint: 'hue-rotate(24deg) saturate(1.55) brightness(1.18)', fog: 0x53314a, canyon: { rock: 0x2c2033, cap: 0xe0854c, dark: 0x18101c, light: 0xffc27e, crystal: 0xfff0b8, water: 0x241a2e, streak: 0xffe0ae } },
+  // A plunging teal-aurora nocturne: a cold, saturated teal-mint storm sky over
+  // a charcoal-glass canyon with white-icy spire caps, lavender lamplight and
+  // electric cyan glass — the three-prong beacon look of the course, deliberately
+  // electric and brighter than the past abyssal nightfalls (Vortex, Stairway)
+  // and cooler than the emerald tide of Weave. Distinct from the warm amber
+  // twin-beacon alpenglow of Twin Peaks and the rose-alpenglow summit of Apex.
+  { tint: 'hue-rotate(-84deg) saturate(1.7) brightness(1.02)', fog: 0x241d38, canyon: { rock: 0x352e52, cap: 0xd8d4e8, dark: 0x14101f, light: 0xcfe8ff, crystal: 0x6fffe8, water: 0x1e1a33, streak: 0xe8f0ff } },
 ];
 
 export const SAMPLE_RATE = 15;

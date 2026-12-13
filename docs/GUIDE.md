@@ -69,7 +69,7 @@ priority. Select the same pin again to clear it.
 ## Sky Run
 
 Choose **Sky Run** on the title screen. Start with First Light, then try
-Rift Valley, Terminal Velocity, Ember Drift, Starfall, Duskline, Meridian, Zenith, Aurora, Highline, Lowline, Vortex, Corona, Compass, Hourglass, Infinity, Trefoil, Helix, Stairway, Weave, Nova, Nadir, Apex, Moiré and Twin Peaks. All twenty-five courses are available
+Rift Valley, Terminal Velocity, Ember Drift, Starfall, Duskline, Meridian, Zenith, Aurora, Highline, Lowline, Vortex, Corona, Compass, Hourglass, Infinity, Trefoil, Helix, Stairway, Weave, Nova, Nadir, Apex, Moiré, Twin Peaks and Trident. All twenty-six courses are available
 immediately — and every course's canyon is rebuilt to its own materials and
 spire arrangement, so no two courses read as the same stretch of track.
 The race leaves your expedition and its save untouched.
@@ -121,6 +121,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Apex | 18.5s | 25s | 29s |
 | Moiré | 18.5s | 25s | 29s |
 | Twin Peaks | 18.5s | 25s | 29s |
+| Trident | 18.5s | 25s | 29s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see
