@@ -513,6 +513,23 @@ export const COURSES = [
     [-8.82,0.22], [-12.50,0.00],
     [0,0],
   ] },
+  // Plunge: the lane spirals on a constant radius while the envelope falls — a
+  // descending corkscrew through just under three full rotations, from about +8
+  // m to about -8 m — so the stick traces one smooth helix that descends instead
+  // of climbing. Unlike Helix's rising corkscrew, the lane falls monotonically;
+  // unlike Nadir's falling funnel, the sweep holds a constant 11.5 m radius
+  // rather than pinching to a narrow waist; unlike Stairway's stepped climb and
+  // Apex's crest, the lane never snaps and never crests; unlike Vortex's
+  // shrinking spiral the radius never shrinks. 25 gates (1 start + 23 envelope +
+  // 1 finish) at a 94 m spacing with the field's fastest cruise speed.
+  { name: 'Plunge', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+    [0,0],
+    [0.00,8.00], [8.13,7.27], [11.50,6.55], [8.13,5.82], [0.00,5.09], [-8.13,4.36],
+    [-11.50,3.64], [-8.13,2.91], [0.00,2.18], [8.13,1.45], [11.50,0.73], [8.13,0.00],
+    [0.00,-0.73], [-8.13,-1.45], [-11.50,-2.18], [-8.13,-2.91], [0.00,-3.64], [8.13,-4.36],
+    [11.50,-5.09], [8.13,-5.82], [0.00,-6.55], [-8.13,-7.27], [-11.50,-8.00],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -676,6 +693,14 @@ export const COURSE_LOOK = [
   // from the jade dawn of Meridian, the midnight slate of Stairway and every
   // warm, slate and slate-blue look in the catalogue.
   { tint: 'hue-rotate(212deg) saturate(1.32) brightness(1.04)', fog: 0x17404b, canyon: { rock: 0x27424c, cap: 0x5a9081, dark: 0x101f27, light: 0xd0f0e2, crystal: 0xaef5ff, water: 0x14303b, streak: 0xd8f2e8 } },
+  // A plunging trench: a near-black teal-abyss sky over a cold abyssal canyon
+  // with pale mint spire caps, stark teal lamplight and pale ice-glass — the
+  // descent into the deep — deliberately darker and more desaturated than every
+  // past teal look (Weave's luminous emerald tide, Swell's luminous lagoon dusk
+  // and Meridian's jade dawn), distinct from Vortex's abyssal indigo, Stairway's
+  // midnight slate, Moiré's indigo-glass nocturne, Heartbeat's ember-amber
+  // obsidian and Orbit's icy total eclipse.
+  { tint: 'hue-rotate(150deg) saturate(.55) brightness(.5) contrast(1.14)', fog: 0x0d1a20, canyon: { rock: 0x182028, cap: 0x2e4a4a, dark: 0x0a0f14, light: 0x7fe0d0, crystal: 0xa8ffe8, water: 0x0f1a20, streak: 0xd0f2e8 } },
 ];
 
 export const SAMPLE_RATE = 15;
