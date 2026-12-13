@@ -380,6 +380,23 @@ export const COURSES = [
     [1.08, -11.15], [4.36, -10.32], [7.24, -8.55], [9.46, -6.00], [10.82, -2.90],
     [0,0],
   ] },
+  // Quadfoil: a four-petal rose — the lane traces r = 11.4 sin(2t) with
+  // the petals aimed at the four diagonals (NE, SE, SW, NW) instead of the
+  // cardinals — so the stick sweeps four out-and-back pikes, each returning
+  // through the centre between petals. Unlike Trefoil's three petals at 120°
+  // spacing and Nova's five apices (a starburst), the lobes are at 90°
+  // spacing on the diagonals; unlike Compass's cardinal-point chords, the
+  // path sweeps through the centre rather than cutting chords across the
+  // quadrants. 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing
+  // with the field's fastest cruise speed.
+  { name: 'Quadfoil', speed: 76, radius: 8, spacing: 94, medals: targets(18.5, 25, 29), points: [
+    [0,0],
+    [3.48, 0.55], [8.22, 4.19], [8.06, 8.06], [4.19, 8.22], [0.55, 3.48],
+    [0.55, -3.48], [4.19, -8.22], [8.06, -8.06], [8.22, -4.19], [3.48, -0.55],
+    [-3.48, -0.55], [-8.22, -4.19], [-8.06, -8.06], [-4.19, -8.22], [-0.55, -3.48],
+    [-0.55, 3.48], [-4.19, 8.22], [-8.06, 8.06], [-8.22, 4.19], [-3.48, 0.55],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -493,6 +510,13 @@ export const COURSE_LOOK = [
   // dawn or Weave's luminous emerald tide, and distinct from every blue/teal
   // night look in the catalogue.
   { tint: 'hue-rotate(70deg) saturate(1.45) brightness(1.05)', fog: 0x2e4026, canyon: { rock: 0x4a5230, cap: 0xc9a85e, dark: 0x1f2414, light: 0xf2e0a0, crystal: 0xaef2c8, water: 0x2a331c, streak: 0xf6ecc8 } },
+  // A petal dusk: a warm, luminous rose-gold bloom over a dusty plum-mauve
+  // canyon with peach lamplight and cream-pink glass — the cloverlight look
+  // of the course, deliberately rosy and luminous rather than Aurora's
+  // deeper crimson dusk (a redder, darker bloom), the warmer apricot of Twin
+  // Peaks or the dusty plum of Apex, and distinct from every slate, night and
+  // verdant look in the catalogue.
+  { tint: 'hue-rotate(-18deg) saturate(1.35) brightness(1.13)', fog: 0x63324a, canyon: { rock: 0x4a2c42, cap: 0xcf7a8a, dark: 0x22121f, light: 0xffc9a8, crystal: 0xffe0d0, water: 0x2c1e2c, streak: 0xffe0d0 } },
 ];
 
 export const SAMPLE_RATE = 15;
