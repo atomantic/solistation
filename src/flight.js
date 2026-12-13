@@ -550,6 +550,26 @@ export const COURSES = [
     [-2.87,-6.00], [-3.71,-6.67], [-2.37,-7.33],
     [0,0],
   ] },
+  // Pendulum: the lane sweeps side to side with a steadily decaying amplitude —
+  // a pendulum losing energy — flat and level throughout while the stick traces
+  // a big 12.5 m swing that tapers to a 2.5 m wiggle over two-and-a-half full
+  // oscillations, so it is neither a wave nor a ridge nor a spiral but a flat
+  // damped swing. Unlike Serpent's constant-amplitude side-to-side wave and
+  // Swell's broadening swing, the envelope shrinks monotonically as the flight
+  // runs; unlike Vortex's collapse and Plunge's funnel, the lane never dips or
+  // rotates and holds a perfectly flat lane; unlike Lowline's wide lateral sweep
+  // the sweep is not one steady glide but a sequence of decaying swings —
+  // the stick widens and tapers twice-and-a-half across the course. 25 gates
+  // (1 start + 23 envelope + 1 finish) at a 94 m spacing with the field's
+  // fastest cruise speed.
+  { name: 'Pendulum', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+    [0,0],
+    [7.36,0], [11.27,0], [10.39,0], [5.42,0], [-1.36,0], [-7.07,0],
+    [-9.50,0], [-7.94,0], [-3.35,0], [2.16,0], [6.28,0], [7.50,0],
+    [5.62,0], [1.73,0], [-2.39,0], [-5.05,0], [-5.37,0], [-3.54,0],
+    [-0.60,0], [2.08,0], [3.46,0], [3.22,0], [1.78,0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -727,6 +747,13 @@ export const COURSE_LOOK = [
   // rather than amber, teal or verdant, and distinct from Moiré's brass-copper
   // indigo nocturne, Vortex's abyssal indigo and Plunge's teal trench.
   { tint: 'contrast(1.3) brightness(.72) saturate(.68) hue-rotate(-12deg)', fog: 0x1e1a2c, canyon: { rock: 0x262334, cap: 0x453f5c, dark: 0x110f18, light: 0xbcc2e0, crystal: 0x6fffe8, water: 0x17141f, streak: 0xe0d8ee } },
+  // A brass pendulum room: a muted deep-teal-glass sky over a dark glass-
+  // teal canyon with brass spire caps, warm cream lamplight and mint glass —
+  // the swinging weight in still air — deliberately mid-bright and muted
+  // rather than saturated or verdant, distinct from Weave's luminous emerald
+  // tide, Lowline's verdant highlands, Plunge's near-black teal trench and
+  // Serpent's inky dusk-sand teal-navy.
+  { tint: 'hue-rotate(155deg) saturate(.98) brightness(.74) contrast(1.08)', fog: 0x14323a, canyon: { rock: 0x1f2e2e, cap: 0xd4b06a, dark: 0x0e1616, light: 0xf0deb0, crystal: 0xbef2d8, water: 0x142428, streak: 0xdfc99e } },
 ];
 
 export const SAMPLE_RATE = 15;
