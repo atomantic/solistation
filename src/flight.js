@@ -34,6 +34,8 @@ export const TWISTS = {
     blurb: 'The flight field stores the stick and plays it back a beat late — every flick overshoots, so aim early.' },
   glide: { name: 'Glide', kit: 'rafts', weight: .3,
     blurb: 'The kite is so light it glides — every stick input rolls off slowly and the kite keeps its speed after you let go. Hold the line, do not chase it.' },
+  static: { name: 'Static', kit: 'static', weight: .3,
+    blurb: 'The field buzzes — a seeded high-frequency jitter in both axes never lets the kite sit still, so you ride the static rather than chase the line.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -79,6 +81,18 @@ export const ECHO = { lag: .22 };
 // neutral. The per-axis response rate is a third of the classic rate, so an
 // idle glide never reads as broken — it just glides.
 export const GLIDE = { damp: 3.4 };
+
+// Static: the field buzzes — a seeded, high-frequency jitter in both axes
+// that never settles, so the kite is never at rest and every gate has to be
+// met mid-buzz. Distinct from Gale (a slow sweeping gust) and Downdraft (a
+// steady sink): the buzz is short-period and both-axis, so the pilot rides
+// the static instead of leaning into one direction. Both components are
+// bounded around 4.5 m/s so the buzz never overwhelms the stick.
+export const STATIC = { amp: 3.6, rate: 6.3 };
+export const staticAt = (t, seed = 0) => ({
+  x: STATIC.amp * Math.sin(STATIC.rate * t + seed * 1.7) + STATIC.amp * .5 * Math.sin(STATIC.rate * 2.63 * t + seed * 2.9),
+  y: STATIC.amp * .7 * Math.sin(STATIC.rate * 1.37 * t + seed * 1.3),
+});
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -796,6 +810,25 @@ export const COURSES = [
     [9.0,4.9], [5.6,5.0], [1.8,4.6], [-1.6,4.0],
     [0,0],
   ] },
+  // Hum: a fast lateral shimmer riding a gentle 4-metre crest — the lane
+  // sweeps the full ±11.5 m envelope on a steady ~4.6-gate beat while the
+  // vertical rides a smooth half-arc up and back, so the stick sweeps a dense
+  // zig-zag rather than any spiral, ridge, lattice or crest: low swells
+  // underneath a high-frequency beat, not a flat wave. Unlike Stairway's
+  // per-gate full-width snaps and Pendulum's decaying swing, the sweep keeps
+  // its amplitude and rhythm the whole way; unlike Zephyr's broad double
+  // swell the shimmer never settles into a broad arc. The static twist does
+  // the rest: the field buzzes in both axes, so every pass is met mid-buzz.
+  // 25 gates (1 start + 23 envelope + 1 finish) at a 94 m spacing with the
+  // field's near-fastest cruise speed.
+  { name: 'Hum', twist: 'static', speed: 74, radius: 8, spacing: 94, medals: targets(21.0, 28.5, 32.5), points: [
+    [0,0],
+    [11.26,1.12], [4.6,1.66], [-9.38,2.17], [-8.43,2.65], [5.93,3.08], [10.86,3.47],
+    [-1.49,3.8], [-11.47,4.07], [-3.19,4.28], [10.16,4.42], [7.35,4.49], [-7.16,4.49],
+    [-10.27,4.42], [2.96,4.28], [11.48,4.07], [1.73,3.8], [-10.78,3.47], [-6.14,3.08],
+    [8.27,2.65], [9.51,2.17], [-4.38,1.66], [-11.3,1.12], [-0.24,0.56],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1019,6 +1052,13 @@ export const COURSE_LOOK = [
   // from Highline's pale thin-air crest, Reversal's polished mirrored dawn and
   // Echo Chamber's glass choir, and from every verdant, slate and ember look.
   { tint: 'brightness(1.16) saturate(.62) contrast(.94) hue-rotate(14deg)', fog: 0xd6cdc2, canyon: { rock: 0x403a4e, cap: 0x8f8496, dark: 0x1c1a24, light: 0xe6dde8, crystal: 0xcfeee4, water: 0x28243a, streak: 0xf2e8dd } },
+  // An electric statics dawn: a cold indigo-slate sky over a charcoal-glass
+  // canyon with teal-mint arc-glass and cold silver-blue lamplight — the
+  // crackling-field look of the course, deliberately electric and stark
+  // rather than any saturated or warm look, and distinct from Pulse's
+  // phosphorescent beacon (a vivid teal-indigo), Echo Chamber's glass choir
+  // (pale and milky) and Zephyr's powdered apricot.
+  { tint: 'hue-rotate(-76deg) saturate(1.35) brightness(.92) contrast(1.12)', fog: 0x1a2230, canyon: { rock: 0x252c3a, cap: 0x6fd8c0, dark: 0x0e141c, light: 0xb8d8e8, crystal: 0x6fffe8, water: 0x131a24, streak: 0xd8f2e8 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1140,6 +1180,7 @@ export class Flight {
     if (this.boosting) this.charge = Math.max(0, this.charge - dt * .29);
     if (this.twist === 'gale') this.wind = windAt(this.d, this.seed);
     else if (this.twist === 'downdraft') this.wind = downdraftAt(this.elapsed, this.seed);
+    else if (this.twist === 'static') this.wind = staticAt(this.elapsed, this.seed);
     // A glide course's response rate is a third of the classic rate, so the
     // stick never bites and the kite outlives the input that began its drift.
     const inertia = this.twist === 'glide' ? GLIDE.damp : 10;

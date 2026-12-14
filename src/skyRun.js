@@ -495,6 +495,7 @@ export class SkyRun {
     if (this.run.twist === 'downdraft') this.sound.play('sink');
     if (this.run.twist === 'echo') this.sound.play('echo');
     if (this.run.twist === 'glide') this.sound.play('glide');
+    if (this.run.twist === 'static') this.sound.play('static');
   }
 
   updatePace() {
@@ -642,7 +643,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -716,6 +717,25 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
     }
     for (let i = 0; i < 20; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
+  } else if (kit === 'static') {
+    for (let i = 0; i < 10; i++) {
+      const x = side(), top = r.range(h * .12, h * .5), s = r.range(7, 15);
+      fill(pal.rock, () => ctx.rect(x - 1.3, top, 2.6, ground - top));
+      // A crackle zigzag at the tip — the spark caught on the antenna.
+      ctx.strokeStyle = hex(pal.crystal);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      let zx = x, zy = top - 2;
+      ctx.moveTo(zx, zy);
+      for (let k = 0; k < 3; k++) {
+        zx += (k % 2 ? -1 : 1) * s * .16;
+        zy -= s * .3;
+        ctx.lineTo(zx, zy);
+      }
+      ctx.stroke();
+      fill(pal.light, () => ctx.arc(x, top - 2, 1.4, 0, tau));
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 12)));
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -805,6 +825,21 @@ function trace(ctx, course, pal, w, h, twist) {
     ctx.lineWidth = 6;
     ctx.beginPath();
     pts.forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.stroke();
+  } else if (twist === 'static') {
+    // A crackle — short zigzag sparks riding the guide line, like static
+    // caught on a band. The path stays clean underneath; the buzz rides on
+    // top of every third gate.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 1; i < pts.length; i += 3) {
+      const [x, y] = pts[i];
+      ctx.moveTo(x - 3.6, y + 2.8);
+      ctx.lineTo(x - 1.2, y - 2.8);
+      ctx.lineTo(x + 1.4, y + 2.8);
+      ctx.lineTo(x + 3.4, y - 2.8);
+    }
     ctx.stroke();
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.

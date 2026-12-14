@@ -274,6 +274,30 @@ const KITS = {
       b.box(r.range(2, 10), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
     }
   },
+  // Static: slender dark antennas carrying short crackling arc segments over
+  // a dark floor of thin vertical bars — the buzzing field made visible,
+  // distinct from Beacons' calm capped masts, Echoes' stacked rings and the
+  // funnels' cones. Like Echoes there is no windowed skyline; like Downdraft
+  // the masses stay calm; the bars read as crackle, not spires.
+  static(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 15; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-14, 54);
+        const w = r.range(1.1, 2.1);
+        b.cyl(w * .42, w * .62, top + 110, 5, m.rock, x, (top - 110) / 2, z, { ink: false });
+        // a crackling arc: two short stubs straddling the tip, like a buzz
+        b.box(.3, .3, 1.8, m.crystal, x + r.range(-2.4, 2.4), top + 1.1, z + r.range(-2.4, 2.4), { rotX: r.range(-.5, .5), ink: false });
+        b.box(.3, .3, 1.3, m.light, x + r.range(-2.4, 2.4), top + 2.6, z + r.range(-2.4, 2.4), { rotX: r.range(-.5, .5), ink: false });
+        b.box(1.3, 1.3, 1.3, m.crystal, x, top + 4.0, z, { rotY: r.range(-.6, .6), ink: false });
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 170; j++) {
+      b.box(r.range(.5, 1.1), r.range(3, 12), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.2, .2) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

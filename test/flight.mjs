@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, downdraftAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -65,8 +65,9 @@ for (const [i, course] of COURSES.entries()) {
   if (!surge) assert.ok(Math.abs(slow.elapsed - cruiseTime) < 1e-6);
   // Wind and swaying gates move the judged positions, so only still air
   // over fixed gates has a closed-form list of misses. Breathing rings move
-  // the judged window, so pulse is excluded too.
-  if (!['gale', 'drift', 'pulse', 'downdraft'].includes(course.twist)) {
+  // the judged window, so pulse is excluded too. Static buzzes the idle kite
+  // off line, so it is excluded as well — the idle miss list is not closed-form.
+  if (!['gale', 'drift', 'pulse', 'downdraft', 'static'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -235,4 +236,29 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.ok(Math.abs(GLIDE.damp) > 0 && GLIDE.damp < 10, 'the glide rate stays bounded');
   assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'glide keeps the charted ring');
   assert.equal(r.speed, r.course.speed, 'glide keeps the cruise speed');
+}
+
+// Static: the field buzzes — an idle kite is nudged off line in both axes,
+// the pull never settles, and none of the other senses (pace, ring, judged
+// position) move.
+{
+  const r = new Flight(byTwist('static'));
+  for (let i = 0; i < 240; i++) r.step(dt, 0, 0, false);
+  assert.ok(Math.abs(r.wind.x) > 1 || Math.abs(r.wind.y) > 1, 'static buzzes the kite off line');
+  assert.ok(Math.abs(r.x) > .5 || Math.abs(r.y) > .2, 'static drags an idle kite off line');
+  let moved = 0, t = 0;
+  while (t < 6) {
+    const a = staticAt(t, r.seed), b = staticAt(t + .1, r.seed);
+    if (Math.hypot(a.x - b.x, a.y - b.y) > .2) moved++;
+    t += .1;
+  }
+  assert.ok(moved >= 20, 'static never settles');
+  for (let t = 0; t < 6; t += .1) {
+    assert.ok(Math.abs(staticAt(t, r.seed).x) <= STATIC.amp * 1.5 && Math.abs(staticAt(t, r.seed).y) <= STATIC.amp * .7,
+      'static stays within its amplitude');
+  }
+  // The buzz only moves the kite — pace and charted ring are untouched, so
+  // the closed-form idle-flight checks hold.
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'static keeps the charted ring');
+  assert.equal(r.speed, r.course.speed, 'static keeps the cruise speed');
 }
