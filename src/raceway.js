@@ -248,6 +248,32 @@ const KITS = {
         r.range(-90, 90), -49 + r.range(0, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
     }
   },
+  // Echo: slender masts carrying stacked concentric echo rings that
+  // step down the mast — the stored command replayed as a shelf of glowing
+  // discs — over a dark floor of faint radiowave streaks. Like Beacons
+  // there is no windowed skyline and like Fumes the masses stay calm,
+  // but the rings read as sound hanging in the air rather than a spire.
+  echoes(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 13; i++) {
+        const x = side * r.range(45, 116), z = r.range(-320, 0), top = r.range(-18, 52);
+        const w = r.range(2.6, 4.6);
+        b.cyl(w * .45, w, top + 120, 6, m.rock, x, (top - 120) / 2, z, { ink: false });
+        for (let k = 0; k < 4; k++) {
+          const radius = (2.9 - k * .52) * w * .5;
+          const g = new THREE.TorusGeometry(radius, .34 + .11 * k, 5, 18);
+          g.rotateX(Math.PI / 2);
+          g.translate(x, top + 2.4 + k * 2.4, z);
+          b.add(g, k % 2 ? m.crystal : m.light, { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 160; j++) {
+      b.box(r.range(2, 10), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
+    }
+  },
   // Fumes: terraces of hexagonal basalt columns over a floor of embers.
   columns(b, r, m) {
     for (const side of [-1, 1]) {

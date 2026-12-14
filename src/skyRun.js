@@ -493,6 +493,7 @@ export class SkyRun {
     this.updatePace();
     this.sound.play('chime');
     if (this.run.twist === 'downdraft') this.sound.play('sink');
+    if (this.run.twist === 'echo') this.sound.play('echo');
   }
 
   updatePace() {
@@ -640,7 +641,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -704,6 +705,16 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.crystal, () => ctx.rect(x - s * .5, top + s * 2.4, s, 2));
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(3, h - ground - 2), 1.7, r.range(5, 13)));
+  } else if (kit === 'echoes') {
+    for (let i = 0; i < 10; i++) {
+      const x = side(), top = r.range(h * .1, h * .45), s = r.range(5, 11);
+      fill(pal.rock, () => ctx.rect(x - s * .3, top, s * .6, ground - top));
+      for (let k = 0; k < 4; k++) {
+        const w = s * (.62 + k * .52);
+        fill(k % 2 ? pal.crystal : pal.light, () => ctx.rect(x - w / 2, top - 3 - k * 2.6, w, 1.7));
+      }
+    }
+    for (let i = 0; i < 20; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
   } else if (kit === 'surges') {
     for (let i = 0; i < 11; i++) {
       const x = side(), tw = r.range(6, 10), top = r.range(h * .1, h * .42);
@@ -766,6 +777,16 @@ function trace(ctx, course, pal, w, h, twist) {
         ctx.moveTo(x - 5, yy); ctx.lineTo(x, yy + 5); ctx.lineTo(x + 5, yy); ctx.stroke();
       }
     }
+  } else if (twist === 'echo') {
+    // The stored path replayed a beat late — an offset, dashed ghost of
+    // the guide line, so the stored route reads as a second, lagging arc.
+    ctx.strokeStyle = hex(pal.streak) + '44';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2.5, 2.5]);
+    ctx.beginPath();
+    pts.forEach(([x, y]) => ctx.lineTo(x + 3.5, y + 3.5));
+    ctx.stroke();
+    ctx.setLineDash([]);
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

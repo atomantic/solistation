@@ -1392,6 +1392,27 @@ export class Sound {
       osc.start(now);
       osc.stop(now + dur + 0.02);
       osc.onended = () => cleanup([osc, filt, env]);
+    } else if (name === 'echo') {
+      // Echo: a taut glass pluck with the same line replayed a beat later,
+      // quieter and slightly detuned — the stored command coming back out of
+      // the field, like a tape's second pass over the same line.
+      const dur = 0.24;
+      for (const [delay, vel, detune] of [[0, .2, 1], [0.19, .1, .985]]) {
+        const st = now + delay;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1046 * detune * pitch, st);
+        osc.frequency.exponentialRampToValueAtTime(1568 * detune * pitch, st + dur * 0.7);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0008, st);
+        env.gain.linearRampToValueAtTime(vel * vol, st + 0.012);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + dur);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + dur + 0.02);
+        osc.onended = () => cleanup([osc, env]);
+      }
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

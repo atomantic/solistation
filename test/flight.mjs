@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, TWISTS, downdraftAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, downdraftAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -173,6 +173,23 @@ assert.equal(new Flight(0).wind.x, 0);
   // are untouched, so the closed-form idle-flight checks hold as-is.
   assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'reversal keeps the charted ring');
   assert.equal(r.speed, r.course.speed, 'reversal keeps the cruise speed');
+}
+
+// Echo: the field stores the stick and plays it back a beat late — the kite
+// holds still until the lag elapses, then accelerates on the stored input,
+// and the pace and the charted ring are untouched.
+{
+  const r = new Flight(byTwist('echo'));
+  for (let i = 0; i < 20; i++) r.step(dt, 1, 0, false);
+  assert.ok(Math.abs(r.x) < 0.01, 'echo holds the kite still during the lag');
+  for (let i = 0; i < 80; i++) r.step(dt, 1, 0, false);
+  assert.ok(Math.abs(r.x) > 1, 'echo plays the stored stick back after the lag elapses');
+  // The response is a fixed lag, not a drifting guess: the applied input is
+  // the one the pilot pushed ECHO.lag seconds ago, so the kite always chases
+  // a .22 s-old stick rather than something newer or older.
+  assert.ok(ECHO.lag > 0 && ECHO.lag < 1, 'the echo lag is a bounded constant');
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'echo keeps the charted ring');
+  assert.equal(r.speed, r.course.speed, 'echo keeps the cruise speed');
 }
 
 // Downdraft: an idle kite is pulled down off line, the pull is bounded, and
