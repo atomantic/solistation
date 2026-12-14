@@ -487,6 +487,7 @@ export class SkyRun {
     $('route').textContent = (this.run.course.name + (this.run.twist === 'classic' ? '' : ' · ' + twist.name)).toUpperCase();
     $('twistTip').textContent = this.run.twist === 'classic' ? '' : twist.blurb;
     $('wind').hidden = this.run.twist !== 'gale';
+    $('flipped').hidden = this.run.twist !== 'reversal';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -517,9 +518,16 @@ export class SkyRun {
     const y = this.drag?.dy || this.pad?.y || key('ArrowUp','KeyW') - key('ArrowDown','KeyS');
     const boost = Boolean(this.burn != null || this.pad?.boost || key('Space','ShiftLeft','ShiftRight'));
     this.remainder += dt;
+    let lastInverted = r.inverted;
     while (this.remainder >= 1 / 120 && !r.finished) {
       this.remainder -= 1 / 120;
       const result = r.step(1 / 120, x, y, boost);
+      if (r.twist === 'reversal' && lastInverted !== r.inverted) {
+        $('cue').textContent = r.inverted ? 'INVERTED' : 'RECOVERED';
+        this.feedback = .52;
+        this.sound.play('flip');
+        lastInverted = r.inverted;
+      }
       if (!result) continue;
       $('cue').textContent = result === 'miss' ? 'MISS  +3s' : result === 'perfect' ? 'PERFECT' : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
@@ -584,6 +592,7 @@ export class SkyRun {
       $('wind').querySelector('i').style.transform = 'rotate(' + Math.atan2(-y, x) + 'rad)';
       $('wind').querySelector('b').textContent = Math.round(Math.hypot(x, y));
     }
+    if (r.twist === 'reversal') $('flipped').hidden = !r.inverted;
   }
 
   render(dt) {
@@ -625,7 +634,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -673,6 +682,14 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.crystal, () => ctx.rect(x - 2.2, top - 6, 4.4, 4.4));
     }
     for (let i = 0; i < 16; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
+  } else if (kit === 'mirror') {
+    for (let i = 0; i < 10; i++) {
+      const x = side(), sw = r.range(9, 22), top = r.range(h * .12, h * .55);
+      fill(pal.rock, () => ctx.rect(x - sw / 2, top, sw, 2.6));
+      fill(pal.cap, () => ctx.rect(x - sw * .38, top - 2.4, sw * .76, 2.4));
+      fill(pal.crystal, () => ctx.rect(x - 1.6, top - 4.6, 3.2, 3.2));
+    }
+    for (let i = 0; i < 16; i++) fill(i % 4 ? pal.streak : pal.cap, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
   } else if (kit === 'surges') {
     for (let i = 0; i < 11; i++) {
       const x = side(), tw = r.range(6, 10), top = r.range(h * .1, h * .42);
@@ -714,6 +731,15 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(x + 34, y - 6);
       ctx.stroke();
     }
+  } else if (twist === 'reversal') {
+    // A mirrored reflection of the guide path — the field flipping doubles it.
+    ctx.strokeStyle = hex(pal.streak) + '44';
+    ctx.lineWidth = 1.1;
+    ctx.setLineDash([2.5, 2.5]);
+    ctx.beginPath();
+    pts.forEach(([x, y]) => ctx.lineTo(x, 2 * cy - y));
+    ctx.stroke();
+    ctx.setLineDash([]);
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

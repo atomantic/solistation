@@ -195,6 +195,30 @@ const KITS = {
       b.box(r.range(2, 12), .1, r.range(.2, .6), j % 4 ? m.streak : m.crystal, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
     }
   },
+  // Reversal: mirrored slab platforms floating in the sky over a polished
+  // floor — one thin slab with a bright polished cap and a tiny beacon per
+  // platform, deliberately floating and calm rather than the stacked
+  // cantilevers of Surge, the slender capped masts of Pulse or the shard-field
+  // of Drift.
+  mirror(b, r, m) {
+    for (let i = 0; i < 22; i++) {
+      const w = r.range(9, 22);
+      const x = r.sign() * r.range(44, 120), z = r.range(-320, 0), y = r.range(-18, 58);
+      const tilt = r.range(-.22, .22);
+      b.box(w, 1.5, w * r.range(.72, 1.05), m.rock, x, y, z, { rotY: tilt, ink: false });
+      b.box(w * .76, .9, w * .6, m.cap, x, y + 1.15, z, { rotY: tilt, ink: false });
+      b.box(1.1, 1.1, 1.1, m.crystal, x + r.range(-w * .32, w * .32), y + 2.3, z, { ink: false });
+      if (i % 3 === 0) {
+        // A small mirrored down-light beneath the slab, as if the world were seen in it.
+        b.box(w * .6, .12, w * .48, m.light, x, y - 1.05, z, { rotY: tilt, ink: false });
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 160; j++) {
+      b.box(r.range(2, 11), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-88, 88), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
+    }
+  },
   // Fumes: terraces of hexagonal basalt columns over a floor of embers.
   columns(b, r, m) {
     for (const side of [-1, 1]) {
@@ -285,7 +309,10 @@ export class Raceway {
       // A pulse course breathes its rings around the charted radius.
       ring.scale.setScalar(run.liveRadius(gate, run.elapsed));
       ring.rotation.z = run.elapsed * .28 + index;
-      lit.color.setHex(i === 0 ? (run.chain ? 0x96ffaf : 0xff4141) : i === 1 ? 0x61ffff : 0xffb056);
+      // A reversal field reads as a hot magenta glow while it is flipped.
+      const inverted = run.twist === 'reversal' && run.inverted;
+      lit.color.setHex(i === 0 ? (inverted ? 0xff4fd8 : run.chain ? 0x96ffaf : 0xff4141)
+        : i === 1 ? 0x61ffff : 0xffb056);
       if (dark && i > 1) return;
       const prev = gates[index - 1] || { x: 0, y: 0, d: 0 };
       for (let j = 1; j < 12; j++) {

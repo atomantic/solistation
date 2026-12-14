@@ -1351,6 +1351,27 @@ export class Sound {
       osc.start(now);
       osc.stop(now + dur + 0.02);
       osc.onended = () => cleanup([osc, filt, env]);
+    } else if (name === 'flip') {
+      // Reversal field flip: two glassy partials sliding against each other
+      // to make the half-cycle reversal legible as a sound, then settling.
+      const gates = [[620, 880], [880, 620]];
+      const [f0, f1] = gates[Math.floor(Math.random() * gates.length)];
+      const dur = 0.3;
+      for (const [f, hzMul] of [[f0, 1], [f1, .5]]) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f * pitch, now);
+        osc.frequency.exponentialRampToValueAtTime(f * hzMul * pitch, now + dur * .8);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0008, now);
+        env.gain.linearRampToValueAtTime(0.12 * vol, now + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+        osc.onended = () => cleanup([osc, env]);
+      }
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
