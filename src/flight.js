@@ -32,6 +32,8 @@ export const TWISTS = {
     blurb: 'A sinking air mass drags the kite downward — the stick works in Y, all the way up.' },
   echo: { name: 'Echo', kit: 'echoes', weight: .35,
     blurb: 'The flight field stores the stick and plays it back a beat late — every flick overshoots, so aim early.' },
+  glide: { name: 'Glide', kit: 'rafts', weight: .3,
+    blurb: 'The kite is so light it glides — every stick input rolls off slowly and the kite keeps its speed after you let go. Hold the line, do not chase it.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -67,6 +69,16 @@ export const downdraftAt = (t, seed = 0) => ({ x: 0, y: -(DOWNDRAFT.sink + DOWND
 // late. The delay is a fixed .22 s so the stored input is always the same
 // age, which keeps the lag honest and bounded rather than a drifting guess.
 export const ECHO = { lag: .22 };
+
+// Glide: the kite is so light that the stick never bites — the velocity the
+// kite carries builds slowly and outlives the stick, so every input is a
+// lazy, heavy roll rather than a step. Distinct from Gale (the world moves
+// around the kite), Drift (the gates move around), Echo (the input arrives
+// late) and Downdraft (the air sinks): nothing moves and no input is deferred —
+// the kite itself responds lazily and keeps its speed after the stick goes
+// neutral. The per-axis response rate is a third of the classic rate, so an
+// idle glide never reads as broken — it just glides.
+export const GLIDE = { damp: 3.4 };
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -768,6 +780,22 @@ export const COURSES = [
     [-13,-3.18], [-12.56,-2.74], [-11.26,-2.25], [-9.19,-1.72], [-6.5,-1.16], [-3.36,-0.59],
     [0,0],
   ] },
+  // Zephyr: a broad, low double swell — the lane opens wide to the right,
+  // sweeps back through the centre to a wide left lobe, then returns to the
+  // finish, all through a gentle rise rather than a dip. Unlike Echo Chamber
+  // the lane never rides a monotonic trough and never snaps: the whole fight
+  // is holding a clean line across the sweep while the kite glides, so every
+  // flick is a question of where the line will be when it lands. 24 gates
+  // (1 start + 22 envelope + 1 finish) at a 94 m spacing with the field's
+  // near-fastest cruise speed.
+  { name: 'Zephyr', twist: 'glide', speed: 74, radius: 8, spacing: 94, medals: targets(20.5, 27.5, 31.5), points: [
+    [0,0],
+    [4.8,1.2], [9.4,2.0], [11.6,1.9], [10.4,0.6], [6.8,-0.8], [2.4,-1.4],
+    [-1.8,-1.2], [-6.2,-0.4], [-9.8,0.5], [-11.0,1.9], [-9.2,3.0],
+    [-5.2,3.3], [-1.2,2.9], [2.6,2.7], [6.4,3.1], [9.4,3.7], [10.6,4.3],
+    [9.0,4.9], [5.6,5.0], [1.8,4.6], [-1.6,4.0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -985,6 +1013,12 @@ export const COURSE_LOOK = [
   // phosphorescent beacon of Pulse (a vivid teal-indigo beacon), and from
   // every verdant, slate and ember look in the catalogue.
   { tint: 'hue-rotate(186deg) saturate(.52) brightness(1.08) contrast(.94)', fog: 0x2c3a44, canyon: { rock: 0x2a3138, cap: 0xaebfb6, dark: 0x12181e, light: 0xe4f2ea, crystal: 0xaee8e0, water: 0x1c242c, streak: 0xe8f5ee } },
+  // A powdered morning: a pale milky-apricot sky over a misted grey-lavender
+  // canyon with cream lamplight and mint glass — the floaty, thin-air look of
+  // the course. Deliberately milky and muted rather than saturated, distinct
+  // from Highline's pale thin-air crest, Reversal's polished mirrored dawn and
+  // Echo Chamber's glass choir, and from every verdant, slate and ember look.
+  { tint: 'brightness(1.16) saturate(.62) contrast(.94) hue-rotate(14deg)', fog: 0xd6cdc2, canyon: { rock: 0x403a4e, cap: 0x8f8496, dark: 0x1c1a24, light: 0xe6dde8, crystal: 0xcfeee4, water: 0x28243a, streak: 0xf2e8dd } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1106,8 +1140,11 @@ export class Flight {
     if (this.boosting) this.charge = Math.max(0, this.charge - dt * .29);
     if (this.twist === 'gale') this.wind = windAt(this.d, this.seed);
     else if (this.twist === 'downdraft') this.wind = downdraftAt(this.elapsed, this.seed);
-    this.vx = damp(this.vx, x * 29, 10, dt);
-    this.vy = damp(this.vy, y * 22, 10, dt);
+    // A glide course's response rate is a third of the classic rate, so the
+    // stick never bites and the kite outlives the input that began its drift.
+    const inertia = this.twist === 'glide' ? GLIDE.damp : 10;
+    this.vx = damp(this.vx, x * 29, inertia, dt);
+    this.vy = damp(this.vy, y * 22, inertia, dt);
     this.x = clamp(this.x + (this.vx + this.wind.x) * dt, -26, 26);
     this.y = clamp(this.y + (this.vy + this.wind.y) * dt, -14, 14);
     this.d += this.speed * dt;
