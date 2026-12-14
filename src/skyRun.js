@@ -496,6 +496,7 @@ export class SkyRun {
     if (this.run.twist === 'echo') this.sound.play('echo');
     if (this.run.twist === 'glide') this.sound.play('glide');
     if (this.run.twist === 'static') this.sound.play('static');
+    if (this.run.twist === 'fray') this.sound.play('fray');
   }
 
   updatePace() {
@@ -643,7 +644,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -736,6 +737,21 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.light, () => ctx.arc(x, top - 2, 1.4, 0, tau));
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 12)));
+  } else if (kit === 'frays') {
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .48), s = r.range(10, 22);
+      fill(pal.rock, () => ctx.rect(x - 1.8, top, 3.6, ground - top));
+      // A hanging thread with a frayed tip, swaying slack under the knot.
+      ctx.strokeStyle = hex(pal.crystal);
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(x, top + 2);
+      ctx.lineTo(x + r.range(-2.5, 2.5), top + s * .55);
+      ctx.lineTo(x + r.range(-2.5, 2.5), top + s);
+      ctx.stroke();
+      fill(pal.light, () => ctx.arc(x, top - 1.6, 1.8, 0, tau));
+    }
+    for (let i = 0; i < 24; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(3, 11)));
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -839,6 +855,22 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(x - 1.2, y - 2.8);
       ctx.lineTo(x + 1.4, y + 2.8);
       ctx.lineTo(x + 3.4, y - 2.8);
+    }
+    ctx.stroke();
+  } else if (twist === 'fray') {
+    // The window pinching — short perpendicular tick marks along the guide
+    // line, shrinking toward the finish, as if the field were drawing the
+    // gates tighter and tighter with every pass.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const half = (1 - i / pts.length) * 6.5 + 1.6;
+      ctx.moveTo(px - nx * half, py - ny * half);
+      ctx.lineTo(px + nx * half, py + ny * half);
     }
     ctx.stroke();
   } else if (twist === 'surge') {

@@ -1474,6 +1474,39 @@ export class Sound {
       osc.start(now);
       osc.stop(now + dur + 0.02);
       osc.onended = () => cleanup([...nodes, osc, toneEnv]);
+    } else if (name === 'fray') {
+      // Fray: a thin taut string fraying — a sine line sagging a fifth while
+      // a faint bandpass shimmer ticks underneath, like a thread under
+      // tension finally giving. Distinct from 'glide' (a soft weightless
+      // swell) and 'static' (a swarm of crackles): this one is a single tight
+      // tone with a faint fiber-like shimmer, the sound of a window pinching.
+      const dur = 0.55;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(620 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(392 * pitch, now + dur * 0.85);
+      const vib = ctx.createOscillator();
+      vib.type = 'sine';
+      vib.frequency.value = 11;
+      const vibGain = ctx.createGain();
+      vibGain.gain.value = 55 * pitch;
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.value = 1400;
+      filt.Q.value = 2.2;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0008, now);
+      env.gain.linearRampToValueAtTime(0.12 * vol, now + 0.06);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      vib.start(now);
+      osc.stop(now + dur + 0.02);
+      vib.stop(now + dur + 0.02);
+      osc.onended = () => cleanup([osc, vib, vibGain, filt, env]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

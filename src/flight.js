@@ -36,6 +36,8 @@ export const TWISTS = {
     blurb: 'The kite is so light it glides — every stick input rolls off slowly and the kite keeps its speed after you let go. Hold the line, do not chase it.' },
   static: { name: 'Static', kit: 'static', weight: .3,
     blurb: 'The field buzzes — a seeded high-frequency jitter in both axes never lets the kite sit still, so you ride the static rather than chase the line.' },
+  fray: { name: 'Fray', kit: 'frays', weight: .3,
+    blurb: 'The charted ring frays — the window for a clean pass narrows steadily as the course runs, so the late stitch is harder to pass than the early one.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -93,6 +95,19 @@ export const staticAt = (t, seed = 0) => ({
   x: STATIC.amp * Math.sin(STATIC.rate * t + seed * 1.7) + STATIC.amp * .5 * Math.sin(STATIC.rate * 2.63 * t + seed * 2.9),
   y: STATIC.amp * .7 * Math.sin(STATIC.rate * 1.37 * t + seed * 1.3),
 });
+
+// Fray: the charted ring frays. The window for a clean pass narrows steadily
+// as the course runs — from the full charted radius at launch to FRAY.floor of
+// it by the finish line — so a late gate demands a truer line than an early
+// one. Distinct from Pulse (the ring breathes around its charted radius on a
+// per-gate rhythm) and from every other twist: nothing moves, nothing
+// inverts, nothing delays, nothing varies the pace — the window itself pinches.
+export const FRAY = { floor: .58 };
+export const frayRadius = (course, d) => {
+  const total = course.points.length * course.spacing;
+  const k = clamp(d / total, 0, 1);
+  return course.radius * (1 - (1 - FRAY.floor) * k);
+};
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -829,6 +844,25 @@ export const COURSES = [
     [8.27,2.65], [9.51,2.17], [-4.38,1.66], [-11.3,1.12], [-0.24,0.56],
     [0,0],
   ] },
+  // Hairline: a fine, stitched climb — the lane snaps full-width (±8.5 m)
+  // every gate while the lane rides a steady climb from about -4.5 m to
+  // +8.0 m, and the sweep narrows gradually as the stitch rises, so the
+  // stick works a dense thread of full-width flicks rather than a smooth
+  // arc. Unlike Stairway's per-gate snaps that hold their amplitude the
+  // whole way up, the sweep tightens toward the summit; unlike Highline's
+  // narrow ridge and Pendulum's decaying amplitude, the lane climbs rather
+  // than leveling, and unlike Nadir's falling funnel it only rises. The
+  // fray twist does the rest: the ring narrows steadily through the climb,
+  // so the late stitch is a precision pass. 24 gates (1 start + 22 envelope
+  // + 1 finish) at a 94 m spacing with a near-fastest cruise speed.
+  { name: 'Hairline', twist: 'fray', speed: 74, radius: 8, spacing: 94, medals: targets(20.0, 27.0, 31.0), points: [
+    [0,0],
+    [8.5,-4.5], [-8.5,-3.9], [8.5,-3.3], [-8.5,-2.7], [8.5,-2.1], [-8.5,-1.5], [8.5,-0.9],
+    [-8.5,-0.3], [8.5,0.3], [-8.5,0.9], [8.5,1.5], [-8.5,2.1], [8.5,2.7], [-8.5,3.3],
+    [8.5,3.9], [-8.4,4.5], [8.0,5.1], [-7.6,5.7], [7.2,6.3], [-6.9,6.9], [6.5,7.5],
+    [-6.0,8.0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1059,6 +1093,12 @@ export const COURSE_LOOK = [
   // phosphorescent beacon (a vivid teal-indigo), Echo Chamber's glass choir
   // (pale and milky) and Zephyr's powdered apricot.
   { tint: 'hue-rotate(-76deg) saturate(1.35) brightness(.92) contrast(1.12)', fog: 0x1a2230, canyon: { rock: 0x252c3a, cap: 0x6fd8c0, dark: 0x0e141c, light: 0xb8d8e8, crystal: 0x6fffe8, water: 0x131a24, streak: 0xd8f2e8 } },
+  // A spun-silk dawn: a pale, desaturated warm-bone sky over a dark graphite
+  // canyon with pearlescent caps, warm cream lamplight and a thin mint thread
+  // of crystal — the fine hairline of light across the course — deliberately
+  // washed out and muted rather than vivid, distinct from Hourglass's bronze
+  // stasis (a sepia brown) and Zephyr's powdered apricot (milky-lavender).
+  { tint: 'saturate(.58) brightness(1.16) contrast(.88) hue-rotate(38deg)', fog: 0xd9cfbc, canyon: { rock: 0x4a4038, cap: 0x8f8272, dark: 0x201a16, light: 0xf5ead2, crystal: 0xfff0b8, water: 0x2e2822, streak: 0xe8dfc6 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1120,7 +1160,9 @@ export class Flight {
   // unless the course breathes. Drift does not shrink the ring — it moves
   // the gate — so only a pulse course breathes.
   liveRadius(gate, t) {
-    return this.twist === 'pulse' ? pulseRadius(gate, t, this.course.radius) : this.course.radius;
+    if (this.twist === 'pulse') return pulseRadius(gate, t, this.course.radius);
+    if (this.twist === 'fray') return frayRadius(this.course, this.d);
+    return this.course.radius;
   }
 
   // Gates already flown keep the position they were judged at.

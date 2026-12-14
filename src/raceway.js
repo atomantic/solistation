@@ -298,6 +298,32 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.2, .2) });
     }
   },
+  // Fray: slender masts carrying fine hanging threads — a swarm of thin
+  // vertical strands with a tiny bright knot at the tip, over a dark floor
+  // of fine vertical stitches — the frayed window made visible. Like Static
+  // there is no windowed skyline, but the masses carry no arcs: the threads
+  // themselves are the decoration, hanging slack under the tip.
+  frays(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 13; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-10, 44);
+        const w = r.range(1.6, 3.2);
+        b.cyl(w * .28, w * .46, top + 100, 5, m.dark, x, (top - 100) / 2, z, { ink: false });
+        for (let k = 0; k < 3; k++) {
+          const sx = x + r.range(-2.6, 2.6), sz = z + r.range(-2.6, 2.6);
+          const len = r.range(6, 17);
+          b.box(.18, len, .18, k % 2 ? m.crystal : m.light, sx, top - 1 - len / 2, sz, { rotX: r.range(-.12, .12), rotZ: r.range(-.12, .12), ink: false });
+        }
+        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 1.2, z, { ink: false });
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.3, .75), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.light,
+        r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.2, .2) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.
