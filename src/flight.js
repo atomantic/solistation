@@ -28,6 +28,8 @@ export const TWISTS = {
     blurb: 'The pace surges and ebbs along the course. Ride the rise, hold through the fall.' },
   reversal: { name: 'Reversal', kit: 'mirror', weight: .35,
     blurb: 'The flight field inverts — the control axes flip every few seconds.' },
+  downdraft: { name: 'Downdraft', kit: 'funnels', weight: .3,
+    blurb: 'A sinking air mass drags the kite downward — the stick works in Y, all the way up.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -46,6 +48,14 @@ export const surgeAt = (t, seed = 0) => 1 + SURGE.swing * Math.sin(SURGE.tempo *
 // third second and settle again every 3 s later.
 export const REVERSAL = { period: 3.0 };
 export const invertedAt = (t) => Math.floor(t / REVERSAL.period) % 2 === 1;
+
+// Downdraft: a steady sinking air mass that drags the kite downward at a
+// fixed rate, with a shallow slow ripple so the pull never reads as a
+// metronome. Distinct from Gale — the world does not move around the kite;
+// the air itself is falling. The vertical pull is bounded around 3.6 m/s so
+// the stick must hold an upward brace all the way up the course.
+export const DOWNDRAFT = { sink: 3.6, ripple: .9, rate: .31 };
+export const downdraftAt = (t, seed = 0) => ({ x: 0, y: -(DOWNDRAFT.sink + DOWNDRAFT.ripple * Math.sin(DOWNDRAFT.rate * t + seed)) });
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -707,6 +717,26 @@ export const COURSES = [
     [7.91,-4.35], [3.11,-1.92], [-2.34,1.88], [-7.31,4.34], [-10.76,3.71],
     [0,0],
   ] },
+  // Ascent: the lane climbs steadily from deep lane to the upper lane on a
+  // smooth lateral sway — the stick works in both axes, but the whole fight
+  // is the rising ground against the sinking air, so the ascent is always
+  // a climb: a short, smooth rise that never snaps and never plateaus, unlike
+  // Stairway's per-gate full-width snaps and Highline's narrow ridge. Unlike
+  // Plunge's descending corkscrew the lane only rises, and unlike Nadir's
+  // falling funnel it never falls — the stick holds a constant upward brace
+  // all the way to the summit. 25 gates (1 start + 23 envelope + 1 finish) at
+  // 94 m spacing with the field's near-fastest cruise, and the downdraft twist:
+  // a steady sinking air mass drags the kite downward, so the lane is the
+  // climb and the altitude is the fight.
+  { name: 'Ascent', twist: 'downdraft', speed: 74, radius: 8, spacing: 94, medals: targets(21.5, 28.5, 33.0), points: [
+    [0,0],
+    [9.04,-6.78], [10.45,-6.07], [9.9,-5.35], [7.48,-4.63], [3.66,-3.91],
+    [-0.85,-3.2], [-5.2,-2.48], [-8.57,-1.76], [-10.33,-1.04], [-10.15,-0.33],
+    [-8.06,0.39], [-4.45,1.11], [-0.01,1.83], [4.44,2.54], [8.05,3.26],
+    [10.15,3.98], [10.34,4.7], [8.58,5.41], [5.22,6.13], [0.87,6.85],
+    [-3.64,7.57], [-7.47,8.28], [-9.89,9.0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -911,6 +941,12 @@ export const COURSE_LOOK = [
   // warm, distinct from the beacons of Pulse, the slabs of Surge, the
   // aurora emerald of Octave and the icy eclipse of Orbit.
   { tint: 'hue-rotate(196deg) saturate(.72) brightness(1.06) contrast(.94)', fog: 0x2a3a44, canyon: { rock: 0x24323a, cap: 0xb8e0d8, dark: 0x0d1418, light: 0xecf9f4, crystal: 0xa8f4ee, water: 0x141e24, streak: 0xd8f2ea } },
+  // A sinking smog: a dim, desaturated cold-slate sky over a dark slate-
+  // charcoal canyon with mint glass spire caps and falling pale light —
+  // the sinking air mass — deliberately muted and grim rather than any
+  // saturated or verdant look, distinct from Plunge's teal trench and
+  // Pendulum's brass pendulum room.
+  { tint: 'saturate(.52) brightness(.7) contrast(1.1) hue-rotate(-105deg)', fog: 0x1c2129, canyon: { rock: 0x232a33, cap: 0x4b5f6a, dark: 0x0e1218, light: 0xc4d8d0, crystal: 0xaef2e0, water: 0x161c24, streak: 0xd4e6dc } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1011,6 +1047,7 @@ export class Flight {
     this.sway();
     if (this.boosting) this.charge = Math.max(0, this.charge - dt * .29);
     if (this.twist === 'gale') this.wind = windAt(this.d, this.seed);
+    else if (this.twist === 'downdraft') this.wind = downdraftAt(this.elapsed, this.seed);
     this.vx = damp(this.vx, x * 29, 10, dt);
     this.vy = damp(this.vy, y * 22, 10, dt);
     this.x = clamp(this.x + (this.vx + this.wind.x) * dt, -26, 26);

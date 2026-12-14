@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, TWISTS } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, TWISTS, downdraftAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -61,7 +61,7 @@ for (const [i, course] of COURSES.entries()) {
   // Wind and swaying gates move the judged positions, so only still air
   // over fixed gates has a closed-form list of misses. Breathing rings move
   // the judged window, so pulse is excluded too.
-  if (!['gale', 'drift', 'pulse'].includes(course.twist)) {
+  if (!['gale', 'drift', 'pulse', 'downdraft'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -173,4 +173,21 @@ assert.equal(new Flight(0).wind.x, 0);
   // are untouched, so the closed-form idle-flight checks hold as-is.
   assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'reversal keeps the charted ring');
   assert.equal(r.speed, r.course.speed, 'reversal keeps the cruise speed');
+}
+
+// Downdraft: an idle kite is pulled down off line, the pull is bounded, and
+// none of the other senses (pace, ring, judged position) move.
+{
+  const r = new Flight(byTwist('downdraft'));
+  for (let i = 0; i < 240; i++) r.step(dt, 0, 0, false);
+  assert.ok(r.wind.y < -2, 'downdraft pulls the kite down');
+  assert.ok(r.y < -1.2, 'downdraft drags an idle kite off line');
+  for (let t = 0; t < 6; t += .1) {
+    assert.ok(Math.abs(downdraftAt(t, r.seed).y + DOWNDRAFT.sink) <= DOWNDRAFT.ripple, 'downdraft stays within its ripple');
+  }
+  // The pull only moves the kite — pace and charted ring are untouched, so
+  // the closed-form idle-flight checks hold (the direction of the miss list
+  // does not).
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'downdraft keeps the charted ring');
+  assert.equal(r.speed, r.course.speed, 'downdraft keeps the cruise speed');
 }

@@ -219,6 +219,35 @@ const KITS = {
       b.box(r.range(2, 11), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-88, 88), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
     }
   },
+  // Downdraft: hanging funnels — slender masts carrying dark cone-shaped
+  // funnels that flare down, with a bright throat ring and falling light
+  // beneath each, over a dark floor of thin rain streaks. Like Pulse's
+  // beacons there is no windowed skyline, like Mirror's slabs the masses
+  // hang high and calm, but the air itself is in motion: a sinking column
+  // of falling light instead of a breathing cap.
+  funnels(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 11; i++) {
+        const x = side * r.range(45, 118), z = r.range(-320, 0), top = r.range(26, 62);
+        const w = r.range(3.5, 7.5);
+        b.cyl(w * .3, w * .46, top + 84, 6, m.dark, x, (top - 84) / 2, z, { ink: false });
+        const g = new THREE.ConeGeometry(w * 2.0, w * 2.6, 7);
+        g.translate(x, top - w * 1.3, z);
+        b.add(g, i % 2 ? m.rock : m.cap, { ink: false });
+        b.box(w * 1.35, .6, w * 1.35, m.crystal, x, top - w * 2.6, z, { ink: false });
+        for (let k = 0; k < 3; k++) {
+          b.box(.5, r.range(7, 18), .5, k % 2 ? m.light : m.crystal,
+            x + r.range(-w * 1.1, w * 1.1), top - w * 2.6 - r.range(5, 24), z + r.range(-3, 3), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.1), r.range(3, 15), r.range(.2, .6), j % 4 ? m.streak : m.light,
+        r.range(-90, 90), -49 + r.range(0, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
+    }
+  },
   // Fumes: terraces of hexagonal basalt columns over a floor of embers.
   columns(b, r, m) {
     for (const side of [-1, 1]) {
