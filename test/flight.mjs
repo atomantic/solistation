@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -67,7 +67,9 @@ for (const [i, course] of COURSES.entries()) {
   // over fixed gates has a closed-form list of misses. Breathing rings move
   // the judged window, so pulse is excluded too. Static buzzes the idle kite
   // off line, so it is excluded as well — the idle miss list is not closed-form.
-  if (!['gale', 'drift', 'pulse', 'downdraft', 'static'].includes(course.twist)) {
+  // Fray narrows the judged window as the kite runs, so the charted-radius
+  // closed form is wrong for it too.
+  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -261,4 +263,30 @@ assert.equal(new Flight(0).wind.x, 0);
   // the closed-form idle-flight checks hold.
   assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'static keeps the charted ring');
   assert.equal(r.speed, r.course.speed, 'static keeps the cruise speed');
+}
+
+// Fray: the charted ring narrows steadily as the course runs — full at the
+// start, the floor at the finish, never widening again — and the pace and
+// the judged positions are untouched.
+{
+  const r = new Flight(byTwist('fray'));
+  const course = r.course;
+  const total = course.points.length * course.spacing;
+  assert.equal(frayRadius(course, 0), course.radius, 'fray starts at the charted radius');
+  assert.ok(Math.abs(frayRadius(course, total) - course.radius * FRAY.floor) < 1e-9,
+    'fray reaches its floor at the finish line');
+  assert.ok(frayRadius(course, -5) === course.radius, 'fray never widens past the charted radius');
+  assert.ok(frayRadius(course, total + 50) === course.radius * FRAY.floor, 'fray never widens past the floor');
+  let last = frayRadius(course, 0);
+  for (let d = 0; d < total; d += total / 60) {
+    const v = frayRadius(course, d);
+    assert.ok(v <= last + 1e-12 && v >= course.radius * FRAY.floor * .999, 'the frayed window never widens and never breaches the floor');
+    last = v;
+  }
+  assert.equal(r.liveRadius(r.gates[0], 0), r.course.radius, 'fray judges the first gate at the charted radius');
+  for (let i = 0; i < 240; i++) r.step(dt, 0, 0, false);
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), frayRadius(course, r.d), 'fray judges by the kite’s own progress');
+  assert.equal(r.speed, r.course.speed, 'fray keeps the cruise speed');
+  assert.equal(r.wind.x, 0);
+  assert.equal(r.wind.y, 0);
 }
