@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -63,10 +63,10 @@ for (const [i, course] of COURSES.entries()) {
   assert.ok(r.samples.every((p, j) => !j || p[2] > r.samples[j - 1][2]));
   const slow = new Flight(i);
   const cruiseTime = course.points.length * course.spacing / course.speed;
-  // A surge, heat or crescendo course's cruise speed varies under the kite, so
-  // neither its closed-form finish time nor its projected finish time has a
-  // constant-speed closed form.
-  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo';
+  // A surge, heat, crescendo or stall course's cruise speed varies under the
+  // kite, so neither its closed-form finish time nor its projected finish
+  // time has a constant-speed closed form.
+  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
       assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
@@ -565,4 +565,54 @@ assert.equal(new Flight(0).wind.x, 0);
   const ang = gyreAngle(rail.elapsed);
   assert.ok(ang > .5 && ang < 1.0, 'the field has rotated a good way through a short flight');
   assert.ok(rail.vy > 0 && rail.vy / rail.vx > .2, 'gyre carries the kite off line by the field angle');
+}
+
+// Stall: the wing loses lift on a steady beat — the pace drops to a floor
+// for a hold, airs back out over a short recovery, then flies clean until
+// the next rhythm. The geometry, the judged ring and the wind are all
+// untouched: only the pace, driven by the clock, moves.
+{
+  // The first beat is clean — no stall during the launch window.
+  assert.equal(stallAt(0), 1, 'the wing starts clean');
+  for (let t = 0; t < STALL.delay; t += .1) assert.equal(stallAt(t), 1, 'the wing flies clean through the launch window');
+  // The floor is reached during the first hold and the recovery ramps back
+  // to cruise by the end of a full period.
+  assert.equal(stallAt(STALL.delay + .5), STALL.floor, 'the pace drops to the floor during the first hold');
+  assert.equal(stallAt(STALL.delay + STALL.hold + STALL.recover), 1, 'the pace recovers to cruise after the hold');
+  // The rhythm repeats at the period, and never exceeds cruise or dips below the floor.
+  for (let t = STALL.delay; t < STALL.delay + 3 * STALL.period; t += .1) {
+    const v = stallAt(t);
+    assert.ok(v >= STALL.floor - 1e-12 && v <= 1 + 1e-12, 'stall stays within its floor and cruise bounds');
+  }
+  // ...so the idle kite spends its first seconds at cruise speed, then stalls.
+  const r = new Flight(byTwist('stall'));
+  for (let i = 0; i < 60; i++) r.step(dt, 0, 0, false);
+  assert.equal(r.ride, 1, 'stall keeps the cruise pace through the launch window');
+  // The idle kite flies clean (the stick and the wind are both zero), keeps
+  // the charted ring and the geometry — only its pace moves.
+  assert.equal(r.wind.x, 0);
+  assert.equal(r.wind.y, 0);
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'stall keeps the charted ring');
+  // Stalling slows the kite well below cruise in the hold window — the
+  // pace it flies is the course's own cruise speed multiplied by the ride.
+  const slow = new Flight(byTwist('stall'));
+  for (let i = 0; i < 280; i++) slow.step(dt, 0, 0, false);
+  assert.ok(slow.speed < slow.course.speed * .55, 'stall slows an idle kite');
+  // The ride holds exactly on the floor through the hold, then ramps
+  // monotonically back to cruise through the recovery.
+  for (let t = STALL.delay; t < STALL.delay + STALL.hold; t += .05) {
+    assert.equal(stallAt(t), STALL.floor, 'the pace stays on the floor through the hold');
+  }
+  let prev = -Infinity;
+  for (let t = STALL.delay + STALL.hold; t < STALL.delay + STALL.hold + STALL.recover; t += .05) {
+    const v = stallAt(t);
+    assert.ok(v >= prev - 1e-12 && v <= 1 + 1e-12, 'the recovery ramps up monotonically to cruise');
+    prev = v;
+  }
+  // The ride the pilot flies is the stall multiplier — the whole timing
+  // question of a gold run is riding the rhythm, not the line.
+  const ridden = new Flight(byTwist('stall'));
+  ridden.elapsed = STALL.delay + .5;
+  ridden.step(dt, 0, 0, false);
+  assert.ok(Math.abs(ridden.ride - STALL.floor) < 1e-6, 'stall wires the clock into the ride');
 }

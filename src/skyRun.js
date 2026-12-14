@@ -3,7 +3,7 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE } from './flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp, rng } from './util.js';
 
@@ -495,6 +495,7 @@ export class SkyRun {
     $('crescendo').hidden = this.run.twist !== 'crescendo';
     $('swell').hidden = this.run.twist !== 'swell';
     $('gyre').hidden = this.run.twist !== 'gyre';
+    $('stall').hidden = this.run.twist !== 'stall';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -510,6 +511,7 @@ export class SkyRun {
     if (this.run.twist === 'crescendo') this.sound.play('crescendo');
     if (this.run.twist === 'swell') this.sound.play('swell');
     if (this.run.twist === 'gyre') this.sound.play('gyre');
+    if (this.run.twist === 'stall') this.sound.play('stall');
   }
 
   updatePace() {
@@ -538,6 +540,11 @@ export class SkyRun {
     const boost = Boolean(this.burn != null || this.pad?.boost || key('Space','ShiftLeft','ShiftRight'));
     this.remainder += dt;
     let lastInverted = r.inverted;
+    // Stall: the wing drops out of the wind on a beat, then airs back out —
+    // a STALL cue on the drop and a RELEASE cue on the recovery, so the
+    // cadence reads on the gauge even with the pace hidden behind the clock.
+    const stall = r.twist === 'stall';
+    let lastStall = stall ? stallAt(r.elapsed) < 1 : false;
     while (this.remainder >= 1 / 120 && !r.finished) {
       this.remainder -= 1 / 120;
       const result = r.step(1 / 120, x, y, boost);
@@ -546,6 +553,15 @@ export class SkyRun {
         this.feedback = .52;
         this.sound.play('flip');
         lastInverted = r.inverted;
+      }
+      if (stall) {
+        const stalled = stallAt(r.elapsed) < 1;
+        if (stalled !== lastStall) {
+          $('cue').textContent = stalled ? 'STALL' : 'RELEASE';
+          this.feedback = .52;
+          this.sound.play('stall');
+          lastStall = stalled;
+        }
       }
       if (!result) continue;
       $('cue').textContent = result === 'miss' ? 'MISS  +3s' : result === 'perfect' ? 'PERFECT' : 'CLEAR';
@@ -643,6 +659,11 @@ export class SkyRun {
       $('gyre').querySelector('b').textContent = deg + '°';
       $('gyre').querySelector('i').style.transform = 'rotate(' + ang + 'rad)';
     }
+    if (r.twist === 'stall') {
+      const drag = Math.round((r.ride - 1) * 100);
+      $('stall').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
+      $('stall').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
+    }
   }
 
   render(dt) {
@@ -684,7 +705,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -895,6 +916,26 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.arc(x, top - 3.6, 2.6, 0, tau);
       ctx.fillStyle = hex(pal.cap);
       ctx.fill();
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
+  } else if (kit === 'stalls') {
+    // A drooping windsock — a short crank arm carrying a tapered sock
+    // hanging dead down, like a flag with no wind left to stream it.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 19);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // A short arm toward the lane, then the drooping sock off its tip.
+      const dir = x < w * .5 ? 1 : -1;
+      const armY = top + 1.1, tipX = x + dir * 5.6;
+      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.7));
+      fill(i % 2 ? pal.crystal : pal.light, () => {
+        ctx.moveTo(tipX - 2.6, armY + 1.7);
+        ctx.lineTo(tipX + 2.6, armY + 1.7);
+        ctx.lineTo(tipX + 0.85, armY + 1.7 + s * .62);
+        ctx.lineTo(tipX - 0.85, armY + 1.7 + s * .62);
+      });
+      // A small mooring cap at the spine, the sock's own anchor.
+      fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
   } else if (kit === 'rafts') {
@@ -1133,6 +1174,22 @@ function trace(ctx, course, pal, w, h, twist) {
     }
     ctx.stroke();
     ctx.setLineDash([]);
+  } else if (twist === 'stall') {
+    // The cadence — a rhythm strip riding the guide line: the dash pattern
+    // stutters along the path, drawn in four-point bursts with a pause
+    // between each, like a kite dropping out of the wind on a steady beat
+    // and getting back on it.
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      const beat = Math.floor(i / 3) % 4;
+      if (beat === 3) continue;
+      ctx.strokeStyle = hex(pal.crystal) + (beat === 2 ? '33' : '55');
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(qx, qy);
+      ctx.stroke();
+    }
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

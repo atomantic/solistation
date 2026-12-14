@@ -1819,6 +1819,51 @@ export class Sound {
       spin.start(now + dur * .12);
       spin.stop(now + dur + 0.02);
       spin.onended = () => cleanup([osc, filt, env, spin, spinFilt, spinEnv]);
+    } else if (name === 'stall') {
+      // Stall: a wing losing lift — a low warm tone sagging down through a
+      // low-pass filter, hanging dead at the bottom and then airing itself
+      // back out into a thin release-breath, so the drop and the recovery
+      // read as one gesture. Distinct from 'sink' (a single sag that never
+      // hangs and never recovers) and 'thermal' (a smooth warm rise, never
+      // a drop): this one sags, hangs, and remembers.
+      const dur = 1.05;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(196 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(82 * pitch, now + dur * .42);
+      osc.frequency.setValueAtTime(82 * pitch, now + dur * .6);
+      osc.frequency.linearRampToValueAtTime(246 * pitch, now + dur * .97);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 520;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0008, now);
+      env.gain.linearRampToValueAtTime(0.12 * vol, now + dur * .38);
+      env.gain.setValueAtTime(0.12 * vol, now + dur * .58);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+      // A thin release-breath off the sag — a bandpassed triangle rising
+      // out of the stall like a sigh getting air back.
+      const breath = ctx.createOscillator();
+      breath.type = 'triangle';
+      breath.frequency.setValueAtTime(660 * pitch, now + dur * .6);
+      breath.frequency.linearRampToValueAtTime(1100 * pitch, now + dur * .95);
+      const breathFilt = ctx.createBiquadFilter();
+      breathFilt.type = 'bandpass';
+      breathFilt.frequency.value = 2100;
+      breathFilt.Q.value = 2.2;
+      const breathEnv = ctx.createGain();
+      breathEnv.gain.setValueAtTime(0.0006, now + dur * .58);
+      breathEnv.gain.linearRampToValueAtTime(0.03 * vol, now + dur * .8);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      breath.connect(breathFilt).connect(breathEnv);
+      connectOut(breathEnv);
+      breath.start(now + dur * .58);
+      breath.stop(now + dur + 0.02);
+      breath.onended = () => cleanup([osc, filt, env, breath, breathFilt, breathEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
