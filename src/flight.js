@@ -46,6 +46,8 @@ export const TWISTS = {
     blurb: 'The boost meter is the throttle — a full tank flies the cruise pace and a nearly-empty tank drags, so a gold run is a budget, not a button.' },
   heat: { name: 'Heat', kit: 'heats', weight: .3,
     blurb: 'Every perfect pass builds the heat — the pace climbs with the chain and a miss vents it back to cruise, so a gold run is a streak, not a sprint.' },
+  crescendo: { name: 'Crescendo', kit: 'stairs', weight: .3,
+    blurb: 'The pace climbs with the course — cruise at the launch, hot at the finish, so a gold run is a build-up, not a straight sprint.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -163,6 +165,18 @@ export const drainAt = charge => DRAIN.floor + (1 - DRAIN.floor) * clamp(charge,
 // hottest flight stays inside a +30% window and never outweighs the stick.
 export const HEAT = { gain: .05, cap: 6 };
 export const heatAt = chain => 1 + HEAT.gain * Math.max(0, Math.min(chain, HEAT.cap));
+
+// Crescendo: the pace builds with the course — the kite flies at cruise at
+// the launch and runs hot at the finish, so the run is a build-up rather
+// than a sprint held at a constant pace. Distinct from Surge (the pace
+// rides the clock), Thermal (the pace rides the altitude), Drain (the pace
+// rides the tank) and Heat (the pace rides the streak): here nothing moves
+// or inverts or varies the ring — the pace the kite flies is a function of
+// how far the course has already been flown. The rise is bounded by the
+// course's own progress, so a gold run stays inside a +30% window and never
+// outweighs the stick.
+export const CRESCENDO = { gain: .3 };
+export const crescendoAt = (d, course) => 1 + CRESCENDO.gain * clamp(d / (course.points.length * course.spacing), 0, 1);
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -999,6 +1013,29 @@ export const COURSES = [
     [2.83,3.0], [10.28,3.42], [6.63,3.83], [-4.18,4.25], [-10.48,4.67], [-5.46,5.08],
     [0,0],
   ] },
+  // Climax: an accelerating zigzag — the lane sweeps ±9.0 m while the beat
+  // between flicks tightens monotonically toward the finish, from a broad
+  // five-gate lobe through a three-gate thread to per-gate snaps, over a
+  // small symmetric crest (the lane never climbs — the pace does the work of
+  // the climb). Distinct from Stairway's constant per-gate snaps, Hairline's
+  // narrowing sweep and Apex's single crest: the beat itself is the variable
+  // and ends in the fastest flick pair the course asks of the stick. The
+  // crescendo twist does the rest: the kite runs faster and faster toward
+  // the finish, so the tightening beat is the escalation, not just the shape.
+  // 25 gates (1 start + 23 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Climax', twist: 'crescendo', speed: 74, radius: 8, spacing: 94, medals: targets(18.5, 25.0, 28.5), points: [
+    [0,0],
+    [9,0.19], [9,0.38], [9,0.56], [9,0.73], [9,0.88],
+    [-9,1.02], [-9,1.14], [-9,1.24], [-9,1.32],
+    [9,1.37], [9,1.40], [9,1.40],
+    [-9,1.37], [-9,1.32],
+    [9,1.24], [9,1.14],
+    [-9,1.02], [-9,0.88],
+    [9,0.73], [9,0.56],
+    [-9,0.38], [-9,0.19],
+    [9,0.00],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1261,6 +1298,13 @@ export const COURSE_LOOK = [
   // from the flare's stark white-hot slabs and every slate, teal and verdant
   // look in the catalogue.
   { tint: 'saturate(1.32) brightness(.78) contrast(1.2) hue-rotate(-14deg)', fog: 0x2a1408, canyon: { rock: 0x241a12, cap: 0xc46a3a, dark: 0x0f0906, light: 0xffd6a8, crystal: 0xff9f4f, water: 0x140d07, streak: 0xffd9b8 } },
+  // A rising dawn of an ascent: a rose-amber sky that warms toward the
+  // summit over a cool slate-violet canyon with gold caps, rose lamplight and
+  // copper glass — the build-up to the finish made visible — deliberately
+  // rose-gold and luminous rather than Zenith's deeper amber or Twin Peaks'
+  // apricot alpenglow, and distinct from the flare's white-hot slabs and
+  // every slate, teal and verdant look in the catalogue.
+  { tint: 'hue-rotate(-8deg) saturate(1.42) brightness(1.12) contrast(1.04)', fog: 0x3d1f33, canyon: { rock: 0x2b2138, cap: 0xe0995a, dark: 0x130e1c, light: 0xffd9a8, crystal: 0xffc46e, water: 0x1e1526, streak: 0xffe0b0 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1377,6 +1421,7 @@ export class Flight {
       : this.twist === 'thermal' ? thermalAt(this.y)
       : this.twist === 'drain' ? drainAt(this.charge)
       : this.twist === 'heat' ? heatAt(this.chain)
+      : this.twist === 'crescendo' ? crescendoAt(this.d, this.course)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);

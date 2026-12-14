@@ -447,6 +447,45 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
     }
   },
+  // Crescendo: slender masts carrying a rising staircase of light steps —
+  // bright boxes stepping up the spine and growing wider toward the tip —
+  // over a dark floor of thin forward-leaning speed-line streaks, the build-up
+  // toward the finish made visible. Like heats there is no windowed skyline and
+  // like drains the masses stay calm, but the staircase itself is the
+  // decoration: where heats carries a segmented chain, crescendo carries an
+  // ascent, so the kite's own build-up is visible in the scenery rather than
+  // the streak itself.
+  stairs(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(1.8, 3.0);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A rising staircase of light steps up the spine, wider and brighter
+        // toward the tip — the crescendo itself.
+        const steps = 4 + Math.floor(r.next() * 3);
+        for (let k = 0; k < steps; k++) {
+          const sy = top - r.range(8, 42);
+          const sw = w * (.68 + k * .12);
+          b.box(sw, r.range(2.2, 3.6), sw, k % 2 ? m.crystal : m.light, x, sy, z, { ink: false });
+        }
+        // A small forward-leaning crest at the tip — the kite running hot.
+        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.2, z, { rotZ: .44, ink: false });
+        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.2, z, { rotZ: -.44, ink: false });
+        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.9, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

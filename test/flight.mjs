@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -52,10 +52,10 @@ for (const [i, course] of COURSES.entries()) {
   assert.ok(r.samples.every((p, j) => !j || p[2] > r.samples[j - 1][2]));
   const slow = new Flight(i);
   const cruiseTime = course.points.length * course.spacing / course.speed;
-  // A surge or heat course's cruise speed varies under the kite, so neither
-  // its closed-form finish time nor its projected finish time has a
+  // A surge, heat or crescendo course's cruise speed varies under the kite, so
+  // neither its closed-form finish time nor its projected finish time has a
   // constant-speed closed form.
-  const surge = course.twist === 'surge' || course.twist === 'heat';
+  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
       assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
@@ -430,6 +430,41 @@ assert.equal(new Flight(0).wind.x, 0);
   const idle = new Flight(byTwist('heat'));
   for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
   assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'heat keeps the charted ring');
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
+}
+
+// Crescendo: the pace climbs with the course — cruise at the launch, hot at
+// the finish — the judged ring and positions are untouched, and a gold run
+// is a build-up, not a sprint.
+{
+  const course = COURSES[byTwist('crescendo')];
+  const total = course.points.length * course.spacing;
+  assert.equal(crescendoAt(0, course), 1, 'crescendo flies at cruise at the launch');
+  assert.ok(Math.abs(crescendoAt(total, course) - (1 + CRESCENDO.gain)) < 1e-9, 'crescendo peaks at the finish');
+  assert.equal(crescendoAt(total * 2, course), 1 + CRESCENDO.gain, 'crescendo never exceeds its rise');
+  assert.equal(crescendoAt(-5, course), 1, 'crescendo never dips below cruise');
+  for (let d = 0; d <= total; d += total / 40) {
+    assert.ok(crescendoAt(d, course) >= 1 && crescendoAt(d, course) <= 1 + CRESCENDO.gain + 1e-9, 'crescendo stays within its window');
+  }
+  let last = 1;
+  for (let d = 0; d <= total; d += total / 60) {
+    const v = crescendoAt(d, course);
+    assert.ok(v >= last - 1e-12, 'crescendo never falls as the course runs');
+    last = v;
+  }
+  // Wired in: the ride runs hot as the kite flows, and the pace it flies is
+  // the course's own progress, not anything else in the field.
+  const r = new Flight(byTwist('crescendo'));
+  r.d = total * .5;
+  r.step(dt, 0, 0, false);
+  assert.ok(Math.abs(r.ride - (1 + CRESCENDO.gain * .5)) < 1e-6, 'crescendo wires the progress into the pace');
+  assert.ok(r.speed > r.course.speed, 'crescendo makes a flown kite fly faster than cruise');
+  // Idle flight holds the line: no wind, no sway, no ring change — the pace
+  // is the only sense that moves.
+  const idle = new Flight(byTwist('crescendo'));
+  for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'crescendo keeps the charted ring');
   assert.equal(idle.wind.x, 0);
   assert.equal(idle.wind.y, 0);
 }
