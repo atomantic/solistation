@@ -564,6 +564,43 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
     }
   },
+  // Stall: slender masts carrying a drooping windsock — a short crank arm
+  // toward the lane with a tapered sock hanging dead down, like a flag with
+  // no wind left to stream it — over a dark floor of still vertical streaks,
+  // the wing losing lift made visible. Distinct from frays' slack hanging
+  // threads (a thread swings slack; the sock drops dead straight) and from
+  // drains' falling nozzle (the sock drops, but it is the lift that is gone,
+  // not the tank running dry) — here the sock stands still and the floor
+  // streaks do not lean, so the whole canyon reads as a held breath.
+  stalls(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(1.8, 3.0);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A short crank arm toward the lane, carrying the drooping sock.
+        const dir = side > 0 ? -1 : 1;
+        const arm = w * 2.0;
+        b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
+        // The drooping sock — a tapered cone hanging dead down from the
+        // arm's tip, swinging nowhere, like a flag with no wind at all.
+        const tipX = x + dir * arm * .9;
+        b.cyl(.64, .16, 3.4, 6, i % 2 ? m.crystal : m.light, tipX, top - 1.7, z, { ink: false });
+        // A small ball cap on the spine — the sock's own mooring.
+        b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

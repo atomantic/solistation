@@ -52,6 +52,8 @@ export const TWISTS = {
     blurb: 'The lane rides a traveling wave — every gate lifts and sinks as the swell rolls downrange, so the ring you fly is never where the chart left it.' },
   gyre: { name: 'Gyre', kit: 'gyres', weight: .35,
     blurb: 'The flight field rotates — the axes turn as the course runs, so the stick the pilot pushes is never quite the direction the kite flies.' },
+  stall: { name: 'Stall', kit: 'stalls', weight: .3,
+    blurb: 'The wing loses lift on a steady beat — the pace drops to a crawl for a beat, then airs itself back out, so a gold run is a rhythm, not a sprint.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -192,6 +194,25 @@ export const crescendoAt = (d, course) => 1 + CRESCENDO.gain * clamp(d / (course
 // course turns the field past every angle several times.
 export const GYRE = { rate: .3 };
 export const gyreAngle = t => t * GYRE.rate;
+
+// Stall: the wing loses lift on a steady beat — the pace drops to a floor
+// for a hold, then airs back out over a short recovery, then flies clean
+// until the next rhythm. Distinct from Surge (a continuous sine swing) and
+// Crescendo (a monotonic build): here the pace is a hard periodic drop with
+// a sharp recovery, so the flight is a rhythm rather than a swing — a wind-
+// ward trough that repeats at a fixed period. The first stall comes after a
+// clean launch beat so the kite never opens a run already at the bottom of
+// the drop. The window is bounded by the floor, so the stall never outweighs
+// the stick.
+export const STALL = { floor: .42, period: 3.8, hold: 1.05, recover: .42, delay: 1.8 };
+export const stallAt = t => {
+  if (t < STALL.delay) return 1;
+  const phase = (t - STALL.delay) % STALL.period;
+  if (phase < STALL.hold) return STALL.floor;
+  const k = (phase - STALL.hold) / STALL.recover;
+  if (k >= 1) return 1;
+  return STALL.floor + (1 - STALL.floor) * k;
+};
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1108,6 +1129,26 @@ export const COURSES = [
     [0.3,-5.5], [3.8,-3.6], [4.6,-1.0],
     [0,0],
   ] },
+  // Vale: a symmetric dip — the lane drops from the centre to a trough at
+  // mid-course and rises back, riding a smooth full-width wave the whole way
+  // down. Unlike Drought's descending smooth wave (the lane never rises) and
+  // Ascent's monotonic climb, the lane falls and returns on one slope either
+  // side of the dip; unlike Echo Chamber's smooth double-back bow and
+  // Apex's symmetric crest the sweep never snaps and never crests — it is
+  // one continuous wave over a flat dip, so the stick holds a steady rhythm
+  // through the valley instead of gathering speed on a rise. The stall
+  // twist does the rest: the wing periodically drops out of the wind on the
+  // same cadence, so the dip is the beat and the trough is the rhythm.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Vale', twist: 'stall', speed: 74, radius: 8, spacing: 94, medals: targets(24.5, 31.5, 36.5), points: [
+    [0,0],
+    [6.9,-1.12], [11.04,-2.21], [10.77,-3.25], [6.19,-4.22], [-0.86,-5.10],
+    [-7.57,-5.86], [-11.25,-6.50], [-10.43,-6.98], [-5.45,-7.31],
+    [1.71,-7.48], [8.19,-7.48], [11.40,-7.31], [10.04,-6.98],
+    [4.68,-6.50], [-2.56,-5.86], [-8.77,-5.10], [-11.48,-4.22],
+    [-9.60,-3.25], [-3.88,-2.21], [3.39,-1.12],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1391,6 +1432,13 @@ export const COURSE_LOOK = [
   // silver-mint mirror slabs, Echo Chamber's glass choir and every warm,
   // verdant or ember look in the catalogue.
   { tint: 'hue-rotate(-40deg) saturate(.62) brightness(.86) contrast(1.1)', fog: 0x1c2836, canyon: { rock: 0x22303a, cap: 0x8fa8ba, dark: 0x0e141b, light: 0xd9e8f2, crystal: 0xbae8ff, water: 0x151f28, streak: 0xdceaf2 } },
+  // A dusk of empty wings: a pale, low-hanging honey dusk over a dark
+  // soot-basalt canyon with ochre sock-pipe caps, pale lamplight and a thin
+  // amber glass thread — the stall made visible against a calm horizon —
+  // deliberately wash-out and unhurried rather than vivid, distinct from
+  // the deep embers of the Kindle flare and every slate, teal and verdant
+  // look in the catalogue.
+  { tint: 'saturate(.66) sepia(.28) brightness(.92) contrast(1.06)', fog: 0x33240e, canyon: { rock: 0x2a1f14, cap: 0xd9a44a, dark: 0x120c06, light: 0xf5dfb2, crystal: 0xffd27a, water: 0x1a1108, streak: 0xe8cfa0 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1521,6 +1569,7 @@ export class Flight {
       : this.twist === 'drain' ? drainAt(this.charge)
       : this.twist === 'heat' ? heatAt(this.chain)
       : this.twist === 'crescendo' ? crescendoAt(this.d, this.course)
+      : this.twist === 'stall' ? stallAt(this.elapsed)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
