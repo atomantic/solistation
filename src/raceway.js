@@ -350,6 +350,36 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.3), -r.next() * 320, { ink: false, rotY: r.range(-.22, .22) });
     }
   },
+  // Thermal: slender masts carrying a rising shaft of light — a bright core
+  // running up the spine with a small twin-fin arrowhead at the tip — over a
+  // dark floor of thin vertical rising streaks. Like Funnels there is no
+  // windowed skyline and like Beacons the masses stay calm, but the current
+  // itself is the decoration: the masses rise instead of fall.
+  thermals(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(26, 62);
+        const w = r.range(2.0, 3.6);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A bright core running up the spine of the mast.
+        b.box(w * .34, top + 66, w * .34, i % 2 ? m.light : m.crystal, x, (top - 66) / 2 + 18, z, { ink: false });
+        // A twin-fin arrowhead at the tip, pointing up the current.
+        b.box(w * 1.6, .5, .5, m.cap, x, top + 2.0, z, { rotZ: .46, ink: false });
+        b.box(w * 1.6, .5, .5, m.cap, x, top + 2.0, z, { rotZ: -.46, ink: false });
+        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 5.2, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(6, 15), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 16), z + r.range(-2.5, 2.5), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(3, 14), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

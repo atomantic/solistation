@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -319,4 +319,42 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.ok(off.wind.x !== 0 || off.wind.y !== 0, 'tether wires the pull into the kite wind');
   assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'tether keeps the charted ring');
   assert.equal(idle.speed, idle.course.speed, 'tether keeps the cruise speed');
+}
+
+// Thermal: the pace rises with altitude and drags in the low air — an idle
+// centre kite flies at cruise, an off-centre kite flies faster up high and
+// slower low — and none of the other senses (ring, judged positions) move.
+{
+  assert.equal(thermalAt(0), 1, 'thermal is inert at dead centre');
+  assert.equal(thermalAt(14), 1 + THERMAL.lift, 'thermal peaks at the top of the envelope');
+  assert.equal(thermalAt(-14), 1 - THERMAL.lift, 'thermal bottoms out at the base of the envelope');
+  assert.ok(thermalAt(200) === 1 + THERMAL.lift && thermalAt(-200) === 1 - THERMAL.lift,
+    'thermal never exceeds its lift window');
+  for (let t = -14; t <= 14; t += 2) {
+    assert.ok(Math.abs(thermalAt(t) - 1) <= THERMAL.lift + 1e-12 && thermalAt(t) >= 1 - THERMAL.lift - 1e-12,
+      'thermal stays within its bounded window');
+  }
+  // ...so an off-centre kite changes pace with altitude. With no input the
+  // kite holds its altitude, so let the pace converge before comparing.
+  const high = new Flight(byTwist('thermal'));
+  high.y = 10;
+  for (let i = 0; i < 160; i++) high.step(dt, 0, 0, false);
+  const highPace = high.speed;
+  const low = new Flight(byTwist('thermal'));
+  low.y = -10;
+  for (let i = 0; i < 160; i++) low.step(dt, 0, 0, false);
+  const lowPace = low.speed;
+  const centre = new Flight(byTwist('thermal'));
+  for (let i = 0; i < 160; i++) centre.step(dt, 0, 0, false);
+  assert.ok(highPace > centre.speed && lowPace < centre.speed, 'thermal paces a kite differently by altitude');
+  assert.ok(highPace > lowPace * 1.4, 'thermal lift is wide enough to be felt');
+  assert.equal(centre.ride, 1, 'thermal reads as a no-op at dead centre');
+  assert.ok(high.ride > 1 && low.ride < 1, 'thermal wires the altitude into the pace');
+  const idle = new Flight(byTwist('thermal'));
+  for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'thermal keeps the charted ring');
+  assert.equal(idle.speed, idle.course.speed, 'thermal keeps cruise speed at dead centre');
+  assert.equal(idle.ride, 1, 'thermal keeps the cruise pace at dead centre');
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
 }
