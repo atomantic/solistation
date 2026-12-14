@@ -1357,7 +1357,7 @@ export class Sound {
       const gates = [[620, 880], [880, 620]];
       const [f0, f1] = gates[Math.floor(Math.random() * gates.length)];
       const dur = 0.3;
-      for (const [f, hzMul] of [[f0, 1], [f1, .5]]) {
+      for (const [f, hzMul] of [[f0, .5], [f1, 2]]) {
         const osc = ctx.createOscillator();
         osc.type = 'sine';
         osc.frequency.setValueAtTime(f * pitch, now);

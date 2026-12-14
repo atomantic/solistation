@@ -39,10 +39,11 @@ export const SURGE = { swing: .26, tempo: 1.36 };
 export const surgeAt = (t, seed = 0) => 1 + SURGE.swing * Math.sin(SURGE.tempo * t + seed * 1.1);
 
 // Reversal: the flight field periodically inverts the control axes — the same
-// stick input drives the kite the other way for a full half-cycle, then the
-// field swings back. Distinct from gale (the world moves around the kite) and
-// from drift (the gates move around): the stick itself is the moving part.
-// A full flip cycle is REVERSAL.period seconds; one flip per half of it.
+// stick input drives the kite the other way for a full REVERSAL.period, then
+// the field swings back. Distinct from gale (the world moves around the kite)
+// and from drift (the gates move around): the stick itself is the moving
+// part. Each half-cycle is REVERSAL.period seconds, so the axes flip every
+// third second and settle again every 3 s later.
 export const REVERSAL = { period: 3.0 };
 export const invertedAt = (t) => Math.floor(t / REVERSAL.period) % 2 === 1;
 
