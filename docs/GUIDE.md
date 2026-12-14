@@ -74,7 +74,7 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-fifty courses are available immediately.
+fifty-one courses are available immediately.
 
 Sky Run has its own addresses, so you can bookmark or share them:
 `#/sky` opens the course picker and `#/sky/<course>` flies a course, for
@@ -83,7 +83,7 @@ is the name in lower case, with accents dropped and spaces turned into
 hyphens (`twin-peaks`, `moire`). Back and Forward step between the title,
 the picker and the course.
 
-Each course has one of eighteen styles, and each style flies differently:
+Each course has one of nineteen styles, and each style flies differently:
 
 | Style | Scenery | Twist |
 | --- | --- | --- |
@@ -105,6 +105,7 @@ Each course has one of eighteen styles, and each style flies differently:
 | Drain | Slender masts carrying a depleting shaft of light with a downward nozzle over a dark floor of thin falling streaks | The boost meter is the throttle — a full tank flies the cruise pace and a nearly-empty tank drags, so a gold run is a budget, not a button. The DRAIN gauge shows the pace change. |
 | Heat | Slender masts carrying a stacked chain of glowing cells with a small fanning flare at the tip over a dark floor of rising ember streaks | Every perfect pass builds the heat — the pace climbs with the chain and a miss vents it back to cruise, so a gold run is a streak, not a sprint. The HEAT gauge shows the pace change. |
 | Crescendo | Slender masts carrying a rising staircase of bright light steps growing wider and brighter toward the tip over a dark floor of thin forward-leaning speed streaks | The pace climbs with the course — cruise at the launch and hot at the finish — so a gold run is a build-up, not a sprint. The CRESCENDO gauge shows the pace change. |
+| Swell | Slender masts carrying a rolling swell of bright crest slabs over a dark floor of thin forward-leaning speed streaks | A traveling wave rolls down the lane — every gate lifts and sinks as the crest sweeps past, so the ring you fly is never where the chart left it. The SWELL gauge shows the current lift of the next gate. |
 
 The race leaves your expedition and its save untouched.
 
@@ -181,6 +182,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Drought | 21.0s | 28.5s | 32.5s |
 | Kindle | 17.0s | 23.5s | 27.0s |
 | Climax | 18.5s | 25.0s | 28.5s |
+| Crest | 21.4s | 29.0s | 33.0s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -68,8 +68,9 @@ for (const [i, course] of COURSES.entries()) {
   // the judged window, so pulse is excluded too. Static buzzes the idle kite
   // off line, so it is excluded as well — the idle miss list is not closed-form.
   // Fray narrows the judged window as the kite runs, so the charted-radius
-  // closed form is wrong for it too.
-  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray'].includes(course.twist)) {
+  // closed form is wrong for it too. Swell moves the judged positions with a
+  // traveling wave, so the idle miss list is not closed-form for it either.
+  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray', 'swell'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -467,4 +468,51 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'crescendo keeps the charted ring');
   assert.equal(idle.wind.x, 0);
   assert.equal(idle.wind.y, 0);
+}
+
+// Swell: the lane rides a traveling wave — every gate lifts and sinks as the
+// crest rolls downrange, so the ring the pilot flies is never where the chart
+// left it. The pace, the judged ring and the kite's own physics are untouched.
+{
+  // The wave lifts a gate off its charted line — bounded by the swell amplitude.
+  const r = new Flight(byTwist('swell'));
+  const gate = r.gates[0];
+  let lo = Infinity, hi = -Infinity, moved = 0;
+  for (let t = 0; t < 8; t += .1) {
+    const { x, y } = swellAt(gate, t);
+    assert.equal(x, gate.bx, 'swell keeps the charted x');
+    lo = Math.min(lo, y); hi = Math.max(hi, y);
+    if (Math.abs(y - gate.by) > .5) moved++;
+  }
+  assert.ok(moved >= 20, 'swell lifts a gate off its charted line');
+  assert.ok(Math.abs(hi - gate.by) <= SWELL.amp + 1e-9 && Math.abs(lo - gate.by) <= SWELL.amp + 1e-9,
+    'swell stays within its amplitude');
+  // The swell rides the course's own distance downrange — the gates tremble
+  // as the crest rolls past, not once per gate on its own rhythm.
+  let maxSpread = 0;
+  for (let t = 0; t < 8; t += .1) {
+    const ys = r.gates.map(g => swellAt(g, t).y);
+    const spread = Math.max(...ys) - Math.min(...ys);
+    maxSpread = Math.max(maxSpread, spread);
+  }
+  assert.ok(maxSpread > 1, 'swell rocks the whole lane as one coherent wave');
+  // The idle kite holds its own physics: no wind, no ride change, no ring
+  // change — the geometry is the only thing that moves.
+  const idle = new Flight(byTwist('swell'));
+  for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'swell keeps the charted ring');
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.speed, idle.course.speed, 'swell keeps the cruise pace');
+  // The geometry the pilot flies is the moving lane: a later gate has left
+  // its charted position, and a flown gate stays where it was judged.
+  assert.ok(Math.abs(idle.gates[1].y - idle.gates[1].by) > .5, 'swell moves the judged gates ahead of the kite');
+  assert.equal(idle.gates[0].x, idle.gates[0].bx, 'swell keeps the charted x');
+  // A flown gate is frozen where it was judged.
+  while (!idle.next) idle.step(dt, 0, 0, false);
+  const judged = { x: idle.gates[0].x, y: idle.gates[0].y };
+  for (let i = 0; i < 60; i++) idle.step(dt, 0, 0, false);
+  assert.deepEqual({ x: idle.gates[0].x, y: idle.gates[0].y }, judged, 'a flown gate stays where it was judged');
+  // gateAt agrees with the pure function — the pilot can anticipate the wave.
+  assert.deepEqual(idle.gateAt(idle.next, 3.7), swellAt(idle.gates[idle.next], 3.7));
 }
