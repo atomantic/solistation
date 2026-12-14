@@ -31,8 +31,8 @@
 ## What it is
 
 **Sky Run** puts you straight into a race in the Kite. Chase your best
-flight through forty-seven courses in fifteen styles (canyon, gale, drift,
-blackout, fumes, pulse, surge, reversal, downdraft, echo, glide, static, fray, tether and thermal) and watch your pace against the
+flight through forty-eight courses in sixteen styles (canyon, gale, drift,
+blackout, fumes, pulse, surge, reversal, downdraft, echo, glide, static, fray, tether, thermal and drain) and watch your pace against the
 [medal targets](docs/GUIDE.md#sky-run-medals). Fly through the small inner
 rings to recharge your boost faster. Each missed gate adds three seconds.
 

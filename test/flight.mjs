@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -357,4 +357,34 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(idle.ride, 1, 'thermal keeps the cruise pace at dead centre');
   assert.equal(idle.wind.x, 0);
   assert.equal(idle.wind.y, 0);
+}
+
+// Drain: the pace rides the boost meter — a full tank flies at cruise, an
+// empty tank drags down to the floor, the kite is inert at full tank and
+// the judged positions are untouched.
+{
+  assert.equal(drainAt(1), 1, 'drain flies at cruise on a full tank');
+  assert.equal(drainAt(0), DRAIN.floor, 'drain drags down to the floor on an empty tank');
+  assert.equal(drainAt(-.5), DRAIN.floor, 'drain never widens past the floor');
+  assert.equal(drainAt(2), 1, 'drain never widens past cruise');
+  for (let t = 0; t <= 1; t += .1) {
+    assert.ok(Math.abs(drainAt(t) - 1) <= 1 - DRAIN.floor + 1e-12, 'drain stays within its window');
+    assert.ok(drainAt(t) <= 1 + 1e-12 && drainAt(t) >= DRAIN.floor - 1e-12, 'drain stays within its bounds');
+  }
+  const low = new Flight(byTwist('drain'));
+  low.charge = 0;
+  for (let i = 0; i < 160; i++) low.step(dt, 0, 0, false);
+  const lowPace = low.speed;
+  const full = new Flight(byTwist('drain'));
+  for (let i = 0; i < 160; i++) full.step(dt, 0, 0, false);
+  assert.ok(lowPace < full.speed * .85, 'drain drags a nearly-empty tank down');
+  assert.ok(lowPace < full.speed * DRAIN.floor * 1.4, 'drain drags the pace well toward the floor');
+  assert.equal(full.speed, full.course.speed, 'drain keeps cruise pace on a full tank');
+  assert.equal(full.ride, 1, 'drain reads as a no-op on a full tank');
+  assert.ok(low.ride < 1, 'drain wires the tank into the pace');
+  // Centre stays centre: the pull is the tank, not the altitude, so idle
+  // flight holds the line exactly and keeps the charted ring.
+  assert.equal(full.liveRadius(full.gates[0], full.elapsed), full.course.radius, 'drain keeps the charted ring');
+  assert.equal(full.wind.x, 0);
+  assert.equal(full.wind.y, 0);
 }

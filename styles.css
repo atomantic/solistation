@@ -721,6 +721,7 @@ body.title-open #app > :not(#titleScreen, #flight, #scene, #fault, #loading) { v
 body.racing #titleScreen { display:none; }
 .flight { position:absolute; inset:0; z-index:10; color:#fff9eb; touch-action:none; user-select:none; }
 .flight [hidden] { display:none; }
+.flight .course-card[hidden] { display:none; }
 .race-menu {
   position: absolute; inset: 0; overflow:auto; padding: 6vh 7vw;
   display:flex; flex-direction:column; align-items:flex-start; gap:12px;
@@ -815,6 +816,11 @@ body.racing #titleScreen { display:none; }
 #sink i { font-style:normal; color:#aef2e0; display:inline-block; }
 #sink small { font:italic 800 11px system-ui,sans-serif; color:#c4f0e4; letter-spacing:.14em; }
 #sink b { font:italic 900 20px system-ui,sans-serif; color:#aef2e0; }
+#drain { position:absolute; top:5%; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 10px; background:#141232cc; border-left:3px solid #ff9a5c; }
+#drain[hidden] { display:none; }
+#drain i { font-style:normal; color:#ff9a5c; display:inline-block; }
+#drain small { font:italic 800 11px system-ui,sans-serif; color:#ffc3a0; letter-spacing:.14em; }
+#drain b { font:italic 900 20px system-ui,sans-serif; color:#ff9a5c; }
 #wind[hidden] { display:none; }
 .fuel.fumes #fuel { background:#ffb35c; box-shadow:0 0 9px #ff9c4a; }
 #wind i { font-style:normal; color:#bfe6ff; display:inline-block; }

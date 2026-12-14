@@ -380,6 +380,37 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
     }
   },
+  // Drain: slender mooring masts carrying a depleting shaft of light — a
+  // bright core running the spine with a small downward nozzle at the tip —
+  // over a dark floor of thin falling light streaks. Like Funnels there is no
+  // windowed skyline and like Tethers the masses stay calm, but the current
+  // itself reads as draining: the shaft runs down rather than up, and the
+  // light beneath the tip falls rather than rises.
+  drains(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(2.0, 3.4);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A bright core running the length of the spine, narrowing toward the tip.
+        b.cyl(.4, w * .34, top + 66, 5, i % 2 ? m.light : m.crystal, x, (top - 66) / 2 + 16, z, { ink: false });
+        // A small downward nozzle at the tip, reading the tank running dry.
+        b.box(w * 1.7, .5, .5, m.cap, x, top + 1.0, z, { rotZ: .46, ink: false });
+        b.box(w * 1.7, .5, .5, m.cap, x, top + 1.0, z, { rotZ: -.46, ink: false });
+        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 3.4, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(3, 13), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

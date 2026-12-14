@@ -1596,6 +1596,51 @@ export class Sound {
       shimmer.start(now);
       shimmer.stop(now + dur + 0.02);
       shimmer.onended = () => cleanup([...nodes, shimmer, filt, sEnv]);
+    } else if (name === 'drain') {
+      // Drain: a tank running down — a low sine line stepping down in three
+      // detuning stages while a thin shimmer thins beneath, distinct from
+      // 'fray' (one taut sag) and 'sink' (a single deep plunge): this one
+      // descends in steps, the sound of a charge band emptying toward the finish.
+      const dur = 0.9;
+      const nodes = [];
+      const steps = [[330, 0.32], [262, 0.27], [196, 0.24]];
+      steps.forEach(([f, span], i) => {
+        const st = now + i * 0.09;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f * pitch, st);
+        osc.frequency.exponentialRampToValueAtTime(f * .78 * pitch, st + span);
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.value = 900;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime((0.11 - i * 0.014) * vol, st + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + span + 0.18);
+        osc.connect(filt).connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + span + 0.2);
+        nodes.push(osc, filt, env);
+      });
+      // A thinning shimmer beneath the steps, fading with the tank.
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'triangle';
+      shimmer.frequency.setValueAtTime(523 * pitch, now);
+      shimmer.frequency.exponentialRampToValueAtTime(392 * pitch, now + dur * 0.75);
+      const filt2 = ctx.createBiquadFilter();
+      filt2.type = 'bandpass';
+      filt2.frequency.value = 1700;
+      filt2.Q.value = 2.0;
+      const sEnv = ctx.createGain();
+      sEnv.gain.setValueAtTime(0.0006, now);
+      sEnv.gain.linearRampToValueAtTime(0.028 * vol, now + 0.16);
+      sEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      shimmer.connect(filt2).connect(sEnv);
+      connectOut(sEnv);
+      shimmer.start(now);
+      shimmer.stop(now + dur + 0.02);
+      shimmer.onended = () => cleanup([...nodes, shimmer, filt2, sEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
