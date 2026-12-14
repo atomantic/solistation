@@ -821,6 +821,11 @@ body.racing #titleScreen { display:none; }
 #drain i { font-style:normal; color:#ff9a5c; display:inline-block; }
 #drain small { font:italic 800 11px system-ui,sans-serif; color:#ffc3a0; letter-spacing:.14em; }
 #drain b { font:italic 900 20px system-ui,sans-serif; color:#ff9a5c; }
+#heat { position:absolute; top:5%; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; padding:5px 10px; background:#141232cc; border-left:3px solid #ffb35c; }
+#heat[hidden] { display:none; }
+#heat i { font-style:normal; color:#ffb35c; display:inline-block; }
+#heat small { font:italic 800 11px system-ui,sans-serif; color:#ffd9a8; letter-spacing:.14em; }
+#heat b { font:italic 900 20px system-ui,sans-serif; color:#ffb35c; }
 #wind[hidden] { display:none; }
 .fuel.fumes #fuel { background:#ffb35c; box-shadow:0 0 9px #ff9c4a; }
 #wind i { font-style:normal; color:#bfe6ff; display:inline-block; }
