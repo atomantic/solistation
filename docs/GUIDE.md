@@ -74,7 +74,7 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-forty-five courses are available immediately.
+forty-six courses are available immediately.
 
 Sky Run has its own addresses, so you can bookmark or share them:
 `#/sky` opens the course picker and `#/sky/<course>` flies a course, for
@@ -83,7 +83,7 @@ is the name in lower case, with accents dropped and spaces turned into
 hyphens (`twin-peaks`, `moire`). Back and Forward step between the title,
 the picker and the course.
 
-Each course has one of thirteen styles, and each style flies differently:
+Each course has one of fourteen styles, and each style flies differently:
 
 | Style | Scenery | Twist |
 | --- | --- | --- |
@@ -100,6 +100,7 @@ Each course has one of thirteen styles, and each style flies differently:
 | Glide | Low-hung cloud rafts over a mist floor | The kite is so light it glides — every stick input rolls off slowly and the kite keeps its speed after you let go. Hold the line, do not chase it. |
 | Static | Slender antennas with crackling arcs over a buzzing floor | The field buzzes — a seeded high-frequency jitter in both axes never lets the kite sit still, so you ride the static rather than chase the line. |
 | Fray | Slender masts carrying slack hanging threads over a dark floor of fine stitches | The charted ring frays — the window for a clean pass narrows steadily as the course runs, so the late gates demand a truer line than the early one. |
+| Tether | Slender mooring masts carrying a taut bar and hanging buoy pods over a dark slick of long wave streaks | A slack harness lashed to the lane pulls the kite back toward dead centre — the lane is narrow, the stick is loud, and the fight is holding the corners. |
 
 The race leaves your expedition and its save untouched.
 
@@ -171,6 +172,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Zephyr | 20.5s | 27.5s | 31.5s |
 | Hum | 21.0s | 28.5s | 32.5s |
 | Hairline | 20.0s | 27.0s | 31.0s |
+| Shackle | 19.5s | 26.5s | 31.0s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see

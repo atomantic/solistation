@@ -324,6 +324,32 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.2, .2) });
     }
   },
+  // Tether: slender mooring masts carrying a transverse taut bar across the
+  // top with a small hanging buoy pod beneath — the harness made visible —
+  // over a dark floor of long thin horizontal wave streaks. Like Fray there
+  // is no windowed skyline; the masses stay calm; the taut bar and pod are
+  // the decoration, so the masts read as moorings rather than threads.
+  tethers(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 13; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(1.6, 3.0);
+        b.cyl(w * .30, w * .5, top + 96, 5, m.dark, x, (top - 96) / 2, z, { ink: false });
+        // A transverse taut bar across the top, with a tiny bright float.
+        b.box(w * 2.6, .55, .55, m.cap, x, top + .4, z, { rotY: r.range(-.18, .18), ink: false });
+        b.cyl(.16, .16, 2.6, 5, m.dark, x + r.range(-w, w), top - 2.2, z, { ink: false });
+        b.box(.8, .8, .8, i % 2 ? m.crystal : m.light, x + r.range(-w, w), top - 4.1, z, { ink: false });
+        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 1.6, z, { rotY: r.range(-.6, .6), ink: false });
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      const len = r.range(4, 16);
+      b.box(len, .1, r.range(.2, .6), j % 4 ? m.streak : m.light,
+        r.range(-88, 88), -50 + r.range(.2, 1.3), -r.next() * 320, { ink: false, rotY: r.range(-.22, .22) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

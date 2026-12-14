@@ -38,6 +38,8 @@ export const TWISTS = {
     blurb: 'The field buzzes — a seeded high-frequency jitter in both axes never lets the kite sit still, so you ride the static rather than chase the line.' },
   fray: { name: 'Fray', kit: 'frays', weight: .3,
     blurb: 'The charted ring frays — the window for a clean pass narrows steadily as the course runs, so the late stitch is harder to pass than the early one.' },
+  tether: { name: 'Tether', kit: 'tethers', weight: .3,
+    blurb: 'A slack harness lashed to the lane pulls the kite back toward dead centre — the lane is narrow, the stick is loud, and the fight is holding the corners.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -108,6 +110,18 @@ export const frayRadius = (course, d) => {
   const k = clamp(d / total, 0, 1);
   return course.radius * (1 - (1 - FRAY.floor) * k);
 };
+
+// Tether: a slack harness lashed to the lane — a steady restoring force drags
+// the kite back toward dead centre, bounded per axis so it never outweighs the
+// stick outright. Distinct from every other twist: nothing moves (unlike Drift),
+// nothing inverts (unlike Reversal), nothing delays (unlike Echo), no pace
+// varies (unlike Surge), no window shrinks (unlike Fray), no response changes
+// (unlike Glide) and no air pushes (unlike Gale, Downdraft or Static) — a
+// position-dependent force the kite feels at every instant, inert at the centre
+// so an idle flight holds its line.
+export const TETHER = { rate: 2.6, bound: 15 };
+const pull = raw => (Object.is(raw, -0) || raw === 0) ? 0 : clamp(raw, -TETHER.bound, TETHER.bound);
+export const tetherAt = (x, y) => ({ x: pull(-x * TETHER.rate), y: pull(-y * TETHER.rate) });
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -863,6 +877,26 @@ export const COURSES = [
     [-6.0,8.0],
     [0,0],
   ] },
+  // Shackle: a narrow, harness-laced climb — the lane holds a tight three-gate
+  // block in a ±8 m corridor while the envelope rises steadily from about -2.5
+  // m to +6.5 m, then snaps to the opposite corridor for the next block, so
+  // the stick snaps across a 16 m gap and holds the corridor the whole time —
+  // neither Highline's narrow ridge, Stairway's per-gate full-width snaps nor
+  // Hairline's tightening sweep. The tether does the rest: the harness pulls
+  // the kite back toward centre, so every hold is a constant brace and every
+  // flick is the fight. 21 gates (1 start + 18 envelope + 1 summit + 1 finish)
+  // at a 94 m spacing.
+  { name: 'Shackle', twist: 'tether', speed: 74, radius: 8, spacing: 94, medals: targets(19.5, 26.5, 31.0), points: [
+    [0,0],
+    [8,-2.5], [8,-2.0], [8,-1.5],
+    [-8,-0.9], [-8,-0.4], [-8,0.1],
+    [8,0.7], [8,1.2], [8,1.7],
+    [-8,2.3], [-8,2.8], [-8,3.3],
+    [8,3.9], [8,4.4], [8,4.9],
+    [-8,5.5], [-8,6.0], [-8,6.5],
+    [0,7.1],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1099,6 +1133,12 @@ export const COURSE_LOOK = [
   // washed out and muted rather than vivid, distinct from Hourglass's bronze
   // stasis (a sepia brown) and Zephyr's powdered apricot (milky-lavender).
   { tint: 'saturate(.58) brightness(1.16) contrast(.88) hue-rotate(38deg)', fog: 0xd9cfbc, canyon: { rock: 0x4a4038, cap: 0x8f8272, dark: 0x201a16, light: 0xf5ead2, crystal: 0xfff0b8, water: 0x2e2822, streak: 0xe8dfc6 } },
+  // A mooring-deck dusk: a damp, desaturated slate-teal sky over a graphite
+  // mooring canyon with ochre lamplight, taut cable-steel caps and cold
+  // mint-slick glass — deliberately muted and wet rather than saturated or
+  // warm, distinct from Pendulum's muted brass teal-glass room, Hairline's
+  // washed-out spun silk and the darker nights in the catalogue.
+  { tint: 'saturate(.62) brightness(.84) contrast(1.08) hue-rotate(-32deg)', fog: 0x1d262e, canyon: { rock: 0x232b35, cap: 0x56656f, dark: 0x0d1218, light: 0xd8d2c4, crystal: 0x7fe8d0, water: 0x18222b, streak: 0xe8e0c8 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1223,6 +1263,7 @@ export class Flight {
     if (this.twist === 'gale') this.wind = windAt(this.d, this.seed);
     else if (this.twist === 'downdraft') this.wind = downdraftAt(this.elapsed, this.seed);
     else if (this.twist === 'static') this.wind = staticAt(this.elapsed, this.seed);
+    else if (this.twist === 'tether') this.wind = tetherAt(this.x, this.y);
     // A glide course's response rate is a third of the classic rate, so the
     // stick never bites and the kite outlives the input that began its drift.
     const inertia = this.twist === 'glide' ? GLIDE.damp : 10;
