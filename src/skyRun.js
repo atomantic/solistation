@@ -3,7 +3,7 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf } from './flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp, rng } from './util.js';
 
@@ -494,6 +494,7 @@ export class SkyRun {
     $('heat').hidden = this.run.twist !== 'heat';
     $('crescendo').hidden = this.run.twist !== 'crescendo';
     $('swell').hidden = this.run.twist !== 'swell';
+    $('gyre').hidden = this.run.twist !== 'gyre';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -508,6 +509,7 @@ export class SkyRun {
     if (this.run.twist === 'heat') this.sound.play('heat');
     if (this.run.twist === 'crescendo') this.sound.play('crescendo');
     if (this.run.twist === 'swell') this.sound.play('swell');
+    if (this.run.twist === 'gyre') this.sound.play('gyre');
   }
 
   updatePace() {
@@ -635,6 +637,12 @@ export class SkyRun {
       const lift = gate ? (gate.y - gate.by) : 0;
       $('swell').querySelector('b').textContent = (lift >= 0 ? '+' : '') + lift.toFixed(1) + ' m';
     }
+    if (r.twist === 'gyre') {
+      const ang = r.elapsed * GYRE.rate;
+      const deg = Math.round((ang * 180 / Math.PI) % 360);
+      $('gyre').querySelector('b').textContent = deg + '°';
+      $('gyre').querySelector('i').style.transform = 'rotate(' + ang + 'rad)';
+    }
   }
 
   render(dt) {
@@ -676,7 +684,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -860,6 +868,33 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       // A small crest at the tip.
       fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
+  } else if (kit === 'gyres') {
+    // A spiralling staircase — bright rungs climbing the spine, each
+    // rotated a little further about the mast than the last.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .42), s = r.range(8, 19);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      const rungs = 4 + Math.floor(r.next() * 3);
+      for (let k = 0; k < rungs; k++) {
+        const ry = top + r.range(4, s * .85) + Math.sin(k * 1.15) * 1.6;
+        const spin = k * 1.15 + r.next() * .5;
+        const sw = 3.4 + k * 1.05;
+        ctx.save();
+        ctx.translate(x, ry);
+        ctx.rotate(Math.sin(spin) * .34);
+        ctx.beginPath();
+        ctx.rect(-sw / 2, -1.1, sw, 2.2);
+        ctx.fillStyle = hex(k % 2 ? pal.crystal : pal.light);
+        ctx.fill();
+        ctx.restore();
+      }
+      // A small wheel cap at the tip — the field turning.
+      ctx.beginPath();
+      ctx.arc(x, top - 3.6, 2.6, 0, tau);
+      ctx.fillStyle = hex(pal.cap);
+      ctx.fill();
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
   } else if (kit === 'rafts') {
@@ -1081,6 +1116,23 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(qx, qy - bow * .4);
     }
     ctx.stroke();
+  } else if (twist === 'gyre') {
+    // The spool — a dashed helical line riding the guide, offset perpendicular
+    // to the path like a helix wrapping the course as the field turns.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([2.6, 2.6]);
+    ctx.beginPath();
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i - 1], [qx, qy] = pts[i];
+      const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const bow = Math.sin(i * 1.35) * 4.2;
+      ctx.moveTo(px + nx * bow, py + ny * bow);
+      ctx.lineTo(qx + nx * bow * .85, qy + ny * bow * .85);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -24,8 +24,19 @@ function fly(index, boostGates) {
     // A glide course's kite responds lazily, so the stick is hotter to close
     // the same gap and to hold a clean line through the sweep.
     const gain = r.twist === 'glide' ? 1.5 : 1;
-    const stick = (aim(gate.x - r.x, r.wind.x, 29)) * gain;
-    const height = (aim(gate.y - r.y, r.wind.y, 22)) * gain;
+    let stick = (aim(gate.x - r.x, r.wind.x, 29)) * gain;
+    let height = (aim(gate.y - r.y, r.wind.y, 22)) * gain;
+    // A gyre course rotates the control frame, so the pilot pushes the stick
+    // inversely rotated to the field's own angle and lands on the same line
+    // the chart left — aiming with the field, not against it.
+    if (r.twist === 'gyre') {
+      const ang = gyreAngle(r.elapsed);
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const a = stick * c + height * s;
+      const b = -stick * s + height * c;
+      stick = Math.min(1, Math.max(-1, a));
+      height = Math.min(1, Math.max(-1, b));
+    }
     r.step(dt, flip * Math.min(1, Math.max(-1, stick)), flip * Math.min(1, Math.max(-1, height)), r.next < boostGates);
     assert.ok(r.charge >= 0 && r.charge <= 1);
   }
@@ -515,4 +526,43 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.deepEqual({ x: idle.gates[0].x, y: idle.gates[0].y }, judged, 'a flown gate stays where it was judged');
   // gateAt agrees with the pure function — the pilot can anticipate the wave.
   assert.deepEqual(idle.gateAt(idle.next, 3.7), swellAt(idle.gates[idle.next], 3.7));
+}
+
+// Gyre: the flight field rotates — a stick input the pilot intends is applied
+// rotated by the field's own angle, so the direction the kite flies is never
+// quite the direction the pilot points. The geometry, the pace, the judged
+// ring and the wind are all untouched: only the axes rotate.
+{
+  // The field rotates monotonically with elapsed time.
+  let prev = -1e-9;
+  for (let t = 0; t < 6; t += .1) {
+    const ang = gyreAngle(t);
+    assert.ok(ang >= prev, 'the field rotates monotonically');
+    assert.equal(ang, t * GYRE.rate, 'gyre rotates at the fixed field rate');
+    prev = ang;
+  }
+  // The rotation is what the pilot is aiming against: a unit stick at zero
+  // rotation points along +x, at ninety degrees it points along +y.
+  const r = new Flight(byTwist('gyre'));
+  const gate = r.gates[0];
+  assert.equal(gyreAngle(0), 0, 'the field starts unrotated');
+  // An idle kite: the rotation of a zero stick is a zero stick, so the idle
+  // flight reads exactly like a classic flight — same pace, no wind, and the
+  // gates never move.
+  for (let i = 0; i < 120; i++) r.step(dt, 0, 0, false);
+  assert.equal(r.wind.x, 0);
+  assert.equal(r.wind.y, 0);
+  assert.equal(r.speed, r.course.speed, 'gyre keeps the cruise pace');
+  assert.equal(r.liveRadius(gate, r.elapsed), r.course.radius, 'gyre keeps the charted ring');
+  assert.equal(r.gates[1].x, r.gates[1].bx, 'gyre leaves the gates where the chart left them');
+  assert.equal(r.gates[1].y, r.gates[1].by, 'gyre leaves the gates where the chart left them');
+  // A stick pushed into the rotating frame points the kite off line — the
+  // field carries the motion away from the pilot's intent. A unit stick at
+  // zero rotation points the kite along +x; by the time the field has turned,
+  // the same stick flies along the rotated direction.
+  const rail = new Flight(byTwist('gyre'));
+  for (let i = 0; i < 240; i++) rail.step(dt, 1, 0, false);
+  const ang = gyreAngle(rail.elapsed);
+  assert.ok(ang > .5 && ang < 1.0, 'the field has rotated a good way through a short flight');
+  assert.ok(rail.vy > 0 && rail.vy / rail.vx > .2, 'gyre carries the kite off line by the field angle');
 }
