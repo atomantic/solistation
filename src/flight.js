@@ -26,6 +26,8 @@ export const TWISTS = {
     blurb: 'Each gate breathes. The wide ring is your window — fly it when it is open.' },
   surge: { name: 'Surge', kit: 'surges', weight: .3,
     blurb: 'The pace surges and ebbs along the course. Ride the rise, hold through the fall.' },
+  reversal: { name: 'Reversal', kit: 'mirror', weight: .35,
+    blurb: 'The flight field inverts — the control axes flip every few seconds.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -35,6 +37,15 @@ export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 // bounded at ±26% around cruise and repeats every ~4.6 s per course seed.
 export const SURGE = { swing: .26, tempo: 1.36 };
 export const surgeAt = (t, seed = 0) => 1 + SURGE.swing * Math.sin(SURGE.tempo * t + seed * 1.1);
+
+// Reversal: the flight field periodically inverts the control axes — the same
+// stick input drives the kite the other way for a full REVERSAL.period, then
+// the field swings back. Distinct from gale (the world moves around the kite)
+// and from drift (the gates move around): the stick itself is the moving
+// part. Each half-cycle is REVERSAL.period seconds, so the axes flip every
+// third second and settle again every 3 s later.
+export const REVERSAL = { period: 3.0 };
+export const invertedAt = (t) => Math.floor(t / REVERSAL.period) % 2 === 1;
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -675,6 +686,27 @@ export const COURSES = [
     [6.5,7.6], [5.58,7.6], [4.58,7.6], [3.5,-7.6], [2.36,-7.6],
     [0,0],
   ] },
+  // Flipside: the lane traces a dense double-wave — x sweeps one and three-
+  // quarter rotations while the lane rides a slightly slower vertical
+  // ripple, so the stick sweeps a linked lattice of long arcs rather than a
+  // spiral, a ridge or a clean sine wave. Unlike Serpent's single smooth
+  // oscillation and Moiré's 3:2 Lissajous, the path is exactly one and three-
+  // quarter horizontal rotations over twenty-three envelope gates; unlike
+  // Infinity's figure-eight and Orbit's wide ellipse, the lane never settles
+  // into a single lobe. The
+  // reversal twist does the rest: every few seconds the control axes flip,
+  // so the lattice the stick traces reads twice — once as charted, once
+  // inverted — making every pass a question of timing, never just aim.
+  // 25 gates (1 start + 23 envelope + 1 finish) at 76 m/s cruise with a tight
+  // 8 m ring and the field's tied-densest 94 m spacing.
+  { name: 'Flipside', twist: 'reversal', speed: 76, radius: 8, spacing: 94, medals: targets(22.0, 28.5, 33.0), points: [
+    [0,0],
+    [5.31,4.3], [9.52,1.75], [11.77,-2.04], [11.59,-4.38], [9.02,-3.61], [4.59,-0.27],
+    [-0.78,3.26], [-6.0,4.47], [-9.98,2.51], [-11.9,-1.24], [-11.36,-4.11], [-8.49,-4.05],
+    [-3.86,-1.11], [1.57,2.62], [6.67,4.49], [10.39,3.17], [11.97,-0.41], [11.09,-3.69],
+    [7.91,-4.35], [3.11,-1.92], [-2.34,1.88], [-7.31,4.34], [-10.76,3.71],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -873,6 +905,12 @@ export const COURSE_LOOK = [
   // Twin Peaks' twin-beacon alpenglow), distinct from every slate, teal,
   // verdant and night look in the catalogue.
   { tint: 'hue-rotate(-14deg) saturate(1.75) brightness(1.1) contrast(1.12)', fog: 0x6b2f16, canyon: { rock: 0x241612, cap: 0xf2e0c0, dark: 0x100a06, light: 0xffffdf, crystal: 0xa8ffe8, water: 0x1a100a, streak: 0xffe8c8 } },
+  // A mirrored dawn: a cool, pale silver-mint sky over a dark glass canyon
+  // with bright polished caps and frost-lit crystal — the mirrored world of
+  // the reversal, deliberately pale and polished rather than saturated or
+  // warm, distinct from the beacons of Pulse, the slabs of Surge, the
+  // aurora emerald of Octave and the icy eclipse of Orbit.
+  { tint: 'hue-rotate(196deg) saturate(.72) brightness(1.06) contrast(.94)', fog: 0x2a3a44, canyon: { rock: 0x24323a, cap: 0xb8e0d8, dark: 0x0d1418, light: 0xecf9f4, crystal: 0xa8f4ee, water: 0x141e24, streak: 0xd8f2ea } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -918,6 +956,7 @@ export class Flight {
     this.missed = [];
     this.wind = { x: 0, y: 0 };
     this.charge = this.twist === 'fumes' ? .3 : 1;
+    this.inverted = false;
     this.samples = [[0, 0, 0]];
     this.sway();
   }
@@ -954,6 +993,12 @@ export class Flight {
 
   step(dt, x, y, boost) {
     if (this.finished) return;
+    // Reversal inverts the control axes for a full half-cycle, so the pilot's
+    // current intention is applied the other way around.
+    if (this.twist === 'reversal') {
+      this.inverted = invertedAt(this.elapsed);
+      if (this.inverted) { x = -x; y = -y; }
+    }
     this.boosting = boost && this.charge > 0;
     const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed) : 1;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);

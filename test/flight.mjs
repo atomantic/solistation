@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, PULSE, SAMPLE_RATE, surgeAt, TWISTS } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, TWISTS } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -18,7 +18,10 @@ function fly(index, boostGates) {
     const t = Math.max(.13, (r.gates[r.next].d - r.d) / r.speed);
     const gate = r.gateAt(r.next, r.elapsed + t);
     const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
-    r.step(dt, aim(gate.x - r.x, r.wind.x, 29), aim(gate.y - r.y, r.wind.y, 22), r.next < boostGates);
+    // A reversal course flips the control axes on the half-cycle, so the
+    // stick the pilot finds itself pushing is the mirrored aim.
+    const flip = r.twist === 'reversal' && invertedAt(r.elapsed) ? -1 : 1;
+    r.step(dt, flip * aim(gate.x - r.x, r.wind.x, 29), flip * aim(gate.y - r.y, r.wind.y, 22), r.next < boostGates);
     assert.ok(r.charge >= 0 && r.charge <= 1);
   }
   assert.ok(r.finished);
@@ -154,4 +157,20 @@ assert.equal(new Flight(0).wind.x, 0);
     fastest = Math.max(fastest, b.speed);
   }
   assert.ok(fastest > b.course.speed * 1.4, 'surge lets boost push well past cruise');
+}
+
+// Reversal: holding one stick direction, the kite accelerates forward, then
+// past the half-cycle flip the same stick drives it the other way.
+{
+  const r = new Flight(byTwist('reversal'));
+  for (let i = 0; i < 150; i++) r.step(dt, 1, 0, false);
+  const vxNormal = r.vx;
+  assert.ok(vxNormal > 1, 'reversal: the kite accelerates on one side first');
+  for (let i = 0; i < 400; i++) r.step(dt, 1, 0, false);
+  assert.ok(r.inverted, 'reversal: the flight has crossed the flip half-cycle');
+  assert.ok(r.vx < 0, 'reversal inverts the controls on the half-cycle');
+  // The inversion only mirrors the stick — pace, ring and judged position
+  // are untouched, so the closed-form idle-flight checks hold as-is.
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'reversal keeps the charted ring');
+  assert.equal(r.speed, r.course.speed, 'reversal keeps the cruise speed');
 }

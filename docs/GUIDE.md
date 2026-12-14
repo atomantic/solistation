@@ -74,7 +74,7 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-thirty-nine courses are available immediately.
+forty courses are available immediately.
 
 Sky Run has its own addresses, so you can bookmark or share them:
 `#/sky` opens the course picker and `#/sky/<course>` flies a course, for
@@ -83,7 +83,7 @@ is the name in lower case, with accents dropped and spaces turned into
 hyphens (`twin-peaks`, `moire`). Back and Forward step between the title,
 the picker and the course.
 
-Each course has one of seven styles, and each style flies differently:
+Each course has one of eight styles, and each style flies differently:
 
 | Style | Scenery | Twist |
 | --- | --- | --- |
@@ -94,6 +94,7 @@ Each course has one of seven styles, and each style flies differently:
 | Fumes | Basalt columns over embers | You start with little boost, and only perfect passes refill it. |
 | Pulse | Beacon spires over a lamp-lit floor | Each gate breathes — the window for a clean pass opens and closes as you approach. Fly it as the ring is wide. |
 | Surge | Stacked slabs on slender masts | The pace surges and ebbs along the course. Ride the rise, hold through the fall. |
+| Reversal | Floating mirror slabs over a polished floor | The flight field inverts — the control axes flip every three seconds, so the same stick input drives the kite the other way around. Fly with the field, not against it. |
 
 The race leaves your expedition and its save untouched.
 
@@ -159,6 +160,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Pendulum | 21.5s | 28s | 32s |
 | Tide | 22s | 28.5s | 33s |
 | Undertow | 22.5s | 29.5s | 34.5s |
+| Flipside | 22.0s | 28.5s | 33.0s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see
