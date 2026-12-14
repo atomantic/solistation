@@ -30,6 +30,8 @@ export const TWISTS = {
     blurb: 'The flight field inverts — the control axes flip every few seconds.' },
   downdraft: { name: 'Downdraft', kit: 'funnels', weight: .3,
     blurb: 'A sinking air mass drags the kite downward — the stick works in Y, all the way up.' },
+  echo: { name: 'Echo', kit: 'echoes', weight: .35,
+    blurb: 'The flight field stores the stick and plays it back a beat late — every flick overshoots, so aim early.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -56,6 +58,15 @@ export const invertedAt = (t) => Math.floor(t / REVERSAL.period) % 2 === 1;
 // the stick must hold an upward brace all the way up the course.
 export const DOWNDRAFT = { sink: 3.6, ripple: .9, rate: .31 };
 export const downdraftAt = (t, seed = 0) => ({ x: 0, y: -(DOWNDRAFT.sink + DOWNDRAFT.ripple * Math.sin(DOWNDRAFT.rate * t + seed)) });
+
+// Echo: the flight field records the stick and plays it back late — every
+// flick the pilot makes is stored and applied ECHO.lag seconds later, so the
+// stick is always one beat behind the pilot and fast corrections overshoot.
+// Distinct from Gale (the world moves), Drift (the gates move) and Reversal
+// (the input inverts): nothing moves and nothing inverts — the input arrives
+// late. The delay is a fixed .22 s so the stored input is always the same
+// age, which keeps the lag honest and bounded rather than a drifting guess.
+export const ECHO = { lag: .22 };
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -737,6 +748,26 @@ export const COURSES = [
     [-3.64,7.57], [-7.47,8.28], [-9.89,9.0],
     [0,0],
   ] },
+  // Echo Chamber: the lane sweeps a single full lateral arc — a smooth right
+  // crescent that returns through the centre to a left crescent — while the
+  // ride dips into a shallow four-and-a-half-metre trough mid-course, so the
+  // whole course reads as one wide, smooth bow rather than any spiral, ridge,
+  // crest, lattice or saw-tooth. Unlike Meridian's steep 15-metre crest the
+  // sweep stays low and wide, and unlike Serpent's flat single wave and
+  // Undertow's seesaw the lane never snaps and never rides a monotonic ridge;
+  // unlike Orbit's wide ellipse the arc doubles back through the centre instead
+  // of circling. The echo twist does the rest: the stick is stored and played
+  // back a beat late, so every flick the stick traces is an anticipation, not
+  // a reaction. 25 gates (1 start + 23 envelope + 1 finish) at a 94 m spacing
+  // with the field's near-fastest cruise speed.
+  { name: 'Echo Chamber', twist: 'echo', speed: 76, radius: 8, spacing: 94, medals: targets(21.5, 28.0, 32.0), points: [
+    [0,0],
+    [3.36,-0.59], [6.5,-1.16], [9.19,-1.72], [11.26,-2.25], [12.56,-2.74], [13,-3.18],
+    [12.56,-3.57], [11.26,-3.9], [9.19,-4.16], [6.5,-4.35], [3.36,-4.46], [0,-4.5],
+    [-3.36,-4.46], [-6.5,-4.35], [-9.19,-4.16], [-11.26,-3.9], [-12.56,-3.57],
+    [-13,-3.18], [-12.56,-2.74], [-11.26,-2.25], [-9.19,-1.72], [-6.5,-1.16], [-3.36,-0.59],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -947,6 +978,13 @@ export const COURSE_LOOK = [
   // saturated or verdant look, distinct from Plunge's teal trench and
   // Pendulum's brass pendulum room.
   { tint: 'saturate(.52) brightness(.7) contrast(1.1) hue-rotate(-105deg)', fog: 0x1c2129, canyon: { rock: 0x232a33, cap: 0x4b5f6a, dark: 0x0e1218, light: 0xc4d8d0, crystal: 0xaef2e0, water: 0x161c24, streak: 0xd4e6dc } },
+  // A glass choir: a pale silver-mint sky over a dark ice-glass canyon with
+  // frost-lit caps and radiant silver rings — the stored-and-replayed echo —
+  // deliberately cool and polished rather than saturated or warm, distinct
+  // from the mirrored dawn of Reversal (a pale-mint slab world) and the
+  // phosphorescent beacon of Pulse (a vivid teal-indigo beacon), and from
+  // every verdant, slate and ember look in the catalogue.
+  { tint: 'hue-rotate(186deg) saturate(.52) brightness(1.08) contrast(.94)', fog: 0x2c3a44, canyon: { rock: 0x2a3138, cap: 0xaebfb6, dark: 0x12181e, light: 0xe4f2ea, crystal: 0xaee8e0, water: 0x1c242c, streak: 0xe8f5ee } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -993,6 +1031,7 @@ export class Flight {
     this.wind = { x: 0, y: 0 };
     this.charge = this.twist === 'fumes' ? .3 : 1;
     this.inverted = false;
+    this.inputHistory = [];
     this.samples = [[0, 0, 0]];
     this.sway();
   }
@@ -1034,6 +1073,25 @@ export class Flight {
     if (this.twist === 'reversal') {
       this.inverted = invertedAt(this.elapsed);
       if (this.inverted) { x = -x; y = -y; }
+    }
+    if (this.twist === 'echo') {
+      // Store the raw stick and read back whatever the pilot pushed lag
+      // seconds ago — the oldest eligible entry — so every flick lands one
+      // beat late. Entries older than the read are stale and pruned; an
+      // empty history (launch, before the first entry ages into range)
+      // means zero input, so the kite holds its line.
+      this.inputHistory.push([this.elapsed, x, y]);
+      const target = this.elapsed - ECHO.lag;
+      let read = null;
+      for (let i = this.inputHistory.length - 1; i >= 0; i--) {
+        if (this.inputHistory[i][0] <= target) { read = i; break; }
+      }
+      if (read === null) { x = 0; y = 0; }
+      else {
+        x = this.inputHistory[read][1];
+        y = this.inputHistory[read][2];
+        this.inputHistory.splice(0, read);
+      }
     }
     this.boosting = boost && this.charge > 0;
     const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed) : 1;
