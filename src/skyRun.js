@@ -489,6 +489,7 @@ export class SkyRun {
     $('wind').hidden = this.run.twist !== 'gale';
     $('flipped').hidden = this.run.twist !== 'reversal';
     $('sink').hidden = this.run.twist !== 'downdraft';
+    $('lift').hidden = this.run.twist !== 'thermal';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -498,6 +499,7 @@ export class SkyRun {
     if (this.run.twist === 'static') this.sound.play('static');
     if (this.run.twist === 'fray') this.sound.play('fray');
     if (this.run.twist === 'tether') this.sound.play('tether');
+    if (this.run.twist === 'thermal') this.sound.play('thermal');
   }
 
   updatePace() {
@@ -604,6 +606,10 @@ export class SkyRun {
       const { y } = r.wind;
       $('sink').querySelector('b').textContent = Math.round(Math.abs(y));
     }
+    if (r.twist === 'thermal') {
+      const lift = Math.round((r.ride - 1) * 100);
+      $('lift').querySelector('b').textContent = (lift >= 0 ? '+' : '') + lift + '%';
+    }
   }
 
   render(dt) {
@@ -645,7 +651,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -768,6 +774,15 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.crystal, () => ctx.arc(x, top - 2.4, 1.7, 0, tau));
     }
     for (let i = 0; i < 24; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 15), 1.2));
+  } else if (kit === 'thermals') {
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .42), s = r.range(8, 20);
+      fill(pal.rock, () => ctx.rect(x - 1.6, top, 3.2, ground - top));
+      // A rising shaft of light up the spine, with an arrowhead at the tip.
+      fill(i % 2 ? pal.light : pal.crystal, () => ctx.rect(x - 1.7, top - s * .85, 3.4, s * .9));
+      fill(pal.cap, () => { ctx.moveTo(x - 4.2, top - s * .85); ctx.lineTo(x, top - s * 1.45); ctx.lineTo(x + 4.2, top - s * .85); });
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(4, 13)));
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -905,6 +920,20 @@ function trace(ctx, course, pal, w, h, twist) {
     }
     ctx.stroke();
     ctx.setLineDash([]);
+  } else if (twist === 'thermal') {
+    // The current — rising chevrons along the lane, each one climbing the
+    // guide line the way warm air climbs, mirrored against downdraft's
+    // falling ones.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 4; i++) {
+      const x = w * (.22 + .2 * i), y = h * (.08 + i * .1);
+      for (let j = 0; j < 2; j++) {
+        const yy = y + j * 5;
+        ctx.beginPath();
+        ctx.moveTo(x - 5, yy + 5); ctx.lineTo(x, yy); ctx.lineTo(x + 5, yy + 5); ctx.stroke();
+      }
+    }
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

@@ -40,6 +40,8 @@ export const TWISTS = {
     blurb: 'The charted ring frays — the window for a clean pass narrows steadily as the course runs, so the late stitch is harder to pass than the early one.' },
   tether: { name: 'Tether', kit: 'tethers', weight: .3,
     blurb: 'A slack harness lashed to the lane pulls the kite back toward dead centre — the lane is narrow, the stick is loud, and the fight is holding the corners.' },
+  thermal: { name: 'Thermal', kit: 'thermals', weight: .3,
+    blurb: 'A rising thermal paces the kite — faster up high, dragged in the low air. Ride the warm current on the high line.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -122,6 +124,17 @@ export const frayRadius = (course, d) => {
 export const TETHER = { rate: 2.6, bound: 15 };
 const pull = raw => (Object.is(raw, -0) || raw === 0) ? 0 : clamp(raw, -TETHER.bound, TETHER.bound);
 export const tetherAt = (x, y) => ({ x: pull(-x * TETHER.rate), y: pull(-y * TETHER.rate) });
+
+// Thermal: a rising air current paces the kite by altitude — faster up high,
+// dragged in the low air — so the lane's own altitude is the fight. Distinct
+// from Surge (the pace varies with time along the course) and from Glide
+// (the response is lazy, the pace is never varied): nothing moves, nothing
+// inverts, nothing delays, nothing varies the window — the current itself
+// flavours the pace, inert at dead centre so an idle flight is untouched.
+// The lift is bounded by the kite's own ±14 m envelope, so the pace stays
+// within a ±30% window and never outweighs the stick.
+export const THERMAL = { lift: .3, span: 14 };
+export const thermalAt = y => 1 + THERMAL.lift * clamp(y / THERMAL.span, -1, 1);
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -897,6 +910,26 @@ export const COURSES = [
     [0,7.1],
     [0,0],
   ] },
+  // Uplift: a high-riding shelf — the lane sweeps the full ±12.5 m envelope
+  // on a gentle three-quarter crescent while the envelope rides low-to-high
+  // above the centre line (about -1.5 m at the first dip to +9.5 m at the
+  // crest), so the stick traces one long, smooth bow over a warm current.
+  // Unlike Ascent's narrow-sway monotonic climb and Hairline's tightening
+  // staircase, the sweep holds its width the whole way; unlike the ridges
+  // of Highline/Lowline and the cresting waves of Serpent/Swell, the lane
+  // is never flat and never climbs monotonically — it rides the high shelf
+  // and dips back to the finish. The thermal does the rest: the higher the
+  // kite rides, the faster it flies, so the whole course is the altitude.
+  // 24 gates (1 start + 22 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Uplift', twist: 'thermal', speed: 74, radius: 8, spacing: 94, medals: targets(20.0, 27.5, 32.0), points: [
+    [0,0],
+    [2.8,6.57], [5.41,8.54], [7.67,9.46], [9.42,9.13], [10.55,7.6],
+    [11,5.25], [10.71,2.6], [9.73,0.28], [8.1,-1.18], [5.95,-1.44],
+    [3.4,-0.45], [0.63,1.57], [-2.18,4.16], [-4.85,6.7], [-7.2,8.63],
+    [-9.08,9.48], [-10.36,9.07], [-10.96,7.48], [-10.84,5.09], [-10.01,2.45],
+    [-8.52,0.17], [-6.47,-1.23],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1139,6 +1172,13 @@ export const COURSE_LOOK = [
   // warm, distinct from Pendulum's muted brass teal-glass room, Hairline's
   // washed-out spun silk and the darker nights in the catalogue.
   { tint: 'saturate(.62) brightness(.84) contrast(1.08) hue-rotate(-32deg)', fog: 0x1d262e, canyon: { rock: 0x232b35, cap: 0x56656f, dark: 0x0d1218, light: 0xd8d2c4, crystal: 0x7fe8d0, water: 0x18222b, streak: 0xe8e0c8 } },
+  // A hot ember dawn: a saturated coral-orange sky over a dark basalt canyon
+  // with white-hot slab caps, amber lamplight and mint glass — the rising
+  // current made visible — deliberately saturated and hot rather than
+  // Zenith's golden-hour amber, Heartbeat's ember-amber obsidian dusk or
+  // Apex's rose-alpenglow summit, and distinct from every slate, teal and
+  // verdant look in the catalogue.
+  { tint: 'hue-rotate(-10deg) saturate(1.78) brightness(1.08) contrast(1.1)', fog: 0x53220f, canyon: { rock: 0x3a1d12, cap: 0xe8823e, dark: 0x180b05, light: 0xffc47e, crystal: 0xa8ffe0, water: 0x26120a, streak: 0xffc088 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1185,6 +1225,7 @@ export class Flight {
     this.wind = { x: 0, y: 0 };
     this.charge = this.twist === 'fumes' ? .3 : 1;
     this.inverted = false;
+    this.ride = 1;
     this.inputHistory = [];
     this.samples = [[0, 0, 0]];
     this.sway();
@@ -1250,7 +1291,10 @@ export class Flight {
       }
     }
     this.boosting = boost && this.charge > 0;
-    const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed) : 1;
+    const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed)
+      : this.twist === 'thermal' ? thermalAt(this.y)
+      : 1;
+    this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
     const gate = this.gates[this.next];
     const crossing = this.d + this.speed * dt >= gate.d;
