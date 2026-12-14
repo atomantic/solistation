@@ -490,6 +490,7 @@ export class SkyRun {
     $('flipped').hidden = this.run.twist !== 'reversal';
     $('sink').hidden = this.run.twist !== 'downdraft';
     $('lift').hidden = this.run.twist !== 'thermal';
+    $('drain').hidden = this.run.twist !== 'drain';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -500,6 +501,7 @@ export class SkyRun {
     if (this.run.twist === 'fray') this.sound.play('fray');
     if (this.run.twist === 'tether') this.sound.play('tether');
     if (this.run.twist === 'thermal') this.sound.play('thermal');
+    if (this.run.twist === 'drain') this.sound.play('drain');
   }
 
   updatePace() {
@@ -610,6 +612,10 @@ export class SkyRun {
       const lift = Math.round((r.ride - 1) * 100);
       $('lift').querySelector('b').textContent = (lift >= 0 ? '+' : '') + lift + '%';
     }
+    if (r.twist === 'drain') {
+      const drag = Math.round((r.ride - 1) * 100);
+      $('drain').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
+    }
   }
 
   render(dt) {
@@ -651,7 +657,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -781,6 +787,16 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       // A rising shaft of light up the spine, with an arrowhead at the tip.
       fill(i % 2 ? pal.light : pal.crystal, () => ctx.rect(x - 1.7, top - s * .85, 3.4, s * .9));
       fill(pal.cap, () => { ctx.moveTo(x - 4.2, top - s * .85); ctx.lineTo(x, top - s * 1.45); ctx.lineTo(x + 4.2, top - s * .85); });
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(4, 13)));
+  } else if (kit === 'drains') {
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .42), s = r.range(8, 20);
+      fill(pal.rock, () => ctx.rect(x - 1.6, top, 3.2, ground - top));
+      // A bright core running down the spine, narrowing toward the tip.
+      fill(i % 2 ? pal.light : pal.crystal, () => { ctx.moveTo(x - 2.2, top); ctx.lineTo(x + 2.2, top); ctx.lineTo(x + .8, top - s * .8); ctx.lineTo(x - .8, top - s * .8); });
+      // A small downward nozzle at the tip — the tank running dry.
+      fill(pal.cap, () => { ctx.moveTo(x - 3.2, top - s * .8); ctx.lineTo(x + 3.2, top - s * .8); ctx.lineTo(x, top - s * 1.3); });
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(4, 13)));
   } else if (kit === 'rafts') {
@@ -934,6 +950,22 @@ function trace(ctx, course, pal, w, h, twist) {
         ctx.moveTo(x - 5, yy + 5); ctx.lineTo(x, yy); ctx.lineTo(x + 5, yy + 5); ctx.stroke();
       }
     }
+  } else if (twist === 'drain') {
+    // The tank draining — the guide line itself fades toward the finish
+    // line, the way a charge band empties out of the finish.
+    ctx.strokeStyle = hex(pal.crystal);
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([3.2, 3.4]);
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      ctx.globalAlpha = .7 * (1 - (i / pts.length)) + .12;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(qx, qy);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

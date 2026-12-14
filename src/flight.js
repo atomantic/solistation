@@ -42,6 +42,8 @@ export const TWISTS = {
     blurb: 'A slack harness lashed to the lane pulls the kite back toward dead centre — the lane is narrow, the stick is loud, and the fight is holding the corners.' },
   thermal: { name: 'Thermal', kit: 'thermals', weight: .3,
     blurb: 'A rising thermal paces the kite — faster up high, dragged in the low air. Ride the warm current on the high line.' },
+  drain: { name: 'Drain', kit: 'drains', weight: .3,
+    blurb: 'The boost meter is the throttle — a full tank flies the cruise pace and a nearly-empty tank drags, so a gold run is a budget, not a button.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -135,6 +137,18 @@ export const tetherAt = (x, y) => ({ x: pull(-x * TETHER.rate), y: pull(-y * TET
 // within a ±30% window and never outweighs the stick.
 export const THERMAL = { lift: .3, span: 14 };
 export const thermalAt = y => 1 + THERMAL.lift * clamp(y / THERMAL.span, -1, 1);
+
+// Drain: the boost meter is the throttle. The cruise pace rides the tank —
+// a full tank flies at cruise, an empty tank drags down to DRAIN.floor of
+// it — so the tank is the flight's own economy, inert at full tank and an
+// idle flight, and never out of bounds. Distinct from Surge (the pace
+// swells with the clock) and Thermal (the pace rides the altitude): here
+// nothing moves or inverts or varies the ring — the pace the kite flies is
+// a function of what is left in the tank, which is a function of the flight
+// itself. The window is bounded by the kite's own tank, so the drag stays
+// inside a −30% window and never outweighs the stick.
+export const DRAIN = { floor: .7 };
+export const drainAt = charge => DRAIN.floor + (1 - DRAIN.floor) * clamp(charge, 0, 1);
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -930,6 +944,28 @@ export const COURSES = [
     [-8.52,0.17], [-6.47,-1.23],
     [0,0],
   ] },
+  // Drought: a descending funnel on a gentle wave — the lane rides a steady
+  // descent from +4.6 m to −5.0 m while the stick sweeps a smooth
+  // ~1.5-rotation wave across the full ±11.5 m envelope, so the lane
+  // reads as a falling smooth wave rather than any spiral, ridge, crest,
+  // staircase or funnel. Unlike Nadir's falling funnel the sweep keeps
+  // its full width the whole way down; unlike Plunge's descending
+  // corkscrew the lane never rotates; unlike Tornado's tightening funnel
+  // the sweep never pinches; unlike Ascent's smooth sway climb the lane
+  // only falls rather than rises; unlike Stairway's full-width snaps the
+  // sweep never steps. The drain twist does the rest: the kite's pace
+  // rides the tank, so the descent is a budget — every hold of boost spends
+  // the very pace the lane demands, and an empty tank on the falling line
+  // is a long drag. 25 gates (1 start + 23 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Drought', twist: 'drain', speed: 76, radius: 8, spacing: 94, medals: targets(21.0, 28.5, 32.5), points: [
+    [0,0],
+    [7.92,4.57], [10.59,4.13], [11.5,3.7], [10.51,3.26], [7.78,2.83], [3.77,2.39],
+    [-0.87,1.96], [-5.36,1.52], [-8.97,1.09], [-11.09,0.65], [-11.38,0.22],
+    [-9.79,-0.22], [-6.57,-0.65], [-2.27,-1.09], [2.41,-1.52], [6.69,-1.96],
+    [9.86,-2.39], [11.4,-2.83], [11.06,-3.26], [8.88,-3.7], [5.24,-4.13],
+    [0.73,-4.57], [-3.9,-5.0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1179,6 +1215,12 @@ export const COURSE_LOOK = [
   // Apex's rose-alpenglow summit, and distinct from every slate, teal and
   // verdant look in the catalogue.
   { tint: 'hue-rotate(-10deg) saturate(1.78) brightness(1.08) contrast(1.1)', fog: 0x53220f, canyon: { rock: 0x3a1d12, cap: 0xe8823e, dark: 0x180b05, light: 0xffc47e, crystal: 0xa8ffe0, water: 0x26120a, streak: 0xffc088 } },
+  // A dry parchment dusk: a washed-out sandy sky over a dark terracotta
+  // canyon with pale cool glass — the tank running dry made visible —
+  // deliberately dry and dusty rather than dew-cold, distinct from the
+  // muted slick teal-glass look of the corridor and every slate, teal and
+  // verdant look in the catalogue.
+  { tint: 'saturate(.58) sepia(.2) brightness(1.04)', fog: 0xb89a78, canyon: { rock: 0x40372e, cap: 0xa8825c, dark: 0x181310, light: 0xeeddba, crystal: 0xd6efe0, water: 0x221c15, streak: 0xf0ddba } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1293,6 +1335,7 @@ export class Flight {
     this.boosting = boost && this.charge > 0;
     const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed)
       : this.twist === 'thermal' ? thermalAt(this.y)
+      : this.twist === 'drain' ? drainAt(this.charge)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
