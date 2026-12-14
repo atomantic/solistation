@@ -295,8 +295,6 @@ assert.equal(new Flight(0).wind.x, 0);
 // kite is pulled back toward centre, the pull is bounded per axis and inert
 // at centre — and the pace and the charted ring are untouched.
 {
-  const r = new Flight(byTwist('tether'));
-  const course = r.course;
   // The pull is inert at the centre and bounded per axis.
   assert.deepEqual(tetherAt(0, 0), { x: 0, y: 0 }, 'tether is inert at dead centre');
   for (let t = -12; t <= 12; t += 1) {
