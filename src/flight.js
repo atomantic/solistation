@@ -48,6 +48,8 @@ export const TWISTS = {
     blurb: 'Every perfect pass builds the heat — the pace climbs with the chain and a miss vents it back to cruise, so a gold run is a streak, not a sprint.' },
   crescendo: { name: 'Crescendo', kit: 'stairs', weight: .3,
     blurb: 'The pace climbs with the course — cruise at the launch, hot at the finish, so a gold run is a build-up, not a straight sprint.' },
+  swell: { name: 'Swell', kit: 'swells', weight: .3,
+    blurb: 'The lane rides a traveling wave — every gate lifts and sinks as the swell rolls downrange, so the ring you fly is never where the chart left it.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -177,6 +179,24 @@ export const heatAt = chain => 1 + HEAT.gain * Math.max(0, Math.min(chain, HEAT.
 // outweighs the stick.
 export const CRESCENDO = { gain: .3 };
 export const crescendoAt = (d, course) => 1 + CRESCENDO.gain * clamp(d / (course.points.length * course.spacing), 0, 1);
+
+// Swell: a traveling wave rolls down the lane — every gate rides it up
+// and down, the whole lane bowing and springing under the pilot. Distinct
+// from Drift (each gate sways on its own mooring around its own anchor,
+// undulating independently) and from Gale (the wind pushes the kite, not
+// the geometry) and Downdraft (a steady pull on the kite): the geometry
+// itself flows, every gate moving together in one coherent crest rolling
+// downrange at a fixed speed, a wave that chases the kite the whole way down
+// the course. The lift is bounded at SWELL.amp and the gate then clamped to
+// the same ±12.5 m envelope the sway window uses, so the ring never leaves
+// readable range.
+export const SWELL = { amp: 5.4, speed: 34, period: 132 };
+export function swellAt(gate, t) {
+  return {
+    x: gate.bx,
+    y: clamp(gate.by + SWELL.amp * Math.sin((gate.d - SWELL.speed * t) / SWELL.period * Math.PI * 2), -12.5, 12.5),
+  };
+}
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -1036,6 +1056,26 @@ export const COURSES = [
     [9,0.00],
     [0,0],
   ] },
+  // Crest: a pure side-to-side slalom — the chart never climbs or dips, so
+  // the lane holds flat in the vertical and the whole shape is a wide,
+  // steady weave right, left, right, then a full-width flick back to the
+  // centre finish. Unlike Climax's accelerating zigzag and Stairway's
+  // constant per-gate snaps the beat holds a steady rhythm the whole way —
+  // the wave is the variable. Unlike Swell's broadening swell the sweep
+  // never broadens; unlike Plunge's descending corkscrew the lane never
+  // rotates and never falls. The swell twist does the rest: every gate
+  // rides a traveling wave down the lane, so the ring you fly is never
+  // where the chart left it. 25 gates (1 start + 23 envelope + 1 finish) at
+  // a 94 m spacing.
+  { name: 'Crest', twist: 'swell', speed: 72, radius: 8, spacing: 94, medals: targets(21.4, 29.0, 33.0), points: [
+    [0,0],
+    [4.6,0.35], [8.8,0.36], [11.6,0.28], [8.8,0.10], [3.0,-0.12], [-2.8,-0.30],
+    [-8.2,-0.34], [-11.4,-0.26], [-9.0,-0.10], [-3.8,0.06], [1.8,0.22],
+    [7.8,0.32], [11.2,0.28], [7.4,0.10], [2.2,-0.16], [-3.6,-0.30],
+    [-8.8,-0.28], [-11.6,-0.14], [-7.4,0.12], [-2.2,0.34], [3.4,0.40],
+    [8.6,0.32], [6.2,0.10],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1305,6 +1345,13 @@ export const COURSE_LOOK = [
   // apricot alpenglow, and distinct from the flare's white-hot slabs and
   // every slate, teal and verdant look in the catalogue.
   { tint: 'hue-rotate(-8deg) saturate(1.42) brightness(1.12) contrast(1.04)', fog: 0x3d1f33, canyon: { rock: 0x2b2138, cap: 0xe0995a, dark: 0x130e1c, light: 0xffd9a8, crystal: 0xffc46e, water: 0x1e1526, streak: 0xffe0b0 } },
+  // A silver-sea dawn: a cool, pale teal-glass sky over a dark slate-glass
+  // canyon with mint spire caps, silver-mint lamplight and pale ice-glass —
+  // the rolling swell made visible — deliberately paler and brighter than
+  // Pendulum's muted brass room and Plunge's near-black teal trench, distinct
+  // from Weave's emerald tide and Swell's luminous lagoon dusk, and from the
+  // teal trenches and every warm, rose and silver-blue look in the catalogue.
+  { tint: 'hue-rotate(172deg) saturate(1.3) brightness(1.02) contrast(1.1)', fog: 0x14384a, canyon: { rock: 0x22303c, cap: 0x7fd6c0, dark: 0x0e1620, light: 0xd6efe2, crystal: 0xf0fbff, water: 0x12202c, streak: 0xc8e6dc } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1360,7 +1407,9 @@ export class Flight {
   // Where gate i will sit at a given time: fixed unless the course drifts.
   gateAt(i, t) {
     const gate = this.gates[i];
-    return this.twist === 'drift' ? swayAt(gate, t) : gate;
+    if (this.twist === 'drift') return swayAt(gate, t);
+    if (this.twist === 'swell') return swellAt(gate, t);
+    return gate;
   }
 
   // The ring a gate offers the pilot at a given time: the charted radius
@@ -1374,8 +1423,9 @@ export class Flight {
 
   // Gates already flown keep the position they were judged at.
   sway() {
-    if (this.twist !== 'drift') return;
-    for (let i = this.next; i < this.gates.length; i++) Object.assign(this.gates[i], swayAt(this.gates[i], this.elapsed));
+    if (this.twist !== 'drift' && this.twist !== 'swell') return;
+    const offset = this.twist === 'drift' ? swayAt : swellAt;
+    for (let i = this.next; i < this.gates.length; i++) Object.assign(this.gates[i], offset(this.gates[i], this.elapsed));
   }
 
   get finished() { return this.next === this.gates.length; }

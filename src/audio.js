@@ -1732,6 +1732,50 @@ export class Sound {
       riser.start(now);
       riser.stop(now + dur + 0.02);
       riser.onended = () => cleanup([...nodes, riser, riserEnv]);
+    } else if (name === 'swell') {
+      // Swell: a slow rolling crest — a deep sine whose pitch rides a
+      // quarter arc up and down, like a wave cresting and falling, with a
+      // soft octave shimmer falling in behind it. Distinct from 'sink' (a
+      // single sag), 'thermal' (a rising arc) and 'glide' (a weightless
+      // swell that hangs): this one rises and falls — the crest passes
+      // through, then the swell eases back.
+      const dur = 1.05;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(104 * pitch, now);
+      osc.frequency.linearRampToValueAtTime(156 * pitch, now + dur * .42);
+      osc.frequency.linearRampToValueAtTime(104 * pitch, now + dur * .92);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 420;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0008, now);
+      env.gain.linearRampToValueAtTime(0.12 * vol, now + dur * .38);
+      env.gain.linearRampToValueAtTime(0.0006, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+      // A soft shimmer of high partials swelling with the crest and falling
+      // behind it, like light breaking over the crest of the wave.
+      const shimmer = ctx.createOscillator();
+      shimmer.type = 'triangle';
+      shimmer.frequency.setValueAtTime(1046 * pitch, now + dur * .18);
+      shimmer.frequency.linearRampToValueAtTime(1568 * pitch, now + dur * .55);
+      shimmer.frequency.linearRampToValueAtTime(1046 * pitch, now + dur);
+      const filt2 = ctx.createBiquadFilter();
+      filt2.type = 'bandpass';
+      filt2.frequency.value = 1500;
+      filt2.Q.value = 1.6;
+      const sEnv = ctx.createGain();
+      sEnv.gain.setValueAtTime(0.0006, now + dur * .15);
+      sEnv.gain.linearRampToValueAtTime(0.035 * vol, now + dur * .5);
+      sEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      shimmer.connect(filt2).connect(sEnv);
+      connectOut(sEnv);
+      shimmer.start(now + dur * .15);
+      shimmer.stop(now + dur + 0.02);
+      shimmer.onended = () => cleanup([osc, filt, env, shimmer, filt2, sEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

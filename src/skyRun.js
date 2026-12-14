@@ -493,6 +493,7 @@ export class SkyRun {
     $('drain').hidden = this.run.twist !== 'drain';
     $('heat').hidden = this.run.twist !== 'heat';
     $('crescendo').hidden = this.run.twist !== 'crescendo';
+    $('swell').hidden = this.run.twist !== 'swell';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -506,6 +507,7 @@ export class SkyRun {
     if (this.run.twist === 'drain') this.sound.play('drain');
     if (this.run.twist === 'heat') this.sound.play('heat');
     if (this.run.twist === 'crescendo') this.sound.play('crescendo');
+    if (this.run.twist === 'swell') this.sound.play('swell');
   }
 
   updatePace() {
@@ -628,6 +630,11 @@ export class SkyRun {
       const build = Math.round((r.ride - 1) * 100);
       $('crescendo').querySelector('b').textContent = (build >= 0 ? '+' : '') + build + '%';
     }
+    if (r.twist === 'swell') {
+      const gate = r.gates[r.next];
+      const lift = gate ? (gate.y - gate.by) : 0;
+      $('swell').querySelector('b').textContent = (lift >= 0 ? '+' : '') + lift.toFixed(1) + ' m';
+    }
   }
 
   render(dt) {
@@ -669,7 +676,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -836,6 +843,22 @@ function silhouette(ctx, kit, seed, pal, w, h) {
         fill(k % 2 ? pal.crystal : pal.light, () => ctx.rect(x - sw / 2, top + r.range(4, s * .85), sw, 2.1));
       }
       // A small forward-leaning crest at the tip.
+      fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
+  } else if (kit === 'swells') {
+    // A rolling swell — bright crest slabs stepped up and down the spine,
+    // like a wave cresting toward the tip.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 20);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      const crests = 4 + Math.floor(r.next() * 3);
+      for (let k = 0; k < crests; k++) {
+        const lift = Math.sin(k * 1.35 + r.next() * .8) * 2.6;
+        const sw = 3.4 + k * .85;
+        fill(k % 2 ? pal.crystal : pal.light, () => ctx.rect(x - sw / 2, top + r.range(4, s * .85) + lift, sw, 2.1));
+      }
+      // A small crest at the tip.
       fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
@@ -1045,6 +1068,19 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
+  } else if (twist === 'swell') {
+    // The swell — a shallow wave crest riding the guide line, the lane
+    // rolling toward the finish rather than sweeping flat.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      const bow = Math.sin(i * .8) * 3.0;
+      ctx.moveTo(px, py - bow);
+      ctx.lineTo(qx, qy - bow * .4);
+    }
+    ctx.stroke();
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

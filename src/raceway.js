@@ -486,6 +486,46 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
     }
   },
+  // Swell: slender masts carrying a rolling swell — a series of bright crest
+  // slabs stepping up and down the spine like a wave cresting — over a dark
+  // floor of thin forward-leaning speed streaks, the lane's own rolling
+  // motion made visible. Like heats there is no windowed skyline and like
+  // drains the masses stay calm, but the swell itself is the decoration:
+  // where heats carries a ladder of cells, swell carries a row of crest
+  // slabs breathing the wave up and down, so the motion the gates ride is
+  // legible at a glance rather than the streak itself.
+  swells(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(1.8, 3.0);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A rolling swell up the spine — bright crest slabs stepping up and
+        // down like a wave cresting, alternating in height and width.
+        const crests = 4 + Math.floor(r.next() * 3);
+        for (let k = 0; k < crests; k++) {
+          const sy = top - r.range(6, 40);
+          const lift = Math.sin(k * 1.35 + r.next() * .8) * 3.2;
+          const sw = w * (1.0 + k * .14);
+          b.box(sw, r.range(1.4, 2.4), sw * 1.35, k % 2 ? m.crystal : m.light, x, sy + lift, z, { rotZ: lift * .05, ink: false });
+        }
+        // A small crest at the tip — the kite cresting the wave.
+        b.box(w * 2.0, .5, .5, m.cap, x, top + 1.1, z, { rotZ: .42, ink: false });
+        b.box(w * 2.0, .5, .5, m.cap, x, top + 1.1, z, { rotZ: -.42, ink: false });
+        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.8, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.
