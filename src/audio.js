@@ -1372,6 +1372,26 @@ export class Sound {
         osc.stop(now + dur + 0.02);
         osc.onended = () => cleanup([osc, env]);
       }
+    } else if (name === 'sink') {
+      // Downdraft: a deep air-mass rumble — a heavy sine sagging downward
+      // through a low-pass filter, like the air giving way under the kite.
+      const dur = 0.9;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(96 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(56 * pitch, now + dur * 0.8);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 380;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0008, now);
+      env.gain.linearRampToValueAtTime(0.15 * vol, now + 0.12);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+      osc.onended = () => cleanup([osc, filt, env]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
