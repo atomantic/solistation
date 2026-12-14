@@ -1688,6 +1688,50 @@ export class Sound {
       shimmer.start(now);
       shimmer.stop(now + dur + 0.02);
       shimmer.onended = () => cleanup([...nodes, shimmer, filt2, sEnv]);
+    } else if (name === 'crescendo') {
+      // Crescendo: an accelerando of bright ticks — short sawtooth blips
+      // climbing in pitch as they shorten, the tempo itself building toward
+      // the finish, with a soft triangle riser swelling beneath. Distinct
+      // from 'heat' (a warm sawtooth line climbing in four steady steps) and
+      // 'thermal' (a smooth warm arc of sines): this one races — the pace
+      // builds the whole time, the sound of the course accelerating.
+      const dur = 0.62;
+      const nodes = [];
+      const steps = [[523.25, 0.10, 0.13], [587.33, 0.085, 0.145], [659.25, 0.072, 0.16], [783.99, 0.062, 0.175], [987.77, 0.054, 0.19], [1174.66, 0.047, 0.205], [1396.91, 0.041, 0.22]];
+      let tickAt = now;
+      steps.forEach(([f, span, gain], i) => {
+        const st = tickAt;
+        tickAt += span;
+        const osc = ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f * pitch, st);
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.value = 1700 + i * 240;
+        filt.Q.value = 2.2;
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(gain * vol, st + 0.012);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + span + 0.04);
+        osc.connect(filt).connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + span + 0.05);
+        nodes.push(osc, filt, env);
+      });
+      const riser = ctx.createOscillator();
+      riser.type = 'triangle';
+      riser.frequency.setValueAtTime(392 * pitch, now);
+      riser.frequency.exponentialRampToValueAtTime(784 * pitch, now + dur);
+      const riserEnv = ctx.createGain();
+      riserEnv.gain.setValueAtTime(0.0006, now);
+      riserEnv.gain.linearRampToValueAtTime(0.026 * vol, now + 0.28);
+      riserEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      riser.connect(riserEnv);
+      connectOut(riserEnv);
+      riser.start(now);
+      riser.stop(now + dur + 0.02);
+      riser.onended = () => cleanup([...nodes, riser, riserEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

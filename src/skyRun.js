@@ -492,6 +492,7 @@ export class SkyRun {
     $('lift').hidden = this.run.twist !== 'thermal';
     $('drain').hidden = this.run.twist !== 'drain';
     $('heat').hidden = this.run.twist !== 'heat';
+    $('crescendo').hidden = this.run.twist !== 'crescendo';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -504,6 +505,7 @@ export class SkyRun {
     if (this.run.twist === 'thermal') this.sound.play('thermal');
     if (this.run.twist === 'drain') this.sound.play('drain');
     if (this.run.twist === 'heat') this.sound.play('heat');
+    if (this.run.twist === 'crescendo') this.sound.play('crescendo');
   }
 
   updatePace() {
@@ -622,6 +624,10 @@ export class SkyRun {
       const hot = Math.round((r.ride - 1) * 100);
       $('heat').querySelector('b').textContent = (hot >= 0 ? '+' : '') + hot + '%';
     }
+    if (r.twist === 'crescendo') {
+      const build = Math.round((r.ride - 1) * 100);
+      $('crescendo').querySelector('b').textContent = (build >= 0 ? '+' : '') + build + '%';
+    }
   }
 
   render(dt) {
@@ -663,7 +669,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -818,6 +824,21 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(4, 13)));
+  } else if (kit === 'stairs') {
+    // A rising staircase of light steps up the spine — wider and brighter
+    // toward the tip, like the course accelerating toward the finish.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 20);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      const steps = 4 + Math.floor(r.next() * 3);
+      for (let k = 0; k < steps; k++) {
+        const sw = 3.4 + k * 1.1;
+        fill(k % 2 ? pal.crystal : pal.light, () => ctx.rect(x - sw / 2, top + r.range(4, s * .85), sw, 2.1));
+      }
+      // A small forward-leaning crest at the tip.
+      fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -1007,6 +1028,20 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.globalAlpha = .5 + .45 * (i / pts.length);
       ctx.beginPath();
       ctx.arc(px, py, 2.1, 0, tau);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else if (twist === 'crescendo') {
+    // The build-up — bright beads climbing the lane and growing toward the
+    // finish, the pace building the whole way downrange.
+    ctx.strokeStyle = hex(pal.crystal);
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < pts.length; i += 2) {
+      const [px, py] = pts[i];
+      const t = i / pts.length;
+      ctx.globalAlpha = .65 + .35 * t;
+      ctx.beginPath();
+      ctx.arc(px, py, 2.2 + 2.2 * t, 0, tau);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
