@@ -44,6 +44,8 @@ export const TWISTS = {
     blurb: 'A rising thermal paces the kite — faster up high, dragged in the low air. Ride the warm current on the high line.' },
   drain: { name: 'Drain', kit: 'drains', weight: .3,
     blurb: 'The boost meter is the throttle — a full tank flies the cruise pace and a nearly-empty tank drags, so a gold run is a budget, not a button.' },
+  heat: { name: 'Heat', kit: 'heats', weight: .3,
+    blurb: 'Every perfect pass builds the heat — the pace climbs with the chain and a miss vents it back to cruise, so a gold run is a streak, not a sprint.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -149,6 +151,18 @@ export const thermalAt = y => 1 + THERMAL.lift * clamp(y / THERMAL.span, -1, 1);
 // inside a −30% window and never outweighs the stick.
 export const DRAIN = { floor: .7 };
 export const drainAt = charge => DRAIN.floor + (1 - DRAIN.floor) * clamp(charge, 0, 1);
+
+// Heat: the pace runs hot — every perfect pass builds the chain and the
+// kite flies hotter than its cruise, a miss vents the heat back to zero and
+// a clear pass holds it. Distinct from Surge (the pace rides the clock),
+// Thermal (the pace rides the altitude) and Drain (the pace rides the tank):
+// here nothing moves or inverts or varies the ring — the pace the kite
+// flies is a function of the streak, which is a function of the flight's
+// own passes, and the chain never resets on a clear pass, so the flight is
+// a streak rather than a sprint. The window is bounded by the cap, so the
+// hottest flight stays inside a +30% window and never outweighs the stick.
+export const HEAT = { gain: .05, cap: 6 };
+export const heatAt = chain => 1 + HEAT.gain * Math.max(0, Math.min(chain, HEAT.cap));
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
 export function windAt(d, seed = 0) {
@@ -966,6 +980,25 @@ export const COURSES = [
     [0.73,-4.57], [-3.9,-5.0],
     [0,0],
   ] },
+  // Kindle: a rising smooth wave — the lane climbs steadily from about -4.5 m
+  // to about +5.5 m while the stick sweeps a smooth, full-width wave (±10.5 m)
+  // at a ~5.75-gate beat, four full rotations across the course — so the stick
+  // traces one unbroken rising wave rather than a spiral, a ridge, a crest, a
+  // sawtooth, a funnel or a staircase. Unlike Ascent's narrow-sway monotonic
+  // climb the sweep holds its full width the whole way up; unlike Drought's
+  // descending wave the lane only rises; unlike Uplift's high shelf and Helix's
+  // rising corkscrew the lane never settles into a shelf or a rotation. The
+  // heat twist does the rest: the pace climbs with every perfect pass, so the
+  // rise is a streak, not a glide — every stitch repays the climb the lane
+  // demands. 25 gates (1 start + 23 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Kindle', twist: 'heat', speed: 74, radius: 8, spacing: 94, medals: targets(17.0, 23.5, 27.0), points: [
+    [0,0],
+    [5.46,-4.08], [10.48,-3.67], [4.18,-3.25], [-6.63,-2.83], [-10.28,-2.42], [-2.83,-2],
+    [7.67,-1.58], [9.89,-1.17], [1.43,-0.75], [-8.58,-0.33], [-9.32,0.08], [0,0.5],
+    [9.32,0.92], [8.58,1.33], [-1.43,1.75], [-9.89,2.17], [-7.67,2.58],
+    [2.83,3.0], [10.28,3.42], [6.63,3.83], [-4.18,4.25], [-10.48,4.67], [-5.46,5.08],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1221,6 +1254,13 @@ export const COURSE_LOOK = [
   // muted slick teal-glass look of the corridor and every slate, teal and
   // verdant look in the catalogue.
   { tint: 'saturate(.58) sepia(.2) brightness(1.04)', fog: 0xb89a78, canyon: { rock: 0x40372e, cap: 0xa8825c, dark: 0x181310, light: 0xeeddba, crystal: 0xd6efe0, water: 0x221c15, streak: 0xf0ddba } },
+  // A smoldering amber forge: a deep burnt-bronze sky over a dark graphite
+  // canyon with ember caps, molten lamplight and hot copper glass — the
+  // chain of heat building up the course made visible — deliberately hotter
+  // and darker than Zenith's golden amber and Apex's rose-alpenglow, distinct
+  // from the flare's stark white-hot slabs and every slate, teal and verdant
+  // look in the catalogue.
+  { tint: 'saturate(1.32) brightness(.78) contrast(1.2) hue-rotate(-14deg)', fog: 0x2a1408, canyon: { rock: 0x241a12, cap: 0xc46a3a, dark: 0x0f0906, light: 0xffd6a8, crystal: 0xff9f4f, water: 0x140d07, streak: 0xffd9b8 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1336,6 +1376,7 @@ export class Flight {
     const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed)
       : this.twist === 'thermal' ? thermalAt(this.y)
       : this.twist === 'drain' ? drainAt(this.charge)
+      : this.twist === 'heat' ? heatAt(this.chain)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
@@ -1373,8 +1414,10 @@ export class Flight {
       return 'miss';
     }
     this.hits++;
-    this.chain++;
     const perfect = error <= radius * .35;
+    // For the heat twist the chain is the heat: every perfect pass builds it,
+    // a clear pass holds it, and a miss vents it back to zero (below).
+    this.chain = this.twist === 'heat' && !perfect ? this.chain : this.chain + 1;
     if (perfect) this.perfect++;
     const refuel = this.twist === 'fumes' ? (perfect ? .34 : 0) : perfect ? .55 : .22;
     this.charge = Math.min(1, this.charge + refuel);

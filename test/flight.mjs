@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -52,10 +52,10 @@ for (const [i, course] of COURSES.entries()) {
   assert.ok(r.samples.every((p, j) => !j || p[2] > r.samples[j - 1][2]));
   const slow = new Flight(i);
   const cruiseTime = course.points.length * course.spacing / course.speed;
-  // A surge course's cruise speed varies under the kite, so neither its
-  // closed-form finish time nor its projected finish time has a constant-speed
-  // closed form.
-  const surge = course.twist === 'surge';
+  // A surge or heat course's cruise speed varies under the kite, so neither
+  // its closed-form finish time nor its projected finish time has a
+  // constant-speed closed form.
+  const surge = course.twist === 'surge' || course.twist === 'heat';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
       assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
@@ -387,4 +387,49 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(full.liveRadius(full.gates[0], full.elapsed), full.course.radius, 'drain keeps the charted ring');
   assert.equal(full.wind.x, 0);
   assert.equal(full.wind.y, 0);
+}
+
+// Heat: the pace climbs with the streak of perfect passes — a full streak
+// flies hotter than cruise, a miss vents it back to cruise — and the
+// judged ring and positions are untouched.
+{
+  assert.equal(heatAt(0), 1, 'heat flies at cruise on an empty chain');
+  assert.ok(Math.abs(heatAt(HEAT.cap) - (1 + HEAT.gain * HEAT.cap)) < 1e-9, 'heat peaks at the cap');
+  assert.equal(heatAt(HEAT.cap * 4), 1 + HEAT.gain * HEAT.cap, 'heat never exceeds its cap');
+  assert.equal(heatAt(-5), 1, 'heat never dips below cruise');
+  for (let t = 0; t <= HEAT.cap; t += .1) {
+    assert.ok(heatAt(t) >= 1 && heatAt(t) <= 1 + HEAT.gain * HEAT.cap + 1e-9, 'heat stays within its window');
+  }
+  const r = new Flight(byTwist('heat'));
+  r.chain = HEAT.cap;
+  r.step(dt, 0, 0, false);
+  assert.equal(r.ride, 1 + HEAT.gain * HEAT.cap, 'heat wires the chain into the pace');
+  assert.ok(r.speed > r.course.speed, 'heat makes a hot kite fly hotter than cruise');
+  // A perfect pass builds the chain; a clear pass holds it; a miss vents it.
+  const p = new Flight(byTwist('heat'));
+  p.x = p.gates[0].x; p.y = p.gates[0].y;
+  let result = p.step(dt, 0, 0, false);
+  while (!result) result = p.step(dt, 0, 0, false);
+  assert.equal(result, 'perfect', 'a kite held dead on the gate passes it perfectly');
+  assert.equal(p.chain, 1, 'a perfect pass builds the heat');
+  assert.equal(p.perfect, 1);
+  // A clear pass holds the streak rather than growing it.
+  p.x = p.gates[1].bx + 3; p.y = p.gates[1].by;
+  result = p.step(dt, 0, 0, false);
+  while (!result) result = p.step(dt, 0, 0, false);
+  assert.equal(result, 'clear', 'a pass outside the perfect window is a clear pass');
+  assert.equal(p.chain, 1, 'a clear pass holds the heat');
+  // A miss vents the heat.
+  p.x = p.gates[2].bx + 20; p.y = p.gates[2].by + 20;
+  result = p.step(dt, 0, 0, false);
+  while (!result) result = p.step(dt, 0, 0, false);
+  assert.equal(result, 'miss', 'a kite held clear of the ring misses it');
+  assert.equal(p.chain, 0, 'a miss vents the heat');
+  // The chased kite stays centre: judged positions and the charted ring are
+  // untouched, and the idle heat kite keeps the charted ring.
+  const idle = new Flight(byTwist('heat'));
+  for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'heat keeps the charted ring');
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
 }

@@ -411,6 +411,42 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
     }
   },
+  // Heat: slender masts carrying a stacked chain of glowing cells — a
+  // bright segmented ladder down the spine with a small fanning flare at
+  // the tip — over a dark floor of rising ember streaks. Like Thermals
+  // there is no windowed skyline and like Drains the masses stay calm,
+  // but the chain itself is the decoration: where Thermals carries a single
+  // rising shaft, Heat carries a ladder of light cells, so the streak the
+  // kite builds is visible at a glance rather than the current itself.
+  heats(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(1.8, 3.0);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A bright segmented ladder of chain cells running down the spine.
+        const cells = 3 + Math.floor(r.next() * 3);
+        for (let k = 0; k < cells; k++) {
+          const cy = top - r.range(6, 40);
+          b.box(w * .74, r.range(2.4, 4.4), w * .74, k % 2 ? m.crystal : m.light, x, cy, z, { ink: false });
+        }
+        // A small fanning flare at the tip, like heat rising off the collar.
+        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.1, z, { rotZ: .46, ink: false });
+        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.1, z, { rotZ: -.46, ink: false });
+        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.9, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(3, 13), r.range(.2, .55), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.
