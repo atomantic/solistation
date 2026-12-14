@@ -718,12 +718,12 @@ function silhouette(ctx, kit, seed, pal, w, h) {
     for (let i = 0; i < 20; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
-      const x = side(), w = r.range(16, 34), top = r.range(h * .16, h * .55);
-      fill(pal.rock, () => ctx.rect(x - w / 2, top, w, w * .32));
-      fill(pal.cap, () => ctx.rect(x - w / 2, top - 1.8, w, 2.4));
+      const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
+      fill(pal.rock, () => ctx.rect(x - rw / 2, top, rw, rw * .32));
+      fill(pal.cap, () => ctx.rect(x - rw / 2, top - 1.8, rw, 2.4));
       fill(pal.crystal, () => ctx.rect(x - 2.2, top - 7.4, 4.4, 4.4));
       // A hanging lantern pod beneath the raft.
-      fill(pal.light, () => ctx.rect(x - 1.2, top + w * .32 + 1.4, 2.4, 3.8));
+      fill(pal.light, () => ctx.rect(x - 1.2, top + rw * .32 + 1.4, 2.4, 3.8));
     }
     for (let i = 0; i < 18; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(5, 15), 1.2));
   } else if (kit === 'surges') {
