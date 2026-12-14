@@ -1413,6 +1413,28 @@ export class Sound {
         osc.stop(st + dur + 0.02);
         osc.onended = () => cleanup([osc, env]);
       }
+    } else if (name === 'glide') {
+      // Glide: a soft, weightless swell — a glass tone that rises slowly and
+      // hangs rather than striking, like the kite settling into a long, easy
+      // slide instead of driving it hard.
+      const dur = 0.7;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(990 * pitch, now + dur * .55);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.value = 1400;
+      filt.Q.value = 1.4;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0008, now);
+      env.gain.linearRampToValueAtTime(0.11 * vol, now + 0.18);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+      osc.onended = () => cleanup([osc, filt, env]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

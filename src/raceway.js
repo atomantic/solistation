@@ -274,6 +274,29 @@ const KITS = {
       b.box(r.range(2, 10), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
     }
   },
+  // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
+  // floor — the kite's own float made visible, distinct from islands' rocky
+  // masses and mirror's polished slabs, and calm rather than windowed.
+  rafts(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 13; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), y = r.range(-18, 44);
+        const w = r.range(9, 18);
+        const rot = r.range(-.4, .4);
+        b.box(w, w * .18, w * r.range(.6, .85), m.rock, x, y, z, { rotY: rot, ink: false });
+        b.box(w * .84, w * .1, w * .7, m.cap, x, y + w * .13, z, { rotY: rot, ink: false });
+        b.box(1.3, 1.3, 1.3, m.crystal, x + r.range(-w * .3, w * .3), y + w * .24, z, { ink: false });
+        // A hanging lantern pod beneath the raft.
+        const lx = x + r.range(-w * .35, w * .35), lz = z + r.range(-w * .25, w * .25);
+        b.cyl(.1, .1, 3.4, 4, m.dark, lx, y - 2.2, lz, { ink: false });
+        b.box(.85, .85, .85, m.light, lx, y - 3.9, lz, { ink: false });
+      }
+    }
+    b.box(320, 1, 320, m.water, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 160; j++) {
+      b.box(r.range(2, 11), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.55, .55) });
+    }
+  },
   // Fumes: terraces of hexagonal basalt columns over a floor of embers.
   columns(b, r, m) {
     for (const side of [-1, 1]) {

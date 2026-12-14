@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, downdraftAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, downdraftAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -21,7 +21,12 @@ function fly(index, boostGates) {
     // A reversal course flips the control axes on the half-cycle, so the
     // stick the pilot finds itself pushing is the mirrored aim.
     const flip = r.twist === 'reversal' && invertedAt(r.elapsed) ? -1 : 1;
-    r.step(dt, flip * aim(gate.x - r.x, r.wind.x, 29), flip * aim(gate.y - r.y, r.wind.y, 22), r.next < boostGates);
+    // A glide course's kite responds lazily, so the stick is hotter to close
+    // the same gap and to hold a clean line through the sweep.
+    const gain = r.twist === 'glide' ? 1.5 : 1;
+    const stick = (aim(gate.x - r.x, r.wind.x, 29)) * gain;
+    const height = (aim(gate.y - r.y, r.wind.y, 22)) * gain;
+    r.step(dt, flip * Math.min(1, Math.max(-1, stick)), flip * Math.min(1, Math.max(-1, height)), r.next < boostGates);
     assert.ok(r.charge >= 0 && r.charge <= 1);
   }
   assert.ok(r.finished);
@@ -207,4 +212,27 @@ assert.equal(new Flight(0).wind.x, 0);
   // does not).
   assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'downdraft keeps the charted ring');
   assert.equal(r.speed, r.course.speed, 'downdraft keeps the cruise speed');
+}
+
+// Glide: the response is lazy and the kite keeps its speed after the stick goes
+// neutral — the kite never reads as broken, it just glides — and none of the
+// other senses (pace, ring, judged position) move.
+{
+  const r = new Flight(byTwist('glide'));
+  for (let i = 0; i < 30; i++) r.step(dt, 1, 0, false);
+  const glideBuilt = r.vx;
+  const classic = new Flight(0);
+  for (let i = 0; i < 30; i++) classic.step(dt, 1, 0, false);
+  // The kite answers the stick measurably later than a classic kite.
+  assert.ok(glideBuilt > 8, 'glide: the kite is picking up speed');
+  assert.ok(glideBuilt < classic.vx * .75, 'glide: the kite builds slower than a classic kite');
+  for (let i = 0; i < 120; i++) r.step(dt, 1, 0, false);
+  const built = r.vx;
+  for (let i = 0; i < 10; i++) r.step(dt, 0, 0, false);
+  assert.ok(r.vx > built * .5, 'glide: the kite keeps its speed after the stick goes neutral');
+  for (let i = 0; i < 10; i++) classic.step(dt, 0, 0, false);
+  assert.ok(r.vx > classic.vx * 1.5, 'glide: the kite keeps far more speed after release than a classic kite');
+  assert.ok(Math.abs(GLIDE.damp) > 0 && GLIDE.damp < 10, 'the glide rate stays bounded');
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'glide keeps the charted ring');
+  assert.equal(r.speed, r.course.speed, 'glide keeps the cruise speed');
 }

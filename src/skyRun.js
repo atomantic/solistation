@@ -494,6 +494,7 @@ export class SkyRun {
     this.sound.play('chime');
     if (this.run.twist === 'downdraft') this.sound.play('sink');
     if (this.run.twist === 'echo') this.sound.play('echo');
+    if (this.run.twist === 'glide') this.sound.play('glide');
   }
 
   updatePace() {
@@ -715,6 +716,16 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
     }
     for (let i = 0; i < 20; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
+  } else if (kit === 'rafts') {
+    for (let i = 0; i < 10; i++) {
+      const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
+      fill(pal.rock, () => ctx.rect(x - rw / 2, top, rw, rw * .32));
+      fill(pal.cap, () => ctx.rect(x - rw / 2, top - 1.8, rw, 2.4));
+      fill(pal.crystal, () => ctx.rect(x - 2.2, top - 7.4, 4.4, 4.4));
+      // A hanging lantern pod beneath the raft.
+      fill(pal.light, () => ctx.rect(x - 1.2, top + rw * .32 + 1.4, 2.4, 3.8));
+    }
+    for (let i = 0; i < 18; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(5, 15), 1.2));
   } else if (kit === 'surges') {
     for (let i = 0; i < 11; i++) {
       const x = side(), tw = r.range(6, 10), top = r.range(h * .1, h * .42);
@@ -787,6 +798,14 @@ function trace(ctx, course, pal, w, h, twist) {
     pts.forEach(([x, y]) => ctx.lineTo(x + 3.5, y + 3.5));
     ctx.stroke();
     ctx.setLineDash([]);
+  } else if (twist === 'glide') {
+    // Momentum — a soft wide underglow behind the guide line, the kite
+    // carrying its own speed past the target rather than arriving dead stop.
+    ctx.strokeStyle = hex(pal.streak) + '2e';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    pts.forEach(([x, y]) => ctx.lineTo(x, y));
+    ctx.stroke();
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';
