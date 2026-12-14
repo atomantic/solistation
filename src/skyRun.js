@@ -497,6 +497,7 @@ export class SkyRun {
     if (this.run.twist === 'glide') this.sound.play('glide');
     if (this.run.twist === 'static') this.sound.play('static');
     if (this.run.twist === 'fray') this.sound.play('fray');
+    if (this.run.twist === 'tether') this.sound.play('tether');
   }
 
   updatePace() {
@@ -644,7 +645,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -752,6 +753,21 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.light, () => ctx.arc(x, top - 1.6, 1.8, 0, tau));
     }
     for (let i = 0; i < 24; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(3, 11)));
+  } else if (kit === 'tethers') {
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .48), s = r.range(8, 18);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // A transverse taut bar across the top, with a hanging buoy pod.
+      ctx.strokeStyle = hex(pal.cap);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x - s * .7, top);
+      ctx.lineTo(x + s * .7, top + r.range(-1, 1));
+      ctx.stroke();
+      fill(pal.light, () => ctx.rect(x - 1.3, top + 4.5, 2.6, 2.6));
+      fill(pal.crystal, () => ctx.arc(x, top - 2.4, 1.7, 0, tau));
+    }
+    for (let i = 0; i < 24; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 15), 1.2));
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -873,6 +889,22 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(px + nx * half, py + ny * half);
     }
     ctx.stroke();
+  } else if (twist === 'tether') {
+    // The harness — a fine elastic strung along the guide line, bowed
+    // slightly below the path the way a taut cord sags under its own tension.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.3;
+    ctx.setLineDash([3.5, 3]);
+    ctx.beginPath();
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      const bow = Math.hypot(qx - px, qy - py) * .16;
+      const mx = (px + qx) / 2, my = (py + qy) / 2 + bow;
+      ctx.moveTo(px, py);
+      ctx.quadraticCurveTo(mx, my, qx, qy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

@@ -1507,6 +1507,52 @@ export class Sound {
       osc.stop(now + dur + 0.02);
       vib.stop(now + dur + 0.02);
       osc.onended = () => cleanup([osc, vib, vibGain, filt, env]);
+    } else if (name === 'tether') {
+      // Tether: a slack harness snapping taut — a low heavy sine sagging
+      // gently while a slow spring wobble kicks underneath, like a mooring
+      // line taking the load. Distinct from 'fray' (a thin line sagging a
+      // fifth) and 'glide' (a soft weightless swell): this one is a deep,
+      // elastic twang with a small plucked attack, the sound of a line drawn
+      // tight around the kite.
+      const dur = 0.62;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(168 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(118 * pitch, now + dur * 0.8);
+      const vib = ctx.createOscillator();
+      vib.type = 'sine';
+      vib.frequency.value = 5.4;
+      const vibGain = ctx.createGain();
+      vibGain.gain.value = 14 * pitch;
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 520;
+      filt.Q.value = 0.9;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0008, now);
+      env.gain.linearRampToValueAtTime(0.15 * vol, now + 0.045);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      vib.start(now);
+      osc.stop(now + dur + 0.02);
+      vib.stop(now + dur + 0.02);
+      const tick = ctx.createOscillator();
+      tick.type = 'triangle';
+      tick.frequency.setValueAtTime(392 * pitch, now);
+      tick.frequency.exponentialRampToValueAtTime(262 * pitch, now + 0.09);
+      const tickEnv = ctx.createGain();
+      tickEnv.gain.setValueAtTime(0.0006, now);
+      tickEnv.gain.linearRampToValueAtTime(0.06 * vol, now + 0.008);
+      tickEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.16);
+      tick.connect(tickEnv);
+      connectOut(tickEnv);
+      tick.start(now);
+      tick.stop(now + 0.18);
+      osc.onended = () => cleanup([osc, vib, vibGain, filt, env, tick, tickEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

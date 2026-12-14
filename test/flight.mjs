@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -289,4 +289,36 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(r.speed, r.course.speed, 'fray keeps the cruise speed');
   assert.equal(r.wind.x, 0);
   assert.equal(r.wind.y, 0);
+}
+
+// Tether: the harness drags the kite back toward dead centre — an off-centre
+// kite is pulled back toward centre, the pull is bounded per axis and inert
+// at centre — and the pace and the charted ring are untouched.
+{
+  const r = new Flight(byTwist('tether'));
+  const course = r.course;
+  // The pull is inert at the centre and bounded per axis.
+  assert.deepEqual(tetherAt(0, 0), { x: 0, y: 0 }, 'tether is inert at dead centre');
+  for (let t = -12; t <= 12; t += 1) {
+    const expected = Math.min(Math.abs(t) * TETHER.rate, TETHER.bound);
+    assert.ok(Math.abs(tetherAt(t, t).x) <= TETHER.bound && Math.abs(tetherAt(t, t).x) >= expected - 1e-9, 'tether pulls inward per axis and stays within its rate');
+    assert.ok(Math.sign(tetherAt(t, t).x) === -Math.sign(t) || t === 0, 'tether pull points at dead centre');
+    assert.ok(Math.abs(tetherAt(t, t).y) <= TETHER.bound && tetherAt(t, 0).y === 0, 'tether y pull follows the y offset only');
+  }
+  assert.ok(Math.abs(tetherAt(12, 0).x) <= TETHER.bound && Math.abs(tetherAt(100, 0).x) <= TETHER.bound, 'tether never exceeds its bound');
+  // ...so an off-centre kite is dragged back toward centre.
+  const off = new Flight(byTwist('tether'));
+  off.x = 10; off.y = 5;
+  const x0 = off.x, y0 = off.y;
+  for (let i = 0; i < 120; i++) off.step(dt, 0, 0, false);
+  assert.ok(Math.abs(off.x) < x0 * .6 && Math.abs(off.y) < y0 * .6, 'tether drags an off-centre kite back toward centre');
+  // Centre stays centre: the pull is 0 at dead centre, so idle flight holds the line.
+  const idle = new Flight(byTwist('tether'));
+  for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
+  assert.ok(Math.abs(idle.x) < 1e-12 && Math.abs(idle.y) < 1e-12, 'tether leaves an idle centre kite alone');
+  // Anchor the wiring: the kite's displayed wind is the pull, and pace and
+  // charted ring are untouched.
+  assert.ok(off.wind.x !== 0 || off.wind.y !== 0, 'tether wires the pull into the kite wind');
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'tether keeps the charted ring');
+  assert.equal(idle.speed, idle.course.speed, 'tether keeps the cruise speed');
 }
