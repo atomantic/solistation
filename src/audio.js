@@ -1776,6 +1776,49 @@ export class Sound {
       shimmer.start(now + dur * .15);
       shimmer.stop(now + dur + 0.02);
       shimmer.onended = () => cleanup([osc, filt, env, shimmer, filt2, sEnv]);
+    } else if (name === 'gyre') {
+      // Gyre: a slow turning — a low glass hum whose pitch sweeps a full
+      // ratchet-arc with a soft thin spin-shimmer riding in behind it, so the
+      // turning field reads as a spool of thread rather than anything else.
+      // Distinct from 'flip' (two glassy partials sliding) and 'glide'
+      // (a soft weightless rise that hangs): this one winds — the field
+      // itself turns, like an arbor on a thread.
+      const dur = 0.95;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(196 * pitch, now);
+      osc.frequency.linearRampToValueAtTime(294 * pitch, now + dur * .45);
+      osc.frequency.linearRampToValueAtTime(196 * pitch, now + dur * .92);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.value = 520;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0008, now);
+      env.gain.linearRampToValueAtTime(0.11 * vol, now + dur * .4);
+      env.gain.linearRampToValueAtTime(0.0006, now + dur);
+      osc.connect(filt).connect(env);
+      connectOut(env);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+      // A thin spin arc — a bandpassed triangle sweeping upward over the
+      // same arc, like a hairline of light being wound onto the spool.
+      const spin = ctx.createOscillator();
+      spin.type = 'triangle';
+      spin.frequency.setValueAtTime(1175 * pitch, now + dur * .12);
+      spin.frequency.linearRampToValueAtTime(1760 * pitch, now + dur * .62);
+      const spinFilt = ctx.createBiquadFilter();
+      spinFilt.type = 'bandpass';
+      spinFilt.frequency.value = 2600;
+      spinFilt.Q.value = 2.2;
+      const spinEnv = ctx.createGain();
+      spinEnv.gain.setValueAtTime(0.0006, now + dur * .12);
+      spinEnv.gain.linearRampToValueAtTime(0.032 * vol, now + dur * .5);
+      spinEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      spin.connect(spinFilt).connect(spinEnv);
+      connectOut(spinEnv);
+      spin.start(now + dur * .12);
+      spin.stop(now + dur + 0.02);
+      spin.onended = () => cleanup([osc, filt, env, spin, spinFilt, spinEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

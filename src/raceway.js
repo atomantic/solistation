@@ -526,6 +526,44 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
     }
   },
+  // Gyre: slender masts carrying a spiralling staircase — bright slabs
+  // stepping up the spine, each rotated a little farther about the mast than
+  // the last, like a spool of thread — over a dark floor of thin forward-
+  // leaning speed streaks, the turning field made visible. Distinct from
+  // heats' segmented ladder, stairs' flat ascent and swells' rolling crest:
+  // here the slabs turn like a ratchet around the spine, so the kite's own
+  // rotation is the decoration rather than the streak itself.
+  gyres(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(1.8, 3.0);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A spiralling staircase of slabs climbing the spine, each rotated
+        // further around the mast than the last — the spool's own wind.
+        const rungs = 5 + Math.floor(r.next() * 3);
+        for (let k = 0; k < rungs; k++) {
+          const sy = top - r.range(7, 42);
+          const spin = k * 1.15 + r.next() * .4;
+          const sw = w * (.74 + k * .1);
+          b.box(sw, r.range(1.7, 2.6), sw * 2.2, k % 2 ? m.crystal : m.light, x, sy, z, { rotY: spin, ink: false });
+        }
+        // A small spinning wheel cap at the tip — the field turning.
+        b.cyl(w * .9, w * .9, .72, 8, m.cap, x, top + 1.5, z, { rotX: Math.PI / 2, ink: false });
+        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 3.3, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

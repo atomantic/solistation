@@ -50,6 +50,8 @@ export const TWISTS = {
     blurb: 'The pace climbs with the course — cruise at the launch, hot at the finish, so a gold run is a build-up, not a straight sprint.' },
   swell: { name: 'Swell', kit: 'swells', weight: .3,
     blurb: 'The lane rides a traveling wave — every gate lifts and sinks as the swell rolls downrange, so the ring you fly is never where the chart left it.' },
+  gyre: { name: 'Gyre', kit: 'gyres', weight: .35,
+    blurb: 'The flight field rotates — the axes turn as the course runs, so the stick the pilot pushes is never quite the direction the kite flies.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -179,6 +181,17 @@ export const heatAt = chain => 1 + HEAT.gain * Math.max(0, Math.min(chain, HEAT.
 // outweighs the stick.
 export const CRESCENDO = { gain: .3 };
 export const crescendoAt = (d, course) => 1 + CRESCENDO.gain * clamp(d / (course.points.length * course.spacing), 0, 1);
+
+// Gyre: the flight field rotates — a stick input the pilot intends is
+// applied in a frame that turns with the clock, so the direction the kite
+// flies is never quite the direction the pilot points. Distinct from Reversal
+// (the axes flip on a fixed half-cycle) and from Echo (the input arrives
+// late) and nothing else: nothing inverts and nothing arrives late — the
+// axes rotate continuously at a fixed rate, so the pilot keeps aiming off-axis
+// like a lost compass. The rotation is unbounded over the flight, so a long
+// course turns the field past every angle several times.
+export const GYRE = { rate: .3 };
+export const gyreAngle = t => t * GYRE.rate;
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1076,6 +1089,25 @@ export const COURSES = [
     [8.6,0.32], [6.2,0.10],
     [0,0],
   ] },
+  // Whirl: a spiral spool — the gates trace one near-full turn around the
+  // lane, winding out to the rim and back in — so the stick circles the
+  // centre twice, out over the swing and back through the crossing. Unlike
+  // Infinity's figure-eight and Trefoil's cloverleaf the stick never
+  // crosses the centre twice: the lane unspools outward and collapses back
+  // to the centre finish, one continuous curl, not a straight line or a
+  // zig-zag. The gyre twist does the rest: every turn the field rotates,
+  // so the chart never lies — the stick the pilot pushes is rotated by the
+  // field, so the spool winds twice — once in the chart, once in the field.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Whirl', twist: 'gyre', speed: 74, radius: 8, spacing: 94, medals: targets(21.0, 25.0, 33.0), points: [
+    [0,0],
+    [3.9,2.0], [2.1,4.2], [-2.0,5.3], [-6.9,4.1], [-10.1,0.5],
+    [-9.6,-4.1], [-4.9,-7.9], [2.4,-8.9], [9.4,-6.5],
+    [13.1,-1.4], [11.9,4.3], [6.2,8.3], [-1.5,9.0],
+    [-8.0,6.4], [-10.9,1.8], [-9.4,-2.8], [-4.8,-5.4],
+    [0.3,-5.5], [3.8,-3.6], [4.6,-1.0],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1352,6 +1384,13 @@ export const COURSE_LOOK = [
   // from Weave's emerald tide and Swell's luminous lagoon dusk, and from the
   // teal trenches and every warm, rose and silver-blue look in the catalogue.
   { tint: 'hue-rotate(172deg) saturate(1.3) brightness(1.02) contrast(1.1)', fog: 0x14384a, canyon: { rock: 0x22303c, cap: 0x7fd6c0, dark: 0x0e1620, light: 0xd6efe2, crystal: 0xf0fbff, water: 0x12202c, streak: 0xc8e6dc } },
+  // A cold-dusk steel: a deep slate-indigo sky over a dark steel-slate
+  // canyon with silver-blue spire caps, pale ice lamplight and frost-glass
+  // — the turning field made visible against the warm horizon — deliberately
+  // cool and muted rather than saturated, distinct from Reversal's pale
+  // silver-mint mirror slabs, Echo Chamber's glass choir and every warm,
+  // verdant or ember look in the catalogue.
+  { tint: 'hue-rotate(-40deg) saturate(.62) brightness(.86) contrast(1.1)', fog: 0x1c2836, canyon: { rock: 0x22303a, cap: 0x8fa8ba, dark: 0x0e141b, light: 0xd9e8f2, crystal: 0xbae8ff, water: 0x151f28, streak: 0xdceaf2 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1446,6 +1485,16 @@ export class Flight {
     if (this.twist === 'reversal') {
       this.inverted = invertedAt(this.elapsed);
       if (this.inverted) { x = -x; y = -y; }
+    }
+    // Gyre rotates the control frame: the stick the pilot intends is applied
+    // rotated by the field's own angle — so the kite moves the way the
+    // pilot points only when the field has not turned, and drifts away from it
+    // everywhere else.
+    if (this.twist === 'gyre') {
+      const ang = gyreAngle(this.elapsed);
+      const c = Math.cos(ang), s = Math.sin(ang);
+      const rx = x * c - y * s, ry = x * s + y * c;
+      x = rx; y = ry;
     }
     if (this.twist === 'echo') {
       // Store the raw stick and read back whatever the pilot pushed lag
