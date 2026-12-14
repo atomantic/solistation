@@ -1435,6 +1435,45 @@ export class Sound {
       osc.start(now);
       osc.stop(now + dur + 0.02);
       osc.onended = () => cleanup([osc, filt, env]);
+    } else if (name === 'static') {
+      // Static: a crackling field-buzz — several short bursts of high-passed
+      // noise over a thin sawtooth tone sagging downward, like static caught
+      // on a band. Distinct from 'sink' (a deep air-mass rumble), 'flip'
+      // (two glass partials) and 'echo' (a pluck replayed): this one is a
+      // swarm of short crackles riding one thin, low-energy tone.
+      const nodes = [];
+      const dur = 0.6;
+      for (let i = 0; i < 6; i++) {
+        const st = now + i * 0.085;
+        const src = ctx.createBufferSource();
+        src.buffer = this._noise.white;
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.Q.value = 5;
+        filt.frequency.setValueAtTime(2400 + (i % 3) * 900, st);
+        const nEnv = ctx.createGain();
+        nEnv.gain.setValueAtTime(0.0008, st);
+        nEnv.gain.linearRampToValueAtTime(0.1 * vol, st + 0.012);
+        nEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.075);
+        src.connect(filt).connect(nEnv);
+        connectOut(nEnv);
+        src.start(st, Math.random() * 3, 0.08);
+        src.stop(st + 0.09);
+        nodes.push(src, filt, nEnv);
+      }
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(1900 * pitch, now);
+      osc.frequency.exponentialRampToValueAtTime(1420 * pitch, now + dur);
+      const toneEnv = ctx.createGain();
+      toneEnv.gain.setValueAtTime(0.0006, now);
+      toneEnv.gain.linearRampToValueAtTime(0.045 * vol, now + 0.05);
+      toneEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      osc.connect(toneEnv);
+      connectOut(toneEnv);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+      osc.onended = () => cleanup([...nodes, osc, toneEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
