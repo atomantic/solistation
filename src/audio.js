@@ -2083,6 +2083,48 @@ export class Sound {
       whistle.start(now);
       whistle.stop(now + dur + 0.02);
       whistle.onended = () => cleanup([fall, fallFilt, fallEnv, whistle, whistleFilt, whistleEnv]);
+    } else if (name === 'weight') {
+      // Weight: the kite digging into the wind — a heavy thud with a low
+      // groan behind it, like a laden line settling on the windlass.
+      // Distinct from 'stall' (a hard drop and a sharp recover), 'dive' (a
+      // long fall that keeps falling) and 'knot' (a tangled rattle): this one
+      // is heavy and still — a slow thud the line drags after it, never a
+      // flutter, never a lift.
+      const dur = 0.66;
+      const thud = ctx.createOscillator();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(150 * pitch, now);
+      thud.frequency.exponentialRampToValueAtTime(68 * pitch, now + dur * .7);
+      const thudFilt = ctx.createBiquadFilter();
+      thudFilt.type = 'lowpass';
+      thudFilt.frequency.value = 520;
+      const thudEnv = ctx.createGain();
+      thudEnv.gain.setValueAtTime(0.0006, now);
+      thudEnv.gain.linearRampToValueAtTime(0.11 * vol, now + dur * .28);
+      thudEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      thud.connect(thudFilt).connect(thudEnv);
+      connectOut(thudEnv);
+      thud.start(now);
+      thud.stop(now + dur + 0.02);
+      // The groan — a thin triangle creaking down the line, like rope paying
+      // out under load, faint enough to never overpower the thud.
+      const groan = ctx.createOscillator();
+      groan.type = 'triangle';
+      groan.frequency.setValueAtTime(420 * pitch, now + .05);
+      groan.frequency.exponentialRampToValueAtTime(140 * pitch, now + dur * .85);
+      const groanFilt = ctx.createBiquadFilter();
+      groanFilt.type = 'bandpass';
+      groanFilt.frequency.value = 900;
+      groanFilt.Q.value = 1.7;
+      const groanEnv = ctx.createGain();
+      groanEnv.gain.setValueAtTime(0.0006, now + .05);
+      groanEnv.gain.linearRampToValueAtTime(0.045 * vol, now + dur * .34);
+      groanEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      groan.connect(groanFilt).connect(groanEnv);
+      connectOut(groanEnv);
+      groan.start(now + .05);
+      groan.stop(now + dur + 0.02);
+      groan.onended = () => cleanup([thud, thudFilt, thudEnv, groan, groanFilt, groanEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

@@ -3,7 +3,7 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt } from './flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt, WEIGHT } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp, rng } from './util.js';
 
@@ -500,6 +500,7 @@ export class SkyRun {
     $('knot').hidden = this.run.twist !== 'knot';
     $('spark').hidden = this.run.twist !== 'spark';
     $('dive').hidden = this.run.twist !== 'dive';
+    $('weight').hidden = this.run.twist !== 'weight';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -520,6 +521,7 @@ export class SkyRun {
     if (this.run.twist === 'knot') this.sound.play('knot');
     if (this.run.twist === 'spark') this.sound.play('spark');
     if (this.run.twist === 'dive') this.sound.play('dive');
+    if (this.run.twist === 'weight') this.sound.play('weight');
   }
 
   updatePace() {
@@ -713,6 +715,15 @@ export class SkyRun {
       $('dive').querySelector('b').textContent = (drop >= 0 ? '+' : '') + drop + '%';
       $('dive').querySelector('i').style.transform = 'translateY(' + Math.abs(drop) * .07 + 'px)';
     }
+    if (r.twist === 'weight') {
+      // The handling loss — the response rate under boost versus the crisp
+      // classic kite: zero (crisp) when unboosted, a steep drop when the
+      // kite is digging into the wind.
+      const handle = r.boosting ? WEIGHT.heavy : 10;
+      const drag = Math.round((handle / 10 - 1) * 100);
+      $('weight').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
+      $('weight').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
+    }
   }
 
   render(dt) {
@@ -754,7 +765,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1095,6 +1106,26 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2), len = r.range(4, 13);
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.moveTo(x, y); ctx.lineTo(x + 2.6, y + len); ctx.lineTo(x + .4, y + len); ctx.lineTo(x - 2.6, y); });
     }
+  } else if (kit === 'weights') {
+    // A mast carrying a heavy ballast slab — one wide, low load block
+    // balanced on the spine with a small hanging counterweight beneath, over
+    // a dark floor of long flat streaks: one heavy mass, never a ladder, never
+    // a line, the ballast run made visible.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // The ballast slab — a wide, low block balanced on the spine.
+      const slabW = s * 2.0, slabH = 3.4 + s * .18;
+      fill(i % 2 ? pal.cap : pal.light, () => { ctx.rect(x - slabW / 2, top - 1.2, slabW, slabH); });
+      // A small bright collar riding the top of the slab.
+      fill(pal.light, () => ctx.rect(x - 2.4, top - 3.1, 4.8, 1.9));
+      // A small hanging mooring block beneath the mast — the counterweight.
+      fill(pal.crystal, () => { ctx.rect(x - 1.5, top + slabH + 4.0, 3.0, 3.4); });
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2), len = r.range(6, 18);
+      fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x - len / 2, y, len, 1.5); });
+    }
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -1423,6 +1454,26 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(mx, my + 2.6);
       ctx.lineTo(mx + 4, my - 3);
       ctx.stroke();
+    }
+  } else if (twist === 'weight') {
+    // The ballast — heavy plates mounted along the guide line, a thick
+    // slab at every other gate the way a counterweight rides the lane,
+    // never a ladder or a dash — the carried load made visible.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.2;
+    for (let i = 1; i < pts.length; i += 2) {
+      const [px, py] = pts[i - 1], [qx, qy] = pts[i];
+      const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
+      const ang = Math.atan2(dy, dx);
+      const mx = (px + qx) / 2, my = (py + qy) / 2;
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.rect(-3.4, -1.7, 6.8, 3.4);
+      ctx.fillStyle = hex(pal.cap);
+      ctx.fill();
+      ctx.restore();
     }
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.

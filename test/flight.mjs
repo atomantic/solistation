@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -21,9 +21,12 @@ function fly(index, boostGates) {
     // A reversal course flips the control axes on the half-cycle, so the
     // stick the pilot finds itself pushing is the mirrored aim.
     const flip = r.twist === 'reversal' && invertedAt(r.elapsed) ? -1 : 1;
-    // A glide course's kite responds lazily, so the stick is hotter to close
-    // the same gap and to hold a clean line through the sweep.
-    const gain = r.twist === 'glide' ? 1.5 : 1;
+    // A glide or weight course responds lazily — the stick is hotter to
+    // close the same gap and to hold a clean line through the sweep. A
+    // weight course is only sluggish while boosting, but the stick is hot
+    // for the same reason: the kite still spends the same energy reaching
+    // the target.
+    const gain = r.twist === 'glide' || r.twist === 'weight' ? 1.5 : 1;
     let stick = (aim(gate.x - r.x, r.wind.x, 29)) * gain;
     let height = (aim(gate.y - r.y, r.wind.y, 22)) * gain;
     // A gyre course rotates the control frame, so the pilot pushes the stick
@@ -818,4 +821,41 @@ assert.equal(new Flight(0).wind.x, 0);
   for (let i = 0; i < 90; i++) up.step(dt, 0, 1, false);
   assert.ok(up.vy > 0, 'a kite pushed up climbs');
   assert.ok(up.ride < 1, 'a climbing kite flies under cruise');
+}
+
+// Weight: the kite digs into the wind while boosting — the boost that buys
+// the pace costs the stick — so the gold run is a budget of when to burn
+// the boost, never a button held the whole way. The kite is crisp when
+// unboosted and heavy while burning: the window is bounded so the heavy
+// kite never becomes unflyable.
+{
+  const weight = byTwist('weight');
+  assert.ok(WEIGHT.heavy > 0 && WEIGHT.heavy <= 10, 'weight is a bounded response rate, never a crisp step');
+  const idle = new Flight(weight);
+  for (let i = 0; i < 60; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.ride, 1, 'a level idle flight flies at cruise');
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'weight keeps the charted ring');
+  // The idle kite is the classic kite: same response, same ring, same pace.
+  // A boosted kite responds slower than the same kite unboosted — the
+  // sluggishness is the mechanic, not the pace.
+  const r = new Flight(weight);
+  const classic = new Flight(0);
+  for (let i = 0; i < 30; i++) r.step(dt, 1, 0, true);
+  for (let i = 0; i < 30; i++) classic.step(dt, 1, 0, true);
+  assert.ok(r.boosting, 'the kite is boosting');
+  assert.ok(r.vx > 0, 'a boosted kite still moves toward the stick');
+  assert.ok(r.vx < classic.vx, 'a boosted kite responds slower than the classic kite');
+  // The unboosted kite is crisp: it converges on the same target as the
+  // classic kite in a single beat.
+  const unboosted = new Flight(weight);
+  const classicIdle = new Flight(0);
+  for (let i = 0; i < 30; i++) unboosted.step(dt, 1, 0, false);
+  for (let i = 0; i < 30; i++) classicIdle.step(dt, 1, 0, false);
+  assert.ok(Math.abs(unboosted.vx - classicIdle.vx) < 1e-9, 'an unboosted weight kite is the crisp classic kite');
+  // The heavy response is bounded — the stick still sets the target, only the
+  // rate to reach it slows. A boosted kite converges on the same ceiling.
+  for (let i = 0; i < 240; i++) r.step(dt, 1, 0, true);
+  assert.ok(r.vx > classic.vx - 1e-6, 'the heavy response converges on the same target');
 }
