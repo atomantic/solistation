@@ -883,6 +883,44 @@ const KITS = {
         r.range(-86, 86), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotY: r.range(-.2, .2) });
     }
   },
+  // Siphon: slender masts carrying a wide reservoir dish hugging the spine,
+  // a fine wick dripping from its lip, over a dark floor of fine drip
+  // ticks — the harness's own charge made visible. Distinct from springs'
+  // tight coil wrapped around the spine (bands, never a dish), latches'
+  // crank arm with a clamped jaw (a jaws that hold), beats' crank arm with
+  // a plumb bob (a swinging pendulum), drains' shaft narrowing toward a
+  // nozzle (a tube, never a dish) and thermals' rising shaft (a current,
+  // never a reservoir): here the dish is an open reservoir, never a band
+  // and never a tube, and it does not hold — it carries, opening downward.
+  siphons(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(2.0, 3.2);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The reservoir — a wide flat-brimmed dish hugging the spine,
+        // the charge the line drains held open overhead.
+        b.cyl(w * 1.35, w * 1.05, .9, 10, i % 2 ? m.cap : m.light, x, top - .4, z, { ink: false });
+        b.cyl(w * 1.42, w * 1.18, .9, 10, m.crystal, x, top - 1.15, z, { ink: false });
+        // A fine wick dripping from the lip — the charge leaving the dish.
+        b.box(.42, r.range(4, 9), .42, m.crystal, x, top - w * .85 - 2.4, z, { ink: false, rotZ: r.range(-.12, .12) });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      // A fine drip — a thin vertical streak with a small drip dot at the tip.
+      const y = -50 + r.range(.2, 1.5);
+      b.box(r.range(.42, .8), r.range(2.5, 6.5), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-86, 86), y + r.range(1, 3.5), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
+      b.box(.5, .5, .28, j % 4 ? m.crystal : m.streak,
+        r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

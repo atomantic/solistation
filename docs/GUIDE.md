@@ -74,7 +74,7 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-sixty-one courses are available immediately.
+sixty-two courses are available immediately.
 
 Sky Run has its own addresses, so you can bookmark or share them:
 `#/sky` opens the course picker and `#/sky/<course>` flies a course, for
@@ -83,7 +83,7 @@ is the name in lower case, with accents dropped and spaces turned into
 hyphens (`twin-peaks`, `moire`). Back and Forward step between the title,
 the picker and the course.
 
-Each course has one of twenty-nine styles, and each style flies differently:
+Each course has one of thirty styles, and each style flies differently:
 
 | Style | Scenery | Twist |
 | --- | --- | --- |
@@ -116,6 +116,7 @@ Each course has one of twenty-nine styles, and each style flies differently:
 | Latch | Slender masts carrying a crank arm with a latch jaw over a dark floor of fine vertical notches | The line catches on every gate — a sharp ratchet of pace locked into place at each crossing, then slipping loose as the next gate comes up — so a gold run is a rhythm, not a sprint held on cruise. The LATCH gauge shows the current catch. |
 | Beat | Slender masts carrying a crank arm with a plumb bob swinging beneath the tip over a dark floor of hard level ticks | The wind gusts hard on a steady rhythm — the kite is shoved laterally for a hold, the gust releases over a short tail and the field swings back — so a gold run is a rocking stride against the beat, not a straight line. The BEAT gauge shows the current push. |
 | Spring | Slender masts carrying a tight coil wrapped around the spine over a dark floor of fine zigzag ticks | The line is elastic — the kite is pulled toward the stick's aim and rings through it, overshooting and settling, so a gold run is a settling rhythm, not a straight chase. The SPRING gauge shows the current strain on the harness. |
+| Siphon | Slender masts carrying a wide reservoir dish hugging the spine with a fine wick dripping from its lip over a dark floor of fine drip ticks | The line is a siphon — a missed gate rips boost charge from the kite through the harness, so the tank is the economy: a gold run is a clean line, never a button held the whole way. The SIPHON gauge shows the total charge the line has stolen this flight. |
 
 The race leaves your expedition and its save untouched.
 
@@ -203,6 +204,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Ratchet | 21.0s | 27.5s | 32.5s |
 | Rocker | 21.5s | 28.5s | 33.5s |
 | Twang | 21.0s | 26.0s | 30.5s |
+| Runoff | 21.5s | 27.5s | 33.5s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see
