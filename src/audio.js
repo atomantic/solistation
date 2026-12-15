@@ -1970,6 +1970,75 @@ export class Sound {
       slip.start(now + dur * .52);
       slip.stop(now + dur + 0.02);
       slip.onended = () => cleanup([catch_, catchFilt, catchEnv, slip, slipFilt, slipEnv]);
+    } else if (name === 'spark') {
+      // Spark: the flare igniting — a fast, bright zap of sawtooth sweeping
+      // up like a spark thrown outward, scattering a few thin high-passed
+      // crackles over a soft triangle shimmer that blooms and fades, like
+      // a flare bursting and going out. Distinct from 'heat' (a warm
+      // sawtooth line climbing in four steady steps), 'crescendo' (an
+      // accelerando of ticks) and 'static' (a swarm of crackles sagging
+      // under a thin sawtooth): this one snaps up fast and dies in a
+      // flare, never a steady ladder or an accelerando.
+      const dur = 0.62;
+      const nodes = [];
+      // The zap — a sawtooth sweeping up fast, low-passed, like a spark
+      // bursting outward.
+      const zap = ctx.createOscillator();
+      zap.type = 'sawtooth';
+      zap.frequency.setValueAtTime(340 * pitch, now);
+      zap.frequency.exponentialRampToValueAtTime(1250 * pitch, now + dur * .22);
+      zap.frequency.exponentialRampToValueAtTime(390 * pitch, now + dur * .62);
+      const zapFilt = ctx.createBiquadFilter();
+      zapFilt.type = 'lowpass';
+      zapFilt.frequency.value = 2100;
+      const zapEnv = ctx.createGain();
+      zapEnv.gain.setValueAtTime(0.0006, now);
+      zapEnv.gain.linearRampToValueAtTime(0.12 * vol, now + 0.035);
+      zapEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur * .58);
+      zap.connect(zapFilt).connect(zapEnv);
+      connectOut(zapEnv);
+      zap.start(now);
+      zap.stop(now + dur * .6);
+      nodes.push(zap, zapFilt, zapEnv);
+      // The crackle — three short high-passed noise flicks scattering
+      // over the zap, like sparks flinging off the flare.
+      for (let i = 0; i < 3; i++) {
+        const st = now + i * 0.052;
+        const src = ctx.createBufferSource();
+        src.buffer = this._noise.white;
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(3200 + (i % 2) * 1100, st);
+        filt.Q.value = 4.2;
+        const nEnv = ctx.createGain();
+        nEnv.gain.setValueAtTime(0.0006, st);
+        nEnv.gain.linearRampToValueAtTime(0.065 * vol, st + 0.01);
+        nEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.055);
+        src.connect(filt).connect(nEnv);
+        connectOut(nEnv);
+        src.start(st, Math.random() * 3, 0.06);
+        src.stop(st + 0.065);
+        nodes.push(src, filt, nEnv);
+      }
+      // The bloom — a soft triangle shimmer that swells beneath the zap
+      // and fades, like the heat of a flare dying out.
+      const bloom = ctx.createOscillator();
+      bloom.type = 'triangle';
+      bloom.frequency.setValueAtTime(1180 * pitch, now);
+      bloom.frequency.exponentialRampToValueAtTime(680 * pitch, now + dur * .78);
+      const bloomFilt = ctx.createBiquadFilter();
+      bloomFilt.type = 'bandpass';
+      bloomFilt.frequency.value = 2400;
+      bloomFilt.Q.value = 1.9;
+      const bloomEnv = ctx.createGain();
+      bloomEnv.gain.setValueAtTime(0.0006, now);
+      bloomEnv.gain.linearRampToValueAtTime(0.05 * vol, now + dur * .18);
+      bloomEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      bloom.connect(bloomFilt).connect(bloomEnv);
+      connectOut(bloomEnv);
+      bloom.start(now);
+      bloom.stop(now + dur + 0.02);
+      bloom.onended = () => cleanup([...nodes, bloom, bloomFilt, bloomEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -63,10 +63,10 @@ for (const [i, course] of COURSES.entries()) {
   assert.ok(r.samples.every((p, j) => !j || p[2] > r.samples[j - 1][2]));
   const slow = new Flight(i);
   const cruiseTime = course.points.length * course.spacing / course.speed;
-  // A surge, heat, crescendo or stall course's cruise speed varies under the
-  // kite, so neither its closed-form finish time nor its projected finish
-  // time has a constant-speed closed form.
-  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot';
+  // A surge, heat, crescendo, stall, knot or spark course's cruise speed
+  // varies under the kite, so neither its closed-form finish time nor its
+  // projected finish time has a constant-speed closed form.
+  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot' || course.twist === 'spark';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
       assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
@@ -715,4 +715,65 @@ assert.equal(new Flight(0).wind.x, 0);
   for (let i = 0; i < 30; i++) r.step(dt, 0, 0, false);
   assert.ok(r.knot < before, 'the knot burns down over the flight');
   assert.ok(r.ride <= 1, 'the knot never exceeds cruise');
+}
+
+// Spark: a perfect pass ignites a flare — the kite flares hot for a
+// beat, then the flare burns back to cruise. The ring, the gates and the
+// wind are untouched: only the pace, driven by the passes the pilot
+// made, changes. A clear pass leaves the flare burning down; a miss
+// vents it outright.
+{
+  const spark = byTwist('spark');
+  // The constants stay bounded: a flare that lifts the pace without
+  // ever leaving readable range, and a burn rate the kite can outfly.
+  assert.ok(SPARK.gain > 0 && SPARK.gain <= .5, 'a flare lifts the pace inside a readable window');
+  assert.ok(SPARK.reset > 0 && SPARK.reset <= 2, 'the flare burns back to cruise over a short window');
+  // The ride is cruise with no flare, and the full flare at a fresh one.
+  assert.equal(sparkAt(0), 1, 'a clean line flies at cruise');
+  assert.ok(Math.abs(sparkAt(1) - (1 + SPARK.gain)) < 1e-9, 'a fresh flare lifts the pace by the flare gain');
+  for (let t = 0; t <= 1; t += .1) {
+    const v = sparkAt(t);
+    assert.ok(v >= 1 && v <= 1 + SPARK.gain + 1e-9, 'the flare stays bounded between cruise and full');
+  }
+  // The pilot-made flare: a perfect pass re-ignites it to a full flare,
+  // a clear pass leaves the flare burning down, and a miss vents it.
+  const idle = new Flight(spark);
+  for (let i = 0; i < 60; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'spark keeps the charted ring');
+  // A kite held dead on the start gate passes it perfectly — the flare
+  // ignites at the launch itself and burns back to cruise over the window.
+  const r = new Flight(spark);
+  let firstResult;
+  while (!(firstResult = r.step(dt, 0, 0, false))) {}
+  assert.equal(firstResult, 'perfect', 'a kite held dead on the start gate passes it perfectly');
+  assert.equal(r.perfect, 1, 'the perfect pass counts');
+  assert.equal(r.spark, 1, 'a perfect pass re-ignites the flare to a full one');
+  // The flare reads hot on the very next step — the pace is not clean
+  // for the kite that just ignited it.
+  r.step(dt, 0, 0, false);
+  assert.ok(r.ride > 1, 'a fresh flare reads as a hot pace');
+  // The flare burns back to cruise over its window — the pace never
+  // outlasts the flare it ignited.
+  const armed = r.spark;
+  for (let i = 0; i < Math.ceil((SPARK.reset + .2) * 120); i++) r.step(dt, 0, 0, false);
+  assert.equal(r.spark, 0, 'the flare burns back to cruise');
+  assert.equal(r.ride, 1, 'the flare never exceeds cruise once it is gone');
+  assert.ok(r.spark < armed, 'the flare burns down');
+  // A miss vents the flare outright — the flame goes out, the kite falls
+  // back to the cruise pace, and the streak starts over.
+  const p = new Flight(spark);
+  p.x = p.gates[0].bx; p.y = p.gates[0].by;
+  let pResult;
+  while (!(pResult = p.step(dt, 0, 0, false))) {}
+  assert.equal(pResult, 'perfect', 'a kite held dead on the start gate passes it perfectly');
+  // Run until the flare burns down, then pass the next gate cleanly.
+  for (let i = 0; i < Math.ceil(SPARK.reset * 60) + 10; i++) p.step(dt, 0, 0, false);
+  p.x = p.gates[1].bx + 12; p.y = p.gates[1].by + 12;
+  let pMiss;
+  while (!(pMiss = p.step(dt, 0, 0, false))) {}
+  assert.equal(pMiss, 'miss', 'a kite held clear of the ring misses the gate');
+  assert.equal(p.spark, 0, 'a miss vents the flare');
+  assert.equal(p.ride, 1, 'a vented flare returns the kite to cruise');
 }
