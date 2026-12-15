@@ -1864,6 +1864,67 @@ export class Sound {
       breath.start(now + dur * .58);
       breath.stop(now + dur + 0.02);
       breath.onended = () => cleanup([osc, filt, env, breath, breathFilt, breathEnv]);
+    } else if (name === 'snag') {
+      // Snag: the line catching and ripping free — a bright, hard snap at
+      // the first yank, a taut low vibration dying off fast underneath,
+      // then a thin airy rip of the line tearing away. Distinct from 'fray'
+      // (a thin string sagging a fifth, no snap) and 'tether' (a deep
+      // elastic twang that tightens): this one starts with the catch and
+      // then lets go, so the whole gesture reads as the line giving.
+      const dur = 0.72;
+      // The snap — a fast, brief, high attack.
+      const snap = ctx.createOscillator();
+      snap.type = 'sawtooth';
+      snap.frequency.setValueAtTime(2200 * pitch, now);
+      snap.frequency.exponentialRampToValueAtTime(1100 * pitch, now + dur * .28);
+      const snapFilt = ctx.createBiquadFilter();
+      snapFilt.type = 'bandpass';
+      snapFilt.frequency.value = 1800;
+      snapFilt.Q.value = 2.4;
+      const snapEnv = ctx.createGain();
+      snapEnv.gain.setValueAtTime(0.0007, now);
+      snapEnv.gain.linearRampToValueAtTime(0.13 * vol, now + 0.012);
+      snapEnv.gain.exponentialRampToValueAtTime(0.0005, now + dur * .34);
+      snap.connect(snapFilt).connect(snapEnv);
+      connectOut(snapEnv);
+      snap.start(now);
+      snap.stop(now + dur * .36);
+      // The taut line — a low triangle vibrating and dying away, like a
+      // string going tight and then quiet.
+      const taut = ctx.createOscillator();
+      taut.type = 'triangle';
+      taut.frequency.setValueAtTime(108 * pitch, now + 0.02);
+      taut.frequency.exponentialRampToValueAtTime(72 * pitch, now + dur * .7);
+      const tautFilt = ctx.createBiquadFilter();
+      tautFilt.type = 'lowpass';
+      tautFilt.frequency.value = 520;
+      const tautEnv = ctx.createGain();
+      tautEnv.gain.setValueAtTime(0.0006, now);
+      tautEnv.gain.linearRampToValueAtTime(0.10 * vol, now + 0.05);
+      tautEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      taut.connect(tautFilt).connect(tautEnv);
+      connectOut(tautEnv);
+      taut.start(now + 0.02);
+      taut.stop(now + dur + 0.02);
+      // The rip — a thin bandpass flutter trailing off the line as it tears
+      // away, the snag letting go.
+      const rip = ctx.createOscillator();
+      rip.type = 'triangle';
+      rip.frequency.setValueAtTime(1568 * pitch, now + dur * .55);
+      rip.frequency.exponentialRampToValueAtTime(660 * pitch, now + dur * .95);
+      const ripFilt = ctx.createBiquadFilter();
+      ripFilt.type = 'bandpass';
+      ripFilt.frequency.value = 2400;
+      ripFilt.Q.value = 2.0;
+      const ripEnv = ctx.createGain();
+      ripEnv.gain.setValueAtTime(0.0006, now + dur * .52);
+      ripEnv.gain.linearRampToValueAtTime(0.024 * vol, now + dur * .72);
+      ripEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      rip.connect(ripFilt).connect(ripEnv);
+      connectOut(ripEnv);
+      rip.start(now + dur * .52);
+      rip.stop(now + dur + 0.02);
+      rip.onended = () => cleanup([snap, snapFilt, snapEnv, taut, tautFilt, tautEnv, rip, ripFilt, ripEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

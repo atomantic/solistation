@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -81,7 +81,7 @@ for (const [i, course] of COURSES.entries()) {
   // Fray narrows the judged window as the kite runs, so the charted-radius
   // closed form is wrong for it too. Swell moves the judged positions with a
   // traveling wave, so the idle miss list is not closed-form for it either.
-  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray', 'swell'].includes(course.twist)) {
+  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray', 'swell', 'snag'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -615,4 +615,54 @@ assert.equal(new Flight(0).wind.x, 0);
   ridden.elapsed = STALL.delay + .5;
   ridden.step(dt, 0, 0, false);
   assert.ok(Math.abs(ridden.ride - STALL.floor) < 1e-6, 'stall wires the clock into the ride');
+}
+
+// Snag: the line snags on a miss — the kite is shoved sideways away from
+// the gate it just ripped through, so the penalty is felt in the line as
+// well as on the clock. The geometry, the judged ring and the pace are
+// all untouched: the miss itself is the moving part.
+{
+  // The shove is bounded, and the vertical one never outweighs the lateral.
+  assert.ok(SNAG.kickX > 0 && SNAG.kickY > 0, 'snag shoves in both axes');
+  assert.ok(SNAG.kickY <= SNAG.kickX, 'the vertical shove is bounded below the lateral one');
+  assert.ok(SNAG.kickX <= 30 && SNAG.kickY <= 24, 'the shove stays bounded');
+  assert.ok(SNAG.decay >= 1 && SNAG.decay <= 12, 'the shove decays at a bounded rate');
+  // The idle flight starts with the line slack.
+  const idle = new Flight(byTwist('snag'));
+  assert.equal(idle.shoveX, 0, 'snag starts with the line slack');
+  assert.equal(idle.shoveY, 0, 'snag starts with the line slack');
+  // A miss shoves the kite away from the missed gate — toward the side it
+  // was on when it missed.
+  const r = new Flight(byTwist('snag'));
+  r.x = 14; r.y = 0;
+  let result;
+  while (!(result = r.step(dt, 0, 0, false))) {}
+  assert.equal(result, 'miss', 'a kite held off-centre misses the gate');
+  assert.equal(r.chain, 0, 'a miss vents the streak');
+  assert.ok(Math.abs(r.shoveX) > 1, 'a miss shoves the kite sideways');
+  assert.ok(Math.sign(r.shoveX) === Math.sign(r.x - r.gates[0].x), 'the shove points away from the missed gate');
+  // ...and the shove decays back to slack.
+  const before = Math.abs(r.shoveX);
+  for (let i = 0; i < 60; i++) r.step(dt, 0, 0, false);
+  assert.ok(Math.abs(r.shoveX) < before * .5, 'the shove decays back to slack');
+  // The shove carries the kite across the lane — the penalty is felt in
+  // the line, not just on the clock.
+  const shoved = new Flight(byTwist('snag'));
+  shoved.x = 14;
+  let res;
+  while (!(res = shoved.step(dt, 0, 0, false))) {}
+  assert.equal(res, 'miss');
+  const xBefore = shoved.x;
+  for (let i = 0; i < 30; i++) shoved.step(dt, 0, 0, false);
+  assert.ok(Math.abs(shoved.x - xBefore) > 0.5, 'the shove carries the kite across the lane');
+  // Centre stays centre: the ring, the pace, the ride and the wind are
+  // all untouched, so the closed-form elapsed/projected-time checks still
+  // hold for a snag course. Only the miss list is no longer closed-form —
+  // a shove moves the kite into further misses — so it is excluded above.
+  for (let i = 0; i < 240; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'snag keeps the charted ring');
+  assert.equal(idle.speed, idle.course.speed, 'snag keeps the cruise pace');
+  assert.equal(idle.ride, 1, 'snag keeps the cruise ride');
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
 }
