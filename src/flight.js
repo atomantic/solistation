@@ -68,6 +68,8 @@ export const TWISTS = {
     blurb: 'The line catches on every gate — a sharp ratchet of pace locked into place at each crossing, then slipping loose as the next gate comes up, so a gold run is a rhythm, not a sprint held on cruise.' },
   beat: { name: 'Beat', kit: 'beats', weight: .3,
     blurb: 'The wind gusts on a steady rhythm — the kite is shoved hard in one direction for a beat, then dies down and the field swings back, so a gold run is a rocking stride against the beat, not a straight line.' },
+  spring: { name: 'Spring', kit: 'springs', weight: .3,
+    blurb: 'The line is elastic — the kite is pulled toward the stick\'s aim and rings through it, overshooting and settling, so a gold run is a settling rhythm, not a straight chase.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -319,6 +321,18 @@ export const beatAt = (t, seed = 0) => {
   const k = phase < BEAT.hold ? 1 : 1 - (phase - BEAT.hold) / BEAT.release;
   return { x: dir * BEAT.amp * k, y: 0 };
 };
+
+// Spring: the line is elastic — the harness is a spring and the kite is the
+// mass. The kite is pulled toward the stick's aim and rings through it,
+// overshooting, settling and ringing again, so a flick is a ring, never a
+// step. Distinct from Glide (a lazy, overdamped roll that never overshoots),
+// Echo (the input arrives late), Tether (a pull toward dead centre, never
+// toward the aim) and every other response-rate twist: the pull is toward
+// the pilot's own aim and the kite is underdamped, so every stick input
+// overshoots the target the stick chases. The window is bounded by the
+// reach and the damping so the ring stays inside the ±26 / ±14 m envelope
+// and never outweighs the stick.
+export const SPRING = { reach: 20, yReach: 13.5, stiff: 34, damp: 4.9 };
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1379,6 +1393,22 @@ export const COURSES = [
     [9.5,0.2], [11.0,0.6], [9.0,0.1], [4.0,-0.5], [-1.0,-0.6], [-6.0,-0.2],
     [-9.5,0.1], [-6.0,0.3], [-2.0,0.1], [0,0],
   ] },
+  // Twang: a taut-tension course — broad lateral lobes on a nearly flat lane,
+  // never a sweep, a flick or a switch-back, so the kite's overshoot is the
+  // whole fight. Unlike the Rocker's steady rocking the lane neither rolls
+  // end over end nor flicks between sides — it merely lies low and broad,
+  // which is exactly the condition the spring makes hard: the kite rings
+  // through a static line, never through a moving one. The spring twist does
+  // the rest: the kite is pulled toward the aim and overshoots it, so the
+  // stick must lead the line rather than chase it.
+  // 21 gates (1 start + 19 envelope + 1 finish) at a 96 m spacing.
+  { name: 'Twang', twist: 'spring', speed: 72, radius: 9, spacing: 96, medals: targets(21.0, 26.0, 30.5), points: [
+    [0,0],
+    [6.0,0.2], [9.5,0.6], [8.5,0.1], [4.5,-0.3], [0.0,-0.4], [-5.0,-0.2],
+    [-9.0,0.2], [-8.5,0.6], [-4.5,0.8], [0.5,0.9], [5.5,0.7], [9.5,0.3],
+    [8.0,-0.3], [3.5,-0.6], [-1.5,-0.5], [-6.0,-0.1], [-8.0,0.1], [-3.5,0.4],
+    [1.0,0.2], [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1718,6 +1748,13 @@ export const COURSE_LOOK = [
   // Latch and Weight, distinct from the jade-lit Teal dawn and every slate,
   // teal and verdant look in the catalogue.
   { tint: 'hue-rotate(-118deg) saturate(1.35) brightness(1.02) contrast(1.12)', fog: 0x22303e, canyon: { rock: 0x222c3a, cap: 0x8fa3b3, dark: 0x0e141c, light: 0xdce8f2, crystal: 0x8ff2ff, water: 0x1a2431, streak: 0xeaf2fa } },
+  // A spring saffron: a vivid amber sky over a deep umber canyon with bright
+  // copper spire caps, brass lamplight and a bright amber glass thread — the
+  // harness and the ring made visible against a hot horizon — deliberately
+  // deeper and warmer than the pale brass of the Ballast run and the calm
+  // frost of the Beat, distinct from the embers of Kindle and every slate,
+  // teal and verdant look in the catalogue.
+  { tint: 'hue-rotate(30deg) saturate(1.5) brightness(.9) contrast(1.14)', fog: 0x241812, canyon: { rock: 0x261a12, cap: 0xd9944e, dark: 0x0f0a06, light: 0xffe2b0, crystal: 0xffc978, water: 0x1b120c, streak: 0xf2d6ae } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1903,8 +1940,21 @@ export class Flight {
     const inertia = this.twist === 'glide' ? GLIDE.damp
       : this.twist === 'weight' && this.boosting ? WEIGHT.heavy
       : 10;
-    this.vx = damp(this.vx, x * 29, inertia, dt);
-    this.vy = damp(this.vy, y * 22, inertia, dt);
+    if (this.twist === 'spring') {
+      // Spring: the line is elastic — the harness is a spring and the kite
+      // is the mass. The kite is pulled toward the stick's aim and rings
+      // through it, overshooting, settling and ringing again, so every
+      // stick input overshoots the target the stick chases. Distinct from
+      // Glide (a lazy overdamped roll that never overshoots), Echo (the
+      // input arrives late) and Tether (a pull toward dead centre, never
+      // toward the aim): the pull is toward the aim itself and the kite is
+      // underdamped, so a flick is a ring, never a step.
+      this.vx += (SPRING.stiff * (x * SPRING.reach - this.x) - SPRING.damp * this.vx) * dt;
+      this.vy += (SPRING.stiff * (y * SPRING.yReach - this.y) - SPRING.damp * this.vy) * dt;
+    } else {
+      this.vx = damp(this.vx, x * 29, inertia, dt);
+      this.vy = damp(this.vy, y * 22, inertia, dt);
+    }
     this.shoveX = damp(this.shoveX, 0, SNAG.decay, dt);
     this.shoveY = damp(this.shoveY, 0, SNAG.decay, dt);
     this.x = clamp(this.x + (this.vx + this.wind.x + this.shoveX) * dt, -26, 26);

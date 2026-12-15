@@ -849,6 +849,40 @@ const KITS = {
         r.range(-86, 86), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotY: r.range(-.2, .2) });
     }
   },
+  // Spring: slender masts carrying a tight coil wrapped around the spine —
+  // the harness's stretch made visible — over a dark floor of fine coiled
+  // dashes. Distinct from latches' crank arm with a clamped jaw (a jaws that
+  // hold), beats' crank arm with a plumb bob (a swinging pendulum) and
+  // frays' anchored weave (a ladder of knots): here the coil is the whole
+  // mast, never an arm and never a flag, and it does not stretch.
+  springs(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(2.0, 3.2);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The coil — a helix of short rotated segments wrapped around the
+        // spine, the harness made visible — never an arm, never a flag.
+        const coils = 6;
+        for (let k = 0; k < coils; k++) {
+          const y = top - w * .85 - k * (w * .68);
+          b.box(w * 1.3, .4, w * 1.3, k % 2 ? m.cap : m.light, x, y, z, { rotY: k % 2 ? .42 : -.42, ink: false });
+        }
+        // A bright hook at the tip — the harness' own anchor.
+        b.box(w * .9, .62, w * .5, m.crystal, x, top - w * .3, z, { ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 170; j++) {
+      b.box(r.range(2.2, 6.5), .28, r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-86, 86), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotY: r.range(-.2, .2) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

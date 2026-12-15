@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -963,4 +963,63 @@ assert.equal(new Flight(0).wind.x, 0);
     r2.step(dt, 0, 0, false);
     assert.ok(Math.abs(r2.wind.x) <= BEAT.amp + 1e-9);
   }
+}
+
+// Spring: the line is elastic — the kite is pulled toward the stick's aim
+// and rings through it, overshooting and settling, so a flick is a ring,
+// never a step. Distinct from Glide (a lazy, overdamped roll that never
+// overshoots), Echo (the input arrives late) and Tether (a pull toward
+// dead centre, never toward the aim): the pull is toward the aim itself
+// and the kite is underdamped, so every stick input overshoots the target
+// the stick chases.
+{
+  const spring = byTwist('spring');
+  // The constants stay bounded: the pull is inside the envelope the classic
+  // kite uses, and the kite is underdamped — a real ring, never a frozen line.
+  assert.ok(SPRING.reach > 0 && SPRING.reach <= 24, 'the pull is bounded by the aim envelope');
+  assert.ok(SPRING.yReach > 0 && SPRING.yReach <= 14, 'the vertical pull is bounded by the envelope');
+  assert.ok(SPRING.stiff > 0 && SPRING.damp > 0, 'the harness is stiff and damped');
+  const zeta = SPRING.damp / (2 * Math.sqrt(SPRING.stiff));
+  assert.ok(zeta > 0 && zeta < 1, 'the kite is underdamped — every input overshoots');
+  // The idle flight: no stick, no wind, no pace twist — the line is
+  // straight and the ring never starts.
+  const idle = new Flight(spring);
+  for (let i = 0; i < 60; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.x, 0, 'an idle flight holds the line');
+  assert.equal(idle.y, 0, 'the idle kite holds its height');
+  assert.equal(idle.wind.x, 0, 'the spring course keeps the idle kite in still air');
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.ride, 1, 'a free idle flight flies at cruise');
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'spring keeps the charted ring');
+  assert.equal(idle.speed, idle.course.speed, 'spring keeps the cruise speed');
+  // The kite is pulled toward the aim and overshoots it: a full stick is a
+  // reach, never a clipped step, so the kite is somewhere deep past the
+  // charted line inside one beat — then it rings back.
+  const r = new Flight(spring);
+  for (let i = 0; i < 120; i++) r.step(dt, 1, 0, false);
+  assert.ok(r.x > SPRING.reach - .5, 'the kite is pulled toward the aim past the charted line');
+  assert.ok(Math.abs(r.vx) > 1, 'the pull drives the kite into a ring, never a step');
+  // The ring overshoots its own target: after the stick is released the
+  // kite swings back past the resting line and settles at the centre.
+  const r2 = new Flight(spring);
+  let peak = 0;
+  for (let i = 0; i < 120; i++) {
+    r2.step(dt, 1, 0, false);
+    peak = Math.max(peak, r2.x);
+  }
+  for (let i = 0; i < 400; i++) r2.step(dt, 0, 0, false);
+  assert.ok(peak > SPRING.reach, 'the kite overshoots the aim it chases');
+  assert.ok(Math.abs(r2.x) < .5, 'the ring settles at the centre');
+  // The vertical axis rings the same way — the whole harness is elastic.
+  const r3 = new Flight(spring);
+  for (let i = 0; i < 120; i++) r3.step(dt, 0, 1, false);
+  assert.ok(r3.y > SPRING.yReach - .5, 'the vertical pull overshoots the aim too');
+  assert.ok(Math.abs(r3.vy) > 1, 'the vertical harness rings as well');
+  // The idle kite flies the cone straight: no stick, no wind — it never
+  // leaves the centre, so the miss list is exactly the charted closed form
+  // for the kite that never moves.
+  const r4 = new Flight(spring);
+  for (let i = 0; i < 6000 && !r4.finished; i++) r4.step(dt, 0, 0, false);
+  assert.ok(r4.finished, 'the idle flight finishes');
+  assert.deepEqual(r4.missed, r4.course.points.flatMap(([x, y], j) => Math.hypot(x, y) > r4.course.radius ? [j + 1] : []), 'the idle flight reads the charted miss list');
 }

@@ -2230,6 +2230,50 @@ export class Sound {
       body.start(now);
       body.stop(now + dur + 0.02);
       body.onended = () => cleanup([...nodes, body, bodyFilt, bodyEnv]);
+    } else if (name === 'spring') {
+      // Spring: the elastic harness — a short pitched pluck with a fast
+      // downward pitch slip and a bright shimmer — the spring releasing.
+      // Distinct from 'snag' (a tearing noise burst), 'latch' (a sharp
+      // click) and 'beat' (a hard lateral shove): this is a soft twang,
+      // never a tear, never a click, never a shove — a spring note riding
+      // the line, so the flick reads as the ring rather than as a bang.
+      const dur = 0.46;
+      const nodes = [];
+      // The pluck — a sine that drops as the spring lets go, the ring itself.
+      const body = ctx.createOscillator();
+      body.type = 'sine';
+      body.frequency.setValueAtTime(196 * pitch, now);
+      body.frequency.exponentialRampToValueAtTime(94 * pitch, now + dur * .72);
+      const bodyFilt = ctx.createBiquadFilter();
+      bodyFilt.type = 'lowpass';
+      bodyFilt.frequency.value = 720;
+      const bodyEnv = ctx.createGain();
+      bodyEnv.gain.setValueAtTime(0.0006, now);
+      bodyEnv.gain.linearRampToValueAtTime(0.13 * vol, now + 0.02);
+      bodyEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      body.connect(bodyFilt).connect(bodyEnv);
+      connectOut(bodyEnv);
+      body.start(now);
+      body.stop(now + dur + 0.02);
+      nodes.push(body, bodyFilt, bodyEnv);
+      // The shimmer — a bright overtone riding the ring down, the spring's
+      // own decay heard on the line rather than the pace.
+      const pad = ctx.createOscillator();
+      pad.type = 'triangle';
+      pad.frequency.setValueAtTime(470 * pitch, now);
+      const padFilt = ctx.createBiquadFilter();
+      padFilt.type = 'bandpass';
+      padFilt.frequency.value = 660;
+      padFilt.Q.value = 2.4;
+      const padEnv = ctx.createGain();
+      padEnv.gain.setValueAtTime(0.0006, now);
+      padEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.03);
+      padEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur * .55);
+      pad.connect(padFilt).connect(padEnv);
+      connectOut(padEnv);
+      pad.start(now);
+      pad.stop(now + dur * .58 + 0.02);
+      body.onended = () => cleanup([...nodes, pad, padFilt, padEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
