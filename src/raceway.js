@@ -721,6 +721,35 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.14, .14) });
     }
   },
+  // Dive: slender masts carrying a wide, steep dive wing at the tip — a
+  // shelf sloping down toward the finish — over a dark floor of fine
+  // streaks slanting the same way, the fall made visible. Distinct from
+  // funnels' down-flaring cones and from thermals' rising cores: this one
+  // leans and keeps falling, never a rising current or a cone throat.
+  dives(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(2.0, 3.4);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The dive wing — a wide shelf sloping steeply down off the spine.
+        b.box(w * 4.4, .6, .6, i % 2 ? m.cap : m.light, x, top + 2.2, z, { rotZ: .46, ink: false });
+        b.box(w * 4.4, .6, .6, i % 2 ? m.cap : m.light, x, top - .4, z, { rotZ: -.46, ink: false });
+        // A small nadir fin at the tip, the kite's own dive line.
+        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 3.6, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(.28, .55) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(3, 14), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(.18, .5) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

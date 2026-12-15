@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -776,4 +776,46 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(pMiss, 'miss', 'a kite held clear of the ring misses the gate');
   assert.equal(p.spark, 0, 'a miss vents the flare');
   assert.equal(p.ride, 1, 'a vented flare returns the kite to cruise');
+}
+
+// Dive: the pace the kite flies rides its own descent — diving accelerates
+// the kite, climbing drags it, level is cruise. The ring, the gates, the
+// wind and the starting pace are untouched: only the pace, driven by the
+// kite's own motion, changes.
+{
+  const dive = byTwist('dive');
+  // The constants stay bounded: a dive that lifts the pace without
+  // ever leaving readable range, and a climb that drags the kite inside
+  // its own envelope.
+  assert.ok(DIVE.gain > 0 && DIVE.gain <= .5, 'a dive lifts the pace inside a readable window');
+  assert.ok(DIVE.span > 0 && DIVE.span <= 30, 'the dive rides a bounded span of vertical speed');
+  // The ride reads the kite's own motion: level is cruise, a full dive
+  // is the hot ceiling and a full climb is the low floor.
+  assert.equal(diveAt(0), 1, 'a level kite flies at cruise');
+  assert.ok(Math.abs(diveAt(-DIVE.span) - (1 + DIVE.gain)) < 1e-9, 'a full dive lifts the pace by the dive gain');
+  assert.ok(Math.abs(diveAt(DIVE.span) - (1 - DIVE.gain)) < 1e-9, 'a full climb drags the pace by the dive gain');
+  for (let vy = -30; vy <= 30; vy += 5) {
+    const v = diveAt(vy);
+    assert.ok(v >= 1 - DIVE.gain - 1e-9 && v <= 1 + DIVE.gain + 1e-9, 'the dive stays bounded inside its own window');
+  }
+  // The idle flight: a level kite in still air reads exactly like a
+  // classic one — the ring, the pace and the wind are all untouched.
+  const idle = new Flight(dive);
+  for (let i = 0; i < 60; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.ride, 1, 'a level idle flight flies at cruise');
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'dive keeps the charted ring');
+  // A kite pushed down drops into the dive — the pace climbs past cruise
+  // as the kite descends.
+  const r = new Flight(dive);
+  for (let i = 0; i < 90; i++) r.step(dt, 0, -1, false);
+  assert.ok(r.vy < 0, 'a kite pushed down descends');
+  assert.ok(r.ride > 1, 'a descending kite flies hotter than cruise');
+  assert.ok(r.ride <= 1 + DIVE.gain + 1e-9, 'a full-dive pace stays inside its window');
+  // A kite pushed up climbs — the pace drags under cruise.
+  const up = new Flight(dive);
+  for (let i = 0; i < 90; i++) up.step(dt, 0, 1, false);
+  assert.ok(up.vy > 0, 'a kite pushed up climbs');
+  assert.ok(up.ride < 1, 'a climbing kite flies under cruise');
 }

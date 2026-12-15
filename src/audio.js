@@ -2039,6 +2039,50 @@ export class Sound {
       bloom.start(now);
       bloom.stop(now + dur + 0.02);
       bloom.onended = () => cleanup([...nodes, bloom, bloomFilt, bloomEnv]);
+    } else if (name === 'dive') {
+      // Dive: the kite leaving the cruise — a long, low sweep down through the
+      // air, like a wing dropping into a fall, with a faint thin line-whistle
+      // galloping along the trail behind it. Distinct from 'sink' (a single
+      // sag that never falls far and never whistles) and 'thermal' (a warm
+      // rise, never a fall): this one falls, and keeps falling — the kite
+      // dropping out of the cruise and the pace settling into the drop.
+      const dur = 0.78;
+      // The fall — a sawtooth sweeping down fast, low-passed, like the kite
+      // dropping off the cruise line.
+      const fall = ctx.createOscillator();
+      fall.type = 'sawtooth';
+      fall.frequency.setValueAtTime(430 * pitch, now);
+      fall.frequency.exponentialRampToValueAtTime(96 * pitch, now + dur * .78);
+      const fallFilt = ctx.createBiquadFilter();
+      fallFilt.type = 'lowpass';
+      fallFilt.frequency.value = 1150;
+      const fallEnv = ctx.createGain();
+      fallEnv.gain.setValueAtTime(0.0006, now);
+      fallEnv.gain.linearRampToValueAtTime(0.09 * vol, now + dur * .3);
+      fallEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      fall.connect(fallFilt).connect(fallEnv);
+      connectOut(fallEnv);
+      fall.start(now);
+      fall.stop(now + dur + 0.02);
+      // The whistle — a thin bandpassed triangle galloping behind the fall,
+      // like the line chirping in the dive.
+      const whistle = ctx.createOscillator();
+      whistle.type = 'triangle';
+      whistle.frequency.setValueAtTime(2380 * pitch, now);
+      whistle.frequency.exponentialRampToValueAtTime(1270 * pitch, now + dur * .85);
+      const whistleFilt = ctx.createBiquadFilter();
+      whistleFilt.type = 'bandpass';
+      whistleFilt.frequency.value = 3300;
+      whistleFilt.Q.value = 3.0;
+      const whistleEnv = ctx.createGain();
+      whistleEnv.gain.setValueAtTime(0.0006, now);
+      whistleEnv.gain.linearRampToValueAtTime(0.034 * vol, now + dur * .22);
+      whistleEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      whistle.connect(whistleFilt).connect(whistleEnv);
+      connectOut(whistleEnv);
+      whistle.start(now);
+      whistle.stop(now + dur + 0.02);
+      whistle.onended = () => cleanup([fall, fallFilt, fallEnv, whistle, whistleFilt, whistleEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
