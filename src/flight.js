@@ -74,6 +74,8 @@ export const TWISTS = {
     blurb: 'The line is a siphon — a missed gate rips boost charge from the kite through the harness, so the tank is the economy: a gold run is a clean line, not a button held the whole way.' },
   bloom: { name: 'Bloom', kit: 'blooms', weight: .3,
     blurb: 'The window opens with the streak — every perfect pass widens the ring for the next gate, a miss vents it back to the charted line — so a gold run is a streak of open rings, not a sprint held at the charted line.' },
+  ledger: { name: 'Ledger', kit: 'ledgers', weight: .3,
+    blurb: 'The clock is the streak — every perfect pass banks seconds on the time sheet, a miss keeps the usual three seconds — so a gold run is a chain of credits, not a sprint held at the charted line.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -364,6 +366,18 @@ export const SIPHON = { drain: .30 };
 // envelope and never outweighs the stick.
 export const BLOOM = { gain: .08, cap: 7 };
 export const bloomRadius = (course, bloom) => course.radius * (1 + BLOOM.gain * Math.max(0, Math.min(bloom, BLOOM.cap)));
+
+// Ledger: the clock is the streak. Every perfect pass banks seconds on the
+// time sheet — the clock every other twist reads only as the thing it is
+// raced against is here the very resource the streak builds. A miss keeps
+// the usual three-second penalty and returns nothing. Distinct from Heat
+// (the pace rides the streak), Spark (one-shot flame), Bloom (the window
+// rides the streak) and Siphon (the tank is the economy): here the clock
+// itself is the streak, so a gold run is a chain of credits, not a sprint
+// held at a fixed pace. The gain is bounded and the clock cannot run below
+// zero, so a run of perfects is a visibly descending clock rather than a
+// negative one.
+export const LEDGER = { gain: .30 };
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1480,6 +1494,25 @@ export const COURSES = [
     [-0.3,-0.1],
     [0,0],
   ] },
+  // Dividend: a full-width arch — the lane sweeps a smooth full-envelope
+  // oscillation while it rises through a gentle crest and descends back to
+  // the centre finish — so the stick traces one arched slalom rather than
+  // a spiral, ridge, lattice or snap-zigzag. Unlike Apex's crest-shaped
+  // zigzag, the sweep never snaps: the stick glides through one smooth
+  // crest, never a per-gate step; unlike Echo Chamber's flat double-back bow
+  // and Ballast's level lobe, the lane climbs — the crest is the course —
+  // and unlike Crest's flat side-to-side slalom the lane never holds a flat
+  // profile. The ledger does the rest: the clock is the resource, so every
+  // gate is a stitch the pilot makes to bank seconds on the time sheet.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Dividend', twist: 'ledger', speed: 74, radius: 8, spacing: 94, medals: targets(13.0, 18.5, 22.5), points: [
+    [0,0],
+    [3.68,0.97], [7.04,1.92], [9.77,2.82], [11.64,3.66], [12.47,4.42], [12.19,5.08],
+    [10.83,5.63], [8.5,6.05], [5.42,6.34], [1.86,6.48], [-1.86,6.48], [-5.42,6.34],
+    [-8.5,6.05], [-10.83,5.63], [-12.19,5.08], [-12.47,4.42], [-11.64,3.66],
+    [-9.77,2.82], [-7.04,1.92], [-3.68,0.97],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1838,6 +1871,13 @@ export const COURSE_LOOK = [
   // muted, jade or verdant, distinct from every slate, ember, teal and
   // neutral look in the catalogue.
   { tint: 'hue-rotate(50deg) saturate(1.38) brightness(1.05) contrast(1.08)', fog: 0x3d2a16, canyon: { rock: 0x2a2a1c, cap: 0xd9a84a, dark: 0x141008, light: 0xf2e2b0, crystal: 0xc8e8d0, water: 0x1c2212, streak: 0xe8d8a0 } },
+  // A ledger teal: a cool moonlit-mint dusk over a dark glass canyon with
+  // pale arclight spire caps, silver-mint lamplight and pale mint glass — the
+  // banked seconds made visible against a calm horizon — deliberately cool
+  // and still rather than warm, saturated or amber, distinct from every
+  // saffron and jade look in the catalogue and from every slate, ember and
+  // verdant look.
+  { tint: 'hue-rotate(168deg) saturate(.78) brightness(.82) contrast(1.08)', fog: 0x16222c, canyon: { rock: 0x1c2628, cap: 0x7fb8a8, dark: 0x0c1014, light: 0xd8eae0, crystal: 0xaaf2dc, water: 0x121a1e, streak: 0xe0f0e6 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1884,6 +1924,7 @@ export class Flight {
     this.latch = 0;
     this.siphoned = 0;
     this.bloom = 0;
+    this.rebated = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
@@ -1922,14 +1963,14 @@ export class Flight {
   }
 
   get finished() { return this.next === this.gates.length; }
-  get time() { return this.elapsed + this.penalty; }
+  get time() { return Math.max(0, this.elapsed + this.penalty - this.rebated); }
 
   // Extrapolate average flying speed after the first gate. A penalty
   // already incurred counts once, regardless of where it happened.
   get projectedTime() {
     if (!this.next) return null;
     if (this.finished) return this.time;
-    return this.elapsed * this.gates.at(-1).d / this.d + this.penalty;
+    return Math.max(0, this.elapsed * this.gates.at(-1).d / this.d + this.penalty - this.rebated);
   }
 
   step(dt, x, y, boost) {
@@ -2110,6 +2151,13 @@ export class Flight {
     // it to a full flame, a clear pass leaves the flare burning down, and a
     // miss vents it outright (above). The flare never outlives the next gate.
     if (this.twist === 'spark' && perfect) this.spark = 1;
+    // For the ledger twist the streak is the treasury: a perfect pass banks
+    // seconds on the time sheet — the clock every other twist merely races
+    // against is here the very resource the streak builds. A clear pass
+    // holds the bank, and a miss returns nothing (the +3 s penalty stays
+    // on the clock). The bank never outlives the flight, so a perfect run
+    // reads as a visibly descending clock, never a negative one.
+    if (this.twist === 'ledger' && perfect) this.rebated += LEDGER.gain;
     const refuel = this.twist === 'fumes' ? (perfect ? .34 : 0) : perfect ? .55 : .22;
     this.charge = Math.min(1, this.charge + refuel);
     return perfect ? 'perfect' : 'clear';

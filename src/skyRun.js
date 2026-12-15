@@ -506,6 +506,7 @@ export class SkyRun {
     $('spring').hidden = this.run.twist !== 'spring';
     $('siphon').hidden = this.run.twist !== 'siphon';
     $('bloom').hidden = this.run.twist !== 'bloom';
+    $('ledger').hidden = this.run.twist !== 'ledger';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -532,6 +533,7 @@ export class SkyRun {
     if (this.run.twist === 'spring') this.sound.play('spring');
     if (this.run.twist === 'siphon') this.sound.play('siphon');
     if (this.run.twist === 'bloom') this.sound.play('bloom');
+    if (this.run.twist === 'ledger') this.sound.play('ledger');
   }
 
   updatePace() {
@@ -625,10 +627,14 @@ export class SkyRun {
       // the gauge even with the pace hidden behind the clock.
       const spring = r.twist === 'spring';
       const bloom = r.twist === 'bloom';
-      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : r.twist === 'siphon' ? 'SIPHON  +3s' : bloom ? 'BLOOM  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : bloom ? (result === 'perfect' ? 'BLOOM' : 'CLEAR') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
+      // Ledger: the bank lands on the clock with the perfect itself — a
+      // LEDGER cue lands with the perfect, the bank is the flare, so the
+      // streak reads on the gauge even with the pace hidden behind the clock.
+      const ledger = r.twist === 'ledger';
+      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : r.twist === 'siphon' ? 'SIPHON  +3s' : bloom ? 'BLOOM  +3s' : ledger ? 'LEDGER  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : bloom ? (result === 'perfect' ? 'BLOOM' : 'CLEAR') : ledger ? (result === 'perfect' ? 'LEDGER' : 'CLEAR') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : r.twist === 'siphon' ? 'siphon' : bloom ? 'bloom' : 'alert') : spring && result === 'perfect' ? 'spring' : bloom && result === 'perfect' ? 'bloom' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
+      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : r.twist === 'siphon' ? 'siphon' : bloom ? 'bloom' : ledger ? 'ledger' : 'alert') : spring && result === 'perfect' ? 'spring' : bloom && result === 'perfect' ? 'bloom' : ledger && result === 'perfect' ? 'ledger' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -789,6 +795,12 @@ export class SkyRun {
       $('bloom').querySelector('b').textContent = (window >= 0 ? '+' : '') + window + '%';
       $('bloom').querySelector('i').style.transform = 'scale(' + (1 + Math.min(r.bloom, BLOOM.cap) * .09) + ')';
     }
+    if (r.twist === 'ledger') {
+      // The ledger — the seconds banked this flight, so the streak reads on
+      // the gauge even with the pace hidden behind the clock.
+      $('ledger').querySelector('b').textContent = '+' + r.rebated.toFixed(2) + 's';
+      $('ledger').querySelector('i').style.transform = 'translateY(' + (Math.min(26, r.rebated * 8)) + 'px)';
+    }
   }
 
   render(dt) {
@@ -830,7 +842,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' || kit === 'siphons' || kit === 'blooms' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' || kit === 'siphons' || kit === 'blooms' || kit === 'ledgers' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1317,6 +1329,47 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.6, len));
       fill(pal.streak, () => { ctx.arc(x + .8, y + len + 2.2, 1.15, 0, tau); });
     }
+  } else if (kit === 'ledgers') {
+    // A time ledger — a rimmed gauge dial hugging the spine with a fine hand
+    // sweeping inside the rim, the bank itself made visible. Distinct from the
+    // siphons' wide reservoir dish (a dish, never a dial), the blooms' open
+    // petal ring (a ring, never a dial) and the beats' crank arm with a plumb
+    // bob (a bob, never a dial): the dial carries a hand and a tick, never a
+    // dish, a ring or a bob, and the reading face is the point.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // The rimmed dial — a shallow ring hugging the spine, the face the
+      // pilot reads the credit against.
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, top - 2.2, s * .42, 0, tau);
+      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = hex(i % 2 ? pal.crystal : pal.cap);
+      ctx.stroke();
+      ctx.restore();
+      // A fine sweep hand inside the rim — the streak reading on the dial.
+      ctx.save();
+      ctx.beginPath();
+      const ang = r.range(-2.4, 2.4);
+      ctx.moveTo(x, top - 2.2);
+      ctx.lineTo(x + Math.cos(ang) * s * .36, top - 2.2 + Math.sin(ang) * s * .36);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = hex(pal.light);
+      ctx.stroke();
+      ctx.restore();
+      // A bright heart at the centre — the dial's own core.
+      fill(pal.crystal, () => ctx.arc(x, top - 2.2, 1.7, 0, tau));
+      // A tick at the top of the dial — the credit itself.
+      fill(pal.cap, () => ctx.rect(x - 1.0, top - 2.2 - s * .42 - 1.4, 2.0, 1.4));
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      const len = r.range(3, 8);
+      // A fine tick mark — a short radial dash with a small bright dot at the tip.
+      fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.6, len));
+      fill(pal.streak, () => { ctx.arc(x + .8, y + len + 2.2, 1.15, 0, tau); });
+    }
   } else if (kit === 'springs') {
     // A tight coil wrapped around each mast — a helix of thick bands —
     // the harness's stretch made visible. Distinct from the latches' crank
@@ -1756,6 +1809,23 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(px, py + 3.6, 1.5, 0, tau);
+      ctx.stroke();
+    }
+  } else if (twist === 'ledger') {
+    // The hand — a fine clock hand sweeping off every gate, the bank itself
+    // drawn in the lane. Never a zigzag, a notch or a tick — a hand, never a
+    // sweeping arc, never a metronome tooth.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.4;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      const ang = i * 1.9;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + Math.cos(ang) * 4.6, py + Math.sin(ang) * 4.6);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, 1.7, 0, tau);
       ctx.stroke();
     }
   } else if (twist === 'bloom') {

@@ -964,6 +964,48 @@ const KITS = {
         r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
     }
   },
+  // Ledger: slender masts carrying a rimmed gauge dial hugging the spine —
+  // the bank of seconds itself made visible — with a fine hand sweeping
+  // inside the rim, over a dark floor of fine tick marks. Distinct from
+  // siphons' wide reservoir dish (a dish, never a dial), blooms' ring of
+  // petals (a ring, never a dial) and beats' crank arm with a plumb bob
+  // (a bob, never a dial): the dial carries a hand and a tick, never a dish,
+  // a ring or a bob, and the reading face is the point.
+  ledgers(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(2.0, 3.2);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The rimmed dial — a shallow disc hugging the spine, the face the
+        // pilot reads the credit against.
+        b.cyl(w * 1.5, w * 1.3, .72, 12, i % 2 ? m.cap : m.light, x, top - .4, z, { ink: false });
+        b.cyl(w * 1.58, w * 1.38, .72, 12, m.crystal, x, top - 1.0, z, { ink: false });
+        // A fine hand sweeping inside the rim — the streak reading on the dial.
+        const ang = r.range(-2.4, 2.4);
+        const hx = Math.cos(ang), hz = Math.sin(ang);
+        b.box(.42, .5, w * 1.15, m.light, x + hx * w * .42, top - .55, z + hz * w * .42, { rotY: Math.atan2(hx, hz), ink: false });
+        // A bright heart at the centre — the dial's own core.
+        b.box(w * .62, .6, w * .44, m.crystal, x, top - .75, z, { ink: false });
+        // A tick at the bottom of the dial — the credit itself.
+        b.box(.9, .45, .55, m.cap, x, top - 1.6, z, { ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 170; j++) {
+      // A fine tick mark — a thin blade with a small bright dot at the tip.
+      const y = -50 + r.range(.2, 1.5);
+      b.box(r.range(.45, .95), r.range(2.5, 6.5), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-86, 86), y + r.range(1, 3.2), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
+      b.box(.46, .46, .26, j % 4 ? m.crystal : m.streak,
+        r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

@@ -2363,6 +2363,47 @@ export class Sound {
       pad.start(now);
       pad.stop(now + dur + 0.02);
       body.onended = () => cleanup([...nodes, pad, padFilt, padEnv]);
+    } else if (name === 'ledger') {
+      // Ledger: the clock is the streak — a soft register stamp, the banked
+      // seconds taking the credit. Distinct from 'spark' (a flare burst),
+      // 'bloom' (a slow opening breath) and 'heat' (a warm sawtooth line):
+      // this is a sharp, short tick — the register taking the credit — never
+      // a burst, never a breath, never a ladder.
+      const dur = 0.34;
+      const nodes = [];
+      // The stamp — a short rising square chirp, the register taking the hit.
+      const tick = ctx.createOscillator();
+      tick.type = 'square';
+      tick.frequency.setValueAtTime(880 * pitch, now);
+      tick.frequency.exponentialRampToValueAtTime(1320 * pitch, now + dur * .4);
+      const tickFilt = ctx.createBiquadFilter();
+      tickFilt.type = 'bandpass';
+      tickFilt.frequency.value = 1180;
+      tickFilt.Q.value = 2.2;
+      const tickEnv = ctx.createGain();
+      tickEnv.gain.setValueAtTime(0.0006, now);
+      tickEnv.gain.linearRampToValueAtTime(0.075 * vol, now + 0.012);
+      tickEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur * .72);
+      tick.connect(tickFilt).connect(tickEnv);
+      connectOut(tickEnv);
+      tick.start(now);
+      tick.stop(now + dur + 0.02);
+      nodes.push(tick, tickFilt, tickEnv);
+      // The tape — a quiet low sine riding up under the stamp, the credit
+      // settling in the time sheet.
+      const tape = ctx.createOscillator();
+      tape.type = 'sine';
+      tape.frequency.setValueAtTime(220 * pitch, now);
+      tape.frequency.exponentialRampToValueAtTime(440 * pitch, now + dur * .8);
+      const tapeEnv = ctx.createGain();
+      tapeEnv.gain.setValueAtTime(0.0006, now);
+      tapeEnv.gain.linearRampToValueAtTime(0.05 * vol, now + dur * .4);
+      tapeEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      tape.connect(tapeEnv);
+      connectOut(tapeEnv);
+      tape.start(now);
+      tape.stop(now + dur + 0.02);
+      tick.onended = () => cleanup([...nodes, tape, tapeEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
