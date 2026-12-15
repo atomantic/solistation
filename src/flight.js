@@ -66,6 +66,8 @@ export const TWISTS = {
     blurb: 'The kite digs into the wind while boosting — the boost that buys the pace costs the stick — so a gold run is a budget of when to burn it, not a button held the whole way.' },
   latch: { name: 'Latch', kit: 'latches', weight: .3,
     blurb: 'The line catches on every gate — a sharp ratchet of pace locked into place at each crossing, then slipping loose as the next gate comes up, so a gold run is a rhythm, not a sprint held on cruise.' },
+  beat: { name: 'Beat', kit: 'beats', weight: .3,
+    blurb: 'The wind gusts on a steady rhythm — the kite is shoved hard in one direction for a beat, then dies down and the field swings back, so a gold run is a rocking stride against the beat, not a straight line.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -296,6 +298,26 @@ export const latchAt = remaining => {
   if (remaining <= 0) return 1;
   if (remaining > LATCH.recover) return LATCH.floor;
   return LATCH.floor + (1 - LATCH.floor) * (1 - remaining / LATCH.recover);
+};
+
+// Beat: the wind gusts on a steady rhythm — the kite is shoved hard in one
+// direction for a hold, the gust releases over a short tail, and the field
+// swings back to the other side on the next beat. Distinct from Gale (the
+// wind varies downrange in smooth sinusoids the pilot can learn per spot)
+// and from Static (a blur of short-period both-axis buzz that never
+// settles): here the push is a hard, square-edged rhythm in the lateral axis
+// alone, alternating sides every period, so the pilot rides the gusts the
+// way a metronome swings — never a steady lean, never a buzz. The window is
+// bounded by the amp so the shove never outheads the stick.
+export const BEAT = { amp: 7.5, period: 2.4, hold: 1.05, release: .5 };
+export const beatAt = (t, seed = 0) => {
+  const shifted = t + seed * .31;
+  const cycle = Math.floor(shifted / BEAT.period);
+  const phase = shifted % BEAT.period;
+  const dir = cycle % 2 ? -1 : 1;
+  if (phase >= BEAT.hold + BEAT.release) return { x: 0, y: 0 };
+  const k = phase < BEAT.hold ? 1 : 1 - (phase - BEAT.hold) / BEAT.release;
+  return { x: dir * BEAT.amp * k, y: 0 };
 };
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
@@ -1341,6 +1363,22 @@ export const COURSES = [
     [-8.8,1.4], [5.6,0.8], [-5.6,1.2], [9.0,0.7], [-8.4,1.5], [5.6,1.0],
     [-6.2,0.5], [0,0],
   ] },
+  // Rocker: a running rocking — broad side-to-side lobes rolling the lane
+  // across the centre on a steady rhythm, never a sweep, a flick or a
+  // switch-back, so the stick traces a waving line the whole way downrange
+  // rather than holding one side. Unlike Crest's single broad flat sweep
+  // the lane rolls end over end, and unlike the latch's steady stair-step
+  // the stick is never a lattice — a wave, not a metronome of flicks. The
+  // beat twist does the rest: the wind shoves hard on a steady clock, so
+  // the rhythm the course sets is the rhythm the kite must hold.
+  // 23 gates (1 start + 21 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Rocker', twist: 'beat', speed: 74, radius: 8, spacing: 94, medals: targets(21.5, 28.5, 33.5), points: [
+    [0,0],
+    [6.5,0.3], [10.5,0.7], [11.0,0.3], [7.0,-0.1], [1.5,-0.4], [-4.0,-0.2],
+    [-9.0,0.4], [-11.0,0.8], [-10.0,0.3], [-5.0,-0.3], [-0.5,-0.7], [4.5,-0.3],
+    [9.5,0.2], [11.0,0.6], [9.0,0.1], [4.0,-0.5], [-1.0,-0.6], [-6.0,-0.2],
+    [-9.5,0.1], [-6.0,0.3], [-2.0,0.1], [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1673,6 +1711,13 @@ export const COURSE_LOOK = [
   // embers of Kindle, the flare dusk of Spark and every slate, teal and
   // verdant look in the catalogue.
   { tint: 'hue-rotate(18deg) saturate(1.3) brightness(.84) contrast(1.18)', fog: 0x211812, canyon: { rock: 0x1f1913, cap: 0xd77a3a, dark: 0x0d0906, light: 0xffe2bd, crystal: 0xffb34d, water: 0x17100a, streak: 0xf2d8b0 } },
+  // A frosted teal dawn: a vivid cold-azure sky over a near-black slate
+  // canyon with silver-blue spire caps, ice-white lamplight and a bright
+  // ice-blue glass thread — the wind rhythm made visible against a cold
+  // horizon — deliberately more saturated and cooler than the calm dusks of
+  // Latch and Weight, distinct from the jade-lit Teal dawn and every slate,
+  // teal and verdant look in the catalogue.
+  { tint: 'hue-rotate(-118deg) saturate(1.35) brightness(1.02) contrast(1.12)', fog: 0x22303e, canyon: { rock: 0x222c3a, cap: 0x8fa3b3, dark: 0x0e141c, light: 0xdce8f2, crystal: 0x8ff2ff, water: 0x1a2431, streak: 0xeaf2fa } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1846,6 +1891,10 @@ export class Flight {
     else if (this.twist === 'downdraft') this.wind = downdraftAt(this.elapsed, this.seed);
     else if (this.twist === 'static') this.wind = staticAt(this.elapsed, this.seed);
     else if (this.twist === 'tether') this.wind = tetherAt(this.x, this.y);
+    // Beat: the wind gusts hard on a steady clock, alternating sides — the
+    // kite is shoved laterally, never vertically, so the stick fights the
+    // push rather than the geometry.
+    else if (this.twist === 'beat') this.wind = beatAt(this.elapsed, this.seed);
     // A glide course's response rate is a third of the classic rate, so the
     // stick never bites and the kite outlives the input that began its drift.
     // A weight course is crisp when unboosted — the boost digs the kite into

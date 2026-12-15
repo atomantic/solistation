@@ -502,6 +502,7 @@ export class SkyRun {
     $('dive').hidden = this.run.twist !== 'dive';
     $('weight').hidden = this.run.twist !== 'weight';
     $('latch').hidden = this.run.twist !== 'latch';
+    $('beat').hidden = this.run.twist !== 'beat';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -524,6 +525,7 @@ export class SkyRun {
     if (this.run.twist === 'dive') this.sound.play('dive');
     if (this.run.twist === 'weight') this.sound.play('weight');
     if (this.run.twist === 'latch') this.sound.play('latch');
+    if (this.run.twist === 'beat') this.sound.play('beat');
   }
 
   updatePace() {
@@ -562,6 +564,11 @@ export class SkyRun {
     // on the gauge even with the pace hidden behind the clock.
     const knot = r.twist === 'knot';
     let lastKnot = knot ? r.knot > 0 : false;
+    // Beat: the wind swings hard on a steady clock — a GUST cue lands with
+    // the flip to a new side, so the rhythm reads on the gauge even with
+    // the pace hidden behind the clock.
+    const beat = r.twist === 'beat';
+    let lastBeat = beat ? Math.sign(r.wind.x) : 0;
     while (this.remainder >= 1 / 120 && !r.finished) {
       this.remainder -= 1 / 120;
       const result = r.step(1 / 120, x, y, boost);
@@ -589,6 +596,15 @@ export class SkyRun {
             this.feedback = .52;
             this.sound.play('knot');
           }
+        }
+      }
+      if (beat) {
+        const push = Math.sign(r.wind.x);
+        if (push !== 0 && push !== lastBeat) {
+          $('cue').textContent = 'GUST';
+          this.feedback = .52;
+          this.sound.play('beat');
+          lastBeat = push;
         }
       }
       if (!result) continue;
@@ -734,6 +750,13 @@ export class SkyRun {
       $('latch').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
       $('latch').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
     }
+    if (r.twist === 'beat') {
+      // The gust — the current lateral push, its size and side, so the
+      // rhythm the wind sets is readable even with the pace hidden.
+      const push = r.wind.x;
+      $('beat').querySelector('b').textContent = Math.abs(push).toFixed(1) + ' m/s';
+      $('beat').querySelector('i').style.transform = 'rotate(' + (push >= 0 ? 0 : Math.PI) + 'rad)';
+    }
   }
 
   render(dt) {
@@ -775,7 +798,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1170,6 +1193,43 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x, y, 1.4, r.range(3, 11)); });
     }
+  } else if (kit === 'beats') {
+    // A metronome pendulum — a short arm off the spine carrying a plumb bob
+    // swinging beneath it, the wind rhythm made visible. Distinct from the
+    // latches' crank arm with a clamped jaw and the stalls' drooping sock:
+    // here the arm carries a plumb, never a jaw and never a flag.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 18);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // A short crank arm sweeping off the spine toward the lane.
+      const dir = x < w * .5 ? 1 : -1;
+      const armY = top + 1.1, tipX = x + dir * 5.6;
+      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.7));
+      // The plumb line dropping from the arm's tip.
+      fill(pal.light, () => ctx.rect(tipX - 0.8, armY + 1.7, 1.6, s * .52));
+      // The pendulum bob — a heavy teardrop at the end of the line, the
+      // rhythm hanging in the wind. Distinct from the latches' clamped jaws
+      // and the snags' thin ring: a plumb, never a jaw.
+      const bobY = armY + 1.7 + s * .52;
+      fill(i % 2 ? pal.crystal : pal.light, () => {
+        ctx.moveTo(tipX - 2.6, bobY);
+        ctx.lineTo(tipX + 2.6, bobY);
+        ctx.lineTo(tipX + 1.2, bobY + 4.4);
+        ctx.lineTo(tipX - 1.2, bobY + 4.4);
+        ctx.closePath();
+      });
+      ctx.beginPath();
+      ctx.arc(tipX, bobY + 5.2, 1.9, 0, tau);
+      ctx.fillStyle = hex(pal.cap);
+      ctx.fill();
+      // A small mooring cap on the spine — the plumb's own anchor.
+      fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
+    }
+    for (let i = 0; i < 24; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      // Hard, level ticks — the rhythm itself, never a notch, a dash or a flag.
+      fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x, y, r.range(5, 14), 1.5); });
+    }
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -1535,6 +1595,20 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.beginPath();
       ctx.moveTo(px - nx * 3.4, py - ny * 3.4);
       ctx.lineTo(px + nx * 3.4, py + ny * 3.4);
+      ctx.stroke();
+    }
+  } else if (twist === 'beat') {
+    // The beat — a hard rhythm strip riding the guide line: a short
+    // level tick at every gate, alternating side like a metronome keeping
+    // time, never a notch or a tooth. The gust is the rhythm, not a sweep.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.4;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      const side = i % 2 ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(px - side * 4.6, py - side * 1.9);
+      ctx.lineTo(px + side * 4.6, py - side * 1.9);
       ctx.stroke();
     }
   } else if (twist === 'surge') {

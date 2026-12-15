@@ -815,6 +815,40 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.03, .03) });
     }
   },
+  // Beat: slender masts carrying a short crank arm with a plumb bob
+  // swinging beneath the tip — a swinging metronome, the wind rhythm
+  // made visible — over a dark floor of hard level ticks. Distinct from
+  // latches' crank arm with a clamped jaw (a jaws that hold, never a
+  // bob), stalls' drooping sock (a flag, not a pendulum) and knots' fat
+  // braid (a knot, never a plumb): here the arm carries a pendulum, and it
+  // does not move.
+  beats(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(2.0, 3.2);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The crank arm — a short sweep off the spine toward the lane.
+        b.box(w * 2.6, .62, .62, i % 2 ? m.cap : m.light, x + side * -w * .9, top + 2.4, z, { rotY: r.range(-.2, .2), ink: false });
+        // The plumb line and bob — a hanging pendulum at the arm's tip.
+        const tipX = x + side * -w * 2.1;
+        b.box(.32, r.range(4, 9), .32, i % 2 ? m.light : m.streak, tipX, top + 1.4, z, { ink: false });
+        b.box(1.25, .95, .95, i % 2 ? m.crystal : m.cap, tipX, top + .05, z, { rotZ: side * .5, ink: false });
+        // A small mooring cap on the spine — the pendulum's own anchor.
+        b.box(w * .85, .55, w * .5, m.cap, x, top - .6, z, { ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 170; j++) {
+      b.box(r.range(2.2, 6.5), .28, r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-86, 86), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotY: r.range(-.2, .2) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.
