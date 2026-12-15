@@ -74,7 +74,7 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-fifty-five courses are available immediately.
+fifty-six courses are available immediately.
 
 Sky Run has its own addresses, so you can bookmark or share them:
 `#/sky` opens the course picker and `#/sky/<course>` flies a course, for
@@ -83,7 +83,7 @@ is the name in lower case, with accents dropped and spaces turned into
 hyphens (`twin-peaks`, `moire`). Back and Forward step between the title,
 the picker and the course.
 
-Each course has one of twenty-three styles, and each style flies differently:
+Each course has one of twenty-four styles, and each style flies differently:
 
 | Style | Scenery | Twist |
 | --- | --- | --- |
@@ -110,6 +110,7 @@ Each course has one of twenty-three styles, and each style flies differently:
 | Stall | Slender masts carrying a drooping windsock over a dark floor of near-still streaks | The wing loses lift on a steady beat — the pace drops to a crawl for a beat, then airs back out, so a gold run is a rhythm, not a sprint. The STALL gauge shows the current pace change. |
 | Snag | Slender masts carrying a taut line with a ring dangling at its tip over a dark floor of fine torn streaks | The line snags — a missed gate yanks the kite sideways away from the gate it just ripped through, so a gold run is a steady stitch and a miss is a wrench. The SNAG gauge shows the current shove. |
 | Knot | Slender masts carrying a taut line with a fat knot dangling at its tip over a dark floor of fine lashed streaks | The line knots — a missed gate tangles the line and the kite drags at a dead-weight pace for a beat, then the knot slips free, so a gold run is a steady stitch and a miss is a crawl. The KNOT gauge shows the current pace change. |
+| Spark | Slender masts carrying a bright flare orb with a fan of radiating spark shards over a dark floor of fine rising streaks | A perfect pass ignites a flare — the kite flares hot for a beat, then the flare burns out, so a gold run is a streak of light, not a sprint. The SPARK gauge shows the current pace change. |
 
 The race leaves your expedition and its save untouched.
 
@@ -191,6 +192,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Vale | 24.5s | 31.5s | 36.5s |
 | Snatch | 19.5s | 25.0s | 30.0s |
 | Skein | 20.0s | 25.5s | 31.0s |
+| Flare | 19.0s | 25.5s | 31.5s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see

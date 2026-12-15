@@ -498,6 +498,7 @@ export class SkyRun {
     $('stall').hidden = this.run.twist !== 'stall';
     $('snag').hidden = this.run.twist !== 'snag';
     $('knot').hidden = this.run.twist !== 'knot';
+    $('spark').hidden = this.run.twist !== 'spark';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -516,6 +517,7 @@ export class SkyRun {
     if (this.run.twist === 'stall') this.sound.play('stall');
     if (this.run.twist === 'snag') this.sound.play('snag');
     if (this.run.twist === 'knot') this.sound.play('knot');
+    if (this.run.twist === 'spark') this.sound.play('spark');
   }
 
   updatePace() {
@@ -584,10 +586,15 @@ export class SkyRun {
         }
       }
       if (!result) continue;
-      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : result === 'perfect' ? 'PERFECT' : 'CLEAR';
+      // Spark: a perfect pass ignites the flare — a SPARK cue lands with
+      // the perfect itself, so the streak reads on the gauge even with the
+      // pace hidden behind the clock. The standard gate chime is replaced
+      // by the ignition sound, so the perfect is the flare.
+      const spark = r.twist === 'spark';
+      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : result === 'perfect' ? 'gate' : 'chime');
+      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -694,6 +701,11 @@ export class SkyRun {
       $('knot').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
       $('knot').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
     }
+    if (r.twist === 'spark') {
+      const flare = Math.round((r.ride - 1) * 100);
+      $('spark').querySelector('b').textContent = (flare >= 0 ? '+' : '') + flare + '%';
+      $('spark').querySelector('i').style.transform = 'translateY(' + Math.abs(flare) * .07 + 'px)';
+    }
   }
 
   render(dt) {
@@ -735,7 +747,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1018,6 +1030,34 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.lineWidth = 1.8;
       ctx.stroke();
       // A small mooring cap on the spine — the line's own anchor.
+      fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
+  } else if (kit === 'sparks') {
+    // A flare orb with radiating spark shards at the tip — a bright core
+    // with a fan of short spiky rays, like the flare burst itself. Distinct
+    // from the heats' stacked chain of climbing cells and the beacons'
+    // calm single orb: one bright core and a burst of rays, never a ladder.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(7, 15);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // The flare core — a bright orb at the tip, just above the mast.
+      const ox = x, oy = top - 2.6;
+      fill(pal.crystal, () => { ctx.arc(ox, oy, 3.0, 0, tau); });
+      // Six radiating spark shards — the one-shot burst.
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * Math.PI * 2 + .26 * Math.sin(k * 1.7);
+        const cx = Math.cos(a), cy = Math.sin(a);
+        const r0 = 3.6, r1 = r0 + s * .55;
+        const nx = Math.cos(a + Math.PI / 2), ny = Math.sin(a + Math.PI / 2);
+        fill(k % 2 ? pal.light : pal.streak, () => {
+          ctx.moveTo(ox + cx * r0, oy + cy * r0);
+          ctx.lineTo(ox + cx * r1 + nx * 1.2, oy + cy * r1 + ny * 1.2);
+          ctx.lineTo(ox + cx * r1 - nx * 1.2, oy + cy * r1 - ny * 1.2);
+          ctx.closePath();
+        });
+      }
+      // A small mooring cap on the spine — the flare's own anchor.
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
@@ -1306,6 +1346,35 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(qx, qy);
       ctx.stroke();
     }
+  } else if (twist === 'spark') {
+    // The flare — a dashed guide line with bright spark ticks bursting
+    // off every other gate, the one-shot ignition made visible: the
+    // burst at each lit point, never a slowing ladder or a cadence.
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3.2, 3.2]);
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(qx, qy);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    for (let i = 0; i < pts.length; i += 2) {
+      const [px, py] = pts[i];
+      ctx.globalAlpha = .5 + .4 * (i / pts.length);
+      ctx.strokeStyle = hex(pal.crystal);
+      ctx.lineWidth = 1.1;
+      for (let k = 0; k < 4; k++) {
+        const a = k / 4 * Math.PI * 2 + i * 2.1;
+        ctx.beginPath();
+        ctx.moveTo(px + Math.cos(a) * 2.2, py + Math.sin(a) * 2.2);
+        ctx.lineTo(px + Math.cos(a) * 4.4, py + Math.sin(a) * 4.4);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';

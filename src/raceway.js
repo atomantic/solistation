@@ -684,6 +684,43 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.14, .14) });
     }
   },
+  // Spark: slender masts carrying a flare at the tip — a bright orb with a
+  // radiating fan of spark shards — over a dark floor of fine rising sparks,
+  // the ignited flare made visible. Distinct from heats' stacked chain of
+  // glowing cells (a climbing ladder) and from beacons' single capped orb
+  // (a calm beacon, not a bursting flame): the spark here is one bright
+  // core with six radiating shards, the one-shot burst, never a steady
+  // ascent.
+  sparks(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(1.8, 3.0);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The flare core — a bright orb at the tip.
+        b.box(1.5, 1.5, 1.5, m.crystal, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+        // Six radiating spark shards — the burst, the one-shot of the course.
+        for (let k = 0; k < 6; k++) {
+          const a = k / 6 * Math.PI * 2 + .26 * Math.sin(k * 1.7);
+          b.box(.34, r.range(2.0, 4.4), .34, k % 2 ? m.light : m.streak,
+            x + Math.cos(a) * 1.9, top + 2.1 + Math.sin(a) * 1.9, z + r.range(-.6, .6),
+            { rotZ: a - Math.PI / 2, ink: false });
+        }
+        // A small mooring cap on the spine — the flare's own anchor.
+        b.box(1.0, 1.0, 1.0, m.cap, x, top + .05, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.16, .16) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.14, .14) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

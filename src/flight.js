@@ -58,6 +58,8 @@ export const TWISTS = {
     blurb: 'The line snags — a missed gate yanks the kite sideways away from the gate it just ripped through, so the penalty is felt in the line, not just on the clock.' },
   knot: { name: 'Knot', kit: 'knots', weight: .3,
     blurb: 'The line knots — a missed gate tangles the line and the kite drags at a dead-weight pace for a beat, then the knot slips free, so the miss is felt in the pace as well as on the clock.' },
+  spark: { name: 'Spark', kit: 'sparks', weight: .3,
+    blurb: 'A perfect pass ignites a flare — the kite flares hot for a beat, then the flare burns out, so the pace rides the streak, not the clock: a perfect flight is a streak of flame, not a straight sprint.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -236,6 +238,20 @@ export const knotAt = remaining => {
   if (remaining > KNOT.recover) return KNOT.floor;
   return KNOT.floor + (1 - KNOT.floor) * (1 - remaining / KNOT.recover);
 };
+
+// Spark: a perfect pass ignites a flare — the kite flares hot for a beat
+// and the flare burns out over a short window, so the pace a kite flies is
+// a fading flame riding the streak, not a sprint held at cruise. Distinct
+// from Surge (the pace rides the clock), Thermal (the altitude), Drain (the
+// tank), Heat (the chain), Crescendo (the progress) and Stall/Knot (a hard
+// periodic drop and a miss-triggered floor): here the pace the kite flies
+// is one-shot per perfect pass — a full flare that burns back to cruise —
+// so a single perfect is a streak of flame, not a growing ladder. A clear
+// pass leaves the flare burning down, and a miss vents it outright. The
+// window is bounded by the flare's own decay, so a perfect flight stays
+// inside a +28% window and never outweighs the stick.
+export const SPARK = { gain: .28, reset: .6 };
+export const sparkAt = level => 1 + SPARK.gain * level;
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1208,6 +1224,22 @@ export const COURSES = [
     [-6,9.6], [5.5,8.6], [-6.5,6.6], [6.5,4.8], [-6,3], [5.5,1.4], [-4.5,-0.3], [4.5,-1.8], [-3.2,-3.6],
     [-1,-5.6], [1.5,-7], [3.2,-4.6], [2.2,-2.2], [0.6,-0.8], [0,0],
   ] },
+  // Flare: a flame drawn in profile — the lane rises out of the ground in a
+  // tight neck, flares wide at the top like the crown of a pyre, then falls
+  // away through a narrowing tail back into the centre finish. Unlike
+  // Crest's flat side-to-side slalom the lane rides the whole way; unlike
+  // Skein's kinked rope and its braid the stick is never a hand-over-hand
+  // zigzag, just the steep-and-release rhythm of a pyre standing and going
+  // out. The spark twist does the rest: every perfect pass ignites a flare,
+  // so the flame-crown of the lane is the flame the streak builds.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Flare', twist: 'spark', speed: 74, radius: 8, spacing: 94, medals: targets(19.0, 25.5, 31.5), points: [
+    [0,0],
+    [2.5,4.5], [4.2,8.5], [5.2,11], [3.8,12.5],
+    [0.5,12.8], [-3.2,11.8], [-2.8,9.6], [-5.6,10], [-5.2,7], [-2.4,6.2],
+    [-1.2,8.6], [2.4,9.4], [4.6,7.2], [3.6,4.4], [1.8,1.6],
+    [-0.6,-1.2], [-3.2,-2.6], [-2.4,-5.2], [0.2,-3.6], [1.6,-2.2], [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1512,6 +1544,13 @@ export const COURSE_LOOK = [
   // the indigo strain of the Snatch flare and the honey-dusk calm of the
   // Stall and every teal, silver and jade look in the catalogue.
   { tint: 'saturate(.7) hue-rotate(18deg) brightness(.88) contrast(1.16)', fog: 0x241a10, canyon: { rock: 0x27201a, cap: 0xc97a3e, dark: 0x120d09, light: 0xf2dfc2, crystal: 0xff9e5a, water: 0x1c140e, streak: 0xeed6b0 } },
+  // A hunter's ember dusk: a cold gunmetal-and-crimson sky over a shadowed
+  // granite canyon with pale green-glass spires, ink-black smoke streaks
+  // and a cold white flame — the ignited flare made visible against a storm
+  // horizon — deliberately harsh and hungry rather than shimmering, distinct
+  // from the burnt umber Snatch dusk, the copper Skein flare and every
+  // warm amber and gold-lit look in the catalogue.
+  { tint: 'hue-rotate(-18deg) saturate(1.22) brightness(.86) contrast(1.24)', fog: 0x1a1626, canyon: { rock: 0x221f2b, cap: 0x8ce6d2, dark: 0x0e0c14, light: 0xe2fbe8, crystal: 0x59f7c0, water: 0x14111c, streak: 0xc9fde4 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1554,6 +1593,7 @@ export class Flight {
     this.x = this.y = this.d = this.vx = this.vy = 0;
     this.shoveX = this.shoveY = 0;
     this.knot = 0;
+    this.spark = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
@@ -1644,6 +1684,11 @@ export class Flight {
     // is clean again. The hold is measured in seconds, so the knot burns
     // one field at a time and the ramp back to cruise is the release.
     if (this.twist === 'knot' && this.knot > 0) this.knot = Math.max(0, this.knot - dt);
+    // The flare: a perfect pass ignites it and the flare burns back to
+    // cruise over a short window, so the pace the kite flies is a fading
+    // flame riding the streak — never on a clock, never on the geometry,
+    // only on the passes the pilot made.
+    if (this.twist === 'spark' && this.spark > 0) this.spark = Math.max(0, this.spark - dt / SPARK.reset);
     const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed)
       : this.twist === 'thermal' ? thermalAt(this.y)
       : this.twist === 'drain' ? drainAt(this.charge)
@@ -1651,6 +1696,7 @@ export class Flight {
       : this.twist === 'crescendo' ? crescendoAt(this.d, this.course)
       : this.twist === 'stall' ? stallAt(this.elapsed)
       : this.twist === 'knot' ? knotAt(this.knot)
+      : this.twist === 'spark' ? sparkAt(this.spark)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
@@ -1700,6 +1746,11 @@ export class Flight {
       if (this.twist === 'knot') {
         this.knot = KNOT.hold + KNOT.recover;
       }
+      // The flare: a miss vents it — the flame goes out, the kite falls
+      // back to the cruise pace, and the streak starts over from zero.
+      if (this.twist === 'spark') {
+        this.spark = 0;
+      }
       return 'miss';
     }
     this.hits++;
@@ -1708,6 +1759,10 @@ export class Flight {
     // a clear pass holds it, and a miss vents it back to zero (below).
     this.chain = this.twist === 'heat' && !perfect ? this.chain : this.chain + 1;
     if (perfect) this.perfect++;
+    // For the spark twist the flare is the streak: a perfect pass re-ignites
+    // it to a full flame, a clear pass leaves the flare burning down, and a
+    // miss vents it outright (above). The flare never outlives the next gate.
+    if (this.twist === 'spark' && perfect) this.spark = 1;
     const refuel = this.twist === 'fumes' ? (perfect ? .34 : 0) : perfect ? .55 : .22;
     this.charge = Math.min(1, this.charge + refuel);
     return perfect ? 'perfect' : 'clear';
