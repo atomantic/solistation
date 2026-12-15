@@ -750,6 +750,38 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(.18, .5) });
     }
   },
+  // Weight: slender masts carrying a heavy ballast slab — a wide, low
+  // weight block balanced on the spine like a counterweight, with a small
+  // hanging mooring pod beneath — over a dark floor of long, flat streaks.
+  // Distinct from tethers' transverse taut bar (a harness line, not a heavy
+  // block) and from surges' stacked cantilevers (a rising ladder, not one
+  // low mass): here the mast carries ONE heavy load, and it does not move.
+  weights(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(1.8, 3.2);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The ballast slab — one wide, low mass balanced on the spine.
+        b.box(w * 4.2, w * .78, w * 1.9, i % 2 ? m.cap : m.rock, x, top + 1.1, z, { rotY: r.range(-.22, .22), ink: false });
+        // A small bright collar riding the top of the slab — the load's own anchor.
+        b.box(w * 1.1, .5, w * .52, m.light, x, top + w * .78 + .55, z, { ink: false });
+        // The mooring pod — a small heavy hanging block beneath the mast,
+        // like the ballast's own counter-weight.
+        b.box(.9, .9, .9, m.crystal, x, top - w * .62 - 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 12), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(.02, .08) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.5, 1.3), r.range(2.5, 11), r.range(.2, .55), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(.02, .1) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

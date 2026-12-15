@@ -62,6 +62,8 @@ export const TWISTS = {
     blurb: 'A perfect pass ignites a flare — the kite flares hot for a beat, then the flare burns out, so the pace rides the streak, not the clock: a perfect flight is a streak of flame, not a straight sprint.' },
   dive: { name: 'Dive', kit: 'dives', weight: .3,
     blurb: 'The kite rides its own descent — diving accelerates the pace, climbing drags it, so a gold run is a dive, not a sprint held at cruise.' },
+  weight: { name: 'Weight', kit: 'weights', weight: .3,
+    blurb: 'The kite digs into the wind while boosting — the boost that buys the pace costs the stick — so a gold run is a budget of when to burn it, not a button held the whole way.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -266,6 +268,18 @@ export const sparkAt = level => 1 + SPARK.gain * level;
 // never outweighs the stick.
 export const DIVE = { gain: .3, span: 11 };
 export const diveAt = vy => 1 - DIVE.gain * clamp(vy / DIVE.span, -1, 1);
+
+// Weight: the kite digs into the wind while boosting — the boost that buys
+// the pace costs the stick. The kite is crisp when unboosted (the classic
+// response rate) and heavy while burning, so a gold run is a budget of
+// when to spend the boost, never a button held the whole way. Distinct from
+// Glide (the kite is lazy always, never on the boost) and from Drain (the
+// pace rides the tank, the response never changes): here the response itself
+// is the variable, and it is inert when unboosted, so a clean level flight
+// reads exactly like a classic one. The window is bounded so the heavy kite
+// never becomes unflyable — the stick still sets the target, it only takes
+// longer to get there.
+export const WEIGHT = { heavy: 3.4 };
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1273,6 +1287,26 @@ export const COURSES = [
     [0.6,-12.0], [3.6,-10.6], [3.0,-8.6],
     [-0.4,-8.3], [0.8,-9.9],
   ] },
+  // Ballast: a wide, level, deliberate run — the lane holds its vertical
+  // almost flat the whole way and the whole shape is one broad lobe, right
+  // through a gentle crest and back again — so the fight is a long
+  // ballasted glide rather than a flick, a spiral, a ridge or a snap-zigzag.
+  // Unlike Crest's flat side-to-side slalom the sweep never snaps gate to
+  // gate; unlike Undertow's seesaw the lane never steps; unlike Weave's
+  // crossing lobes the stick is never a lattice — a wide, smooth bow that
+  // never climbs or dips hard and never leaves the lane flat. The weight
+  // twist does the rest: every hold of boost digs the kite into the wind,
+  // so the straights are the boost territory and the curves are the ease-off.
+  // 24 gates (1 start + 22 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Ballast', twist: 'weight', speed: 76, radius: 8, spacing: 94, medals: targets(20.0, 27.0, 31.5), points: [
+    [0,0],
+    [3.5,0.3], [6.5,0.5], [9.3,0.7], [11.8,0.9], [11.9,2.0], [10.1,3.2],
+    [6.8,4.1], [2.6,4.5], [-2.6,4.3], [-7.2,3.6],
+    [-10.9,2.5], [-12.0,1.4], [-11.2,0.2], [-8.0,-0.8],
+    [-4.0,-1.6], [0.6,-2.0], [5.5,-1.8], [9.5,-1.1],
+    [11.6,-0.1], [10.8,0.9], [7.4,1.9],
+    [3.2,2.4], [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1590,6 +1624,13 @@ export const COURSE_LOOK = [
   // rather than vivid, distinct from the hunter's flare dusk, the soot-basalt
   // stall and every warm, amber and verdant look in the catalogue.
   { tint: 'hue-rotate(18deg) saturate(.58) brightness(.9) contrast(1.12)', fog: 0x141c26, canyon: { rock: 0x1b232e, cap: 0xa8dce8, dark: 0x0a1017, light: 0xe4f2f8, crystal: 0x8fd4ea, water: 0x0d141d, streak: 0xd6ecf6 } },
+  // A heavy cargo deck: a muted brass-and-soot sky over a deep bronze-green
+  // canyon with thick cream lamplight and a heavy amber glass thread — the
+  // ballast run made visible against a dull, heavy horizon — deliberately
+  // muted and weighty rather than vivid, distinct from the flare's white-hot
+  // slabs, the kindle flare's saturated ember and every slate, teal and
+  // verdant look in the catalogue.
+  { tint: 'saturate(.78) sepia(.18) brightness(.92) contrast(1.1)', fog: 0x23201a, canyon: { rock: 0x2b241c, cap: 0xc4975c, dark: 0x100c08, light: 0xf0ddba, crystal: 0xd6a25e, water: 0x181310, streak: 0xe8d2a8 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1759,7 +1800,12 @@ export class Flight {
     else if (this.twist === 'tether') this.wind = tetherAt(this.x, this.y);
     // A glide course's response rate is a third of the classic rate, so the
     // stick never bites and the kite outlives the input that began its drift.
-    const inertia = this.twist === 'glide' ? GLIDE.damp : 10;
+    // A weight course is crisp when unboosted — the boost digs the kite into
+    // the wind and the response rate drops sharply, so the boost is a real
+    // tradeoff against the stick instead of a free pace.
+    const inertia = this.twist === 'glide' ? GLIDE.damp
+      : this.twist === 'weight' && this.boosting ? WEIGHT.heavy
+      : 10;
     this.vx = damp(this.vx, x * 29, inertia, dt);
     this.vy = damp(this.vy, y * 22, inertia, dt);
     this.shoveX = damp(this.shoveX, 0, SNAG.decay, dt);
