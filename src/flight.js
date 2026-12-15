@@ -270,7 +270,7 @@ export const DIVE = { gain: .3, span: 11 };
 export const diveAt = vy => 1 - DIVE.gain * clamp(vy / DIVE.span, -1, 1);
 
 // Weight: the kite digs into the wind while boosting — the boost that buys
-// the pace costs the stick. The tree is crisp when unboosted (the classic
+// the pace costs the stick. The kite is crisp when unboosted (the classic
 // response rate) and heavy while burning, so a gold run is a budget of
 // when to spend the boost, never a button held the whole way. Distinct from
 // Glide (the kite is lazy always, never on the boost) and from Drain (the
