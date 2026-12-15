@@ -60,6 +60,8 @@ export const TWISTS = {
     blurb: 'The line knots — a missed gate tangles the line and the kite drags at a dead-weight pace for a beat, then the knot slips free, so the miss is felt in the pace as well as on the clock.' },
   spark: { name: 'Spark', kit: 'sparks', weight: .3,
     blurb: 'A perfect pass ignites a flare — the kite flares hot for a beat, then the flare burns out, so the pace rides the streak, not the clock: a perfect flight is a streak of flame, not a straight sprint.' },
+  dive: { name: 'Dive', kit: 'dives', weight: .3,
+    blurb: 'The kite rides its own descent — diving accelerates the pace, climbing drags it, so a gold run is a dive, not a sprint held at cruise.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -252,6 +254,18 @@ export const knotAt = remaining => {
 // inside a +28% window and never outweighs the stick.
 export const SPARK = { gain: .28, reset: .6 };
 export const sparkAt = level => 1 + SPARK.gain * level;
+
+// Dive: the pace the kite flies rides its own descent — a diving kite
+// picks up speed, a climbing kite drags down. Distinct from Thermal (the
+// pace rides the altitude — where the kite sits, never how it moved),
+// Downdraft (a steady sinking push — a constant force, not a pace
+// variation), Glide (a lazy response with an unvaried pace) and every
+// other pace twist: here the pace reads the kite's own motion — the rate
+// of the descent — never the geometry, the clock, the tank, the chain or
+// the progress. Inert when level, and the window is bounded so the dive
+// never outweighs the stick.
+export const DIVE = { gain: .3, span: 11 };
+export const diveAt = vy => 1 - DIVE.gain * clamp(vy / DIVE.span, -1, 1);
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1240,6 +1254,25 @@ export const COURSES = [
     [-1.2,8.6], [2.4,9.4], [4.6,7.2], [3.6,4.4], [1.8,1.6],
     [-0.6,-1.2], [-3.2,-2.6], [-2.4,-5.2], [0.2,-3.6], [1.6,-2.2], [0,0],
   ] },
+  // Descent: a ski run in profile — the lane starts level, then drops away
+  // downrange through a gentle lateral slalom, carving the whole way toward
+  // the bottom of the canyon and finishing at the base. Unlike Flare's
+  // flame-crown (rise, crown, fall away) and Skein's braid the lane never
+  // rides back home — it stays down, so the dive is the whole course, and
+  // the kite's own descent is the only thing moving the pace the whole way.
+  // The dive twist does the rest: every metre the kite loses is a metre of
+  // pace, so a gold run is a dive, not a sprint held at cruise.
+  // 21 gates (1 start + 19 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Descent', twist: 'dive', speed: 74, radius: 8, spacing: 94, medals: targets(18.0, 24.5, 29.5), points: [
+    [0,0],
+    [2.4,-1.6], [4.8,-3.6], [2.2,-5.6],
+    [-1.6,-6.6], [-4.6,-8.2], [-5.6,-10.0],
+    [-3.2,-11.2], [0.0,-11.9], [3.4,-11.0],
+    [4.8,-9.0], [2.2,-7.8], [-0.6,-7.9],
+    [-3.6,-8.9], [-4.8,-10.6], [-2.2,-11.8],
+    [0.6,-12.0], [3.6,-10.6], [3.0,-8.6],
+    [-0.4,-8.3], [0.8,-9.9],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1551,6 +1584,12 @@ export const COURSE_LOOK = [
   // from the burnt umber Snatch dusk, the copper Skein flare and every
   // warm amber and gold-lit look in the catalogue.
   { tint: 'hue-rotate(-18deg) saturate(1.22) brightness(.86) contrast(1.24)', fog: 0x1a1626, canyon: { rock: 0x221f2b, cap: 0x8ce6d2, dark: 0x0e0c14, light: 0xe2fbe8, crystal: 0x59f7c0, water: 0x14111c, streak: 0xc9fde4 } },
+  // A glider's late light: a low, cold slate sky over a deep charcoal canyon
+  // with pale ice-glass spires and a thin pale streak — the dive made
+  // visible against a sinking horizon — deliberately still and unhurried
+  // rather than vivid, distinct from the hunter's flare dusk, the soot-basalt
+  // stall and every warm, amber and verdant look in the catalogue.
+  { tint: 'hue-rotate(18deg) saturate(.58) brightness(.9) contrast(1.12)', fog: 0x141c26, canyon: { rock: 0x1b232e, cap: 0xa8dce8, dark: 0x0a1017, light: 0xe4f2f8, crystal: 0x8fd4ea, water: 0x0d141d, streak: 0xd6ecf6 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1689,6 +1728,11 @@ export class Flight {
     // flame riding the streak — never on a clock, never on the geometry,
     // only on the passes the pilot made.
     if (this.twist === 'spark' && this.spark > 0) this.spark = Math.max(0, this.spark - dt / SPARK.reset);
+    // The dive: the pace rides the kite's own descent — plunging is fast,
+    // climbing drags, level is cruise. The read is the smoothed vertical
+    // velocity from the previous step, so the pace is a function of the
+    // kite's own motion, never of the geometry, the clock, the tank or the
+    // progress.
     const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed)
       : this.twist === 'thermal' ? thermalAt(this.y)
       : this.twist === 'drain' ? drainAt(this.charge)
@@ -1697,6 +1741,7 @@ export class Flight {
       : this.twist === 'stall' ? stallAt(this.elapsed)
       : this.twist === 'knot' ? knotAt(this.knot)
       : this.twist === 'spark' ? sparkAt(this.spark)
+      : this.twist === 'dive' ? diveAt(this.vy)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);

@@ -499,6 +499,7 @@ export class SkyRun {
     $('snag').hidden = this.run.twist !== 'snag';
     $('knot').hidden = this.run.twist !== 'knot';
     $('spark').hidden = this.run.twist !== 'spark';
+    $('dive').hidden = this.run.twist !== 'dive';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -518,6 +519,7 @@ export class SkyRun {
     if (this.run.twist === 'snag') this.sound.play('snag');
     if (this.run.twist === 'knot') this.sound.play('knot');
     if (this.run.twist === 'spark') this.sound.play('spark');
+    if (this.run.twist === 'dive') this.sound.play('dive');
   }
 
   updatePace() {
@@ -706,6 +708,11 @@ export class SkyRun {
       $('spark').querySelector('b').textContent = (flare >= 0 ? '+' : '') + flare + '%';
       $('spark').querySelector('i').style.transform = 'translateY(' + Math.abs(flare) * .07 + 'px)';
     }
+    if (r.twist === 'dive') {
+      const drop = Math.round((r.ride - 1) * 100);
+      $('dive').querySelector('b').textContent = (drop >= 0 ? '+' : '') + drop + '%';
+      $('dive').querySelector('i').style.transform = 'translateY(' + Math.abs(drop) * .07 + 'px)';
+    }
   }
 
   render(dt) {
@@ -747,7 +754,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1061,6 +1068,33 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
     }
     for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
+  } else if (kit === 'dives') {
+    // A mast carrying a wide wing sloping steeply down off the spine — a
+    // ski jump — over a dark floor of fine streaks slanting the same way,
+    // the fall made visible: distinct from the thermals' rising core and
+    // the funnels' cones — this one leans and keeps falling.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(7, 15);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // The dive wing — a thick shelf dropping off the spine toward the
+      // lane, the left edge high, the right edge low, reading the kite's
+      // own dive line.
+      const dir = x < w * .5 ? 1 : -1;
+      ctx.save();
+      ctx.translate(x, top + 1.4);
+      ctx.rotate(.34 * dir);
+      ctx.beginPath();
+      ctx.rect(-s * 1.05, -2.6, s * 2.1, 5.2);
+      ctx.fillStyle = hex(i % 2 ? pal.cap : pal.light);
+      ctx.fill();
+      ctx.restore();
+      // A small nadir fin at the tip — the kite's own dive line.
+      fill(pal.crystal, () => { ctx.moveTo(x - 1.8, top - s * .58); ctx.lineTo(x + 1.8, top - s * .58); ctx.lineTo(x, top - s * 1.05); ctx.closePath(); });
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2), len = r.range(4, 13);
+      fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.moveTo(x, y); ctx.lineTo(x + 2.6, y + len); ctx.lineTo(x + .4, y + len); ctx.lineTo(x - 2.6, y); });
+    }
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -1375,6 +1409,21 @@ function trace(ctx, course, pal, w, h, twist) {
       }
     }
     ctx.globalAlpha = 1;
+  } else if (twist === 'dive') {
+    // The dive — a steep ladder of falling chevrons riding the guide line,
+    // each one marking the lane falling away toward the finish the way the
+    // kite is being thrown: never a rising current or a stuttering cadence.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < pts.length - 1; i += 2) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      const mx = (px + qx) / 2, my = (py + qy) / 2;
+      ctx.beginPath();
+      ctx.moveTo(mx - 4, my - 3);
+      ctx.lineTo(mx, my + 2.6);
+      ctx.lineTo(mx + 4, my - 3);
+      ctx.stroke();
+    }
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';
