@@ -503,6 +503,7 @@ export class SkyRun {
     $('weight').hidden = this.run.twist !== 'weight';
     $('latch').hidden = this.run.twist !== 'latch';
     $('beat').hidden = this.run.twist !== 'beat';
+    $('spring').hidden = this.run.twist !== 'spring';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -526,6 +527,7 @@ export class SkyRun {
     if (this.run.twist === 'weight') this.sound.play('weight');
     if (this.run.twist === 'latch') this.sound.play('latch');
     if (this.run.twist === 'beat') this.sound.play('beat');
+    if (this.run.twist === 'spring') this.sound.play('spring');
   }
 
   updatePace() {
@@ -614,10 +616,14 @@ export class SkyRun {
       // by the ignition sound, so the perfect is the flare.
       const spark = r.twist === 'spark';
       const latch = r.twist === 'latch';
-      $('cue').textContent = latch ? (result === 'miss' ? 'CATCH  +3s' : 'CATCH') : result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
+      // Spring: the harness snaps on a perfect pass — a RING cue lands with
+      // the perfect itself, the ring is the flare — so the spring reads on
+      // the gauge even with the pace hidden behind the clock.
+      const spring = r.twist === 'spring';
+      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(latch ? 'latch' : result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
+      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : spring && result === 'perfect' ? 'spring' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -757,6 +763,14 @@ export class SkyRun {
       $('beat').querySelector('b').textContent = Math.abs(push).toFixed(1) + ' m/s';
       $('beat').querySelector('i').style.transform = 'rotate(' + (push >= 0 ? 0 : Math.PI) + 'rad)';
     }
+    if (r.twist === 'spring') {
+      // The ring — the kite's own lateral velocity, the strain on the
+      // elastic harness, so the overshoot reads on the gauge even with the
+      // pace hidden behind the clock.
+      const ring = Math.hypot(r.vx, r.vy);
+      $('spring').querySelector('b').textContent = ring.toFixed(1) + ' m/s';
+      $('spring').querySelector('i').style.transform = 'rotate(' + Math.atan2(r.vy, r.vx) + 'rad)';
+    }
   }
 
   render(dt) {
@@ -798,7 +812,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1230,6 +1244,34 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       // Hard, level ticks — the rhythm itself, never a notch, a dash or a flag.
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x, y, r.range(5, 14), 1.5); });
     }
+  } else if (kit === 'springs') {
+    // A tight coil wrapped around each mast — a helix of thick bands —
+    // the harness's stretch made visible. Distinct from the latches' crank
+    // arm with a clamped jaw and the beats' crank arm with a plumb bob:
+    // here the coil is the whole spine, never an arm and never a flag.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 18);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      const coils = 6;
+      for (let k = 0; k < coils; k++) {
+        const y = top + 3 + k * (s * .42);
+        fill(k % 2 ? pal.cap : pal.light, () => ctx.rect(x - 3.4, y, 6.8, 1.9));
+      }
+      // A bright hook at the tip — the harness' own anchor.
+      fill(pal.crystal, () => ctx.arc(x, top - 1.7, 1.9, 0, tau));
+    }
+    for (let i = 0; i < 20; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      // A zigzag tick — the ring itself, never a notch, a dash or a flag.
+      ctx.strokeStyle = hex(i % 3 ? pal.streak : pal.crystal);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 4.5, y - 1.8);
+      ctx.lineTo(x + 9, y + 1.8);
+      ctx.lineTo(x + 13.5, y - 1.8);
+      ctx.stroke();
+    }
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -1609,6 +1651,22 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.beginPath();
       ctx.moveTo(px - side * 4.6, py - side * 1.9);
       ctx.lineTo(px + side * 4.6, py - side * 1.9);
+      ctx.stroke();
+    }
+  } else if (twist === 'spring') {
+    // The ring — a small zigzag coil riding the guide line, one at every
+    // gate, the ring itself made visible on the lane. Never a notch, a tooth
+    // or a dash — a zigzag, never a metronome tick.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.4;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      ctx.beginPath();
+      ctx.moveTo(px - 4.2, py);
+      ctx.lineTo(px - 2.1, py - 2.5);
+      ctx.lineTo(px, py + 2.5);
+      ctx.lineTo(px + 2.1, py - 2.5);
+      ctx.lineTo(px + 4.2, py);
       ctx.stroke();
     }
   } else if (twist === 'surge') {
