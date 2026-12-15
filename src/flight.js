@@ -70,6 +70,8 @@ export const TWISTS = {
     blurb: 'The wind gusts on a steady rhythm — the kite is shoved hard in one direction for a beat, then dies down and the field swings back, so a gold run is a rocking stride against the beat, not a straight line.' },
   spring: { name: 'Spring', kit: 'springs', weight: .3,
     blurb: 'The line is elastic — the kite is pulled toward the stick\'s aim and rings through it, overshooting and settling, so a gold run is a settling rhythm, not a straight chase.' },
+  siphon: { name: 'Siphon', kit: 'siphons', weight: .3,
+    blurb: 'The line is a siphon — a missed gate rips boost charge from the kite through the harness, so the tank is the economy: a gold run is a clean line, not a button held the whole way.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -333,6 +335,20 @@ export const beatAt = (t, seed = 0) => {
 // reach and the damping so the ring stays inside the ±26 / ±14 m envelope
 // and never outweighs the stick.
 export const SPRING = { reach: 20, yReach: 13.5, stiff: 34, damp: 4.9 };
+
+// Siphon: the line is a siphon — a missed gate rips boost charge out of the
+// kite through the harness, so the tank is the flight's own economy. A miss
+// costs three seconds AND the boost the next stretch needs; a clean run
+// holds the line at full tank and never pays a toll. Distinct from fumes
+// (only perfect passes refill the tank — the miss itself never takes
+// anything), from drain (the pace rides the tank — misses still just cost
+// the clock) and from snag (the miss shoves the kite — the line and the
+// geometry never move): here the miss itself is the moving part, and what
+// it moves is the tank, a resource the kite was spending on the way through.
+// The siphon is bounded at the tank itself — an empty tank cannot go
+// negative, so a storm of misses bottoms out at an empty line rather than
+// a deficit.
+export const SIPHON = { drain: .30 };
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1409,6 +1425,27 @@ export const COURSES = [
     [8.0,-0.3], [3.5,-0.6], [-1.5,-0.5], [-6.0,-0.1], [-8.0,0.1], [-3.5,0.4],
     [1.0,0.2], [0,0],
   ] },
+  // Runoff: a broad descending sweep — the lane runs off downrange, and
+  // drops steadily as it sweeps, so the fight is a clean line in a lane
+  // that never holds a straight profile. Unlike the Twang's broad flat
+  // lobes and the Apex's crest-shaped zigzag, the envelope drops from the
+  // top to the bottom of the range in a wide arc rather than snapping
+  // between edges — the pilot fights a full-width descend that rewards a
+  // clean line over a button held the whole way, the condition the siphon
+  // makes hard: the tank is the economy, so each gate a pilot misses is a
+  // charge the kite pays for on the next stretch.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Runoff', twist: 'siphon', speed: 72, radius: 9, spacing: 94, medals: targets(21.5, 27.5, 33.5), points: [
+    [0,0],
+    [4.5,5.5], [9.0,6.5], [12.5,5.0], [11.0,2.5],
+    [6.5,0.5], [1.0,-0.8], [-4.5,-1.4],
+    [-9.5,-2.2], [-12.5,-4.2], [-11.0,-6.3],
+    [-6.0,-6.8], [-0.5,-6.2], [5.0,-5.0],
+    [9.5,-3.9], [10.5,-1.4],
+    [6.0,-0.4], [0.5,0.7], [-5.0,1.5],
+    [-8.5,1.0], [-4.0,0.6],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1755,6 +1792,12 @@ export const COURSE_LOOK = [
   // frost of the Beat, distinct from the embers of Kindle and every slate,
   // teal and verdant look in the catalogue.
   { tint: 'hue-rotate(30deg) saturate(1.5) brightness(.9) contrast(1.14)', fog: 0x241812, canyon: { rock: 0x261a12, cap: 0xd9944e, dark: 0x0f0a06, light: 0xffe2b0, crystal: 0xffc978, water: 0x1b120c, streak: 0xf2d6ae } },
+  // A runoff jade: a cold damp-teal dusk over a near-black jade canyon with
+  // sea-glass lamplight and a pale green-teal glass thread — the siphon's
+  // own look, deliberately cool and sea-wet against the saturated saffron
+  // of the Twang, the silver-blue slate of the Beat and every verdant look
+  // in the catalogue.
+  { tint: 'hue-rotate(-98deg) saturate(.95) brightness(.86) contrast(1.16)', fog: 0x0c1a20, canyon: { rock: 0x14202a, cap: 0x5fb0a8, dark: 0x060d12, light: 0xc4e4e2, crystal: 0x45e8c4, water: 0x081118, streak: 0xa8e8d8 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1799,6 +1842,7 @@ export class Flight {
     this.knot = 0;
     this.spark = 0;
     this.latch = 0;
+    this.siphoned = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
@@ -1992,6 +2036,16 @@ export class Flight {
       // back to the cruise pace, and the streak starts over from zero.
       if (this.twist === 'spark') {
         this.spark = 0;
+      }
+      // The siphon: the line rips boost charge out of the kite — the
+      // miss is the moving part, and what it moves is the tank, the same
+      // resource the kite spends on every stretch. A miss costs three
+      // seconds AND the boost the next stretch needs; an empty tank cannot
+      // go negative, so a storm of misses bottoms out at an empty line.
+      if (this.twist === 'siphon') {
+        const before = this.charge;
+        this.charge = Math.max(0, this.charge - SIPHON.drain);
+        this.siphoned += before - this.charge;
       }
       return 'miss';
     }

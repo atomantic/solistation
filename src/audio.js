@@ -2274,6 +2274,51 @@ export class Sound {
       pad.start(now);
       pad.stop(now + dur * .58 + 0.02);
       body.onended = () => cleanup([...nodes, pad, padFilt, padEnv]);
+    } else if (name === 'siphon') {
+      // Siphon: the line is a siphon — the charge ripped from the kite.
+      // A low whistle sliding down the line, a fine rattle ticking beneath —
+      // the harness draining. Distinct from 'drain' (three descending sine
+      // stages with a thinning shimmer) and 'fray' (one taut sag): this one
+      // slides in a single whistle with a buzz underneath, a siphon drawing
+      // through a line, never a ladder of steps, never a taut sag.
+      const dur = 0.46;
+      const nodes = [];
+      // The draw — a sawtooth whistle sliding down the line.
+      const body = ctx.createOscillator();
+      body.type = 'sawtooth';
+      body.frequency.setValueAtTime(540 * pitch, now);
+      body.frequency.exponentialRampToValueAtTime(168 * pitch, now + dur * .8);
+      const bodyFilt = ctx.createBiquadFilter();
+      bodyFilt.type = 'lowpass';
+      bodyFilt.frequency.value = 760;
+      const bodyEnv = ctx.createGain();
+      bodyEnv.gain.setValueAtTime(0.0006, now);
+      bodyEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.03);
+      bodyEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      body.connect(bodyFilt).connect(bodyEnv);
+      connectOut(bodyEnv);
+      body.start(now);
+      body.stop(now + dur + 0.02);
+      nodes.push(body, bodyFilt, bodyEnv);
+      // The rattle — a low buzz ticking beneath the whistle, the drain's
+      // own engine, steady and thin, never a step, never a shimmer.
+      const rattle = ctx.createOscillator();
+      rattle.type = 'square';
+      rattle.frequency.setValueAtTime(92 * pitch, now);
+      rattle.frequency.exponentialRampToValueAtTime(46 * pitch, now + dur * .75);
+      const rattleFilt = ctx.createBiquadFilter();
+      rattleFilt.type = 'bandpass';
+      rattleFilt.frequency.value = 135;
+      rattleFilt.Q.value = 3.0;
+      const rattleEnv = ctx.createGain();
+      rattleEnv.gain.setValueAtTime(0.0006, now);
+      rattleEnv.gain.linearRampToValueAtTime(0.045 * vol, now + 0.04);
+      rattleEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur * .82);
+      rattle.connect(rattleFilt).connect(rattleEnv);
+      connectOut(rattleEnv);
+      rattle.start(now);
+      rattle.stop(now + dur + 0.02);
+      rattle.onended = () => cleanup([...nodes, rattle, rattleFilt, rattleEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

@@ -504,6 +504,7 @@ export class SkyRun {
     $('latch').hidden = this.run.twist !== 'latch';
     $('beat').hidden = this.run.twist !== 'beat';
     $('spring').hidden = this.run.twist !== 'spring';
+    $('siphon').hidden = this.run.twist !== 'siphon';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -528,6 +529,7 @@ export class SkyRun {
     if (this.run.twist === 'latch') this.sound.play('latch');
     if (this.run.twist === 'beat') this.sound.play('beat');
     if (this.run.twist === 'spring') this.sound.play('spring');
+    if (this.run.twist === 'siphon') this.sound.play('siphon');
   }
 
   updatePace() {
@@ -620,10 +622,10 @@ export class SkyRun {
       // the perfect itself, the ring is the flare — so the spring reads on
       // the gauge even with the pace hidden behind the clock.
       const spring = r.twist === 'spring';
-      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
+      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : r.twist === 'siphon' ? 'SIPHON  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : spring && result === 'perfect' ? 'spring' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
+      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : r.twist === 'siphon' ? 'siphon' : 'alert') : spring && result === 'perfect' ? 'spring' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -771,6 +773,12 @@ export class SkyRun {
       $('spring').querySelector('b').textContent = ring.toFixed(1) + ' m/s';
       $('spring').querySelector('i').style.transform = 'rotate(' + Math.atan2(r.vy, r.vx) + 'rad)';
     }
+    if (r.twist === 'siphon') {
+      // The siphon — the total charge the line has stolen this flight,
+      // so the thief on the gauge is the same thief the tank is fighting.
+      $('siphon').querySelector('b').textContent = '−' + r.siphoned.toFixed(2);
+      $('siphon').querySelector('i').style.transform = 'translateY(' + Math.min(26, r.siphoned * 34) + 'px)';
+    }
   }
 
   render(dt) {
@@ -812,7 +820,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' || kit === 'siphons' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1244,6 +1252,30 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       // Hard, level ticks — the rhythm itself, never a notch, a dash or a flag.
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x, y, r.range(5, 14), 1.5); });
     }
+  } else if (kit === 'siphons') {
+    // The reservoir — a flat-brimmed dish hugging the spine with a fine
+    // wick dripping from its lip: the harness's charge, the reservoir the
+    // line draws from. Distinct from the springs' tight coil (a helix of
+    // bands, never a dish), the drains' tapered core (a tube, never an open
+    // reservoir) and the thermals' rising shaft (a current, never a dish):
+    // the dish is an open ring, never a band and never a tube.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 20);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // The reservoir — a flat disc hugging the spine.
+      fill(i % 2 ? pal.light : pal.crystal, () => { ctx.ellipse(x, top - 1.6, s * .42, s * .17, 0, 0, tau); });
+      // A bright brim at the tip — the dish's lip.
+      fill(pal.cap, () => ctx.rect(x - s * .45, top - 2.2, s * .9, 1.6));
+      // A fine wick dripping from the lip — the charge leaving the dish.
+      fill(pal.crystal, () => ctx.rect(x - .75, top - 1.1, 1.5, 3.6));
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      const len = r.range(3, 9);
+      // A fine drip — a thin vertical streak with a small drop at the tip.
+      fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.5, len));
+      fill(pal.streak, () => { ctx.arc(x + .75, y + len + 2.4, 1.1, 0, tau); });
+    }
   } else if (kit === 'springs') {
     // A tight coil wrapped around each mast — a helix of thick bands —
     // the harness's stretch made visible. Distinct from the latches' crank
@@ -1667,6 +1699,22 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(px, py + 2.5);
       ctx.lineTo(px + 2.1, py - 2.5);
       ctx.lineTo(px + 4.2, py);
+      ctx.stroke();
+    }
+  } else if (twist === 'siphon') {
+    // The drip — a fine fall at every gate: a short vertical tick with a
+    // small drop at the tip, the charge leaving the line. Never a zigzag,
+    // never a notch, never a dash — a fall, never a metronome tick.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.4;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      ctx.beginPath();
+      ctx.moveTo(px, py - 3.6);
+      ctx.lineTo(px, py + 1.6);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py + 3.6, 1.5, 0, tau);
       ctx.stroke();
     }
   } else if (twist === 'surge') {

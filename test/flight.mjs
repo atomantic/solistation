@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -1022,4 +1022,80 @@ assert.equal(new Flight(0).wind.x, 0);
   for (let i = 0; i < 6000 && !r4.finished; i++) r4.step(dt, 0, 0, false);
   assert.ok(r4.finished, 'the idle flight finishes');
   assert.deepEqual(r4.missed, r4.course.points.flatMap(([x, y], j) => Math.hypot(x, y) > r4.course.radius ? [j + 1] : []), 'the idle flight reads the charted miss list');
+}
+
+// Siphon: the line is a siphon — a missed gate rips boost charge out of the
+// kite through the harness, so the tank is the economy: a gold run is a
+// clean line, never a button held the whole way. Distinct from fumes (only
+// perfect passes refill the tank — the miss never takes anything), from
+// drain (the pace rides the tank — a miss still just costs the clock) and
+// from snag (the miss shoves the kite — the line is never the moving part):
+// here the miss itself is the moving part, and what it moves is the tank.
+{
+  const siphon = byTwist('siphon');
+  // The constant stays bounded: the siphon is the tank itself, so a full
+  // siphon never takes a third of the charge, and never negative.
+  assert.ok(SIPHON.drain > 0 && SIPHON.drain <= .3, 'the siphon is a bounded theft');
+  // The idle flight starts at full tank and untouched: no wind, no pace
+  // change, no geometry — the line is clean and the gauge reads zero.
+  const idle = new Flight(siphon);
+  assert.equal(idle.siphoned, 0, 'a fresh flight owes nothing');
+  assert.equal(idle.charge, 1, 'a fresh flight starts at full tank');
+  for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.wind.x, 0, 'siphon keeps the idle kite in still air');
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'siphon keeps the charted ring');
+  assert.equal(idle.speed, idle.course.speed, 'siphon keeps the cruise speed');
+  assert.equal(idle.ride, 1, 'a fresh flight flies at cruise');
+  // The kite is the moving part of the miss: hold the kite off-centre,
+  // let it miss the first gate — the siphon rips the charge out of it.
+  const r = new Flight(siphon);
+  r.x = r.gates[0].bx + 12;
+  const chargeBefore = r.charge;
+  let result;
+  while (!(result = r.step(dt, 0, 0, false))) {}
+  assert.equal(result, 'miss', 'a kite held off-centre misses the gate');
+  assert.ok(r.siphoned > 0, 'the siphon stole charge on the miss');
+  assert.equal(r.charge, Math.max(0, chargeBefore - SIPHON.drain), 'the siphon stole the exact bounded theft');
+  assert.ok(r.charge < chargeBefore, 'the miss shrinks the tank');
+  // The charge can never go negative — a storm of misses bottoms out at
+  // an empty line, never a deficit.
+  const empty = new Flight(siphon);
+  empty.charge = .1;
+  empty.x = empty.gates[0].bx + 12;
+  let result2;
+  while (!(result2 = empty.step(dt, 0, 0, false))) {}
+  assert.equal(result2, 'miss');
+  assert.equal(empty.charge, 0, 'the siphon cannot take more than is left');
+  assert.ok(empty.siphoned <= .1, 'the siphon only takes what is left');
+  // The thief reads on the gauge: a storm of misses reads as a total theft.
+  const thief = new Flight(siphon);
+  thief.charge = 1;
+  thief.x = thief.gates[0].bx + 12;
+  let result3;
+  while (!(result3 = thief.step(dt, 0, 0, false))) {}
+  assert.equal(result3, 'miss');
+  for (let i = 0; i < 6000 && !thief.finished; i++) thief.step(dt, 0, 0, false);
+  assert.ok(thief.siphoned > 0.5, 'a storm of misses steals deep');
+  assert.ok(thief.siphoned <= (thief.missed.length * SIPHON.drain), 'the theft never exceeds the siphon rate');
+  assert.equal(thief.charge, 0, 'the tank bottoms out at an empty line');
+  // The perfect run never siphons: a full-line flight pays nothing.
+  const perfect = new Flight(siphon);
+  for (let tick = 0; tick < 6000 && !perfect.finished; tick++) {
+    const t = Math.max(.13, (perfect.gates[perfect.next].d - perfect.d) / perfect.speed);
+    const gate = perfect.gateAt(perfect.next, perfect.elapsed + t);
+    const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
+    const stick = aim(gate.x - perfect.x, perfect.wind.x, 29);
+    const height = aim(gate.y - perfect.y, perfect.wind.y, 22);
+    perfect.step(dt, Math.min(1, Math.max(-1, stick)), Math.min(1, Math.max(-1, height)), perfect.next < perfect.course.points.length);
+  }
+  assert.ok(perfect.finished);
+  assert.equal(perfect.siphoned, 0, 'the perfect flight never siphons');
+  assert.equal(perfect.missed.length, 0);
+  // And the closed-form checks hold for a siphon course: the kite is never
+  // off line in an idle flight, so the charted miss list is the closed form.
+  const r2 = new Flight(siphon);
+  for (let i = 0; i < 6000 && !r2.finished; i++) r2.step(dt, 0, 0, false);
+  assert.ok(r2.finished, 'the idle siphon flight finishes');
+  assert.deepEqual(r2.missed, r2.course.points.flatMap(([x, y], j) => Math.hypot(x, y) > r2.course.radius ? [j + 1] : []), 'the idle flight reads the charted miss list');
 }
