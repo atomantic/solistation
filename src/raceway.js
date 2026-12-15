@@ -642,6 +642,48 @@ const KITS = {
         r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
     }
   },
+  // Knot: slender masts carrying a taut line with a fat braided knot at
+  // the tip — the kite's own line tangled caught on the nearest spur — over
+  // a dark floor of fine lashed streaks, the dead-weight drag made visible.
+  // Distinct from snags' thin ring (a catch) and from frays' slack hanging
+  // threads (a thread swings slack) and stalls' drooping windsock (a slack
+  // flag with no lift to stream it): the line here is straight and held,
+  // and the knot at the tip is fat and braided, not a ring.
+  knots(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
+        const w = r.range(1.8, 3.0);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // A short crank arm toward the lane, carrying the taut line.
+        const dir = side > 0 ? -1 : 1;
+        const arm = w * 2.0;
+        b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
+        // The taut line — a thin strand dropping off the arm's tip.
+        const tipX = x + dir * arm * .9;
+        b.cyl(.055, .055, 3.4, 4, m.light, tipX, top - 1.5, z, { rotZ: dir * .07, ink: false });
+        // The knot at the line's end — a fat braided bundle, three crossed
+        // rings like a rope twisted tight, hanging at the bottom of the strand.
+        for (let k = 0; k < 3; k++) {
+          const ring = new THREE.TorusGeometry(.62 - k * .13, .15, 5, 11).rotateY(Math.PI / 2).rotateZ(k * 1.05);
+          ring.translate(tipX, top - 3.85 - k * .34, z);
+          b.add(ring, i % 2 ? m.crystal : m.cap, { ink: false });
+        }
+        // A small mooring cap on the spine — the line's own anchor.
+        b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.16, .16) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 180; j++) {
+      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.14, .14) });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

@@ -1925,6 +1925,51 @@ export class Sound {
       rip.start(now + dur * .52);
       rip.stop(now + dur + 0.02);
       rip.onended = () => cleanup([snap, snapFilt, snapEnv, taut, tautFilt, tautEnv, rip, ripFilt, ripEnv]);
+    } else if (name === 'knot') {
+      // Knot: the line tangles and slips free — a low, straining creak
+      // that the line holds for a beat, then a thin pluck of the knot
+      // letting go. Distinct from 'stall' (a warm tone sagging to a
+      // hang and back), 'snag' (a bright snap) and 'fray' (a thin string
+      // sagging a fifth): this one is a deep strain-and-release, the kite
+      // dragging like a dead weight and then snapping back.
+      const dur = 1.0;
+      // The catch — a deep sawtooth straining under the knot, wobbled
+      // slowly, low-passed, like a line under lashing tension.
+      const catch_ = ctx.createOscillator();
+      catch_.type = 'sawtooth';
+      catch_.frequency.setValueAtTime(72 * pitch, now);
+      catch_.frequency.linearRampToValueAtTime(96 * pitch, now + dur * .3);
+      catch_.frequency.linearRampToValueAtTime(52 * pitch, now + dur * .72);
+      const catchFilt = ctx.createBiquadFilter();
+      catchFilt.type = 'lowpass';
+      catchFilt.frequency.value = 420;
+      const catchEnv = ctx.createGain();
+      catchEnv.gain.setValueAtTime(0.0007, now);
+      catchEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.05);
+      catchEnv.gain.exponentialRampToValueAtTime(0.0005, now + dur * .78);
+      catch_.connect(catchFilt).connect(catchEnv);
+      connectOut(catchEnv);
+      catch_.start(now);
+      catch_.stop(now + dur * .8);
+      // The slip — a thin high pluck of the knot letting go, a feathery
+      // rise-and-let-go, like a line springing back off a snag.
+      const slip = ctx.createOscillator();
+      slip.type = 'triangle';
+      slip.frequency.setValueAtTime(1180 * pitch, now + dur * .56);
+      slip.frequency.exponentialRampToValueAtTime(520 * pitch, now + dur * .88);
+      const slipFilt = ctx.createBiquadFilter();
+      slipFilt.type = 'bandpass';
+      slipFilt.frequency.value = 2200;
+      slipFilt.Q.value = 2.4;
+      const slipEnv = ctx.createGain();
+      slipEnv.gain.setValueAtTime(0.0006, now + dur * .52);
+      slipEnv.gain.linearRampToValueAtTime(0.09 * vol, now + dur * .66);
+      slipEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      slip.connect(slipFilt).connect(slipEnv);
+      connectOut(slipEnv);
+      slip.start(now + dur * .52);
+      slip.stop(now + dur + 0.02);
+      slip.onended = () => cleanup([catch_, catchFilt, catchEnv, slip, slipFilt, slipEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -66,7 +66,7 @@ for (const [i, course] of COURSES.entries()) {
   // A surge, heat, crescendo or stall course's cruise speed varies under the
   // kite, so neither its closed-form finish time nor its projected finish
   // time has a constant-speed closed form.
-  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall';
+  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
       assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
@@ -665,4 +665,54 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(idle.ride, 1, 'snag keeps the cruise ride');
   assert.equal(idle.wind.x, 0);
   assert.equal(idle.wind.y, 0);
+}
+
+// Knot: a missed gate knots the line — the pace drops to a floor for a
+// hold, then the knot slips free back to cruise. The geometry, the judged
+// ring and the wind are all untouched: only the pace, driven by the miss,
+// moves.
+{
+  // The constants stay bounded: a dead-weight floor, a short hold and a
+  // short release.
+  assert.ok(KNOT.floor > 0 && KNOT.floor < 1, 'knot floor sits between cruise and a crawl');
+  assert.ok(KNOT.hold > 0 && KNOT.hold <= 2, 'the knot hold is bounded');
+  assert.ok(KNOT.recover > 0 && KNOT.recover <= 1.5, 'the knot release is bounded');
+  // The ride is cruise when the line is clean, the floor through the hold,
+  // and ramps back to cruise through the release.
+  assert.equal(knotAt(0), 1, 'a clean line flies at cruise');
+  const fresh = KNOT.hold + KNOT.recover;
+  assert.equal(knotAt(fresh), KNOT.floor, 'a fresh knot is at the floor');
+  assert.equal(knotAt(KNOT.recover), KNOT.floor, 'the knot is still on the floor at the end of the hold');
+  let prev = Infinity;
+  for (let t = 0; t <= KNOT.recover; t += .05) {
+    const v = knotAt(t);
+    assert.ok(v <= prev + 1e-12 && v >= KNOT.floor - 1e-12 && v <= 1 + 1e-12, 'the release stays bounded and worsens monotonically as the hold approaches');
+    prev = v;
+  }
+  assert.ok(Math.abs(knotAt(KNOT.recover * .5) - (KNOT.floor + (1 - KNOT.floor) * .5)) < 1e-9, 'the release is half-way through at half the recovery');
+  assert.ok(Math.abs(knotAt(KNOT.recover - .01) - (KNOT.floor + (1 - KNOT.floor) * .01 / KNOT.recover)) < 1e-9, 'the release is near the floor at the end of the hold');
+  // A perfect flight never knots: the line is clean and the kite flies at
+  // cruise, the geometry untouched, so the closed-form perfect run holds.
+  const idle = new Flight(byTwist('knot'));
+  for (let i = 0; i < 120; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.knot, 0, 'a clean line never knots');
+  assert.equal(idle.ride, 1, 'a clean line keeps the cruise pace');
+  assert.equal(idle.wind.x, 0);
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'knot keeps the charted ring');
+  // A miss knots the line: the kite drags at the floor for a beat, then
+  // the knot slips free.
+  const r = new Flight(byTwist('knot'));
+  r.x = 14;
+  let result;
+  while (!(result = r.step(dt, 0, 0, false))) {}
+  assert.equal(result, 'miss', 'a kite held off-centre misses the gate');
+  assert.equal(r.chain, 0, 'a miss vents the streak');
+  assert.ok(r.knot > KNOT.hold, 'a miss knots the line for a hold');
+  r.step(dt, 0, 0, false);
+  assert.ok(r.ride <= KNOT.floor + 1e-12, 'a fresh knot holds the floor');
+  const before = r.knot;
+  for (let i = 0; i < 30; i++) r.step(dt, 0, 0, false);
+  assert.ok(r.knot < before, 'the knot burns down over the flight');
+  assert.ok(r.ride <= 1, 'the knot never exceeds cruise');
 }
