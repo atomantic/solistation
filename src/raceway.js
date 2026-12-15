@@ -921,6 +921,49 @@ const KITS = {
         r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
     }
   },
+  // Bloom: slender masts carrying a ring of open petals hugging the spine —
+  // the ring itself blooming with the streak — over a dark floor of fine
+  // petal ticks. Distinct from siphons' wide reservoir dish (a dish, never
+  // a ring), springs' coil (a helix of bands), latches' clamped jaw and
+  // beats' plumb bob: here the ring carries petals, never a dish, an arm
+  // or a bob, and the opening face is the point.
+  blooms(b, r, m) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 12; i++) {
+        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
+        const w = r.range(2.0, 3.2);
+        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
+        // The open ring — a wide shallow disc hugging the spine, the bloom
+        // itself — the window the pilot flies made visible.
+        b.cyl(w * 1.55, w * 1.35, .75, 12, i % 2 ? m.cap : m.light, x, top - .35, z, { ink: false });
+        b.cyl(w * 1.6, w * 1.4, .75, 12, m.crystal, x, top - 1.05, z, { ink: false });
+        // The petals — short blades opening off the ring's rim, the window
+        // growing with the streak.
+        for (let k = 0; k < 6; k++) {
+          const ang = (k / 6) * Math.PI * 2 + r.next() * .35;
+          const px = Math.cos(ang), pz = Math.sin(ang);
+          b.box(.52, r.range(3.5, 7.5), .52, k % 2 ? m.crystal : m.cap,
+            x + px * w * 1.65, top - 2.6 - r.range(0, 2.4), z + pz * w * 1.65, { rotZ: px * .4, rotY: pz * .4, ink: false });
+        }
+        // A bright heart at the centre — the window's own core.
+        b.box(w * .72, .62, w * .5, m.crystal, x, top - .9, z, { ink: false });
+        for (let k = 0; k < 2; k++) {
+          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
+        }
+      }
+    }
+    lampPosts(b, r, m);
+    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    for (let j = 0; j < 170; j++) {
+      // A fine petal tick — a thin blade with a small petal dot at the tip.
+      const y = -50 + r.range(.2, 1.5);
+      b.box(r.range(.45, .95), r.range(2.5, 6.5), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-86, 86), y + r.range(1, 3.2), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
+      b.box(.46, .46, .26, j % 4 ? m.crystal : m.streak,
+        r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
+    }
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.
