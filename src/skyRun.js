@@ -497,6 +497,7 @@ export class SkyRun {
     $('gyre').hidden = this.run.twist !== 'gyre';
     $('stall').hidden = this.run.twist !== 'stall';
     $('snag').hidden = this.run.twist !== 'snag';
+    $('knot').hidden = this.run.twist !== 'knot';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -514,6 +515,7 @@ export class SkyRun {
     if (this.run.twist === 'gyre') this.sound.play('gyre');
     if (this.run.twist === 'stall') this.sound.play('stall');
     if (this.run.twist === 'snag') this.sound.play('snag');
+    if (this.run.twist === 'knot') this.sound.play('knot');
   }
 
   updatePace() {
@@ -547,6 +549,11 @@ export class SkyRun {
     // cadence reads on the gauge even with the pace hidden behind the clock.
     const stall = r.twist === 'stall';
     let lastStall = stall ? stallAt(r.elapsed) < 1 : false;
+    // Knot: the line tangles on a miss — a KNOT cue lands with the miss
+    // itself and a SLIP cue lands when the knot lets go, so the drag reads
+    // on the gauge even with the pace hidden behind the clock.
+    const knot = r.twist === 'knot';
+    let lastKnot = knot ? r.knot > 0 : false;
     while (this.remainder >= 1 / 120 && !r.finished) {
       this.remainder -= 1 / 120;
       const result = r.step(1 / 120, x, y, boost);
@@ -565,11 +572,22 @@ export class SkyRun {
           lastStall = stalled;
         }
       }
+      if (knot) {
+        const knotted = r.knot > 0;
+        if (knotted !== lastKnot) {
+          lastKnot = knotted;
+          if (result !== 'miss') {
+            $('cue').textContent = knotted ? 'KNOT' : 'SLIP';
+            this.feedback = .52;
+            this.sound.play('knot');
+          }
+        }
+      }
       if (!result) continue;
-      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : 'MISS  +3s') : result === 'perfect' ? 'PERFECT' : 'CLEAR';
+      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : result === 'perfect' ? 'PERFECT' : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : 'alert') : result === 'perfect' ? 'gate' : 'chime');
+      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : result === 'perfect' ? 'gate' : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -671,6 +689,11 @@ export class SkyRun {
       $('snag').querySelector('b').textContent = shove.toFixed(1) + ' m/s';
       $('snag').querySelector('i').style.transform = 'translateY(' + Math.abs(shove) * .07 + 'px)';
     }
+    if (r.twist === 'knot') {
+      const drag = Math.round((r.ride - 1) * 100);
+      $('knot').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
+      $('knot').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
+    }
   }
 
   render(dt) {
@@ -712,7 +735,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -962,6 +985,36 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.beginPath();
       ctx.arc(tipX, armY + 1.7 + s * .72 + 2.6, 3.1, 0, tau);
       ctx.strokeStyle = hex(i % 2 ? pal.crystal : pal.light);
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      // A small mooring cap on the spine — the line's own anchor.
+      fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
+    }
+    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
+  } else if (kit === 'knots') {
+    // A taut line carrying a fat braided knot at the tip — the kite's own
+    // line tangled on the nearest spur. Distinct from the stalls' droopy
+    // sock and the snags' single thin ring: the line is held straight and
+    // the knot at the tip is fat and braided, not a ring.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 19);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      const dir = x < w * .5 ? 1 : -1;
+      const armY = top + 1.1, tipX = x + dir * 5.6;
+      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.7));
+      // The taut line.
+      fill(pal.light, () => ctx.rect(tipX - 0.7, armY + 1.7, 1.4, s * .68));
+      // The fat knot at the line's end — a braided bundle of crossed
+      // rings, like a rope twisted tight.
+      const knotY = armY + 1.7 + s * .68 + 3.4;
+      ctx.beginPath();
+      ctx.arc(tipX, knotY, 4.6, 0, tau);
+      ctx.strokeStyle = hex(i % 2 ? pal.crystal : pal.light);
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tipX, knotY, 2.3, 0, tau);
+      ctx.strokeStyle = hex(i % 2 ? pal.light : pal.cap);
       ctx.lineWidth = 1.8;
       ctx.stroke();
       // A small mooring cap on the spine — the line's own anchor.
@@ -1232,6 +1285,24 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.beginPath();
       ctx.moveTo(px, py);
       ctx.lineTo(mx + Math.sin(i * 3.1) * 3.1, my + Math.cos(i * 2.3) * 3.1);
+      ctx.lineTo(qx, qy);
+      ctx.stroke();
+    }
+  } else if (twist === 'knot') {
+    // The knot — a tight zigzag strip riding the guide line: sharp,
+    // regular hand-over-hand corners like a braid drawn tight, the
+    // opposite of the snag's jagged tear and the stall's stuttering beat.
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [px, py] = pts[i], [qx, qy] = pts[i + 1];
+      const mx = (px + qx) / 2, my = (py + qy) / 2;
+      const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const off = (i % 2 ? 1 : -1) * 3.2;
+      ctx.strokeStyle = hex(pal.crystal) + '55';
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(mx + nx * off, my + ny * off);
       ctx.lineTo(qx, qy);
       ctx.stroke();
     }

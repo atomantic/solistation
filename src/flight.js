@@ -56,6 +56,8 @@ export const TWISTS = {
     blurb: 'The wing loses lift on a steady beat — the pace drops to a crawl for a beat, then airs itself back out, so a gold run is a rhythm, not a sprint.' },
   snag: { name: 'Snag', kit: 'snags', weight: .3,
     blurb: 'The line snags — a missed gate yanks the kite sideways away from the gate it just ripped through, so the penalty is felt in the line, not just on the clock.' },
+  knot: { name: 'Knot', kit: 'knots', weight: .3,
+    blurb: 'The line knots — a missed gate tangles the line and the kite drags at a dead-weight pace for a beat, then the knot slips free, so the miss is felt in the pace as well as on the clock.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -218,6 +220,22 @@ export const stallAt = t => {
 
 // Snag: a missed gate snags the kite's line — the kite tears free of the catch and is shoved sideways away from the gate it just ripped through, so the penalty is felt in the line as well as on the clock. Distinct from every other twist: nothing moves and nothing inverts, nothing delays, nothing varies the ring, the pace or the controls — the miss itself is the moving part, and it is bounded so a single snag veers the kite a few metres rather than off the course. The vertical shove is weaker than the lateral one, since the y-axis moves slower for the same stick input; both decay exponentially, so the kick never outlasts the moment.
 export const SNAG = { kickX: 16, kickY: 12, decay: 6 };
+
+// Knot: a missed gate knots the kite's line — the pace drops to a floor for
+// a hold, then the knot slips free over a short recovery, then the flight
+// is clean again. Distinct from every other twist: the knot is event-
+// triggered, never on a clock (unlike Surge or Stall), never a function of
+// the altitude, the tank or the streak (unlike Thermal, Drain or Heat), and
+// it is inert when the line is clean — a perfect flight reads exactly like
+// a classic one. The hold is bounded by the floor so a single knot drags
+// the kite to a crawl and then frees it, so a gold run is a streak, not a
+// sprint.
+export const KNOT = { floor: .42, hold: 1.15, recover: .55 };
+export const knotAt = remaining => {
+  if (remaining <= 0) return 1;
+  if (remaining > KNOT.recover) return KNOT.floor;
+  return KNOT.floor + (1 - KNOT.floor) * (1 - remaining / KNOT.recover);
+};
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1172,6 +1190,24 @@ export const COURSES = [
     [-11.6,-3.0], [-11.0,-0.4], [-7.6,1.6], [-3.4,2.8], [0,2.6],
     [0,0],
   ] },
+  // Skein: a rope drawn from a coil — the stick winds out of the ground and
+  // tightens into a braided climb to the top of the lane, then kinks through
+  // a tight diagonal braid of sharp hand-over-hand swings, then unravels
+  // back down the lane and releases into the centre finish. Unlike Crest's
+  // flat side-to-side slalom the lane climbs the whole way; unlike Stairway's
+  // stepped climb and Vale's smooth dip it never glides smoothly; unlike
+  // Whirl's spool and Weave's crossing lobes it is never a circle or figure,
+  // just the kink-and-untangle rhythm of a cord drawn through a knot. The
+  // knot twist does the rest: a missed gate tangles the line and the kite
+  // drags dead-weight for a beat, so the braid is the line and the tangle is
+  // the miss.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Skein', twist: 'knot', speed: 74, radius: 8, spacing: 94, medals: targets(20.0, 25.5, 31.0), points: [
+    [0,0],
+    [4.5,2.5], [8,4.5], [9.5,7], [7.5,9.5], [3.5,10.8], [-1.5,11],
+    [-6,9.6], [5.5,8.6], [-6.5,6.6], [6.5,4.8], [-6,3], [5.5,1.4], [-4.5,-0.3], [4.5,-1.8], [-3.2,-3.6],
+    [-1,-5.6], [1.5,-7], [3.2,-4.6], [2.2,-2.2], [0.6,-0.8], [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1469,6 +1505,13 @@ export const COURSE_LOOK = [
   // slate-indigo of the Whirl drift, the amber of the Kindle flare, the
   // silver-sea calm of the Crest and every warm, jade and verdant look.
   { tint: 'hue-rotate(-58deg) saturate(1.28) brightness(.88) contrast(1.14)', fog: 0x241428, canyon: { rock: 0x251c2e, cap: 0xb0566e, dark: 0x100d18, light: 0xf0d8e4, crystal: 0xffa8c8, water: 0x180f1c, streak: 0xf6d8e2 } },
+  // A burnt umber dusk: a deep brown-black horizon over a soot-umber canyon
+  // with copper spire caps, pale paper lamplight and a burnt-brass glass
+  // thread — the knotted line made visible against a caught horizon —
+  // deliberately harsh and unhurried rather than luminous, distinct from
+  // the indigo strain of the Snatch flare and the honey-dusk calm of the
+  // Stall and every teal, silver and jade look in the catalogue.
+  { tint: 'saturate(.7) hue-rotate(18deg) brightness(.88) contrast(1.16)', fog: 0x241a10, canyon: { rock: 0x27201a, cap: 0xc97a3e, dark: 0x120d09, light: 0xf2dfc2, crystal: 0xff9e5a, water: 0x1c140e, streak: 0xeed6b0 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1510,6 +1553,7 @@ export class Flight {
       ({ x, y, bx: x, by: y, phase: i * 1.9 + index, d: (i + 1) * this.course.spacing }));
     this.x = this.y = this.d = this.vx = this.vy = 0;
     this.shoveX = this.shoveY = 0;
+    this.knot = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
@@ -1595,12 +1639,18 @@ export class Flight {
       }
     }
     this.boosting = boost && this.charge > 0;
+    // The knot: a missed gate tangles the line — the pace drops to a floor
+    // for a hold, then slips free over a short recovery, then the flight
+    // is clean again. The hold is measured in seconds, so the knot burns
+    // one field at a time and the ramp back to cruise is the release.
+    if (this.twist === 'knot' && this.knot > 0) this.knot = Math.max(0, this.knot - dt);
     const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed)
       : this.twist === 'thermal' ? thermalAt(this.y)
       : this.twist === 'drain' ? drainAt(this.charge)
       : this.twist === 'heat' ? heatAt(this.chain)
       : this.twist === 'crescendo' ? crescendoAt(this.d, this.course)
       : this.twist === 'stall' ? stallAt(this.elapsed)
+      : this.twist === 'knot' ? knotAt(this.knot)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
@@ -1643,6 +1693,12 @@ export class Flight {
       if (this.twist === 'snag') {
         this.shoveX = Math.sign(this.x - gate.x || 1) * SNAG.kickX;
         this.shoveY = Math.sign(this.y - gate.y || 1) * SNAG.kickY;
+      }
+      // The knot: the line tangles on a miss — the pace drops to a floor
+      // for a hold, then the knot slips free, so the miss is felt in the
+      // pace as well as on the clock.
+      if (this.twist === 'knot') {
+        this.knot = KNOT.hold + KNOT.recover;
       }
       return 'miss';
     }
