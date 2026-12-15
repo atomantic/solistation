@@ -54,6 +54,8 @@ export const TWISTS = {
     blurb: 'The flight field rotates — the axes turn as the course runs, so the stick the pilot pushes is never quite the direction the kite flies.' },
   stall: { name: 'Stall', kit: 'stalls', weight: .3,
     blurb: 'The wing loses lift on a steady beat — the pace drops to a crawl for a beat, then airs itself back out, so a gold run is a rhythm, not a sprint.' },
+  snag: { name: 'Snag', kit: 'snags', weight: .3,
+    blurb: 'The line snags — a missed gate yanks the kite sideways away from the gate it just ripped through, so the penalty is felt in the line, not just on the clock.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -213,6 +215,9 @@ export const stallAt = t => {
   if (k >= 1) return 1;
   return STALL.floor + (1 - STALL.floor) * k;
 };
+
+// Snag: a missed gate snags the kite's line — the kite tears free of the catch and is shoved sideways away from the gate it just ripped through, so the penalty is felt in the line as well as on the clock. Distinct from every other twist: nothing moves and nothing inverts, nothing delays, nothing varies the ring, the pace or the controls — the miss itself is the moving part, and it is bounded so a single snag veers the kite a few metres rather than off the course. The vertical shove is weaker than the lateral one, since the y-axis moves slower for the same stick input; both decay exponentially, so the kick never outlasts the moment.
+export const SNAG = { kickX: 16, kickY: 12, decay: 6 };
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1149,6 +1154,24 @@ export const COURSES = [
     [-9.60,-3.25], [-3.88,-2.21], [3.39,-1.12],
     [0,0],
   ] },
+  // Snatch: a fencing line — the stick stitches tight diagonal lunges up
+  // the left half of the lane before a wide right-hand hook carries the
+  // lane out to the full envelope, snaps it back and sweeps the centre
+  // finish. Unlike Crest's flat side-to-side slalom, the lane climbs and
+  // dips the whole way; unlike Stairway's stepped climb and Vale's smooth
+  // dip the sweep never glides smoothly; unlike Whirl's spool and Weave's
+  // crossing lobes the stick is never a circle or a figure, just the
+  // stitch-and-snap rhythm of a line caught and ripping out. The snag
+  // twist does the rest: a missed gate tears the kite sideways off the
+  // stitch, so the fence is the line and the yank is the miss.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Snatch', twist: 'snag', speed: 74, radius: 8, spacing: 94, medals: targets(19.5, 25.0, 30.0), points: [
+    [0,0],
+    [6.2,1.8], [-6.2,3.6], [6.2,5.4], [-6.2,7.2], [6.2,9.0], [-6.6,10.8], [5.8,7.0],
+    [10.6,4.6], [12.6,2.2], [11.2,-0.6], [7.2,-3.4], [2.2,-5.2], [-3.2,-6.2], [-8.4,-5.2],
+    [-11.6,-3.0], [-11.0,-0.4], [-7.6,1.6], [-3.4,2.8], [0,2.6],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1439,6 +1462,13 @@ export const COURSE_LOOK = [
   // the deep embers of the Kindle flare and every slate, teal and verdant
   // look in the catalogue.
   { tint: 'saturate(.66) sepia(.28) brightness(.92) contrast(1.06)', fog: 0x33240e, canyon: { rock: 0x2a1f14, cap: 0xd9a44a, dark: 0x120c06, light: 0xf5dfb2, crystal: 0xffd27a, water: 0x1a1108, streak: 0xe8cfa0 } },
+  // A strained indigo flare: a dark violet-storm dusk over a bruised plum
+  // canyon with rose spire caps, cold pink lamplight and a pale amber glass
+  // thread — the caught line made visible against a strained horizon —
+  // deliberately taut and electric rather than calm, distinct from the
+  // slate-indigo of the Whirl drift, the amber of the Kindle flare, the
+  // silver-sea calm of the Crest and every warm, jade and verdant look.
+  { tint: 'hue-rotate(-58deg) saturate(1.28) brightness(.88) contrast(1.14)', fog: 0x241428, canyon: { rock: 0x251c2e, cap: 0xb0566e, dark: 0x100d18, light: 0xf0d8e4, crystal: 0xffa8c8, water: 0x180f1c, streak: 0xf6d8e2 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1479,6 +1509,7 @@ export class Flight {
     this.gates = this.course.points.map(([x, y], i) =>
       ({ x, y, bx: x, by: y, phase: i * 1.9 + index, d: (i + 1) * this.course.spacing }));
     this.x = this.y = this.d = this.vx = this.vy = 0;
+    this.shoveX = this.shoveY = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
@@ -1590,8 +1621,10 @@ export class Flight {
     const inertia = this.twist === 'glide' ? GLIDE.damp : 10;
     this.vx = damp(this.vx, x * 29, inertia, dt);
     this.vy = damp(this.vy, y * 22, inertia, dt);
-    this.x = clamp(this.x + (this.vx + this.wind.x) * dt, -26, 26);
-    this.y = clamp(this.y + (this.vy + this.wind.y) * dt, -14, 14);
+    this.shoveX = damp(this.shoveX, 0, SNAG.decay, dt);
+    this.shoveY = damp(this.shoveY, 0, SNAG.decay, dt);
+    this.x = clamp(this.x + (this.vx + this.wind.x + this.shoveX) * dt, -26, 26);
+    this.y = clamp(this.y + (this.vy + this.wind.y + this.shoveY) * dt, -14, 14);
     this.d += this.speed * dt;
     if (this.elapsed * SAMPLE_RATE >= this.samples.length) {
       this.samples.push([this.x, this.y, this.d].map(v => Math.round(v * 100) / 100));
@@ -1604,6 +1637,13 @@ export class Flight {
       this.missed.push(this.next);
       this.chain = 0;
       this.penalty += 3;
+      // The line snags and rips free: the kite tears sideways away from the
+      // gate it just ripped through, so the penalty is felt in the line as
+      // well as on the clock.
+      if (this.twist === 'snag') {
+        this.shoveX = Math.sign(this.x - gate.x || 1) * SNAG.kickX;
+        this.shoveY = Math.sign(this.y - gate.y || 1) * SNAG.kickY;
+      }
       return 'miss';
     }
     this.hits++;
