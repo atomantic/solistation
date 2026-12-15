@@ -2186,6 +2186,50 @@ export class Sound {
       rel.start(now + 0.07);
       rel.stop(now + dur + 0.02);
       rel.onended = () => cleanup([...nodes, rel, relFilt, relEnv]);
+    } else if (name === 'beat') {
+      // Beat: the wind shove on a hard beat — a band-passed noise burst
+      // swelling hard off a low body, like the gust itself arriving and
+      // then dying. Distinct from 'static' (a blur of short-period
+      // crackles), 'stall' (a warm tone sagging under itself) and 'latch'
+      // (a sharp click): this is one hard lateral shove with no click and
+      // no sag, so the beat lands as a rhythm rather than a buzz.
+      const dur = 0.62;
+      const nodes = [];
+      // The gust — band-passed white noise swelling hard and then dying.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.white;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(320 * pitch, now);
+      filt.frequency.exponentialRampToValueAtTime(190 * pitch, now + dur * .8);
+      filt.Q.value = 1.2;
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0006, now);
+      env.gain.linearRampToValueAtTime(0.11 * vol, now + dur * .22);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      src.connect(filt).connect(env);
+      connectOut(env);
+      src.start(now, Math.random() * 3, 1.4);
+      src.stop(now + dur + 0.02);
+      nodes.push(src, filt, env);
+      // The body — a low triangle riding under the shove, the gust's own
+      // weight on the plane, dying as the gust lets go.
+      const body = ctx.createOscillator();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(74 * pitch, now);
+      body.frequency.exponentialRampToValueAtTime(52 * pitch, now + dur);
+      const bodyFilt = ctx.createBiquadFilter();
+      bodyFilt.type = 'lowpass';
+      bodyFilt.frequency.value = 240;
+      const bodyEnv = ctx.createGain();
+      bodyEnv.gain.setValueAtTime(0.0006, now);
+      bodyEnv.gain.linearRampToValueAtTime(0.06 * vol, now + dur * .18);
+      bodyEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      body.connect(bodyFilt).connect(bodyEnv);
+      connectOut(bodyEnv);
+      body.start(now);
+      body.stop(now + dur + 0.02);
+      body.onended = () => cleanup([...nodes, body, bodyFilt, bodyEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];

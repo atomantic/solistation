@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -84,7 +84,7 @@ for (const [i, course] of COURSES.entries()) {
   // Fray narrows the judged window as the kite runs, so the charted-radius
   // closed form is wrong for it too. Swell moves the judged positions with a
   // traveling wave, so the idle miss list is not closed-form for it either.
-  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray', 'swell', 'snag'].includes(course.twist)) {
+  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray', 'swell', 'snag', 'beat'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -909,4 +909,58 @@ assert.equal(new Flight(0).wind.x, 0);
   // burns through the hold and the recovery.
   for (let i = 0; i < 200; i++) r.step(dt, 0, 0, false);
   assert.equal(r.latch, 0, 'the catch slips free after the hold');
+}
+
+// Beat: the wind gusts hard on a steady clock — a square-edged lateral
+// shove that alternates sides each period, never a steady lean and never a
+// vertical push — so a gold run is a rocking stride against the beat, not a
+// straight line. Distinct from Gale (smooth downrange gusts) and Static
+// (short-period both-axis buzz): the push is hard and lateral, inert
+// between gusts.
+{
+  const beat = byTwist('beat');
+  // The constants stay bounded: the gust is a real push, never a shove past
+  // the stick's own envelope, and each beat holds, releases and settles.
+  assert.ok(BEAT.amp > 0 && BEAT.amp < 20, 'the gust is a bounded push, never an unflyable shove');
+  assert.ok(BEAT.period > BEAT.hold + BEAT.release, 'each beat holds, releases and settles');
+  assert.ok(BEAT.hold > 0 && BEAT.release > 0, 'the gust has a hold and a release');
+  // The gust is lateral only — it never pushes the kite vertically.
+  for (let t = 0; t < 20; t += .05) {
+    const v = beatAt(t, 0);
+    assert.ok(Math.abs(v.x) <= BEAT.amp + 1e-9, 'the gust stays bounded inside its own window');
+    assert.equal(v.y, 0, 'the gust never pushes vertically');
+  }
+  // The first gust pushes one way; the next beat swings the other way;
+  // between gusts, the wind dies to nothing. The direction alternates each
+  // period, so the shove is a rhythm rather than a steady lean.
+  assert.ok(beatAt(0.4, 0).x > 0, 'the first gust pushes hard');
+  assert.ok(beatAt(BEAT.period + 0.4, 0).x < 0, 'the next beat swings the other way');
+  assert.ok(Math.abs(beatAt(BEAT.hold + BEAT.release + .05, 0).x) < 1e-9, 'the gust settles between beats');
+  assert.equal(Math.sign(beatAt(0, 0).x), 1, 'the first gust opens hard');
+  // The idle flight keeps the charted ring and the cruise pace: the
+  // rhythm reads on the line, not on the window or the pace.
+  const idle = new Flight(beat);
+  for (let i = 0; i < 60; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.ride, 1, 'a free idle flight flies at cruise');
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'beat keeps the charted ring');
+  assert.equal(idle.speed, idle.course.speed, 'beat keeps the cruise speed');
+  // The shove itself never pushes vertically — the wind is the lateral axis.
+  // And the stick holds a full gust: a kite pushed hard still carries the
+  // same cruise speed, so the wind is a force on the line, not a pace.
+  const r = new Flight(beat);
+  let shoved = false;
+  for (let i = 0; i < 300; i++) {
+    r.step(dt, 0, 0, false);
+    if (Math.abs(r.wind.x) > 1) shoved = true;
+  }
+  assert.ok(shoved, 'the gust shoves the idle kite');
+  assert.ok(Math.abs(r.x) > 1, 'the shove is felt in the line');
+  assert.equal(r.wind.y, 0, 'the gust never pushes vertically');
+  // The gust is hard and bounded at every instant — it never shoves past
+  // its own amp, so the kite never flies away from the lane.
+  const r2 = new Flight(beat);
+  for (let i = 0; i < 1200 && !r2.finished; i++) {
+    r2.step(dt, 0, 0, false);
+    assert.ok(Math.abs(r2.wind.x) <= BEAT.amp + 1e-9);
+  }
 }
