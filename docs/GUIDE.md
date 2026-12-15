@@ -74,7 +74,7 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-fifty-eight courses are available immediately.
+fifty-nine courses are available immediately.
 
 Sky Run has its own addresses, so you can bookmark or share them:
 `#/sky` opens the course picker and `#/sky/<course>` flies a course, for
@@ -83,7 +83,7 @@ is the name in lower case, with accents dropped and spaces turned into
 hyphens (`twin-peaks`, `moire`). Back and Forward step between the title,
 the picker and the course.
 
-Each course has one of twenty-six styles, and each style flies differently:
+Each course has one of twenty-seven styles, and each style flies differently:
 
 | Style | Scenery | Twist |
 | --- | --- | --- |
@@ -113,6 +113,7 @@ Each course has one of twenty-six styles, and each style flies differently:
 | Spark | Slender masts carrying a bright flare orb with a fan of radiating spark shards over a dark floor of fine rising streaks | A perfect pass ignites a flare — the kite flares hot for a beat, then the flare burns out, so a gold run is a streak of light, not a sprint. The SPARK gauge shows the current pace change. |
 | Dive | Slender masts carrying a wide wing sloping steeply down off the spine over a dark floor of fine slanting streaks | The kite rides its own descent — diving accelerates the pace, climbing drags it, so a gold run is a dive, not a sprint. The DIVE gauge shows the current pace change. |
 | Weight | Slender masts carrying a heavy ballast slab and hanging counterweight over a dark floor of long flat streaks | The kite digs into the wind while boosting — the boost that buys the pace costs the stick — so a gold run is a budget of when to burn it, not a button held the whole way. The WEIGHT gauge shows the handling loss. |
+| Latch | Slender masts carrying a crank arm with a latch jaw over a dark floor of fine vertical notches | The line catches on every gate — a sharp ratchet of pace locked into place at each crossing, then slipping loose as the next gate comes up — so a gold run is a rhythm, not a sprint held on cruise. The LATCH gauge shows the current catch. |
 
 The race leaves your expedition and its save untouched.
 
@@ -197,6 +198,7 @@ For Gold, hold boost through the turns and clear every gate.
 | Flare | 19.0s | 25.5s | 31.5s |
 | Descent | 18.0s | 24.5s | 29.5s |
 | Ballast | 20.0s | 27.0s | 31.5s |
+| Ratchet | 21.0s | 27.5s | 32.5s |
 
 After the first gate, the badge below the clock shows your projected medal
 if you keep your average speed and clear every remaining gate. Pause to see

@@ -64,6 +64,8 @@ export const TWISTS = {
     blurb: 'The kite rides its own descent — diving accelerates the pace, climbing drags it, so a gold run is a dive, not a sprint held at cruise.' },
   weight: { name: 'Weight', kit: 'weights', weight: .3,
     blurb: 'The kite digs into the wind while boosting — the boost that buys the pace costs the stick — so a gold run is a budget of when to burn it, not a button held the whole way.' },
+  latch: { name: 'Latch', kit: 'latches', weight: .3,
+    blurb: 'The line catches on every gate — a sharp ratchet of pace locked into place at each crossing, then slipping loose as the next gate comes up, so a gold run is a rhythm, not a sprint held on cruise.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -280,6 +282,21 @@ export const diveAt = vy => 1 - DIVE.gain * clamp(vy / DIVE.span, -1, 1);
 // never becomes unflyable — the stick still sets the target, it only takes
 // longer to get there.
 export const WEIGHT = { heavy: 3.4 };
+
+// Latch: the line catches on every gate — a sharp ratchet of pace locked
+// into its floor at each crossing, then airing back out as the next gate
+// comes up. Distinct from Stall (a clock-periodic drop, unrelated to the
+// kite passing a gate) and Knot (a miss-triggered drag, not an every-gate
+// one): the catch fires on every gate — the rhythm is the flight, not a
+// fixed beat — so a gold run is a rhythm of catch-and-slip rather than a
+// sprint held on cruise. The window is bounded by the floor, so the catch
+// never outweighs the stick.
+export const LATCH = { floor: .55, hold: .16, recover: .4 };
+export const latchAt = remaining => {
+  if (remaining <= 0) return 1;
+  if (remaining > LATCH.recover) return LATCH.floor;
+  return LATCH.floor + (1 - LATCH.floor) * (1 - remaining / LATCH.recover);
+};
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1307,6 +1324,23 @@ export const COURSES = [
     [11.6,-0.1], [10.8,0.9], [7.4,1.9],
     [3.2,2.4], [0,0],
   ] },
+  // Ratchet: a steady rhythmic stair-step — the lane flicks gate after
+  // gate between a narrow pair of offsets, never a sweep, a spiral or a
+  // switch-back, so the stick never settles and never snaps wide — it
+  // flicks a short distance, rhythm after rhythm, steady as a cog. Unlike
+  // Duskline's full-width snaps (a 21 m flick every gate) and Crest's
+  // broad smooth sweep, the flick never leaves a ±10 m band and the
+  // stick is never a lattice — a steady rocking, never a duel. The latch
+  // twist does the rest: every catch lands at a gate, so the rhythm the
+  // course sets is the rhythm the kite must hold.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Ratchet', twist: 'latch', speed: 74, radius: 8, spacing: 94, medals: targets(21.0, 27.5, 32.5), points: [
+    [0,0],
+    [-5.0,0.5], [8.6,1.1], [-5.8,0.7], [9.0,1.5], [-5.2,1.0], [8.5,0.5],
+    [-9.2,1.8], [5.3,0.9], [-5.6,0.6], [9.0,1.5], [-5.5,1.1], [8.6,0.6],
+    [-8.8,1.4], [5.6,0.8], [-5.6,1.2], [9.0,0.7], [-8.4,1.5], [5.6,1.0],
+    [-6.2,0.5], [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1631,6 +1665,14 @@ export const COURSE_LOOK = [
   // slabs, the kindle flare's saturated ember and every slate, teal and
   // verdant look in the catalogue.
   { tint: 'saturate(.78) sepia(.18) brightness(.92) contrast(1.1)', fog: 0x23201a, canyon: { rock: 0x2b241c, cap: 0xc4975c, dark: 0x100c08, light: 0xf0ddba, crystal: 0xd6a25e, water: 0x181310, streak: 0xe8d2a8 } },
+  // A machinist's dusk: a washed-out hazard-amber sky over a near-black
+  // anthracite canyon with orange spire caps, cream lamplight and a
+  // bright safety-orange glass thread — the ratchet catch made visible
+  // against an industrial horizon — deliberately hotter and more saturated
+  // than the calm dusks of the Dive and the Ballast run, distinct from the
+  // embers of Kindle, the flare dusk of Spark and every slate, teal and
+  // verdant look in the catalogue.
+  { tint: 'hue-rotate(18deg) saturate(1.3) brightness(.84) contrast(1.18)', fog: 0x211812, canyon: { rock: 0x1f1913, cap: 0xd77a3a, dark: 0x0d0906, light: 0xffe2bd, crystal: 0xffb34d, water: 0x17100a, streak: 0xf2d8b0 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1674,6 +1716,7 @@ export class Flight {
     this.shoveX = this.shoveY = 0;
     this.knot = 0;
     this.spark = 0;
+    this.latch = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
@@ -1769,6 +1812,10 @@ export class Flight {
     // flame riding the streak — never on a clock, never on the geometry,
     // only on the passes the pilot made.
     if (this.twist === 'spark' && this.spark > 0) this.spark = Math.max(0, this.spark - dt / SPARK.reset);
+    // The catch: the line locks at every gate — the hold is measured in
+    // seconds, so the catch burns one field at a time and the ramp back
+    // to cruise is the slip.
+    if (this.twist === 'latch' && this.latch > 0) this.latch = Math.max(0, this.latch - dt);
     // The dive: the pace rides the kite's own descent — plunging is fast,
     // climbing drags, level is cruise. The read is the smoothed vertical
     // velocity from the previous step, so the pace is a function of the
@@ -1783,6 +1830,7 @@ export class Flight {
       : this.twist === 'knot' ? knotAt(this.knot)
       : this.twist === 'spark' ? sparkAt(this.spark)
       : this.twist === 'dive' ? diveAt(this.vy)
+      : this.twist === 'latch' ? latchAt(this.latch)
       : 1;
     this.ride = ride;
     this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
@@ -1818,6 +1866,10 @@ export class Flight {
     }
     if (!crossing) return;
     this.next++;
+    // The catch: the line locks at every gate the kite passes — perfect,
+    // clear or miss alike — so the rhythm the course sets is the rhythm
+    // the flight keeps.
+    if (this.twist === 'latch') this.latch = LATCH.hold + LATCH.recover;
     const radius = this.liveRadius(gate, this.elapsed);
     const error = Math.hypot(gate.x - this.x, gate.y - this.y);
     if (error > radius) {

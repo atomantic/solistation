@@ -2125,6 +2125,67 @@ export class Sound {
       groan.start(now + .05);
       groan.stop(now + dur + 0.02);
       groan.onended = () => cleanup([thud, thudFilt, thudEnv, groan, groanFilt, groanEnv]);
+    } else if (name === 'latch') {
+      // Latch: the line catching at the gate — a sharp metallic click of
+      // the latch jaws clamping, then a faint feathered release of the
+      // air off the catch, the ratchet working through its catch.
+      // Distinct from 'knot' (a deep sawtooth straining under the line),
+      // 'snag' (a bright snap with a spin-out) and 'stall' (a warm tone
+      // sagging to a hold and back): this one is bright and short — a
+      // quick click of the jaws and a soft let-go, never a long rattle.
+      const dur = 0.5;
+      const nodes = [];
+      // The click — a short high-passed noise flick at the tips, like the
+      // jaws clamping home.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.white;
+      const clickFilt = ctx.createBiquadFilter();
+      clickFilt.type = 'bandpass';
+      clickFilt.frequency.setValueAtTime(2700 * pitch, now);
+      clickFilt.Q.value = 3.6;
+      const clickEnv = ctx.createGain();
+      clickEnv.gain.setValueAtTime(0.0006, now);
+      clickEnv.gain.linearRampToValueAtTime(0.085 * vol, now + 0.012);
+      clickEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.075);
+      src.connect(clickFilt).connect(clickEnv);
+      connectOut(clickEnv);
+      src.start(now, Math.random() * 3, 0.09);
+      src.stop(now + 0.095);
+      nodes.push(src, clickFilt, clickEnv);
+      // The jaw — a short triangle tick falling home, like the latch
+      // dropping the catch.
+      const jaw = ctx.createOscillator();
+      jaw.type = 'triangle';
+      jaw.frequency.setValueAtTime(760 * pitch, now);
+      jaw.frequency.exponentialRampToValueAtTime(1420 * pitch, now + 0.032);
+      const jawEnv = ctx.createGain();
+      jawEnv.gain.setValueAtTime(0.0006, now);
+      jawEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.02);
+      jawEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.115);
+      jaw.connect(jawEnv);
+      connectOut(jawEnv);
+      jaw.start(now);
+      jaw.stop(now + 0.125);
+      nodes.push(jaw, jawEnv);
+      // The release — a thin feathery rise of the air slipping off the
+      // latch, like the ratchet letting the catch go.
+      const rel = ctx.createOscillator();
+      rel.type = 'sine';
+      rel.frequency.setValueAtTime(1180 * pitch, now + 0.07);
+      rel.frequency.exponentialRampToValueAtTime(620 * pitch, now + dur);
+      const relFilt = ctx.createBiquadFilter();
+      relFilt.type = 'bandpass';
+      relFilt.frequency.value = 1900;
+      relFilt.Q.value = 2.1;
+      const relEnv = ctx.createGain();
+      relEnv.gain.setValueAtTime(0.0006, now + 0.07);
+      relEnv.gain.linearRampToValueAtTime(0.042 * vol, now + 0.15);
+      relEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      rel.connect(relFilt).connect(relEnv);
+      connectOut(relEnv);
+      rel.start(now + 0.07);
+      rel.stop(now + dur + 0.02);
+      rel.onended = () => cleanup([...nodes, rel, relFilt, relEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
