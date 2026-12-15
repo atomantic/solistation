@@ -327,6 +327,22 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     blockers.push({ x, z, r: rad * 1.1 });
   }
 
+  // --- Signal Ridge: a small beacon spire on the plains beside the road, a
+  // landmark that gives the approach a point of interest. The red lamp shares
+  // mats.redLamp, which pulses globally, so the beacon blinks on its own.
+  const beacon = { x: 12, z: -74 };
+  const beaconY = groundHeight(beacon.x, beacon.z);
+  pb.cyl(2.3, 3.0, 0.8, 14, mats.base, beacon.x, beaconY + 0.35, beacon.z, { angle: 60 });
+  pb.cyl(0.85, 2.15, 7.6, 9, mats.rock, beacon.x, beaconY + 4.15, beacon.z, { angle: 40 });
+  pb.box(1.5, 0.5, 1.5, mats.frame, beacon.x, beaconY + 8.05, beacon.z, { rotY: 0.3 });
+  pb.cyl(0.13, 0.19, 1.7, 8, mats.frame, beacon.x + 0.34, beaconY + 9.05, beacon.z - 0.24, { ink: false });
+  pb.box(0.32, 0.32, 0.32, mats.redLamp, beacon.x + 0.34, beaconY + 9.95, beacon.z - 0.24, { ink: false });
+  const beaconDish = new THREE.SphereGeometry(1.15, 12, 6, 0, Math.PI * 2, 0, Math.PI / 3);
+  beaconDish.rotateX(-Math.PI / 2 + 0.55);
+  beaconDish.translate(beacon.x - 0.55, beaconY + 8.55, beacon.z + 0.35);
+  pb.add(beaconDish, mats.wall2, { angle: 40 });
+  blockers.push({ x: beacon.x, z: beacon.z, r: 2.8 });
+
   // --- plains sage: low toon shrubs scattered across the open ground
   // (non-collidable, so the walkways and the rover line stay untouched)
   for (let i = 0; i < 150; i++) {
@@ -353,22 +369,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pb.add(gcone, mat, { angle: 10 });
     }
   }
-
-  // --- Signal Ridge: a small beacon spire on the plains beside the road, a
-  // landmark that gives the approach a point of interest. The red lamp shares
-  // mats.redLamp, which pulses globally, so the beacon blinks on its own.
-  const beacon = { x: 12, z: -74 };
-  const beaconY = groundHeight(beacon.x, beacon.z);
-  pb.cyl(2.3, 3.0, 0.8, 14, mats.base, beacon.x, beaconY + 0.35, beacon.z, { angle: 60 });
-  pb.cyl(0.85, 2.15, 7.6, 9, mats.rock, beacon.x, beaconY + 4.15, beacon.z, { angle: 40 });
-  pb.box(1.5, 0.5, 1.5, mats.frame, beacon.x, beaconY + 8.05, beacon.z, { rotY: 0.3 });
-  pb.cyl(0.13, 0.19, 1.7, 8, mats.frame, beacon.x + 0.34, beaconY + 9.05, beacon.z - 0.24, { ink: false });
-  pb.box(0.32, 0.32, 0.32, mats.redLamp, beacon.x + 0.34, beaconY + 9.95, beacon.z - 0.24, { ink: false });
-  const beaconDish = new THREE.SphereGeometry(1.15, 12, 6, 0, Math.PI * 2, 0, Math.PI / 3);
-  beaconDish.rotateX(-Math.PI / 2 + 0.55);
-  beaconDish.translate(beacon.x - 0.55, beaconY + 8.55, beacon.z + 0.35);
-  pb.add(beaconDish, mats.wall2, { angle: 40 });
-  blockers.push({ x: beacon.x, z: beacon.z, r: 2.8 });
 
   // sky dome
   const skyUniforms = {
