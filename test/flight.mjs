@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -84,7 +84,9 @@ for (const [i, course] of COURSES.entries()) {
   // Fray narrows the judged window as the kite runs, so the charted-radius
   // closed form is wrong for it too. Swell moves the judged positions with a
   // traveling wave, so the idle miss list is not closed-form for it either.
-  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray', 'swell', 'snag', 'beat'].includes(course.twist)) {
+  // Bloom opens the judged window as the streak builds, so the closed form
+  // is wrong for it too.
+  if (!['gale', 'drift', 'pulse', 'downdraft', 'static', 'fray', 'swell', 'snag', 'beat', 'bloom'].includes(course.twist)) {
     assert.deepEqual(slow.missed, course.points.flatMap(([x,y], j) => Math.hypot(x,y) > course.radius ? [j + 1] : []));
   }
   assert.equal(flightMedal(course, slow.time), null);
@@ -1098,4 +1100,64 @@ assert.equal(new Flight(0).wind.x, 0);
   for (let i = 0; i < 6000 && !r2.finished; i++) r2.step(dt, 0, 0, false);
   assert.ok(r2.finished, 'the idle siphon flight finishes');
   assert.deepEqual(r2.missed, r2.course.points.flatMap(([x, y], j) => Math.hypot(x, y) > r2.course.radius ? [j + 1] : []), 'the idle flight reads the charted miss list');
+}
+
+// Bloom: the window opens with the streak — every perfect pass widens the
+// ring for the next gate, a miss vents it back to the charted line. Distinct
+// from fray (the window pinches steadily with progress — a monotonic
+// narrowing, never a streak), from pulse (the ring breathes on the per-gate
+// rhythm — a rhythm, never a chain) and from latch (the pace catches on
+// every gate — a clock, never a chain): here the window itself is the
+// resource, opening with the streak and venting on a miss.
+{
+  const bloom = byTwist('bloom');
+  // The constant stays bounded: the opening ring must never overreach the
+  // charted envelope and never widen before the streak earns it.
+  assert.ok(BLOOM.gain > 0 && BLOOM.gain <= .1, 'the bloom is a bounded widening');
+  assert.ok(BLOOM.cap >= 5 && BLOOM.cap <= 12, 'the bloom has a bounded streak cap');
+  assert.equal(bloomRadius({ radius: 8 }, 0), 8, 'a fresh streak judges at the charted line');
+  assert.equal(bloomRadius({ radius: 8 }, 1), 8 * 1.08, 'one perfect widens the ring by the gain');
+  assert.equal(bloomRadius({ radius: 8 }, BLOOM.cap + 4), 8 * (1 + BLOOM.gain * BLOOM.cap), 'the bloom never outgrows the cap');
+  assert.ok(bloomRadius({ radius: 8 }, -2) === 8, 'a negative streak is inert');
+  // The kite is the moving part of the streak: hold the kite off-centre,
+  // let it miss the first gate — the bloom vents outright, the window snaps
+  // back to the charted line, and the gauge reads zero.
+  const r = new Flight(bloom);
+  r.x = r.gates[0].bx + 12;
+  const bloomBefore = r.bloom;
+  let result;
+  while (!(result = r.step(dt, 0, 0, false))) {}
+  assert.equal(result, 'miss', 'a kite held off-centre misses the gate');
+  assert.equal(r.bloom, 0, 'the miss vents the bloom outright');
+  assert.equal(bloomBefore, 0, 'a fresh flight owes nothing widened');
+  assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'the miss snaps the ring back to the charted line');
+  // The streak builds: a perfect pass widens the ring for the next gate.
+  const streak = new Flight(bloom);
+  for (let tick = 0; tick < 6000 && !streak.finished; tick++) {
+    const t = Math.max(.13, (streak.gates[streak.next].d - streak.d) / streak.speed);
+    const gate = streak.gateAt(streak.next, streak.elapsed + t);
+    const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
+    const stick = aim(gate.x - streak.x, streak.wind.x, 29);
+    const height = aim(gate.y - streak.y, streak.wind.y, 22);
+    streak.step(dt, Math.min(1, Math.max(-1, stick)), Math.min(1, Math.max(-1, height)), streak.next < streak.course.points.length);
+  }
+  assert.ok(streak.finished);
+  assert.equal(streak.missed.length, 0, 'the perfect flight never misses');
+  assert.ok(streak.bloom > 0, 'a perfect flight builds the bloom');
+  assert.ok(streak.bloom <= BLOOM.cap, 'the bloom never outgrows the cap');
+  assert.equal(streak.perfect, streak.course.points.length, 'the perfect flight is all perfect');
+  // The widest ring is the one the perfect run ends on — the streak is the
+  // whole fight, so the cap is the bloom's own envelope.
+  const widest = new Flight(bloom);
+  widest.bloom = BLOOM.cap;
+  assert.equal(widest.liveRadius(widest.gates[0], widest.elapsed), widest.course.radius * (1 + BLOOM.gain * BLOOM.cap), 'a streak at the cap judges at the widest ring');
+  // The idle flight still finishes and the penalty lands: the misses are
+  // every gate further off than the charted line, and the streak window only
+  // ever grows past them — the bloom builds on perfects that only happen
+  // after the misses.
+  const r2 = new Flight(bloom);
+  for (let i = 0; i < 6000 && !r2.finished; i++) r2.step(dt, 0, 0, false);
+  assert.ok(r2.finished, 'the idle bloom flight finishes');
+  assert.equal(r2.penalty, 3 * (r2.next - r2.hits), 'the idle flight reads its charted penalty');
+  assert.ok(r2.hits > 0, 'a clean idle flight still lands gates near the line');
 }

@@ -3,7 +3,7 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt, WEIGHT } from './flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt, WEIGHT, BLOOM, bloomRadius } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp, rng } from './util.js';
 
@@ -505,6 +505,7 @@ export class SkyRun {
     $('beat').hidden = this.run.twist !== 'beat';
     $('spring').hidden = this.run.twist !== 'spring';
     $('siphon').hidden = this.run.twist !== 'siphon';
+    $('bloom').hidden = this.run.twist !== 'bloom';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -530,6 +531,7 @@ export class SkyRun {
     if (this.run.twist === 'beat') this.sound.play('beat');
     if (this.run.twist === 'spring') this.sound.play('spring');
     if (this.run.twist === 'siphon') this.sound.play('siphon');
+    if (this.run.twist === 'bloom') this.sound.play('bloom');
   }
 
   updatePace() {
@@ -622,10 +624,11 @@ export class SkyRun {
       // the perfect itself, the ring is the flare — so the spring reads on
       // the gauge even with the pace hidden behind the clock.
       const spring = r.twist === 'spring';
-      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : r.twist === 'siphon' ? 'SIPHON  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
+      const bloom = r.twist === 'bloom';
+      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : r.twist === 'siphon' ? 'SIPHON  +3s' : bloom ? 'BLOOM  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : bloom ? (result === 'perfect' ? 'BLOOM' : 'CLEAR') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : r.twist === 'siphon' ? 'siphon' : 'alert') : spring && result === 'perfect' ? 'spring' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
+      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : r.twist === 'siphon' ? 'siphon' : bloom ? 'bloom' : 'alert') : spring && result === 'perfect' ? 'spring' : bloom && result === 'perfect' ? 'bloom' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -779,6 +782,13 @@ export class SkyRun {
       $('siphon').querySelector('b').textContent = '−' + r.siphoned.toFixed(2);
       $('siphon').querySelector('i').style.transform = 'translateY(' + Math.min(26, r.siphoned * 34) + 'px)';
     }
+    if (r.twist === 'bloom') {
+      // The window — the current ring versus the charted line, so the
+      // streak reads on the gauge even with the pace hidden behind the clock.
+      const window = Math.round((bloomRadius(r.course, r.bloom) / r.course.radius - 1) * 100);
+      $('bloom').querySelector('b').textContent = (window >= 0 ? '+' : '') + window + '%';
+      $('bloom').querySelector('i').style.transform = 'scale(' + (1 + Math.min(r.bloom, BLOOM.cap) * .09) + ')';
+    }
   }
 
   render(dt) {
@@ -820,7 +830,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' || kit === 'siphons' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' || kit === 'siphons' || kit === 'blooms' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1276,6 +1286,37 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.5, len));
       fill(pal.streak, () => { ctx.arc(x + .75, y + len + 2.4, 1.1, 0, tau); });
     }
+  } else if (kit === 'blooms') {
+    // The open ring — a shallow disc hugging the spine with a fan of petals
+    // opening off the rim, the window itself made visible. Distinct from the
+    // siphons' wide reservoir dish (a dish, never a ring) and the springs'
+    // tight coil (a helix of bands): the ring carries petals, never a dish
+    // and never a band, and the opening face is the point.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // The open ring — a shallow disc hugging the spine.
+      fill(i % 2 ? pal.cap : pal.light, () => ctx.ellipse(x, top - 1.5, s * .5, s * .17, 0, 0, tau));
+      // The petals — short blades opening off the rim.
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2 + r.next() * .3;
+        const px = Math.cos(ang), pz = Math.sin(ang);
+        ctx.save();
+        ctx.translate(x + px * s * .42, top - 1.5 + pz * s * .15);
+        ctx.rotate(ang);
+        fill(k % 2 ? pal.crystal : pal.cap, () => ctx.ellipse(0, -2.9, 1.5, 3.4, 0, 0, tau));
+        ctx.restore();
+      }
+      // A bright heart at the centre — the window's own core.
+      fill(pal.crystal, () => ctx.arc(x, top - 1.5, 2.1, 0, tau));
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      const len = r.range(3, 8);
+      // A fine petal tick — a thin blade with a small petal dot at the tip.
+      fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.6, len));
+      fill(pal.streak, () => { ctx.arc(x + .8, y + len + 2.2, 1.15, 0, tau); });
+    }
   } else if (kit === 'springs') {
     // A tight coil wrapped around each mast — a helix of thick bands —
     // the harness's stretch made visible. Distinct from the latches' crank
@@ -1715,6 +1756,21 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(px, py + 3.6, 1.5, 0, tau);
+      ctx.stroke();
+    }
+  } else if (twist === 'bloom') {
+    // The ring — an open arc at every gate, the window itself opening
+    // with the streak. Never a zigzag, a notch or a tick — an arc, never a
+    // metronome.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.4;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      ctx.beginPath();
+      ctx.arc(px, py, 3.6, -Math.PI * .72, Math.PI * .72);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(px, py, 1.7, 0, tau);
       ctx.stroke();
     }
   } else if (twist === 'surge') {

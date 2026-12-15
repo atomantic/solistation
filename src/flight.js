@@ -72,6 +72,8 @@ export const TWISTS = {
     blurb: 'The line is elastic — the kite is pulled toward the stick\'s aim and rings through it, overshooting and settling, so a gold run is a settling rhythm, not a straight chase.' },
   siphon: { name: 'Siphon', kit: 'siphons', weight: .3,
     blurb: 'The line is a siphon — a missed gate rips boost charge from the kite through the harness, so the tank is the economy: a gold run is a clean line, not a button held the whole way.' },
+  bloom: { name: 'Bloom', kit: 'blooms', weight: .3,
+    blurb: 'The window opens with the streak — every perfect pass widens the ring for the next gate, a miss vents it back to the charted line — so a gold run is a streak of open rings, not a sprint held at the charted line.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -349,6 +351,19 @@ export const SPRING = { reach: 20, yReach: 13.5, stiff: 34, damp: 4.9 };
 // negative, so a storm of misses bottoms out at an empty line rather than
 // a deficit.
 export const SIPHON = { drain: .30 };
+
+// Bloom: the window opens with the streak — every perfect pass widens the
+// ring for the next gate, and a miss vents it back to the charted line.
+// Distinct from fray (the window pinches steadily with progress — a
+// monotonic narrowing, never a streak), pulse (the ring breathes on the
+// per-gate rhythm — a rhythm, never a chain) and latch (the pace catches
+// on every gate — a clock, never a chain): here the window itself is the
+// resource, opening with the streak and venting on a miss, so a gold run
+// is a streak of open rings, never a sprint held at the charted line.
+// The gain is bounded by the cap, so the widest ring stays inside the
+// envelope and never outweighs the stick.
+export const BLOOM = { gain: .08, cap: 7 };
+export const bloomRadius = (course, bloom) => course.radius * (1 + BLOOM.gain * Math.max(0, Math.min(bloom, BLOOM.cap)));
 
 // Swell: a traveling wave rolls down the lane — every gate rides it up
 // and down, the whole lane bowing and springing under the pilot. Distinct
@@ -1446,6 +1461,25 @@ export const COURSES = [
     [-8.5,1.0], [-4.0,0.6],
     [0,0],
   ] },
+  // Crown: a wide-to-narrow slalom — the lane opens wide at the launch and
+  // narrows steadily to a tight needle over the finish — so the stick traces
+  // a full-width flick early and a pinch late, like a wide arc closing into
+  // a fist. Unlike the Twang's broad flat lobes, the Runoff's broad descend
+  // and the Apex's crest-shaped zigzag, the envelope narrows monotonically,
+  // flat in the vertical, never a rotation, a ridge or a staircase. The bloom
+  // twist does the rest: the ring opens with the streak, so the early wide
+  // flicks stay wide and the late tight ones are the fight — a streak of
+  // open rings, never a sprint held at the charted line.
+  // 22 gates (1 start + 20 envelope + 1 finish) at a 94 m spacing.
+  { name: 'Crown', twist: 'bloom', speed: 72, radius: 8, spacing: 94, medals: targets(21.0, 27.0, 32.0), points: [
+    [0,0],
+    [11.0,-0.8], [-10.2,1.0], [8.8,1.5], [-7.6,-0.5], [6.4,1.2],
+    [-5.4,-0.8], [4.5,1.0], [-3.8,-0.5], [3.2,0.8], [-2.6,-0.3],
+    [2.2,0.5], [-1.8,-0.2], [1.5,0.3], [-1.2,-0.3], [1.0,0.2],
+    [-0.8,-0.2], [0.7,0.2], [-0.5,-0.1], [0.4,0.1],
+    [-0.3,-0.1],
+    [0,0],
+  ] },
 ];
 
 // One palette per course, in the same order: what the washed-out base sky is
@@ -1798,6 +1832,12 @@ export const COURSE_LOOK = [
   // of the Twang, the silver-blue slate of the Beat and every verdant look
   // in the catalogue.
   { tint: 'hue-rotate(-98deg) saturate(.95) brightness(.86) contrast(1.16)', fog: 0x0c1a20, canyon: { rock: 0x14202a, cap: 0x5fb0a8, dark: 0x060d12, light: 0xc4e4e2, crystal: 0x45e8c4, water: 0x081118, streak: 0xa8e8d8 } },
+  // A dawn of an open bloom: a warm cream-gold sky over a dark verdigris
+  // canyon with bright jade caps, honey lamplight and pale jade glass — the
+  // ring opening made visible — deliberately warm-lit and crisp rather than
+  // muted, jade or verdant, distinct from every slate, ember, teal and
+  // neutral look in the catalogue.
+  { tint: 'hue-rotate(50deg) saturate(1.38) brightness(1.05) contrast(1.08)', fog: 0x3d2a16, canyon: { rock: 0x2a2a1c, cap: 0xd9a84a, dark: 0x141008, light: 0xf2e2b0, crystal: 0xc8e8d0, water: 0x1c2212, streak: 0xe8d8a0 } },
 ];
 
 export const SAMPLE_RATE = 15;
@@ -1843,6 +1883,7 @@ export class Flight {
     this.spark = 0;
     this.latch = 0;
     this.siphoned = 0;
+    this.bloom = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
@@ -1869,6 +1910,7 @@ export class Flight {
   liveRadius(gate, t) {
     if (this.twist === 'pulse') return pulseRadius(gate, t, this.course.radius);
     if (this.twist === 'fray') return frayRadius(this.course, this.d);
+    if (this.twist === 'bloom') return bloomRadius(this.course, this.bloom);
     return this.course.radius;
   }
 
@@ -2047,6 +2089,11 @@ export class Flight {
         this.charge = Math.max(0, this.charge - SIPHON.drain);
         this.siphoned += before - this.charge;
       }
+      // The bloom: a miss vents the streak outright — the window snaps back
+      // to the charted line, so a gold run is a streak that the miss breaks.
+      if (this.twist === 'bloom') {
+        this.bloom = 0;
+      }
       return 'miss';
     }
     this.hits++;
@@ -2055,6 +2102,10 @@ export class Flight {
     // a clear pass holds it, and a miss vents it back to zero (below).
     this.chain = this.twist === 'heat' && !perfect ? this.chain : this.chain + 1;
     if (perfect) this.perfect++;
+    // For the bloom twist the ring is the streak: a perfect pass widens the
+    // window for the next gate, a clear pass holds it, and a miss vents it
+    // outright (above). The bloom never outlives the next gate's judgement.
+    if (this.twist === 'bloom' && perfect) this.bloom = Math.min(this.bloom + 1, BLOOM.cap);
     // For the spark twist the flare is the streak: a perfect pass re-ignites
     // it to a full flame, a clear pass leaves the flare burning down, and a
     // miss vents it outright (above). The flare never outlives the next gate.

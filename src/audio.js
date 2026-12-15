@@ -2319,6 +2319,50 @@ export class Sound {
       rattle.start(now);
       rattle.stop(now + dur + 0.02);
       rattle.onended = () => cleanup([...nodes, rattle, rattleFilt, rattleEnv]);
+    } else if (name === 'bloom') {
+      // Bloom: the ring opening with the streak — a soft warm swell with a
+      // bright shimmer, petals opening. Distinct from 'spark' (a flare
+      // bursting) and 'heat' (a warm sawtooth line climbing in steps):
+      // this is a slow opening breath, never a burst, never a ladder, so the
+      // perfect pass reads as the window opening rather than a bang.
+      const dur = 0.5;
+      const nodes = [];
+      // The swell — a warm sine swelling in, the window opening.
+      const body = ctx.createOscillator();
+      body.type = 'sine';
+      body.frequency.setValueAtTime(220 * pitch, now);
+      body.frequency.exponentialRampToValueAtTime(330 * pitch, now + dur * .6);
+      const bodyFilt = ctx.createBiquadFilter();
+      bodyFilt.type = 'lowpass';
+      bodyFilt.frequency.value = 720;
+      const bodyEnv = ctx.createGain();
+      bodyEnv.gain.setValueAtTime(0.0006, now);
+      bodyEnv.gain.linearRampToValueAtTime(0.1 * vol, now + dur * .28);
+      bodyEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      body.connect(bodyFilt).connect(bodyEnv);
+      connectOut(bodyEnv);
+      body.start(now);
+      body.stop(now + dur + 0.02);
+      nodes.push(body, bodyFilt, bodyEnv);
+      // The shimmer — a bright triangle riding the opening, the window's
+      // own new light.
+      const pad = ctx.createOscillator();
+      pad.type = 'triangle';
+      pad.frequency.setValueAtTime(660 * pitch, now);
+      pad.frequency.exponentialRampToValueAtTime(990 * pitch, now + dur * .5);
+      const padFilt = ctx.createBiquadFilter();
+      padFilt.type = 'bandpass';
+      padFilt.frequency.value = 1180;
+      padFilt.Q.value = 2.6;
+      const padEnv = ctx.createGain();
+      padEnv.gain.setValueAtTime(0.0006, now);
+      padEnv.gain.linearRampToValueAtTime(0.048 * vol, now + dur * .32);
+      padEnv.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+      pad.connect(padFilt).connect(padEnv);
+      connectOut(padEnv);
+      pad.start(now);
+      pad.stop(now + dur + 0.02);
+      body.onended = () => cleanup([...nodes, pad, padFilt, padEnv]);
     } else if (name === 'drone') {
       const phrases = [[720, 960, 1180], [880, 660, 1040], [580, 820, 980, 1320]];
       const seq = phrases[Math.floor(Math.random() * phrases.length)];
