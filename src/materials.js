@@ -28,6 +28,9 @@ export function createMaterials(toon) {
     ground: toon.make({ color: 0xe9dff0, map: groundSpeckle }),
     mesa: toon.make({ color: 0xeaa8d8 }),
     mesaFar: toon.make({ color: 0xe6b4e2 }),
+    // Mesa bodies carry per-vertex colors (pale summit cap, darker base
+    // strata); the mesh color is white so the baked colors pass through.
+    mesaVertex: toon.make({ color: 0xffffff, vertexColors: true }),
     hull: toon.make({ color: 0xe9e5dc, map: speckleLight }),
     hullDark: toon.make({ color: 0xb7b1a6 }),
     shipHull: toon.make({ color: 0xe6edf7, map: speckleLight }),
