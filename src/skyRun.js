@@ -501,6 +501,7 @@ export class SkyRun {
     $('spark').hidden = this.run.twist !== 'spark';
     $('dive').hidden = this.run.twist !== 'dive';
     $('weight').hidden = this.run.twist !== 'weight';
+    $('latch').hidden = this.run.twist !== 'latch';
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
@@ -522,6 +523,7 @@ export class SkyRun {
     if (this.run.twist === 'spark') this.sound.play('spark');
     if (this.run.twist === 'dive') this.sound.play('dive');
     if (this.run.twist === 'weight') this.sound.play('weight');
+    if (this.run.twist === 'latch') this.sound.play('latch');
   }
 
   updatePace() {
@@ -595,10 +597,11 @@ export class SkyRun {
       // pace hidden behind the clock. The standard gate chime is replaced
       // by the ignition sound, so the perfect is the flare.
       const spark = r.twist === 'spark';
-      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
+      const latch = r.twist === 'latch';
+      $('cue').textContent = latch ? (result === 'miss' ? 'CATCH  +3s' : 'CATCH') : result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : 'MISS  +3s') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
+      this.sound.play(latch ? 'latch' : result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : 'alert') : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -724,6 +727,13 @@ export class SkyRun {
       $('weight').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
       $('weight').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
     }
+    if (r.twist === 'latch') {
+      // The catch — the current pace versus cruise: zero (free) between
+      // gates, a steep drop while the line is locked in at a gate.
+      const drag = Math.round((r.ride - 1) * 100);
+      $('latch').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
+      $('latch').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
+    }
   }
 
   render(dt) {
@@ -765,7 +775,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
   const r = rng(seed * 31 + 7);
   const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
   const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' ? pal.dark : pal.water);
+  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' ? pal.dark : pal.water);
   ctx.fillRect(0, ground, w, h - ground);
   const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
   if (kit === 'islands') {
@@ -1126,6 +1136,40 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2), len = r.range(6, 18);
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x - len / 2, y, len, 1.5); });
     }
+  } else if (kit === 'latches') {
+    // A crank arm carrying a latch jaw — a short sweeping bar with two
+    // latch jaws clamped at the tip, the line locked in the catch. Distinct
+    // from the tethers' transverse taut bar (a harness line, never a jaw)
+    // and the stalls' drooping sock (a flag, never a clamp): here the arm
+    // carries a latch, not a line or a sock.
+    for (let i = 0; i < 11; i++) {
+      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
+      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+      // A short crank arm sweeping off the spine toward the lane.
+      const dir = x < w * .5 ? 1 : -1;
+      const armY = top + 1.0, tipX = x + dir * 5.8;
+      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.9));
+      // The latch jaw — two short jaws clamped at the tip, the catch
+      // itself. Distinct from the thin ring of the snags and the fat
+      // braid of the knots: a small jaw-and-hook, never a circle.
+      fill(i % 2 ? pal.light : pal.crystal, () => {
+        ctx.moveTo(tipX - 2.3, armY + 1.9);
+        ctx.lineTo(tipX + 2.3, armY + 1.9);
+        ctx.lineTo(tipX + 1.6, armY + 6.4);
+        ctx.lineTo(tipX + .55, armY + 6.4);
+        ctx.lineTo(tipX + .5, armY + 3.3);
+        ctx.lineTo(tipX - .5, armY + 3.3);
+        ctx.lineTo(tipX - .55, armY + 6.4);
+        ctx.lineTo(tipX - 1.6, armY + 6.4);
+        ctx.closePath();
+      });
+      // A small mooring cap on the spine — the catch's own anchor.
+      fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
+    }
+    for (let i = 0; i < 22; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x, y, 1.4, r.range(3, 11)); });
+    }
   } else if (kit === 'rafts') {
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
@@ -1474,6 +1518,24 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.fillStyle = hex(pal.cap);
       ctx.fill();
       ctx.restore();
+    }
+  } else if (twist === 'latch') {
+    // The latch — short teeth riding the guide line, a little notch at
+    // every gate, like a ratchet cog's teeth marking the catch — never a
+    // ladder, never a dash, never a slab.
+    ctx.strokeStyle = hex(pal.crystal) + '55';
+    ctx.lineWidth = 1.3;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      const ang = Math.atan2(
+        pts[Math.min(pts.length - 1, i + 1)][1] - py,
+        pts[Math.min(pts.length - 1, i + 1)][0] - px
+      );
+      const nx = Math.cos(ang + Math.PI / 2), ny = Math.sin(ang + Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(px - nx * 3.4, py - ny * 3.4);
+      ctx.lineTo(px + nx * 3.4, py + ny * 3.4);
+      ctx.stroke();
     }
   } else if (twist === 'surge') {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.

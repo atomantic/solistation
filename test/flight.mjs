@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -69,7 +69,7 @@ for (const [i, course] of COURSES.entries()) {
   // A surge, heat, crescendo, stall, knot or spark course's cruise speed
   // varies under the kite, so neither its closed-form finish time nor its
   // projected finish time has a constant-speed closed form.
-  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot' || course.twist === 'spark';
+  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot' || course.twist === 'spark' || course.twist === 'latch';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
       assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
@@ -858,4 +858,55 @@ assert.equal(new Flight(0).wind.x, 0);
   // rate to reach it slows. A boosted kite converges on the same ceiling.
   for (let i = 0; i < 240; i++) r.step(dt, 1, 0, true);
   assert.ok(r.vx > classic.vx - 1e-6, 'the heavy response converges on the same target');
+}
+
+// Latch: the line catches on every gate — a sharp ratchet of pace locked
+// into place at each crossing, then slipping loose as the next gate comes
+// up. The catch is gate-triggered (never a clock beat, never a miss, never
+// a perfect), so the rhythm the course sets is the rhythm the flight keeps.
+{
+  const latch = byTwist('latch');
+  // The constants stay bounded: the catch holds the pace at a floor and
+  // ramps back to cruise, never a crawl and never an inversion.
+  assert.ok(LATCH.floor > 0 && LATCH.floor < 1, 'a catch drops the pace but never past a crawl');
+  assert.ok(LATCH.hold > 0 && LATCH.recover > 0, 'the catch has a hold and a recovery');
+  // The ride reads the catch: free between gates, floor while locked, then
+  // a smooth ramp back to cruise.
+  assert.equal(latchAt(0), 1, 'a free line flies at cruise');
+  assert.equal(latchAt(LATCH.hold + LATCH.recover), LATCH.floor, 'a fresh catch is locked at the floor');
+  assert.ok(latchAt(LATCH.recover / 2) > LATCH.floor && latchAt(LATCH.recover / 2) < 1, 'the catch ramps back to cruise');
+  for (let remaining = 0; remaining <= LATCH.hold + LATCH.recover + .1; remaining += .1) {
+    const v = latchAt(remaining);
+    assert.ok(v >= LATCH.floor - 1e-9 && v <= 1 + 1e-9, 'the catch stays bounded inside its own window');
+  }
+  const idle = new Flight(latch);
+  for (let i = 0; i < 60; i++) idle.step(dt, 0, 0, false);
+  assert.equal(idle.wind.x, 0, 'the catch keeps the idle kite in still air');
+  assert.equal(idle.wind.y, 0);
+  assert.equal(idle.ride, 1, 'a free idle flight flies at cruise');
+  assert.equal(idle.liveRadius(idle.gates[0], idle.elapsed), idle.course.radius, 'latch keeps the charted ring');
+  // The catch fires at every gate crossed — perfect, clear or miss
+  // alike — and never on a clock. Wait for the first gate crossing and
+  // check the line is locked in.
+  const r = new Flight(latch);
+  let crossed = false;
+  for (let i = 0; i < 600 && !r.finished; i++) {
+    const prev = r.next;
+    r.step(dt, 0, 0, false);
+    if (r.next > prev) { crossed = true; break; }
+  }
+  assert.ok(crossed, 'the kite crossed a gate');
+  assert.ok(r.next >= 1, 'the catch fires on a crossing');
+  assert.ok(r.latch > 0, 'the catch is locked on a crossing');
+  // The locked line runs slower than cruise — the catch is felt in the
+  // pace, not just in the instrument. Boost is off, so the catch is the
+  // only thing slowing the kite.
+  const speedAtCross = r.speed;
+  for (let i = 0; i < 60; i++) r.step(dt, 0, 0, false);
+  assert.ok(r.speed < speedAtCross, 'the catch pulls the kite off the cruise line');
+  assert.ok(r.speed < r.course.speed, 'the locked line runs slower than cruise');
+  // The catch then slips free: the ride ramps back to cruise as the clock
+  // burns through the hold and the recovery.
+  for (let i = 0; i < 200; i++) r.step(dt, 0, 0, false);
+  assert.equal(r.latch, 0, 'the catch slips free after the hold');
 }
