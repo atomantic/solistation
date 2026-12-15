@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius, LEDGER } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -72,7 +72,10 @@ for (const [i, course] of COURSES.entries()) {
   const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot' || course.twist === 'spark' || course.twist === 'latch';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
-      assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty) < 1e-6);
+      // A ledger course refunds seconds off the clock, so its closed form
+      // carries the bank back.
+      const rebated = course.twist === 'ledger' ? slow.rebated : 0;
+      assert.ok(Math.abs(slow.projectedTime - cruiseTime - slow.penalty + rebated) < 1e-6);
     }
   }
   assert.ok(slow.finished && slow.time > r.time);
@@ -1160,4 +1163,58 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.ok(r2.finished, 'the idle bloom flight finishes');
   assert.equal(r2.penalty, 3 * (r2.next - r2.hits), 'the idle flight reads its charted penalty');
   assert.ok(r2.hits > 0, 'a clean idle flight still lands gates near the line');
+}
+
+// Ledger: the clock is the streak — every perfect pass banks seconds on the
+// time sheet, a miss keeps the usual three seconds, so a gold run is a chain
+// of credits, not a sprint held at a fixed pace. Distinct from heat (the
+// pace rides the streak), spark (the flare burns down), bloom (the window
+// rides the streak) and siphon (the tank is the economy): here the clock is
+// the very resource the streak builds, and a miss returns nothing.
+{
+  const ledger = byTwist('ledger');
+  // The constant stays bounded: the credit is a small bank per perfect gate.
+  assert.ok(LEDGER.gain > 0 && LEDGER.gain <= .5, 'the credit is a bounded bank');
+  // A fresh flight banks nothing and reads the raw clock.
+  const fresh = new Flight(ledger);
+  assert.equal(fresh.rebated, 0, 'a fresh flight banks no seconds');
+  assert.equal(fresh.time, fresh.elapsed, 'a fresh flight reads the raw clock');
+  // The kite is the moving part of the bank: a kite held off line misses —
+  // the miss keeps the usual three-second penalty, and no credit is banked.
+  const r = new Flight(ledger);
+  r.x = r.gates[0].bx + 12;
+  const bankedBefore = r.rebated;
+  let result;
+  while (!(result = r.step(dt, 0, 0, false))) {}
+  assert.equal(result, 'miss', 'a kite held off-centre misses the gate');
+  assert.equal(r.rebated, bankedBefore, 'a miss banks nothing');
+  assert.ok(r.penalty > 0, 'a miss keeps the three-second penalty');
+  // The streak builds: a perfect flight banks one credit per gate, and the
+  // clock reads elapsed + penalty − the bank.
+  const streak = new Flight(ledger);
+  for (let tick = 0; tick < 6000 && !streak.finished; tick++) {
+    const t = Math.max(.13, (streak.gates[streak.next].d - streak.d) / streak.speed);
+    const gate = streak.gateAt(streak.next, streak.elapsed + t);
+    const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
+    const stick = aim(gate.x - streak.x, streak.wind.x, 29);
+    const height = aim(gate.y - streak.y, streak.wind.y, 22);
+    streak.step(dt, Math.min(1, Math.max(-1, stick)), Math.min(1, Math.max(-1, height)), streak.next < streak.course.points.length);
+  }
+  assert.ok(streak.finished);
+  assert.equal(streak.perfect, streak.course.points.length, 'the perfect flight is all perfect');
+  assert.ok(Math.abs(streak.rebated - LEDGER.gain * streak.course.points.length) < 1e-9, 'a perfect flight banks one credit per gate');
+  assert.equal(streak.time, Math.max(0, streak.elapsed + streak.penalty - streak.rebated), 'the clock reads elapsed plus penalty minus the bank');
+  assert.ok(streak.rebated > 0, 'a perfect flight banks seconds');
+  // The bank can never pull the clock below zero.
+  const negative = new Flight(ledger);
+  negative.rebated = 1e6;
+  assert.equal(negative.time, 0, 'the clock cannot run below zero');
+  // The idle flight finishes, lands its misses and never banks anything:
+  // the idle line is never a perfect, so the clock reads the raw time.
+  const idle = new Flight(ledger);
+  for (let i = 0; i < 6000 && !idle.finished; i++) idle.step(dt, 0, 0, false);
+  assert.ok(idle.finished, 'the idle ledger flight finishes');
+  assert.ok(Math.abs(idle.rebated - LEDGER.gain * idle.perfect) < 1e-9, 'the idle flight banks exactly what it perfects');
+  assert.equal(idle.penalty, 3 * (idle.next - idle.hits), 'the idle flight reads its charted penalty');
+  assert.equal(idle.time, Math.max(0, idle.elapsed + idle.penalty - idle.rebated), 'the idle clock reads the bank');
 }
