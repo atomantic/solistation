@@ -284,7 +284,9 @@ Aim the center reticle at objects across both realms and press **E**:
 - **Serath Surface & Mining Camp 04**: press **Q** to fire a 3D ground radar
   pulse marking up to six nearby unscanned crystal formations; scan clusters to
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
-  deep-core laser extractor and ore conveyor; enjoy Serath's planetary ring,
+  deep-core laser extractor and ore conveyor; pass the blinking **Signal
+  Ridge** beacon spire on the road and range across the sage-dotted plains;
+  enjoy Serath's planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
   faint tilted ring, hanging high in the eastern sky from the surface, the belt
   and orbit alike), drifting clouds, twilight bioluminescence and shooting

@@ -17,7 +17,7 @@ export function groundHeight(x, z) {
   return -3 + mask * (fbm(x * 0.012, z * 0.012, 4) * 2.4 + fbm(x * 0.07, z * 0.07, 3) * 0.3 - 0.9);
 }
 
-function makeMesa(r, index, mat) {
+function makeMesa(r, index, mat, baseColor) {
   const rb = r.range(5, 26);
   const rt = rb * r.range(0.55, 0.9);
   const h = r.range(4, 20);
@@ -40,6 +40,23 @@ function makeMesa(r, index, mat) {
     }
     p.setXYZ(i, v.x, v.y, v.z);
   }
+  // Bake a two-band strata into the mesh: a dark base, and a pale summit cap
+  // that catches the last light. Distant rings use a second tint so the far
+  // mesas read slightly lighter/cooler than the near ones.
+  const base = new THREE.Color(baseColor);
+  const cap = new THREE.Color(baseColor).lerp(new THREE.Color(0xfff4fa), 0.78);
+  const baseDark = new THREE.Color(baseColor).multiplyScalar(0.74);
+  const colors = new Float32Array(p.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const t = clamp((v.y + h / 2) / h, 0, 1);
+    c.copy(base).lerp(baseDark, 1 - smoothstep(0.0, 0.26, t));
+    const band = smoothstep(0.58, 0.9, t);
+    if (band > 0) c.lerp(cap, band);
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   const sx = r.range(1, 3.2);
   g.scale(sx, 1, 1);
   g.rotateY(r.range(0, Math.PI * 2));
@@ -103,7 +120,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     lastSurfaceFade = clamped;
     const fading = clamped > 0.01;
     const op = 1 - clamped;
-    for (const m of [groundMat, mats.mesa, mats.mesaFar]) {
+    for (const m of [groundMat, mats.mesa, mats.mesaFar, mats.mesaVertex]) {
       if (m.transparent !== fading) {
         m.transparent = fading;
         m.depthWrite = !fading;
@@ -218,17 +235,17 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   };
   for (let i = 0; i < 34; i++) {
     const a = Math.PI + r.range(-2.1, 2.1), dist = r.range(140, 360);
-    placeMesa(makeMesa(r, i, mats.mesa), Math.sin(a) * dist, Math.cos(a) * dist);
+    placeMesa(makeMesa(r, i, mats.mesaVertex, 0xeaa8d8), Math.sin(a) * dist, Math.cos(a) * dist);
   }
   for (let i = 0; i < 16; i++) {
     const a = r.range(0, Math.PI * 2), dist = r.range(420, 600);
-    const m = makeMesa(r, 100 + i, mats.mesaFar);
+    const m = makeMesa(r, 100 + i, mats.mesaVertex, 0xe6b4e2);
     m.scale.set(r.range(2, 3.5), r.range(1.2, 2.2), r.range(2, 3.5));
     placeMesa(m, Math.sin(a) * dist, Math.cos(a) * dist, 1.6);
   }
   for (let i = 0; i < 44; i++) {
     const a = r.range(0, Math.PI * 2), dist = r.range(620, 1120);
-    const m = makeMesa(r, 200 + i, r.chance(0.5) ? mats.mesa : mats.mesaFar);
+    const m = makeMesa(r, 200 + i, mats.mesaVertex, r.chance(0.5) ? 0xeaa8d8 : 0xe6b4e2);
     m.scale.set(r.range(1.5, 4), r.range(1, 2.5), r.range(1.5, 4));
     placeMesa(m, Math.sin(a) * dist, Math.cos(a) * dist, 1.6);
   }
@@ -308,6 +325,49 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     bg.translate(x, groundHeight(x, z) + rad * 0.4, z);
     pb.add(bg, mats.rock, { angle: 60 });
     blockers.push({ x, z, r: rad * 1.1 });
+  }
+
+  // --- Signal Ridge: a small beacon spire on the plains beside the road, a
+  // landmark that gives the approach a point of interest. The red lamp shares
+  // mats.redLamp, which pulses globally, so the beacon blinks on its own.
+  const beacon = { x: 12, z: -74 };
+  const beaconY = groundHeight(beacon.x, beacon.z);
+  pb.cyl(2.3, 3.0, 0.8, 14, mats.base, beacon.x, beaconY + 0.35, beacon.z, { angle: 60 });
+  pb.cyl(0.85, 2.15, 7.6, 9, mats.rock, beacon.x, beaconY + 4.15, beacon.z, { angle: 40 });
+  pb.box(1.5, 0.5, 1.5, mats.frame, beacon.x, beaconY + 8.05, beacon.z, { rotY: 0.3 });
+  pb.cyl(0.13, 0.19, 1.7, 8, mats.frame, beacon.x + 0.34, beaconY + 9.05, beacon.z - 0.24, { ink: false });
+  pb.box(0.32, 0.32, 0.32, mats.redLamp, beacon.x + 0.34, beaconY + 9.95, beacon.z - 0.24, { ink: false });
+  const beaconDish = new THREE.SphereGeometry(1.15, 12, 6, 0, Math.PI * 2, 0, Math.PI / 3);
+  beaconDish.rotateX(-Math.PI / 2 + 0.55);
+  beaconDish.translate(beacon.x - 0.55, beaconY + 8.55, beacon.z + 0.35);
+  pb.add(beaconDish, mats.wall2, { angle: 40 });
+  blockers.push({ x: beacon.x, z: beacon.z, r: 2.8 });
+
+  // --- plains sage: low toon shrubs scattered across the open ground
+  // (non-collidable, so the walkways and the rover line stay untouched)
+  for (let i = 0; i < 150; i++) {
+    const a = r.range(0, Math.PI * 2), dist = r.range(55, 430);
+    const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
+    if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
+    if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
+    if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
+    let blocked = false;
+    for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
+    if (blocked) continue;
+    const gy = groundHeight(x, z);
+    const blades = r.int(3, 5);
+    const bright = i % 4 === 0;
+    const mat = bright ? mats.plantLight : mats.plant;
+    for (let k = 0; k < blades; k++) {
+      const lean = r.range(0.3, 0.62);
+      const len = r.range(0.45, 0.95);
+      const gcone = new THREE.ConeGeometry(r.range(0.12, 0.24), len, 5);
+      gcone.translate(0, len / 2, 0);
+      gcone.rotateZ(lean);
+      gcone.rotateY(r.range(0, Math.PI * 2));
+      gcone.translate(x + r.range(-0.5, 0.5), gy - 0.04, z + r.range(-0.5, 0.5));
+      pb.add(gcone, mat, { angle: 10 });
+    }
   }
 
   // sky dome

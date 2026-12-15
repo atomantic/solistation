@@ -47,9 +47,10 @@ around the hull. Descend into the Hangar Bay and ring the glass Signal Bell to
 sound Serath's five crystal species — each strike plays the species as a deep
 glass gong.
 
-- **A whole world in one page.** A surface with mesas, a road and a mining
-  camp; an asteroid belt under a banded gas giant, *Varrel*; and a 20-zone
-  starship across two decks.
+- **A whole world in one page.** A surface with mesas, a road, sage-dotted
+  plains and a mining camp — the **Signal Ridge** beacon spire marks the way
+  out to Mining Camp 04 — an asteroid belt under a banded gas giant, *Varrel*;
+  and a 20-zone starship across two decks.
 - **Ink-and-halftone look.** Toon shading with ink outlines, halftone shadow
   bands and bloom, all in custom shaders.
 - **Everything is procedural.** Geometry, textures, lighting, lore and every
