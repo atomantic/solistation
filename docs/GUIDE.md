@@ -259,7 +259,9 @@ spacewalk objective in Chapter 4 of the Operation Harmonic Dawn campaign
 Take off from Kestrel Pad with **Space**. Above 300 m the sky fades to stars,
 gravity lets go, and the asteroid belt begins — follow the six glowing **Orbital
 Telemetry Gates** for a velocity boost up through the belt and fly past derelict
-relay **KSO-R4** (`E` to recover its black-box archive).
+relay **KSO-R4** (`E` to recover its black-box archive) — its lamp keeps blinking
+and its beacon ring keeps breathing, marking the derelict as live until you
+recover the black box.
 In orbit, on-screen ◆ markers track the relay (until it is recovered) and the
 *Shearwater* dock with their distance and how far above or below you they are;
 a target off screen pins to the screen edge as an arrow. Press **Q** for an

@@ -42,7 +42,7 @@ TERN-2 on the apron, VESK-4 escorting the mining rig and GULL-3 on the ship; ste
 outside to scan bioluminescent crystal fields with a radar pulse and re-arm the
 Signal Ridge beacon on the road out; drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
-asteroid belt — hunting the drifting Echo Shards along the way — recover a derelict black box and dock with the two-deck starship
+asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
 *Shearwater* in orbit. Aboard, you can sit in the bridge chair, brew coffee,
 read crew logs, spin up the Drive Core, or suit up for a tethered spacewalk
 around the hull. Descend into the Hangar Bay and ring the glass Signal Bell to
