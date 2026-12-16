@@ -392,6 +392,8 @@ export class Sound {
     this.crystalHum = null; // { freq, gain, scanned, dist } from the last update()
     this.miningHum = null; // { gain, dist, active } from the last update()
     this.beaconHum = null; // { gain, dist, active } from the last update()
+    this.orbitHum = null; // { gain, spaceMix } from the last update()
+    this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
     this.finalePad = null; // [hz, ...] of the last finale pad chord, or null
 
@@ -978,6 +980,54 @@ export class Sound {
     beaconLfo.connect(beaconLfoGain).connect(beaconFilter.frequency);
     beaconLfo.start();
 
+    // --- Orbital ambience: a low breathing star-drone for deep orbit. A
+    // faint, distant relay ping is fired from update() on a timer — a far
+    // station answering in the dark, never a local bell. Distinct from the
+    // cabin hum (an interior) and the wind bed (the atmosphere): this is the
+    // sound of the dark itself. Fades in with spaceMix and back out on descent.
+    const orbitBus = ctx.createGain();
+    orbitBus.gain.value = 0;
+    orbitBus.connect(master);
+    const orbitFilter = ctx.createBiquadFilter();
+    orbitFilter.type = 'lowpass';
+    orbitFilter.frequency.value = 96;
+    orbitFilter.Q.value = 0.9;
+    orbitFilter.connect(orbitBus);
+
+    const orbitBody = ctx.createOscillator();
+    orbitBody.type = 'sine';
+    orbitBody.frequency.value = 46;
+    const orbitBodyGain = ctx.createGain();
+    orbitBodyGain.gain.value = 0.42;
+    orbitBody.connect(orbitBodyGain).connect(orbitFilter);
+    orbitBody.start();
+
+    const orbitSub = ctx.createOscillator();
+    orbitSub.type = 'triangle';
+    orbitSub.frequency.value = 23;
+    const orbitSubGain = ctx.createGain();
+    orbitSubGain.gain.value = 0.16;
+    orbitSub.connect(orbitSubGain).connect(orbitFilter);
+    orbitSub.start();
+
+    const orbitHigh = ctx.createOscillator();
+    orbitHigh.type = 'sine';
+    orbitHigh.frequency.value = 92;
+    orbitHigh.detune.value = 12;
+    const orbitHighGain = ctx.createGain();
+    orbitHighGain.gain.value = 0.12;
+    orbitHigh.connect(orbitHighGain).connect(orbitFilter);
+    orbitHigh.start();
+
+    // Slow LFO on the filter so the drone breathes rather than holding a tone.
+    const orbitLfo = ctx.createOscillator();
+    orbitLfo.type = 'sine';
+    orbitLfo.frequency.value = 0.07;
+    const orbitLfoGain = ctx.createGain();
+    orbitLfoGain.gain.value = 34;
+    orbitLfo.connect(orbitLfoGain).connect(orbitFilter.frequency);
+    orbitLfo.start();
+
     // --- Generative Space-Ambient Pad Synthesizer (subtle, adaptive, toggleable)
     const musicBus = ctx.createGain();
     musicBus.gain.value = 0;
@@ -1019,6 +1069,7 @@ export class Sound {
       crystalPanner, crystalBus, crystalFilter, crystalBody, crystalSub,
       miningPanner, miningBus, miningFilter, miningBody1, miningCrackleFilter,
       beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
+      orbitBus, orbitFilter,
       musicBus, musicFilter, padVoices,
     };
   }
@@ -1265,6 +1316,31 @@ export class Sound {
       }
       n.beaconBus.gain.setTargetAtTime(target, now, 0.12);
       this.beaconHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Orbital ambience: a low breathing star-drone that fades in with
+    // depth into Serath's orbit, plus sparse distant relay pings like a far
+    // survey station answering in the dark. Unlike the cabin hum (an interior)
+    // and the wind bed (the atmosphere), this is the sound of deep space —
+    // never heard inside the station, the suit, the rover or the shuttle.
+    if (n.orbitBus) {
+      const orbitalness = clamp((spaceMix - 0.42) / 0.5, 0, 1);
+      const ease = orbitalness * orbitalness * (3 - 2 * orbitalness);
+      const target = ease * 0.34;
+      n.orbitBus.gain.setTargetAtTime(target, now, 0.22);
+      this.orbitHum = target > 0.004 ? { gain: target, spaceMix: clamp(spaceMix, 0, 1) } : null;
+
+      // Sparse distant relay ping: one soft glass bell every ~7–15 s while deep
+      // in orbit, low and far, so the belt reads as an inhabited frontier.
+      this._orbitPingTimer -= dt;
+      if (this._orbitPingTimer <= 0) {
+        if (orbitalness > 0.6 && !this.muted && !this.disabled && this.unlocked && this.ctx.state === 'running') {
+          const scale = [659.25, 783.99, 987.77, 1174.66];
+          const hz = scale[Math.floor(Math.random() * scale.length)];
+          this.play('orbitPing', { gain: 0.30, freq: hz });
+        }
+        this._orbitPingTimer = 7 + Math.random() * 8;
+      }
     }
 
     // --- Generative Space-Ambient Synth Pad (slow pentatonic harmonic breathing)
@@ -3340,6 +3416,41 @@ export class Sound {
       nodes.push(anchor, anchorEnv, partial, partialEnv, rim, rimEnv);
 
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'orbitPing') {
+      // Orbital relay ping: a low, distant survey-station chirp — one soft
+      // glass bell with a gentle downward drift and a faint high partial, so
+      // it reads as a far station answering in the dark, never a local bell.
+      // Distinct from the bell (a deep gong, no drift), the shard (a bright
+      // octave strike) and the comet (a falling shimmer).
+      const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 880, 40, 2000) * pitch;
+      const t0 = now;
+      const nodes = [];
+      const bell = ctx.createOscillator();
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(species, t0);
+      bell.frequency.exponentialRampToValueAtTime(species * 0.985, t0 + 1.6);
+      const bellEnv = ctx.createGain();
+      bellEnv.gain.setValueAtTime(0.0005, t0);
+      bellEnv.gain.linearRampToValueAtTime(0.11 * vol, t0 + 0.05);
+      bellEnv.gain.exponentialRampToValueAtTime(0.0004, t0 + 2.2);
+      bell.connect(bellEnv);
+      connectOut(bellEnv);
+      bell.start(t0);
+      bell.stop(t0 + 2.3);
+      nodes.push(bell, bellEnv);
+      const partial = ctx.createOscillator();
+      partial.type = 'sine';
+      partial.frequency.setValueAtTime(species * 2.01, t0 + 0.03);
+      const partialEnv = ctx.createGain();
+      partialEnv.gain.setValueAtTime(0.0005, t0 + 0.03);
+      partialEnv.gain.linearRampToValueAtTime(0.045 * vol, t0 + 0.1);
+      partialEnv.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.9);
+      partial.connect(partialEnv);
+      connectOut(partialEnv);
+      partial.start(t0 + 0.03);
+      partial.stop(t0 + 0.95);
+      nodes.push(partial, partialEnv);
+      bell.onended = () => cleanup(nodes);
     } else if (name === 'comet') {
       // Shooting star: a falling glass shimmer over a soft whoosh — the same cue
       // the sky plays when a meteor crosses the sky, so the sky moves like something
