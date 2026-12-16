@@ -285,7 +285,8 @@ Aim the center reticle at objects across both realms and press **E**:
   pulse marking up to six nearby unscanned crystal formations; scan clusters to
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
   deep-core laser extractor and ore conveyor — while it runs, a low grinding
-  drone with a slow crackle breathes under the wind; re-arm the blinking **Signal
+  drone with a slow crackle breathes under the wind — and greet **VESK-4**, the
+  scout drone patrolling the clear apron beside the rig; re-arm the blinking **Signal
   Ridge** beacon spire (press **E** at its base — it answers with a signal sweep,
   an expanding ring and a held light pillar, and the way to Mining Camp 04 stays
   lit and audible from afar) alongside the road and sage-dotted plains, with

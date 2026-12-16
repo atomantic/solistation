@@ -12,10 +12,10 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_drone',
-        label: 'Greet an outpost drone (PIP-1, TERN-2, or GULL-3)',
+        label: 'Greet an outpost drone (PIP-1, TERN-2, VESK-4, or GULL-3)',
         check: (c) => c.milestones.has('drone'),
         guide: {
-          where: 'Kestrel Observation Bay (PIP-1), Outdoor Apron (TERN-2), or Shearwater Concourse (GULL-3)',
+          where: 'Kestrel Observation Bay (PIP-1), Outdoor Apron (TERN-2), Mining Camp 04 (VESK-4), or Shearwater Concourse (GULL-3)',
           steps: [
             'Look around the Observation Bay for PIP-1, the floating spherical drone patrolling near the floor.',
             'Walk close and aim the center reticle at it until [E] GREET PIP-1 DRONE appears.',

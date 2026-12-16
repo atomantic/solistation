@@ -37,7 +37,8 @@ blackout, fumes, pulse, surge, reversal, downdraft, echo, glide, static, fray, t
 rings to recharge your boost faster. Each missed gate adds three seconds.
 
 **Expedition** starts at Kestrel Outpost, a small survey station on Serath. Walk the
-observation bay, hallway and round pod; greet the station's survey drones; step
+observation bay, hallway and round pod; greet the survey drones — PIP-1 in the bay,
+TERN-2 on the apron, VESK-4 escorting the mining rig and GULL-3 on the ship; step
 outside to scan bioluminescent crystal fields with a radar pulse and re-arm the
 Signal Ridge beacon on the road out; drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
