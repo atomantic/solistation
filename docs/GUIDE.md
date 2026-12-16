@@ -285,8 +285,8 @@ Aim the center reticle at objects across both realms and press **E**:
   pulse marking up to six nearby unscanned crystal formations; scan clusters to
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
   deep-core laser extractor and ore conveyor; re-arm the blinking **Signal
-  Ridge** beacon spire (press **E** at its base — it answers with a chime and
-  an expanding ring, and the way to Mining Camp 04 is lit) alongside the road
+  Ridge** beacon spire (press **E** at its base — it answers with a signal sweep
+  and an expanding ring, and the way to Mining Camp 04 is lit) alongside the road
   and sage-dotted plains;
   enjoy Serath's planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
@@ -355,9 +355,9 @@ rest of the expedition.
 
 The **Signal Ridge** beacon on the road to Mining Camp 04 is a landmark that
 answers the surveyor, not just the eye: aim at the spire and press **E** to
-re-arm it. The beacon answers with a soft two-tone chime and an expanding shimmer
-ring across the sage plains, and the **Signal Ridge** milestone is recorded in
-the Codex. The spire keeps its steady pulse afterward.
+re-arm it. The beacon answers with a low warm clunk, a rising servo sweep and a
+glass ping — a signal sweep — with an expanding shimmer ring across the sage
+plains, and the **Signal Ridge** milestone is recorded in the Codex. The spire keeps its steady pulse afterward.
 
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
@@ -475,8 +475,10 @@ tap or key press and suspends when the tab is hidden or muted.
   the Pod holo projector, the Wardroom galley printer and
   the Hydroponics mist sprayers, a bright glass-bell strike (octave over the
   species frequency with a short rising shimmer) for each Echo Shard recovery,
-  and a falling glass-shimmer whoosh for the shooting stars that sweep across
-  the sky (never heard inside the sealed Shearwater interior).
+  a low warm clunk with a rising servo sweep and a glass ping for the Signal
+  Ridge beacon's re-arm, and a falling glass-shimmer whoosh for the shooting
+  stars that sweep across the sky (never heard inside the sealed Shearwater
+  interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the
   *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set
   on a slower breathing rhythm.

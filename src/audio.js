@@ -2489,6 +2489,55 @@ export class Sound {
         nodes.push(osc, env);
         if (i === seq.length - 1) osc.onended = () => cleanup(nodes);
       });
+    } else if (name === 'signal') {
+      // Signal Ridge beacon re-arm: a low warm "clunk" as the spire locks in,
+      // then a rising servo sweep and a glass ping — a deliberate landmark cue,
+      // distinct from the generic survey chime and from the relay chirp.
+      const nodes = [];
+      const thud = ctx.createOscillator();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(150 * pitch, now);
+      thud.frequency.exponentialRampToValueAtTime(64 * pitch, now + 0.16);
+      const thudEnv = ctx.createGain();
+      thudEnv.gain.setValueAtTime(0.001, now);
+      thudEnv.gain.linearRampToValueAtTime(0.34 * vol, now + 0.008);
+      thudEnv.gain.exponentialRampToValueAtTime(0.0008, now + 0.2);
+      thud.connect(thudEnv);
+      connectOut(thudEnv);
+      thud.start(now);
+      thud.stop(now + 0.22);
+      nodes.push(thud, thudEnv);
+
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 2.4;
+      filt.frequency.setValueAtTime(420 * pitch, now);
+      filt.frequency.exponentialRampToValueAtTime(2400 * pitch, now + 0.3);
+      const sweepEnv = ctx.createGain();
+      sweepEnv.gain.setValueAtTime(0.0008, now);
+      sweepEnv.gain.linearRampToValueAtTime(0.1 * vol, now + 0.1);
+      sweepEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.36);
+      src.connect(filt).connect(sweepEnv);
+      connectOut(sweepEnv);
+      src.start(now, Math.random() * 2, 0.38);
+      nodes.push(src, filt, sweepEnv);
+
+      const st = now + 0.3;
+      const ping = ctx.createOscillator();
+      ping.type = 'sine';
+      ping.frequency.setValueAtTime(1174.66 * pitch, st);
+      const pingEnv = ctx.createGain();
+      pingEnv.gain.setValueAtTime(0.0005, st);
+      pingEnv.gain.linearRampToValueAtTime(0.14 * vol, st + 0.02);
+      pingEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.75);
+      ping.connect(pingEnv);
+      connectOut(pingEnv);
+      ping.start(st);
+      ping.stop(st + 0.78);
+      nodes.push(ping, pingEnv);
+      ping.onended = () => cleanup(nodes);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';

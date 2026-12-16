@@ -975,7 +975,7 @@ function registerWorldInteractables() {
     radius: 3.2, maxDist: 10, realm: 'surface', modes: ['walk'],
     label: 'RE-ARM THE SIGNAL RIDGE BEACON', action: 'SIGNAL',
     onInteract: () => {
-      sound.play('chime', { gain: 0.9, pitch: 0.55 });
+      sound.play('signal', { gain: 0.9 });
       outside.beacon.pulse();
       const isNew = codex.unlockMilestone('ridge');
       ui.flash(isNew

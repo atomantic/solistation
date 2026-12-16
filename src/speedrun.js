@@ -1035,6 +1035,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
       await interactWith('signalRidge', {
         label: 'Interact: Signal Ridge beacon',
+        expectCue: 'signal',
         verify: () => codex.milestones.has('ridge') || 'Signal Ridge milestone not recorded',
       });
       record('World: Signal Ridge beacon rings on re-arm', outside.beacon.ring?.visible === true, '');
