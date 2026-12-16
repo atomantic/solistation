@@ -2053,6 +2053,20 @@ function stepSimulation(dt, fadeDt, t) {
       mp.needsUpdate = true;
     }
     for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
+
+    // Derelict relay KSO-R4: the lamp blinks and the beacon ring breathes. A
+    // frozen SOS reads as a crash, not a derelict — and the screens list R4 as
+    // SOS until its black-box is recovered (the lamp then turns cyan and still
+    // blinks, so the beacon keeps reading as a live signal).
+    if (space.relay) {
+      const ru = space.relay.userData;
+      const rPulse = 0.5 + 0.5 * Math.sin(t * 2.4);
+      if (ru.lampMat) ru.lampMat.opacity = 0.25 + 0.75 * Math.pow(rPulse, 2.5);
+      if (ru.beaconRing) {
+        ru.beaconRing.material.opacity = 0.14 + rPulse * 0.3;
+        ru.beaconRing.scale.setScalar(1 + rPulse * 0.35);
+      }
+    }
   }
 
   // Sky, twilight stars, and seamless curved planet transition into space

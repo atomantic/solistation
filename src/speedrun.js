@@ -1785,6 +1785,32 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     record('Space: orbital pulse reports Relay KSO-R4 range & altitude', /RELAY KSO-R4 \d+ m, (level|\d+ m (above|below))/.test(pulseHint), pulseHint.slice(0, 70));
     record('Space: spherical Serath backdrop active & flat ground hidden', !outside.group.visible && Boolean(ctx.orbitBackdrop?.visible), `y=${ship.group.position.y.toFixed(0)}`);
 
+    // World: the derelict relay blinks — the lamp breathes and the beacon ring
+    // pulses. A frozen SOS would read as a crash, not a derelict, so the
+    // guard requires the live opacity/scale to actually move in a step.
+    try {
+      const relay = space?.relay;
+      if (!relay) {
+        record('World: derelict relay lamp blinks and beacon ring pulses', false, 'relay missing');
+      } else {
+        const lamp = relay.userData.lampMat;
+        const ring = relay.userData.beaconRing;
+        const op0 = lamp ? lamp.opacity : 0;
+        const s0 = ring ? ring.scale.x : 1;
+        simStep(0.05);
+        await nextFrame();
+        const op1 = lamp ? lamp.opacity : 0;
+        const s1 = ring ? ring.scale.x : 1;
+        record(
+          'World: derelict relay lamp blinks and beacon ring pulses',
+          Boolean(lamp && ring) && Math.abs(op1 - op0) > 1e-4 && Math.abs(s1 - s0) > 1e-4,
+          `lamp=${op1.toFixed(2)} ring=${s1.toFixed(2)}`,
+        );
+      }
+    } catch (err) {
+      record('World: derelict relay lamp blinks and beacon ring pulses', false, String(err?.message || err));
+    }
+
     // Audio: deep orbit engages the orbital ambience bed (a low breathing
     // star-drone) through the real update() path, and it fades cleanly back
     // out on the surface. The ping itself is sparse and time-based, so the

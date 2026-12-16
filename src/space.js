@@ -51,7 +51,12 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
     arm.position.set(s * 8, 0, 0);
     relay.add(arm);
   }
+  // The lamp breathes (blinks) while the relay is down — transparency is what
+  // lets the live loop drive its opacity. The screens read R4 as SOS until
+  // the black-box telemetry is recovered (the lamp then turns cyan and still
+  // blinks, so the derelict reads as a live beacon, not a crashed hulk).
   const lampMat = mats.redLamp.clone();
+  lampMat.transparent = true;
   const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), lampMat);
   lamp.position.y = 7;
   relay.add(lamp);
