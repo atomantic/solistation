@@ -2179,6 +2179,16 @@ function loop(now) {
         };
       }
     }
+    // The Mining Camp 04 extractor breathes while it runs: a low grind that
+    // fades as you walk away, so the world's deepest machine is audible from
+    // the road before you reach the rig. No hum over an orbiting flight.
+    let miningHum = null;
+    if (!aboard && life.miningActive) {
+      const d = Math.hypot(outside.camp.x - controls.pos.x, outside.camp.z - controls.pos.z);
+      if (d <= 46) {
+        miningHum = { x: outside.camp.x, y: outside.camp.y + 2, z: outside.camp.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2189,6 +2199,7 @@ function loop(now) {
       aboard,
       evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : 0,
       crystal: crystalHum,
+      mining: miningHum,
     });
 
     renderer.info.reset();

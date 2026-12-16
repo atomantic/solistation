@@ -892,6 +892,55 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       verify: () => (life.miningActive && codex.milestones.has('mining')) || 'mining rig did not activate',
     });
 
+    // Audio: the extractor hum engages while the rig runs (through the real
+    // sound.update path) and fades the moment the rig goes back to standby.
+    try {
+      await ensureAudioRunning();
+      const camp = outside.camp;
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        mining: { x: camp.x, y: camp.y + 2, z: camp.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.miningHum;
+      record(
+        'Audio: mining extractor hum engages while the rig runs',
+        Boolean(after && after.gain > 0 && after.gain <= 0.5),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+      );
+      sound?.update?.({ zone: 'outdoors', camera, mining: null, spaceMix: 0 });
+      record(
+        'Audio: mining extractor hum fades with the rig on standby',
+        !sound?.miningHum,
+        sound?.miningHum ? 'hum stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: mining extractor hum never throws', false, String(err?.message || err));
+    }
+
+    // Audio: Serath wind is present at the camp — zone 'miningCamp' is not
+    // 'outdoors' to the audio bed, so it used to read as a silent rock field.
+    // Poll the real bed crossing (the game loop drives the live update) until
+    // the crossfade climbs past halfway, bounded so a stuck run fails honestly.
+    try {
+      await ensureAudioRunning();
+      let wind = 0;
+      for (let i = 0; i < 120; i++) {
+        wind = Math.sin((sound?._bedMix?.wind ?? 0) * Math.PI * 0.5);
+        if (wind >= 0.5) break;
+        simStep(0.05);
+        await nextFrame();
+      }
+      record(
+        'Audio: Serath wind engages at Mining Camp 04',
+        wind >= 0.5,
+        `windGain=${wind.toFixed(3)}`,
+      );
+    } catch (err) {
+      record('Audio: Serath wind engages at Mining Camp 04', false, String(err?.message || err));
+    }
+
     // Mining Camp 04 Grav-Orb toy (launch + hoop goal — the same Striker test the
     // bay and concourse orbs get, against the camp's own clear apron bounds)
     const campOrb = orbs?.orbs.find((o) => o.id === 'orb-camp');
