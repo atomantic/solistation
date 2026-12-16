@@ -131,6 +131,7 @@ export const MILESTONES = {
   skywatch: { title: 'Skywatcher', desc: 'Caught three shooting stars crossing the Serath sky.' },
   hullSurvey: { title: 'Hull Whisperer', desc: 'Recalibrated all 5 exterior hull sensor nodes around the Shearwater.' },
   carillon: { title: 'Carillon', desc: 'Rang the Serath Signal Bell across all five crystal species.' },
+  ridge: { title: 'Signal Ridge', desc: 'Re-armed the Signal Ridge beacon on the road to Mining Camp 04.' },
 };
 
 export class Codex {

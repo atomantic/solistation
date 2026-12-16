@@ -177,6 +177,16 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     return entry.ok;
   }
 
+  // Spin the real AudioContext up and wait for it to reach 'running' before the
+  // audio checks drive the genuine update()/play() paths: the browser resumes
+  // the context asynchronously, so an immediate drive races the resume and
+  // intermittently reports a dead pad/hum. Bounded, so a headless machine that
+  // never resumes fails the check with its own detail instead of hanging.
+  async function ensureAudioRunning() {
+    sound?.unlock?.();
+    for (let i = 0; i < 150 && sound?.ctx?.state !== 'running'; i++) await nextFrame();
+  }
+
   // Advance simulation + doors + starship culling + interactables by dt.
   function simStep(dt) {
     tickWorld(dt);
@@ -318,7 +328,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const played = [];
       let pristine = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         const orig = sound.play;
         sound.play = (n, o) => { played.push(n); return orig.call(sound, n, o); };
         pristine = true;
@@ -465,7 +475,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const streakSpy = [];
       let pristineStreak = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const origStreak = sound.play;
           sound.play = (name, opts) => { streakSpy.push(typeof name === 'string' ? name : String(name)); return origStreak.call(sound, name, opts); };
@@ -511,7 +521,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const dynastySpy = [];
       let pristineDynasty = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const origPlay = sound.play;
           sound.play = (name, opts) => { dynastySpy.push(typeof name === 'string' ? name : String(name)); return origPlay.call(sound, name, opts); };
@@ -559,7 +569,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const goldenSpy = [];
       let pristineGolden = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const origGolden = sound.play;
           sound.play = (name, opts) => { goldenSpy.push(typeof name === 'string' ? name : String(name)); return origGolden.call(sound, name, opts); };
@@ -735,7 +745,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const played = [];
       let pristinePlay = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (name, opts) => { played.push(typeof name === 'string' ? name : String(name)); return orig.call(sound, name, opts); };
@@ -921,7 +931,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const played = [];
       let pristine = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (name, opts) => { played.push({ name, opts }); return orig.call(sound, name, opts); };
@@ -962,7 +972,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // real sound.update path) and fade to nothing once no cluster is nearby.
     const humCrystal = outside.crystals[0];
     try {
-      sound?.unlock?.();
+      await ensureAudioRunning();
       sound?.update?.({
         zone: 'outdoors',
         camera,
@@ -992,7 +1002,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const played = [];
       let pristine = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (name, opts) => { played.push(name); return orig.call(sound, name, opts); };
@@ -1015,6 +1025,24 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: crystal resonance hum never throws', false, String(err?.message || err));
     }
 
+    // Signal Ridge beacon — the landmark on the road: re-arm it and confirm the
+    // survey milestone records and the ring fires, the same interaction a
+    // player does in the world.
+    if (outside?.beacon) {
+      const standX = outside.beacon.x + 4.4;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.beacon.z) : outside.beacon.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.beacon.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('signalRidge', {
+        label: 'Interact: Signal Ridge beacon',
+        verify: () => codex.milestones.has('ridge') || 'Signal Ridge milestone not recorded',
+      });
+      record('World: Signal Ridge beacon rings on re-arm', outside.beacon.ring?.visible === true, '');
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.beacon.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.beacon.x + 30, outside.beacon.z) : outside.beacon.y, outside.beacon.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // =========================================================================
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -1033,7 +1061,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const transitPlayed = [];
     let transitPristine = false;
     try {
-      sound?.unlock?.();
+      await ensureAudioRunning();
       if (sound && typeof sound.play === 'function') {
         const orig = sound.play;
         sound.play = (name, opts) => { transitPlayed.push(name); return orig.call(sound, name, opts); };
@@ -1123,7 +1151,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const played = [];
       let pristinePlay = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (name, opts) => { played.push(typeof name === 'string' ? name : String(name)); return orig.call(sound, name, opts); };
@@ -1466,7 +1494,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const playedShards = [];
       let pristineShard = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (n, opts) => { playedShards.push(typeof n === 'string' ? n : String(n)); return orig.call(sound, n, opts); };
@@ -1507,7 +1535,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const playedComets = [];
       let pristineComet = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (n, opts) => { playedComets.push(typeof n === 'string' ? n : String(n)); return orig.call(sound, n, opts); };
@@ -1530,7 +1558,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const playedCatches = [];
       let pristineCatch = false;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (n, opts) => { playedCatches.push(typeof n === 'string' ? n : String(n)); return orig.call(sound, n, opts); };
@@ -1600,7 +1628,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // startDock → onDockEvent → sound.play path when the context runs.
     let dockCue = null;
     try {
-      sound?.unlock?.();
+      await ensureAudioRunning();
       const played = [];
       let pristine = false;
       try {
@@ -1683,7 +1711,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       // Audio: the Harmonic Dawn finale must reshape the generative ambient pad
       // to the Serath harmonic chord set (through the real sound.update path).
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         sound?.update?.({ zone: 'space', camera, spaceMix: 0.85, aboard: true, evaThrust: 0, crystal: null });
         const chord = sound?.finalePad;
         const tones = new Set([175, 262, 349, 412, 528, 659, 784]);
@@ -1740,7 +1768,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       let pristine = false;
       let captured = null;
       try {
-        sound?.unlock?.();
+        await ensureAudioRunning();
         if (sound && typeof sound.play === 'function') {
           const orig = sound.play;
           sound.play = (n, o) => { played.push(n); return orig.call(sound, n, o); };
@@ -1840,7 +1868,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     let fastTravelCue = null;
     let fastTravelPristine = false;
     try {
-      sound?.unlock?.();
+      await ensureAudioRunning();
       if (sound && typeof sound.play === 'function') {
         const played = [];
         const orig = sound.play;

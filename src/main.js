@@ -966,6 +966,24 @@ function registerWorldInteractables() {
     });
   }
 
+  // 5a. Signal Ridge beacon — the landmark on the road to Mining Camp 04.
+  // Re-armed by the surveyor, not just looked at: the spire pulses its ring
+  // and the survey log records the re-arm.
+  interactables.add({
+    id: 'signalRidge',
+    pos: new THREE.Vector3(outside.beacon.x, outside.beacon.y + 3.4, outside.beacon.z),
+    radius: 3.2, maxDist: 10, realm: 'surface', modes: ['walk'],
+    label: 'RE-ARM THE SIGNAL RIDGE BEACON', action: 'SIGNAL',
+    onInteract: () => {
+      sound.play('chime', { gain: 0.9, pitch: 0.55 });
+      outside.beacon.pulse();
+      const isNew = codex.unlockMilestone('ridge');
+      ui.flash(isNew
+        ? 'Signal Ridge re-armed — the way to Mining Camp 04 is lit.'
+        : 'Signal Ridge holds its steady pulse.');
+    },
+  });
+
   // 6. Autonomous Drones (PIP-1, TERN-2, GULL-3)
   for (const d of life.drones) {
     interactables.add({
@@ -2084,6 +2102,7 @@ function stepSimulation(dt, fadeDt, t) {
   circuit.update(dt, t, { aboard, mode: controls.mode, rover });
   echoShards.update(dt, t, { shuttle, aboard, spaceMix: sm });
   bell?.update(dt, t);
+  outside.beacon?.update?.(dt);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt

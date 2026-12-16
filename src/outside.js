@@ -9,6 +9,33 @@ import { moteTexture } from './textures.js';
 
 export const PAD = { x: -4, z: -33, top: -2.25, r: 9 };
 
+// Expanding shimmer ring at the beacon base, fired on activation. Layer 1 so
+// the ring rides the same additive pass as the sky rig — layer 0 is the toon
+// terrain, and a plain additive ring there would look like a flat decal.
+function addBeaconPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.2, 44), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.14, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.4;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    update(dt) {
+      if (t >= 1) return;
+      t += dt / dur;
+      const u = Math.min(1, t);
+      ring.scale.setScalar(1 + u * 5.5);
+      ringMat.opacity = (1 - u) * 0.5;
+      if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+    },
+  };
+}
+
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export function groundHeight(x, z) {
@@ -343,6 +370,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.add(beaconDish, mats.wall2, { angle: 40 });
   blockers.push({ x: beacon.x, z: beacon.z, r: 2.8 });
 
+  // Activation feedback: an expanding shimmer ring at the spire's base, fired
+  // when the beacon is re-armed from the walk (see the main.js interactable).
+  const beaconPulse = addBeaconPulse(group, beacon.x, beaconY, beacon.z);
+
   // --- plains sage: low toon shrubs scattered across the open ground
   // (non-collidable, so the walkways and the rover line stay untouched)
   for (let i = 0; i < 150; i++) {
@@ -476,6 +507,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     horizon: skyUniforms.uHorizon.value,
     crystals,
     camp: { x: camp.x, y: cy, z: camp.z },
+    beacon: { x: beacon.x, y: beaconY, z: beacon.z, ring: beaconPulse.ring, pulse: beaconPulse.pulse, update: beaconPulse.update },
     dishPivot,
   };
 }
