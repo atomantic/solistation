@@ -1277,6 +1277,72 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // Piezo Cavity — the hidden twilight landmark: quiet at noon, resonating
+    // at low sun, rings on listen and records the milestone. The sun is set
+    // directly — the same value the world itself reads — so the resonance is
+    // exercised deterministically; it is restored before the pristine check.
+    if (outside?.cavity) {
+      record('World: Piezo Cavity is silent at noon', !outside.cavity.isResonating() && outside.cavity.resonance === 0 && !outside.cavity.ring?.visible && !outside.cavity.beam?.visible && !outside.cavity.pool?.visible, '');
+      const sunBefore = ctx.settings?.sun ?? 0.3;
+      ctx.settings.sun = 0.08;
+      for (let i = 0; i < 45; i++) simStep(0.05);
+      record('World: Piezo Cavity resonates at low sun', outside.cavity.resonance > 0.5 && outside.cavity.isResonating(), `res=${outside.cavity.resonance.toFixed(2)}`);
+      record('World: Piezo Cavity shows its shimmer while resonating', outside.cavity.beam?.visible === true && outside.cavity.pool?.visible === true && (outside.cavity.crystalMat?.opacity ?? 0) > 0.66, `opacity=${outside.cavity.crystalMat?.opacity?.toFixed(2)}`);
+      ctx.settings.sun = sunBefore;
+
+      const standX = outside.cavity.x + 5.8;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.cavity.z) : outside.cavity.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.cavity.z), Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('piezoCavity', {
+        label: 'Interact: Piezo Cavity',
+        expectCue: 'cavity',
+        verify: () => codex.milestones.has('cavity') || 'Piezo Cavity milestone not recorded',
+      });
+      record('World: Piezo Cavity rings on listen', outside.cavity.ring?.visible === true, '');
+      // Let the ring rise and fade — the same one-shot pulse the listen fires.
+      for (let i = 0; i < 45; i++) simStep(0.05);
+      record('World: Piezo Cavity ring fades after the pulse', !outside.cavity.ring?.visible, '');
+
+      // Audio: the held hum engages through the real sound.update path and
+      // fades when the cavity is quiet — the same contract as the beacon.
+      try {
+        await ensureAudioRunning();
+        const c = outside.cavity;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          cavity: { x: c.x, y: c.y + 2, z: c.z, active: true, dist: 8, res: 1 },
+          spaceMix: 0,
+        });
+        const after = sound?.cavityHum;
+        record(
+          'Audio: Piezo Cavity hum engages while the cavity resonates',
+          Boolean(after && after.gain > 0 && after.gain <= 0.3),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          cavity: { x: c.x, y: c.y + 2, z: c.z, active: false, dist: 8, res: 1 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Piezo Cavity hum fades when the cavity is quiet',
+          !sound?.cavityHum,
+          sound?.cavityHum ? 'hum stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Piezo Cavity hum never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running — sim one real frame so the hum
+      // plumbing (isResonating -> sound.update) runs with the player nearby.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.cavity.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.cavity.x + 30, outside.cavity.z) : outside.cavity.y, outside.cavity.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // =========================================================================
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2110,6 +2176,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         signalRidge: outside?.beacon ? (!outside.beacon.isHeld() && !outside.beacon.ring?.visible && !outside.beacon.beam?.visible) : true,
         // The Choir Spire is a persistent world state too — a fresh expedition must disarm it.
         spire: outside?.spire ? (!outside.spire.isHeld() && !outside.spire.beam?.visible && !outside.spire.pulseRings?.some((m) => m.visible)) : true,
+        // The Piezo Cavity is a derived world state — a fresh expedition must leave it dark and faint.
+        cavity: outside?.cavity ? (!outside.cavity.ring?.visible && !outside.cavity.beam?.visible && !outside.cavity.pool?.visible && outside.cavity.resonance < 0.001) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

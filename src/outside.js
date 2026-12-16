@@ -493,6 +493,154 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     spireDaisRing.color.setHex(0xffd27a).lerp(new THREE.Color(0xffffff), spireLitGlow * 0.35 + breathe * 0.12);
   };
 
+
+  // --- Piezo Cavity: a hidden resonance landmark in the crystal field, revealed
+  // by the relay black box ("Deep-mantle piezo-crystal cavity detected beneath
+  // Kestrel basin. Resonance peaks during low-sun passes."). Unlike the beacon
+  // and the spire — persistent lit states — the cavity is a derived one: it
+  // shimmers and hums only while the sun sits low, like a tuning fork struck
+  // by the twilight. A basalt crater with its maw facing the road, four
+  // deep-indigo piezo crystals and a central emitter post that drinks the
+  // light. Not scan-able — it has its own interactable (it listens, like the
+  // spire rings and the beacon re-arms).
+  const cavity = { x: -58, z: -105 };
+  const cavityY = groundHeight(cavity.x, cavity.z);
+  // Collar plate (merged into the static props so it shares one draw call)
+  pb.cyl(6.3, 7.3, 0.85, 26, mats.dark, cavity.x, cavityY + 0.2, cavity.z, { angle: 60 });
+  // Sunken dark floor — a disc slightly above the collar so it reads as the
+  // crater's floor rather than a slab on top of the plains.
+  const cavityFloor = new THREE.Mesh(
+    new THREE.CircleGeometry(4.7, 26),
+    new THREE.MeshBasicMaterial({ color: 0x241b33 })
+  );
+  cavityFloor.rotation.x = -Math.PI / 2;
+  cavityFloor.position.set(cavity.x, cavityY + 0.68, cavity.z);
+  group.add(cavityFloor);
+  // Rim ledges: a ring of tapered basalt pillars with a gap facing the road,
+  // so the crater opens toward the approach. A fixed azimuth keeps the gap
+  // pointed at the road rather than letting the seed rotate it away.
+  const GAP_AZ = 0.83;
+  for (let i = 0; i < 6; i++) {
+    const az = (i / 6) * Math.PI * 2;
+    const gap = Math.abs(((az - GAP_AZ + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    if (gap < 0.62) continue; // leave the maw open toward the road
+    const lx = cavity.x + Math.sin(az) * 5.05;
+    const lz = cavity.z + Math.cos(az) * 5.05;
+    const lh = 1.55 + (i % 3) * 0.42;
+    const ly = groundHeight(lx, lz);
+    pb.cyl(0.95, 1.45, lh, 7, mats.rock, lx, ly + lh / 2 - 0.1, lz, { angle: 40 });
+  }
+  const cavityCrystal = new THREE.MeshBasicMaterial({ color: 0x8f7be8, transparent: true, opacity: 0.66 });
+  const cavityGroup = new THREE.Group();
+  cavityGroup.position.set(cavity.x, cavityY, cavity.z);
+  // Four piezo crystals at the crater's edge — deep-indigo, distinct from the
+  // lilac and cyan fields — leaning slightly outward like a ring. Sparse ink
+  // edges so the spires read as outlined toon geometry, like the Choir Spire.
+  for (let i = 0; i < 4; i++) {
+    const az = (i / 4) * Math.PI * 2 + 0.62;
+    const ch = 2.3 + (i % 2) * 0.9;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, ch, 7), cavityCrystal);
+    cone.geometry.translate(0, ch / 2, 0);
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(cone.geometry, 30), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+    ink.layers.set(1);
+    cone.add(ink);
+    const holder = new THREE.Group();
+    holder.rotation.y = az;
+    holder.add(cone);
+    holder.position.set(Math.sin(az) * 2.55, 0.66, Math.cos(az) * 2.55);
+    // Lean the crystal slightly outward away from the crater centre, like a
+    // ring of crystals rippling outward from the emitter.
+    holder.rotation.x = 0.12;
+    cavityGroup.add(holder);
+  }
+  // Central emitter post — dark shaft with a glowing aperture — plus an
+  // additive pool of violet light and a thin beam that only lives in twilight.
+  const cavityShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.46, 2.3, 8), mats.frame);
+  cavityShaft.position.set(0, 0.68 + 1.15, 0);
+  cavityGroup.add(cavityShaft);
+  const tipMat = new THREE.MeshBasicMaterial({ color: 0xb79cff });
+  const cavityTip = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.62, 8), tipMat);
+  cavityTip.position.set(0, 0.68 + 2.3 + 0.31, 0);
+  cavityGroup.add(cavityTip);
+  const emitterInk = new THREE.LineSegments(new THREE.EdgesGeometry(cavityShaft.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  emitterInk.layers.set(1);
+  cavityShaft.add(emitterInk);
+  // Additive pool of light at the emitter base, riding the bloom pass.
+  const poolMat = new THREE.MeshBasicMaterial({ color: 0xb79cff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(2.1, 26), poolMat);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(0, 0.74, 0);
+  pool.visible = false;
+  pool.layers.set(1);
+  cavityGroup.add(pool);
+  // Thin, low additive beam rising from the aperture — a much quieter
+  // counterpart to the spire's lit pillar, kept subordinate to it.
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xb79cff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const cavityBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.3, 9.2, 10, 1, true), beamMat);
+  cavityBeam.position.set(0, 2.55 + 4.6, 0);
+  cavityBeam.visible = false;
+  cavityBeam.layers.set(1);
+  cavityGroup.add(cavityBeam);
+  cavityGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  pool.layers.set(1); cavityBeam.layers.set(1); emitterInk.layers.set(1);
+  group.add(cavityGroup);
+  // One-shot expanding ring on listen — violet, rising off the collar like
+  // the beacon's shimmer but quieter and faster.
+  const cavityRingMat = new THREE.MeshBasicMaterial({ color: 0xc8a6ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const cavityRing = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.5, 40), cavityRingMat);
+  cavityRing.rotation.x = -Math.PI / 2;
+  // Elevated just above the rim, so the ring expands as a signal wake over the
+  // crater rather than a ripple that clips through the ledges.
+  cavityRing.position.set(cavity.x, cavityY + 2.55, cavity.z);
+  cavityRing.visible = false;
+  cavityRing.layers.set(1);
+  group.add(cavityRing);
+  blockers.push({ x: cavity.x, z: cavity.z, r: 5.0 });
+
+  // Resonance is derived from the sun — the landmark is never in a stored
+  // lit state. The listen interactable (registered in main.js) is what
+  // rings the ring and records the milestone.
+  let cavPhase = 0;
+  let cavityRes = 0;
+  let ringT = 1;
+  const RING_DUR = 1.9;
+  const updateCavity = (dt, sun = 0.3) => {
+    cavPhase += dt;
+    // Twlight ramp: starts below 0.30, deepens to full resonance at 0.10.
+    const target = clamp((0.30 - sun) / 0.20, 0, 1);
+    cavityRes = damp(cavityRes, target, 2.2, dt);
+    const breathe = 0.5 + 0.5 * Math.sin(cavPhase * 2.7);
+    cavityCrystal.opacity = 0.40 + breathe * 0.10 + cavityRes * 0.42;
+    tipMat.color.setRGB(0.50 + cavityRes * 0.5, 0.42 + cavityRes * 0.35, 1.0);
+    const resonating = cavityRes > 0.06;
+    const glowOpacity = cavityRes * (0.11 + 0.05 * breathe);
+    beamMat.opacity = glowOpacity;
+    cavityBeam.visible = resonating;
+    poolMat.opacity = cavityRes * 0.10;
+    pool.visible = resonating;
+    // One-shot ring: rises and fades once, fired by pulse().
+    if (ringT < 1) {
+      ringT = Math.min(1, ringT + dt / RING_DUR);
+      const u = ringT;
+      cavityRing.scale.setScalar(1 + u * 3.6);
+      cavityRingMat.opacity = (1 - u) * 0.3;
+      if (u >= 1) { cavityRing.visible = false; cavityRing.scale.setScalar(1); cavityRingMat.opacity = 0; }
+    }
+  };
+  const pulseCavity = () => { ringT = 0; cavityRing.visible = true; };
+  const resetCavity = () => {
+    ringT = 1;
+    cavityRes = 0;
+    cavityRing.visible = false;
+    cavityRing.scale.setScalar(1);
+    cavityRingMat.opacity = 0;
+    cavityBeam.visible = false;
+    beamMat.opacity = 0;
+    pool.visible = false;
+    poolMat.opacity = 0;
+    cavityCrystal.opacity = 0.40;
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -501,6 +649,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
     if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
+    if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -521,6 +670,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (x > -78 && x < 46 && z > -50 && z < 34) continue;
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue;
     if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
+    if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -561,6 +711,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
+    if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -709,6 +860,19 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       isHeld: choirPulse.isHeld,
       reset: choirPulse.reset,
       update: updateSpire,
+    },
+    cavity: {
+      x: cavity.x, y: cavityY, z: cavity.z,
+      group: cavityGroup,
+      ring: cavityRing,
+      crystalMat: cavityCrystal,
+      beam: cavityBeam,
+      pool: pool,
+      pulse: pulseCavity,
+      reset: resetCavity,
+      update: updateCavity,
+      get resonance() { return cavityRes; },
+      isResonating() { return cavityRes > 0.06; },
     },
     dishPivot,
   };
