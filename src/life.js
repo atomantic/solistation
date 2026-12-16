@@ -6,8 +6,8 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones, 4-mode interactive Pod Hologram,
 // animated Mining Camp extractor, cosmic planetary ring, twin moon & Indigo Giant, drifting
-// toon clouds, shooting stars, orbital telemetry gates, rover dust puffs, and
-// animated scan/mist effects.
+// toon clouds, shooting stars, orbital telemetry gates, rover dust puffs, Serath wind
+// drift (dust streams across the open frontier) and animated scan/mist effects.
 
 function buildDroneMesh(mats, accentMat) {
   const g = new THREE.Group();
@@ -617,7 +617,36 @@ export class LivingWorld {
     this._dustIdx = 0;
     this._dustTimer = 0;
 
-    // 8. Wardroom Steaming Coffee Mug (appears when player brews Serath Roast!)
+    // 8. Serath Wind Drift — fine dust streams across the open frontier, the
+    // visible half of the wind bed. Player-following box, so the motes sweep
+    // past the rover/walkway without being pre-placed along the road. Hidden
+    // aboard or in space, where the wind bed itself is silent.
+    const dustCount = 190;
+    const dustBox = { half: 46, minY: 0.3, maxY: 7.0 };
+    const dustPos = new Float32Array(dustCount * 3);
+    this._dustFrontMotes = [];
+    for (let i = 0; i < dustCount; i++) {
+      const bx = (r.next() - 0.5) * 2 * dustBox.half;
+      const by = dustBox.minY + r.next() * (dustBox.maxY - dustBox.minY);
+      const bz = (r.next() - 0.5) * 2 * dustBox.half;
+      dustPos[i * 3] = bx;
+      dustPos[i * 3 + 1] = by;
+      dustPos[i * 3 + 2] = bz;
+      this._dustFrontMotes.push({ x: bx, y: by, z: bz, speed: 2.2 + r.next() * 3.4, phase: r.next() * Math.PI * 2 });
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    this.dustFront = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ color: 0xffe6c4, size: 0.17, map: moteTexture(), transparent: true, opacity: 0, depthWrite: false, alphaTest: 0.02, blending: THREE.AdditiveBlending }),
+    );
+    this.dustFront.layers.set(1);
+    this.dustFront.frustumCulled = false;
+    this.dustFront.visible = false;
+    this.surfaceGroup.add(this.dustFront);
+    this.dustFrontOpacity = 0; // 0..1 ramp, driven in update()
+
+    // 9. Wardroom Steaming Coffee Mug (appears when player brews Serath Roast!)
     this.coffeeMug = new THREE.Group();
     const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.11, 10), mats.shipTeal);
     cup.position.y = 0.055;
@@ -710,6 +739,8 @@ export class LivingWorld {
     for (const d of this.drones) d.greetT = 0;
     this.podHolo.reset();
     this.cosmicSky.clearEtches();
+    this.dustFrontOpacity = 0;
+    this.dustFront.visible = false;
   }
 
   spawnCoffee() {
@@ -746,7 +777,7 @@ export class LivingWorld {
     p.vel.set(-f.x * 1.5 + (Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 0.8, -f.z * 1.5 + (Math.random() - 0.5) * 1.2);
   }
 
-  update(dt, t, { aboard, spaceMix, sunHeight, rover, shuttle, visibleZones, onGatePass, onMeteor }) {
+  update(dt, t, { aboard, spaceMix, sunHeight, rover, shuttle, visibleZones, onGatePass, onMeteor, playerPos = null, groundY = 0, surface = false }) {
     this.surfaceGroup.visible = !aboard;
     this.orbitalGates.group.visible = !aboard || spaceMix > 0.4;
 
@@ -864,6 +895,28 @@ export class LivingWorld {
         p.mesh.scale.setScalar(0.5 + u * 1.6);
         p.mesh.material.opacity = (1 - u) * 0.45;
       }
+    }
+
+    // 8. Serath Wind Drift — dust streams across the open frontier near the
+    // player. The drift is a slow steady wash (not a one-shot), so it reads as
+    // weather, not a particle burst. Faded out aboard or as the surface fades.
+    const wantDust = surface && spaceMix < 0.2 && playerPos !== null;
+    this.dustFrontOpacity = damp(this.dustFrontOpacity, wantDust ? 0.34 : 0, 1.4, dt);
+    this.dustFront.visible = this.dustFrontOpacity > 0.01;
+    if (this.dustFront.visible) {
+      this.dustFront.position.set(playerPos.x, groundY, playerPos.z);
+      this.dustFront.material.opacity = this.dustFrontOpacity;
+      const pos = this.dustFront.geometry.attributes.position;
+      for (let i = 0; i < this._dustFrontMotes.length; i++) {
+        const m = this._dustFrontMotes[i];
+        m.x += 0.68 * m.speed * dt;
+        m.z -= 0.73 * m.speed * dt;
+        if (m.x > 46) m.x -= 92;
+        if (m.z > 46) m.z -= 92;
+        if (m.z < -46) m.z += 92;
+        pos.setXYZ(i, m.x, m.y + Math.sin(t * 0.9 + m.phase) * 0.45, m.z);
+      }
+      pos.needsUpdate = true;
     }
 
     // 6. Aboard animated effects (Coffee steam, Assay beam, Bioscan, Hydro Mist)

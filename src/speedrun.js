@@ -161,7 +161,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     missions, orbs, circuit, finale, synth, echoShards, bell, eva,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
-    setRealm, tickWorld, isFading, resetExpedition,
+    setRealm, tickWorld, isFading, resetExpedition, stopLoop, restartLoop,
   } = ctx;
 
   const hud = overlay ? createOverlay() : null;
@@ -921,24 +921,65 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
     // Audio: Serath wind is present at the camp — zone 'miningCamp' is not
     // 'outdoors' to the audio bed, so it used to read as a silent rock field.
-    // Poll the real bed crossing (the game loop drives the live update) until
-    // the crossfade climbs past halfway, bounded so a stuck run fails honestly.
+    // The bed is driven by the live game loop, which races the poll on slow
+    // software renderers — so the loop is paused, the real update() path is
+    // driven with the same zone the game loop passes, and the crossfade must
+    // climb past halfway. The loop is restored in a finally block.
     try {
       await ensureAudioRunning();
-      let wind = 0;
-      for (let i = 0; i < 120; i++) {
-        wind = Math.sin((sound?._bedMix?.wind ?? 0) * Math.PI * 0.5);
-        if (wind >= 0.5) break;
-        simStep(0.05);
-        await nextFrame();
+      let loopStopped = false;
+      try {
+        stopLoop?.();
+        loopStopped = true;
+        // Simulate a fresh entry into the camp — the bed starts clean, so the
+        // assertion actually proves zone 'miningCamp' lights the wind rather
+        // than trusting an already-climbing bed left by the walk.
+        if (sound?._bedMix) sound._bedMix.wind = 0;
+        let wind = 0;
+        for (let i = 0; i < 150; i++) {
+          sound?.update?.({ zone: 'miningCamp', camera, spaceMix: 0 });
+          wind = Math.sin((sound?._bedMix?.wind ?? 0) * Math.PI * 0.5);
+          if (wind >= 0.5) break;
+          await nextFrame();
+        }
+        record(
+          'Audio: Serath wind engages at Mining Camp 04',
+          wind >= 0.5,
+          `windGain=${wind.toFixed(3)}`,
+        );
+      } finally {
+        if (loopStopped) restartLoop?.();
       }
-      record(
-        'Audio: Serath wind engages at Mining Camp 04',
-        wind >= 0.5,
-        `windGain=${wind.toFixed(3)}`,
-      );
     } catch (err) {
       record('Audio: Serath wind engages at Mining Camp 04', false, String(err?.message || err));
+    }
+
+    // World: Serath Wind Drift — the ambient dust streams across the open
+    // frontier. Snapshot the mote positions, advance, and require the motes to
+    // have moved (a live drift, not a frozen particle burst) and the layer to
+    // be faded in with real opacity.
+    try {
+      const dustFront = life?.dustFront;
+      if (!dustFront) {
+        record('World: Serath Wind Drift streams across the open frontier', false, 'dust layer missing');
+      } else {
+        const snapshot = dustFront.geometry.attributes.position.array.slice();
+        simStep(0.05);
+        await nextFrame();
+        const live = dustFront.geometry.attributes.position.array;
+        // Require the x drift specifically — the gentle vertical bob alone
+        // must not satisfy the guard (a frozen drift behind a living bob is
+        // what the guard exists to catch).
+        let moved = false;
+        for (let i = 0; i < live.length; i += 3) if (Math.abs(live[i] - snapshot[i]) > 1e-6) { moved = true; break; }
+        record(
+          'World: Serath Wind Drift streams across the open frontier',
+          dustFront.visible && (life?.dustFrontOpacity ?? 0) > 0.12 && moved,
+          `opacity=${(life?.dustFrontOpacity ?? 0).toFixed(2)} visible=${dustFront.visible} moved=${moved}`,
+        );
+      }
+    } catch (err) {
+      record('World: Serath Wind Drift streams across the open frontier', false, String(err?.message || err));
     }
 
     // Mining Camp 04 Grav-Orb toy (launch + hoop goal — the same Striker test the
@@ -1939,6 +1980,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Signal Ridge beacon is a persistent world state — a fresh
         // expedition must disarm it completely.
         signalRidge: outside?.beacon ? (!outside.beacon.isHeld() && !outside.beacon.ring?.visible && !outside.beacon.beam?.visible) : true,
+        // The Serath Wind Drift must be fully faded and hidden on a fresh
+        // expedition — no mote drifting over the world before the player steps out.
+        windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,
         // Vehicles must be parked in their boot spots with no leftover state.
         roverParked: rover && Math.hypot(rover.x - rover.home.x, rover.z - rover.home.z) < 0.01 && rover.speed === 0 && rover.throttle === 0 && !rover.headlights && !(rover.headlightGroup && rover.headlightGroup.visible) && rover.pitch === 0 && rover.roll === 0,
         shuttleParked: shuttle && shuttle.landed && !shuttle.docked && !shuttle.autopilot && shuttle.thrust === 0 && shuttle.boostTimer === 0 && shuttle.gearOpen === 1 && !shuttle.cockpit && !shuttle.spotlight && !(shuttle.spotlightGroup && shuttle.spotlightGroup.visible) && shuttle.group.position.distanceTo(shuttle.homePos) < 0.01,

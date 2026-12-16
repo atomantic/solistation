@@ -1787,6 +1787,8 @@ async function build() {
       stepSimulation(dt, dt, simTime);
     },
     isFading: () => Boolean(fade),
+    stopLoop: () => stopLoop(),
+    restartLoop: () => scheduleLoop(),
   });
 
   if (params.get('debug') === '1') {
@@ -2080,6 +2082,9 @@ function stepSimulation(dt, fadeDt, t) {
     rover,
     shuttle,
     visibleZones: starship.visibleZones,
+    playerPos: controls.pos,
+    groundY: groundHeight(controls.pos.x, controls.pos.z),
+    surface: !aboard && (controls.zone === 'outdoors' || controls.zone === 'miningCamp'),
     onGatePass: (gate) => {
       shuttle.boost();
       sound.play('gate', { gain: 0.9, pitch: 0.92 + gate.index * 0.08 });
