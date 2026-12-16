@@ -50,7 +50,9 @@ glass gong.
 
 - **A whole world in one page.** A surface with mesas, a road, sage-dotted
   plains and a mining camp — the **Signal Ridge** beacon spire marks the way
-  out to Mining Camp 04 (the extractor hums while it runs) — an asteroid belt under a banded gas giant, *Varrel*;
+  out to Mining Camp 04 (the extractor hums while it runs, and the beacon
+  holds a lit signal pillar after you re-arm it) — an asteroid belt under a
+  banded gas giant, *Varrel*;
   and a 20-zone starship across two decks.
 - **Ink-and-halftone look.** Toon shading with ink outlines, halftone shadow
   bands and bloom, all in custom shaders.
