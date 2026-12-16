@@ -284,7 +284,8 @@ Aim the center reticle at objects across both realms and press **E**:
 - **Serath Surface & Mining Camp 04**: press **Q** to fire a 3D ground radar
   pulse marking up to six nearby unscanned crystal formations; scan clusters to
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
-  deep-core laser extractor and ore conveyor; re-arm the blinking **Signal
+  deep-core laser extractor and ore conveyor — while it runs, a low grinding
+  drone with a slow crackle breathes under the wind; re-arm the blinking **Signal
   Ridge** beacon spire (press **E** at its base — it answers with a signal sweep
   and an expanding ring, and the way to Mining Camp 04 is lit) alongside the road
   and sage-dotted plains;
@@ -453,8 +454,12 @@ All audio is synthesized in the browser with the Web Audio API
 tap or key press and suspends when the tab is hidden or muted.
 
 - **Spaces**: room tone and a convolution reverb sized to each compartment,
-  Serath wind on the surface, a quiet suit-interior ambience on a spacewalk,
-  and the harmonic drone of the Drive Core in Engineering.
+  Serath wind on the surface (including the Mining Camp 04 ground), a quiet
+  suit-interior ambience on a spacewalk, and the harmonic drone of the Drive
+  Core in Engineering. While the Deep-Core Extractor is online at the camp, a
+  low grinding drone with a slow band-passed crackle breathes under the wind —
+  distance-attenuated from the rig and faded by altitude, so the camp reads as
+  a live industrial site rather than a silent rock field.
 - **Movement**: surface-specific footsteps, rover motor, shuttle thrusters,
   the EVA thruster pack, and 3D-panned doors.
 - **Crystals**: the nearest cluster hums in 3D (brighter until scanned), and

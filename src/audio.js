@@ -390,6 +390,7 @@ export class Sound {
     this._footsteps = null;
     this._lastFootVariant = {};
     this.crystalHum = null; // { freq, gain, scanned, dist } from the last update()
+    this.miningHum = null; // { gain, dist, active } from the last update()
     this.finaleActive = false; // Operation Harmonic Dawn is burning
     this.finalePad = null; // [hz, ...] of the last finale pad chord, or null
 
@@ -861,6 +862,72 @@ export class Sound {
     crystalShimmer.connect(crystalShimmerGain).connect(crystalFilter.frequency);
     crystalShimmer.start();
 
+    // --- Mining Camp 04 extractor hum: a low mechanical drone with a slow crackle,
+    // panned toward the rig so the world's deepest machine audibly breathes while
+    // it runs. Active only while the extractor is online (see update()) — the
+    // camp reads as a live industrial site, not a silent rock field.
+    const miningPanner = ctx.createPanner();
+    miningPanner.panningModel = 'HRTF';
+    miningPanner.distanceModel = 'inverse';
+    miningPanner.refDistance = 2.6;
+    miningPanner.maxDistance = 60;
+    miningPanner.rolloffFactor = 1.1;
+    const miningBus = ctx.createGain();
+    miningBus.gain.value = 0;
+    miningBus.connect(miningPanner);
+    miningPanner.connect(master);
+
+    const miningFilter = ctx.createBiquadFilter();
+    miningFilter.type = 'lowpass';
+    miningFilter.frequency.value = 240;
+    miningFilter.Q.value = 0.9;
+    miningFilter.connect(miningBus);
+
+    // Detuned saws give the grind a slightly beating, industrial body.
+    const miningBody1 = ctx.createOscillator();
+    miningBody1.type = 'sawtooth';
+    miningBody1.frequency.value = 39;
+    const miningBody2 = ctx.createOscillator();
+    miningBody2.type = 'sawtooth';
+    miningBody2.frequency.value = 39;
+    miningBody2.detune.value = 14;
+    const miningBodyGain = ctx.createGain();
+    miningBodyGain.gain.value = 0.075;
+    miningBody1.connect(miningBodyGain);
+    miningBody2.connect(miningBodyGain);
+    miningBodyGain.connect(miningFilter);
+    miningBody1.start();
+    miningBody2.start();
+
+    // A low triangle sub grounds the grind.
+    const miningSub = ctx.createOscillator();
+    miningSub.type = 'triangle';
+    miningSub.frequency.value = 19.5;
+    const miningSubGain = ctx.createGain();
+    miningSubGain.gain.value = 0.05;
+    miningSub.connect(miningSubGain);
+    miningSubGain.connect(miningFilter);
+    miningSub.start();
+
+    // Slow bandpassed crackle — the ore bed's rough edges — with an LFO on the
+    // filter so the hum ebbs and swells like a running machine, not a static tone.
+    const miningCrackle = this._loopNoise(ctx, noise.pink, 1.4);
+    const miningCrackleFilter = ctx.createBiquadFilter();
+    miningCrackleFilter.type = 'bandpass';
+    miningCrackleFilter.frequency.value = 620;
+    miningCrackleFilter.Q.value = 2.6;
+    const miningCrackleGain = ctx.createGain();
+    miningCrackleGain.gain.value = 0.05;
+    miningCrackle.connect(miningCrackleFilter).connect(miningCrackleGain);
+    miningCrackleGain.connect(miningBus);
+    const miningCrackleLfo = ctx.createOscillator();
+    miningCrackleLfo.type = 'sine';
+    miningCrackleLfo.frequency.value = 0.9;
+    const miningCrackleLfoGain = ctx.createGain();
+    miningCrackleLfoGain.gain.value = 240;
+    miningCrackleLfo.connect(miningCrackleLfoGain).connect(miningCrackleFilter.frequency);
+    miningCrackleLfo.start();
+
     // --- Generative Space-Ambient Pad Synthesizer (subtle, adaptive, toggleable)
     const musicBus = ctx.createGain();
     musicBus.gain.value = 0;
@@ -900,6 +967,7 @@ export class Sound {
       evaBus, evaFilter, evaHissFilter, evaRumble,
       coreBus, coreFilter, coreOsc1, coreOsc2,
       crystalPanner, crystalBus, crystalFilter, crystalBody, crystalSub,
+      miningPanner, miningBus, miningFilter, miningBody1, miningCrackleFilter,
       musicBus, musicFilter, padVoices,
     };
   }
@@ -974,7 +1042,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -995,7 +1063,7 @@ export class Sound {
     const flying = Boolean(shuttle && !shuttle.landed && (zone === 'cockpit' || zone === 'space'));
     const targets = {
       station: inStation ? 1 : 0,
-      wind: zone === 'outdoors' ? 1 : (flying ? (shuttle.cockpit ? 0.35 : 0.85) : 0),
+      wind: zone === 'outdoors' || zone === 'miningCamp' ? 1 : (flying ? (shuttle.cockpit ? 0.35 : 0.85) : 0),
       cabin: inCabin ? 1 : 0,
       suit: inSuit ? 1 : 0,
     };
@@ -1109,6 +1177,24 @@ export class Sound {
         n.crystalBus.gain.setTargetAtTime(0, now, 0.1);
         this.crystalHum = null;
       }
+    }
+
+    // --- Mining Camp 04 extractor hum: low grind + crackle while the rig runs.
+    // Distance-attenuated from the camp centre (like the crystal hum) and faded
+    // by spaceMix so it never intrudes over an orbiting flight.
+    if (n.miningBus) {
+      const miningActive = mining?.active === true && !this.disabled;
+      const d = Number.isFinite(mining?.dist) ? mining.dist : Infinity;
+      const closeness = clamp(1 - d / 46, 0, 1);
+      const target = miningActive ? closeness * 0.5 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.001) {
+        setNodePos(n.miningPanner, mining?.x ?? 0, mining?.y ?? 0, mining?.z ?? 0, now);
+        n.miningBody1.frequency.setTargetAtTime(37 + closeness * 7, now, 0.3);
+        n.miningFilter.frequency.setTargetAtTime(225 + closeness * 85, now, 0.3);
+        n.miningCrackleFilter.frequency.setTargetAtTime(560 + closeness * 190, now, 0.3);
+      }
+      n.miningBus.gain.setTargetAtTime(target, now, 0.12);
+      this.miningHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Generative Space-Ambient Synth Pad (slow pentatonic harmonic breathing)
