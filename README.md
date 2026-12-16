@@ -41,8 +41,9 @@ observation bay, hallway and round pod; greet the survey drones — PIP-1 in the
 TERN-2 on the apron, VESK-4 escorting the mining rig and GULL-3 on the ship; step
 outside to scan bioluminescent crystal fields with a radar pulse, re-arm the
 Signal Ridge beacon on the road out, resonate the rare triple-axis Choir Spire
-— the spire fires the full chorus and holds a lit signal — or listen at the
-hidden Piezo Cavity in the crystal field, whose crater hums in deep twilight —
+— the spire fires the full chorus and holds a lit signal — listen at the
+hidden Piezo Cavity in the crystal field, whose crater hums in deep twilight,
+or align the Meridian Lens on the ridge — the whole frontier answers the survey —
 then drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
@@ -53,15 +54,18 @@ sound Serath's five crystal species — each strike plays the species as a deep
 glass gong.
 
 - **A whole world in one page.** A surface with mesas, a road, sage-dotted
-  plains and a mining camp — the **Signal Ridge** beacon spire and the rare
-  **Choir Spire** crystal formation mark the way out to Mining Camp 04
+  plains and a mining camp — the **Signal Ridge** beacon spire, the rare
+  **Choir Spire** crystal formation and the slender **Meridian Lens** survey post
+  mark the way out to Mining Camp 04
   (the extractor hums while it runs, the beacon holds a lit signal pillar
-  after you re-arm it, and the spire holds its lit chord after you resonate
-  it — and the hidden Piezo Cavity in the crystal field hums in deep twilight) — an asteroid belt under a banded gas giant, *Varrel*;
+  after you re-arm it, the spire holds its lit chord after you resonate
+  it, the lens holds a survey beam after you align it, and the hidden Piezo
+  Cavity in the crystal field hums in deep twilight) — an asteroid belt under a banded gas giant, *Varrel*;
   and a 20-zone starship across two decks.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
-  the open ground — the mining extractor's grind, the beacon's held signal hum
-  and the Choir Spire's held chorus read across the surface, as does the Piezo
+  the open ground — the mining extractor's grind, the beacon's held signal hum,
+  the Choir Spire's held chorus, and the Meridian Lens's thin survey hum read
+  across the surface, as does the Piezo
   Cavity's deep twilight drone while the sun sits low; deep orbit fades
   in a low breathing star-drone
   with sparse distant relay pings.

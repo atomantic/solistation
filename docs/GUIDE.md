@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -292,10 +292,12 @@ Aim the center reticle at objects across both realms and press **E**:
   Ridge** beacon spire and resonate the rare **Choir Spire** (press **E** at its
   base — three silvered crystal pillars fan off a shared dais, the spire rings the
   full five-species chorus, holds a lit beam and a soft held hum, and reveals the
-  rarest crystal species), and listen at the hidden **Piezo Cavity** in the
+  rarest crystal species), listen at the hidden **Piezo Cavity** in the
   crystal field — a basalt crater whose four deep-indigo piezo crystals and
-  violet emitter post hum in deep twilight — alongside the road and sage-dotted
-  plains, with
+  violet emitter post hum in deep twilight — and align the **Meridian Lens** on
+  the ridge — a tapered survey mast whose glass head sweeps the plains and
+  answers every landmark with a one-shot pulse — alongside the road and
+  sage-dotted plains, with
   fine dust streaming across the open ground on the wind's behalf; enjoy Serath's
   planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
@@ -397,6 +399,21 @@ the cavity rings a violet one-shot pulse, plays a low deep anchor with a rising
 piezo sweep and a glass ping, and the **Piezo Cavity** milestone is recorded in
 the Codex. At noon the cavity is dark and silent; the resonance returns with
 the low sun.
+
+The **Meridian Lens** is a slender survey post on the ridge east of the Signal
+Ridge beacon — a tapered frame mast with a collar band, a counterweight arm
+and a flat glass lens head that sweeps the plains on its own. It is distinct
+from the waymark and the crystal spire: not a signal, but an instrument. Aim
+at it and press **E** to survey the frontier: the Lens answers with a low warm
+settle, a bright glass chime and a soft low anchor, rings a mint pulse off the
+dais, and — the point of the survey — every landmark in the field answers at
+once: the beacon shimmers, the spire fires its three chord rings and the
+cavity rings its violet wake. The Lens holds the survey: a thin mint beam
+rises from the head like a survey lantern and a bright held hum rides under
+the wind, both fading with distance, so the ridge keeps reading as an active
+survey post for the whole approach to the camp — and a fresh expedition
+disarms it completely. The **Meridian Lens** milestone is recorded in the
+Codex.
 
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
@@ -503,7 +520,11 @@ tap or key press and suspends when the tab is hidden or muted.
   camp is lit and audible from afar. The same pattern holds for the **Choir
   Spire**: once resonated, a soft rich chorus hum rides under the wind —
   distance-attenuated from the spire and faded by altitude — so the plains
-  stay lit and audible from the road. The **Piezo Cavity** is different: its
+  stay lit and audible from the road. The same pattern holds for the **Meridian
+  Lens**: once aligned, a thin bright held hum rides under the wind — a clear
+  body, a fifth anchor and a triangle sub through a slow breathing filter,
+  distance-attenuated from the mast and faded by altitude, so the ridge reads as an
+  active survey post from the road. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -538,7 +559,10 @@ tap or key press and suspends when the tab is hidden or muted.
   resonance (followed by a persistent held light pillar and a soft rich chorus
   hum), a low deep anchor with a rising piezo sweep and a glass ping for the
   Piezo Cavity's listen (followed by a one-shot violet ring and a derived
-  twilight drone, never a persistent hold), and a falling glass-shimmer whoosh for the shooting
+  twilight drone, never a persistent hold), a low warm settle with a bright
+  glass chime and a soft low anchor for the Meridian Lens's survey (followed by a mint pulse off
+  the dais, a persistent held light pillar and a thin bright held hum, and a one-shot pulse on every
+  landmark in the field), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the
