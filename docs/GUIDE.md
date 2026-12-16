@@ -466,7 +466,11 @@ tap or key press and suspends when the tab is hidden or muted.
   a live industrial site rather than a silent rock field. Once the **Signal
   Ridge** beacon is re-armed, a soft low held hum rises with the light pillar —
   distance-attenuated from the spire and faded by altitude, so the road to the
-  camp is lit and audible from afar.
+  camp is lit and audible from afar. Deep in orbit, a low breathing
+  star-drone fades in with the dark — distinct from the wind (the atmosphere)
+  and the cabin hum (an interior) — and a sparse distant relay ping, one soft
+  glass bell every several seconds, reads the belt as a frontier still answering
+  in the dark.
 - **Movement**: surface-specific footsteps, rover motor, shuttle thrusters,
   the EVA thruster pack, and 3D-panned doors.
 - **Crystals**: the nearest cluster hums in 3D (brighter until scanned), and

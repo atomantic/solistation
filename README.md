@@ -54,6 +54,9 @@ glass gong.
   holds a lit signal pillar after you re-arm it) — an asteroid belt under a
   banded gas giant, *Varrel*;
   and a 20-zone starship across two decks.
+- **A world that hums.** Serath's wind, the mining extractor's grind and the
+  beacon's held hum read across the surface; deep orbit fades in a low
+  breathing star-drone with sparse distant relay pings.
 - **Ink-and-halftone look.** Toon shading with ink outlines, halftone shadow
   bands and bloom, all in custom shaders.
 - **Everything is procedural.** Geometry, textures, lighting, lore and every

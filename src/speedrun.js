@@ -1707,6 +1707,29 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const pulseHint = ui.hint?.textContent || '';
     record('Space: orbital pulse reports Relay KSO-R4 range & altitude', /RELAY KSO-R4 \d+ m, (level|\d+ m (above|below))/.test(pulseHint), pulseHint.slice(0, 70));
     record('Space: spherical Serath backdrop active & flat ground hidden', !outside.group.visible && Boolean(ctx.orbitBackdrop?.visible), `y=${ship.group.position.y.toFixed(0)}`);
+
+    // Audio: deep orbit engages the orbital ambience bed (a low breathing
+    // star-drone) through the real update() path, and it fades cleanly back
+    // out on the surface. The ping itself is sparse and time-based, so the
+    // test asserts the bed's state contract rather than the ping schedule.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({ zone: 'space', camera, spaceMix: 1 });
+      const after = sound?.orbitHum;
+      record(
+        'Audio: orbital ambience engages in deep orbit',
+        Boolean(after && after.gain > 0 && after.gain <= 0.34),
+        after ? `gain=${after.gain.toFixed(3)}` : 'orbital bed stayed silent',
+      );
+      sound?.update?.({ zone: 'outdoors', camera, spaceMix: 0 });
+      record(
+        'Audio: orbital ambience fades on the surface',
+        !sound?.orbitHum,
+        sound?.orbitHum ? 'orbital bed stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: orbital ambience never throws', false, String(err?.message || err));
+    }
     await interactWith('derelictRelay', {
       verify: () => (codex.logs.has('relay') && codex.milestones.has('relay')) || 'relay telemetry not decoded',
     });

@@ -102,7 +102,7 @@ src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight d
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
-src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, synth pad
+src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, synth pad
 src/menu.js       title screen and pause menu
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation
