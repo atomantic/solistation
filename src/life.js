@@ -4,10 +4,11 @@ import { clamp, damp, lerp } from './util.js';
 import { moteTexture } from './textures.js';
 import { ORBIT } from './starship.js';
 
-// Living world layer: autonomous drones, 4-mode interactive Pod Hologram,
-// animated Mining Camp extractor, cosmic planetary ring, twin moon & Indigo Giant, drifting
-// toon clouds, shooting stars, orbital telemetry gates, rover dust puffs, Serath wind
-// drift (dust streams across the open frontier) and animated scan/mist effects.
+// Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
+// interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
+// twin moon & Indigo Giant, drifting toon clouds, shooting stars, orbital telemetry
+// gates, rover dust puffs, Serath wind drift (dust streams across the open frontier)
+// and animated scan/mist effects.
 
 function buildDroneMesh(mats, accentMat) {
   const g = new THREE.Group();
@@ -518,7 +519,7 @@ export class LivingWorld {
     // 3. Orbital Telemetry Gates leading up to the Shearwater
     this.orbitalGates = buildOrbitalGates(scene, mats);
 
-    // 4. Three Autonomous Drones
+    // 4. Four Autonomous Drones
     this.surfaceGroup = new THREE.Group();
     scene.add(this.surfaceGroup);
     this.aboardGroup = new THREE.Group();
@@ -535,6 +536,18 @@ export class LivingWorld {
     tern.userData.cone.visible = true;
     this.surfaceGroup.add(tern);
 
+    // VESK-4: Camp Scout Drone orbiting the clear north apron behind the
+    // Mining Camp 04 rig — the camp's own escort, kept clear of the tower,
+    // dome, conveyor, crate and the grav-orb's home/hoop below it so it reads
+    // as the site's working sentry, not a floating orphan.
+    const vesk = buildDroneMesh(mats, mats.crystal);
+    const campX = outside.camp.x, campZ = outside.camp.z, campY = outside.camp.y;
+    const veskHome = { x: campX - 4, y: campY, z: campZ + 6 };
+    vesk.position.set(veskHome.x, veskHome.y + 2.2, veskHome.z);
+    vesk.userData.cone.visible = true;
+    this.surfaceGroup.add(vesk);
+    this._vesk = veskHome;
+
     // GULL-3: Shearwater Main Spine / Concourse drone (ship-local coords)
     const gull = buildDroneMesh(mats, mats.greenLamp);
     gull.position.set(4.5, 2.35, 0);
@@ -543,6 +556,7 @@ export class LivingWorld {
     this.drones = [
       { id: 'pip', name: 'PIP-1', mesh: pip, realm: 'surface', greetT: 0, worldPos: new THREE.Vector3() },
       { id: 'tern', name: 'TERN-2', mesh: tern, realm: 'surface', greetT: 0, worldPos: new THREE.Vector3() },
+      { id: 'vesk', name: 'VESK-4', mesh: vesk, realm: 'surface', greetT: 0, worldPos: new THREE.Vector3() },
       { id: 'gull', name: 'GULL-3', mesh: gull, realm: 'aboard', greetT: 0, worldPos: new THREE.Vector3() },
     ];
 
@@ -824,6 +838,19 @@ export class LivingWorld {
           m.rotation.y = Math.atan2(-Math.sin(ang) * 16, Math.cos(ang) * 13);
         } else {
           m.position.y = ty + Math.sin(d.greetT * 10) * 0.15;
+        }
+        d.worldPos.copy(m.position);
+      } else if (d.id === 'vesk') {
+        // Slow patrol around the camp apron — a calm escort, not a sprint.
+        const ang = t * 0.22;
+        const vx = Math.cos(ang) * 2.4;
+        const vz = Math.sin(ang) * 2.0;
+        const vy = 2.2 + Math.sin(t * 1.9) * 0.28;
+        if (d.greetT <= 0) {
+          m.position.set(this._vesk.x + vx, this._vesk.y + vy, this._vesk.z + vz);
+          m.rotation.y = Math.atan2(-Math.sin(ang) * 2.4, Math.cos(ang) * 2.0);
+        } else {
+          m.position.y = this._vesk.y + vy + Math.sin(d.greetT * 10) * 0.15;
         }
         d.worldPos.copy(m.position);
       } else if (d.id === 'gull') {

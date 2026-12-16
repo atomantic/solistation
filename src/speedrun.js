@@ -982,6 +982,42 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('World: Serath Wind Drift streams across the open frontier', false, String(err?.message || err));
     }
 
+    // World: VESK-4 Camp Scout Drone — the mining rig's own escort patrols the
+    // camp apron. Snapshot its position, advance, and require it to have moved
+    // (a live patrol, not a frozen hover); a second check walks up and greets
+    // it through the real pitch path.
+    try {
+      const vesk = life?.drones.find((x) => x.id === 'vesk');
+      if (!vesk) {
+        record('World: VESK-4 camp scout drone patrols the apron', false, 'drone missing');
+      } else {
+        const before = vesk.worldPos.clone();
+        simStep(0.05);
+        await nextFrame();
+        const live = vesk.worldPos;
+        // Require horizontal movement specifically — the gentle vertical bob
+        // alone must not satisfy the guard (a frozen patrol behind a living
+        // bob is what the guard exists to catch). Orbital speed is bounded
+        // below at ~0.44 m/s, so this window is safe from a frame-phase lull.
+        const moved = Math.hypot(live.x - before.x, live.z - before.z) > 1e-4;
+        record(
+          'World: VESK-4 camp scout drone patrols the apron',
+          moved && vesk.mesh.visible,
+          `moved=${moved} pos=(${live.x.toFixed(1)}, ${live.y.toFixed(1)}, ${live.z.toFixed(1)})`,
+        );
+        await greetDrone('vesk');
+        // Teleport back to the rig — the grav-orb below needs the player in
+        // the camp's clear west/south apron, not stranded beside the drone.
+        controls.teleport(
+          new THREE.Vector3(outside.camp.x - 6.5, ctx.groundHeight ? ctx.groundHeight(outside.camp.x - 6.5, outside.camp.z - 4.0) : outside.camp.y, outside.camp.z - 4.0),
+          -Math.PI / 2, 0,
+        );
+        simStep(0.05);
+      }
+    } catch (err) {
+      record('World: VESK-4 camp scout drone patrols the apron', false, String(err?.message || err));
+    }
+
     // Mining Camp 04 Grav-Orb toy (launch + hoop goal — the same Striker test the
     // bay and concourse orbs get, against the camp's own clear apron bounds)
     const campOrb = orbs?.orbs.find((o) => o.id === 'orb-camp');
