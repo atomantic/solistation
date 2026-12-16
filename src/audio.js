@@ -1069,7 +1069,7 @@ export class Sound {
       crystalPanner, crystalBus, crystalFilter, crystalBody, crystalSub,
       miningPanner, miningBus, miningFilter, miningBody1, miningCrackleFilter,
       beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
-      orbitBus, orbitFilter,
+      orbitBus,
       musicBus, musicFilter, padVoices,
     };
   }
@@ -1321,12 +1321,15 @@ export class Sound {
     // --- Orbital ambience: a low breathing star-drone that fades in with
     // depth into Serath's orbit, plus sparse distant relay pings like a far
     // survey station answering in the dark. Unlike the cabin hum (an interior)
-    // and the wind bed (the atmosphere), this is the sound of deep space —
-    // never heard inside the station, the suit, the rover or the shuttle.
+    // and the wind bed (the atmosphere), this is the sound of deep space. It
+    // plays at full weight in the open outside view, but thins to a quiet
+    // presence in the cockpit — the vacuum read as a thin presence beyond the
+    // canopy, never a doubling of the interior hum.
     if (n.orbitBus) {
       const orbitalness = clamp((spaceMix - 0.42) / 0.5, 0, 1);
       const ease = orbitalness * orbitalness * (3 - 2 * orbitalness);
-      const target = ease * 0.34;
+      const flyingCockpit = Boolean(shuttle && !shuttle.landed && shuttle.cockpit);
+      const target = ease * (flyingCockpit ? 0.14 : 0.34);
       n.orbitBus.gain.setTargetAtTime(target, now, 0.22);
       this.orbitHum = target > 0.004 ? { gain: target, spaceMix: clamp(spaceMix, 0, 1) } : null;
 
