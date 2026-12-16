@@ -394,6 +394,7 @@ export class Sound {
     this.beaconHum = null; // { gain, dist, active } from the last update()
     this.spireHum = null; // { gain, dist, active } from the last update()
     this.cavityHum = null; // { gain, dist, active, res } from the last update()
+    this.lensHum = null; // { gain, dist, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -1040,6 +1041,64 @@ export class Sound {
     choirLfo.connect(choirLfoGain).connect(choirFilter.frequency);
     choirLfo.start();
 
+    // --- Meridian Lens hum: a thin, bright held lantern hum for the survey
+    // post — a clear body, a fifth anchor and a triangle sub through a slow
+    // breathing filter, brighter than the beacon's warm low and the spire's
+    // rich chord — so the survey post reads as a lighter, brighter instrument
+    // than the waymark and the crystal spire. Engages only while the lens holds
+    // its survey and fades with distance, like the beacon's held signal.
+    const lensPanner = ctx.createPanner();
+    lensPanner.panningModel = 'HRTF';
+    lensPanner.distanceModel = 'inverse';
+    lensPanner.refDistance = 2.8;
+    lensPanner.maxDistance = 60;
+    lensPanner.rolloffFactor = 1.1;
+    const lensBus = ctx.createGain();
+    lensBus.gain.value = 0;
+    lensBus.connect(lensPanner);
+    lensPanner.connect(master);
+    if (this._reverbSend) lensBus.connect(this._reverbSend);
+
+    const lensFilter = ctx.createBiquadFilter();
+    lensFilter.type = 'lowpass';
+    lensFilter.frequency.value = 780;
+    lensFilter.Q.value = 1.2;
+    lensFilter.connect(lensBus);
+
+    const lensBody = ctx.createOscillator();
+    lensBody.type = 'sine';
+    lensBody.frequency.value = 196;
+    const lensBodyGain = ctx.createGain();
+    lensBodyGain.gain.value = 0.42;
+    lensBody.connect(lensBodyGain).connect(lensFilter);
+    lensBody.start();
+
+    const lensMid = ctx.createOscillator();
+    lensMid.type = 'sine';
+    lensMid.frequency.value = 294;
+    lensMid.detune.value = 5;
+    const lensMidGain = ctx.createGain();
+    lensMidGain.gain.value = 0.2;
+    lensMid.connect(lensMidGain).connect(lensFilter);
+    lensMid.start();
+
+    const lensSub = ctx.createOscillator();
+    lensSub.type = 'triangle';
+    lensSub.frequency.value = 98;
+    const lensSubGain = ctx.createGain();
+    lensSubGain.gain.value = 0.2;
+    lensSub.connect(lensSubGain).connect(lensFilter);
+    lensSub.start();
+
+    // Slow LFO on the filter so the survey lantern breathes rather than holding a static tone.
+    const lensLfo = ctx.createOscillator();
+    lensLfo.type = 'sine';
+    lensLfo.frequency.value = 0.19;
+    const lensLfoGain = ctx.createGain();
+    lensLfoGain.gain.value = 110;
+    lensLfo.connect(lensLfoGain).connect(lensFilter.frequency);
+    lensLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1189,6 +1248,7 @@ export class Sound {
       beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
       choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
+      lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
     };
@@ -1264,7 +1324,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1457,6 +1517,25 @@ export class Sound {
       }
       n.choirBus.gain.setTargetAtTime(target, now, 0.12);
       this.spireHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Meridian Lens hum: a thin, bright held lantern for the survey post —
+    // three voices (a clear body, a fifth anchor and a triangle sub) through a
+    // slow breathing filter. Engages only while the lens holds its survey and
+    // fades with distance, like the beacon's and the spire's held signals.
+    if (n.lensBus) {
+      const lensActive = lens?.active === true && !this.disabled;
+      const d = Number.isFinite(lens?.dist) ? lens.dist : Infinity;
+      const closeness = clamp(1 - d / 60, 0, 1);
+      const target = lensActive ? closeness * 0.24 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.001) {
+        setNodePos(n.lensPanner, lens?.x ?? 0, lens?.y ?? 0, lens?.z ?? 0, now);
+        n.lensBody.frequency.setTargetAtTime(196 + closeness * 10, now, 0.3);
+        n.lensMid.frequency.setTargetAtTime(294 + closeness * 14, now, 0.3);
+        n.lensFilter.frequency.setTargetAtTime(780 + closeness * 240, now, 0.3);
+      }
+      n.lensBus.gain.setTargetAtTime(target, now, 0.12);
+      this.lensHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Piezo Cavity hum: a deep breathing drone that engages only while the
@@ -3006,6 +3085,55 @@ export class Sound {
       ping.stop(st + 0.88);
       nodes.push(ping, pingEnv);
       ping.onended = () => cleanup(nodes);
+    } else if (name === 'survey') {
+      // Meridian Lens survey: a low warm "thunk" as the instrument settles,
+      // then a thin bright glass chime, then a slow low anchor — a deliberate
+      // "the survey is live" cue, distinct from the beacon's clunk/sweep/ping
+      // and the spire's five-species toll. Kept bright and thin so the ridge
+      // reads as an instrument rather than a waymark.
+      const nodes = [];
+      const settle = ctx.createOscillator();
+      settle.type = 'triangle';
+      settle.frequency.setValueAtTime(132 * pitch, now);
+      settle.frequency.exponentialRampToValueAtTime(74 * pitch, now + 0.12);
+      const settleEnv = ctx.createGain();
+      settleEnv.gain.setValueAtTime(0.001, now);
+      settleEnv.gain.linearRampToValueAtTime(0.26 * vol, now + 0.01);
+      settleEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.22);
+      settle.connect(settleEnv);
+      connectOut(settleEnv);
+      settle.start(now);
+      settle.stop(now + 0.24);
+      nodes.push(settle, settleEnv);
+
+      const st = now + 0.12;
+      const chime = ctx.createOscillator();
+      chime.type = 'sine';
+      chime.frequency.setValueAtTime(1567.98 * pitch, st);
+      chime.frequency.setValueAtTime(2093.0 * pitch, st + 0.05);
+      const chimeEnv = ctx.createGain();
+      chimeEnv.gain.setValueAtTime(0.0004, st);
+      chimeEnv.gain.linearRampToValueAtTime(0.16 * vol, st + 0.02);
+      chimeEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.5);
+      chime.connect(chimeEnv);
+      connectOut(chimeEnv);
+      chime.start(st);
+      chime.stop(st + 0.54);
+      nodes.push(chime, chimeEnv);
+
+      const anchor = ctx.createOscillator();
+      anchor.type = 'sine';
+      anchor.frequency.setValueAtTime(392 * pitch, now + 0.18);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0005, now + 0.18);
+      anchorEnv.gain.linearRampToValueAtTime(0.14 * vol, now + 0.3);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.95);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now + 0.18);
+      anchor.stop(now + 1.0);
+      nodes.push(anchor, anchorEnv);
+      anchor.onended = () => cleanup(nodes);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';

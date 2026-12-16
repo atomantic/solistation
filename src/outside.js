@@ -75,6 +75,67 @@ function addBeaconPulse(group, x, y, z) {
   };
 }
 
+// Expanding shimmer ring at the lens base, fired on survey. Layer 1 so the ring
+// rides the same additive pass as the sky rig. The mint hue is deliberately
+// distinct from the beacon's gold pillar and the spire's cool-cyan pillar — the
+// Meridian Lens is the ridge's survey instrument, not a waymark.
+function addLensPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x8dffe0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.55, 44), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.14, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  // Held signal: a soft additive pillar rising off the ridge once the
+  // surveyor aligns the lens — a persistent hold like the beacon's, so the
+  // ridge reads as an active survey post for the whole approach to the camp.
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0x8dffe0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.05, 34, 10, 1, true), beamMat);
+  beam.position.set(x, y + 20.5, z);
+  beam.visible = false;
+  beam.layers.set(1);
+  group.add(beam);
+  let t = 1;
+  const dur = 2.1;
+  let hold = 0;
+  let held = false;
+  let phase = 0;
+  return {
+    ring,
+    beam,
+    pulse() { t = 0; ring.visible = true; },
+    hold(on) { held = Boolean(on); },
+    isHeld() { return held; },
+    reset() {
+      held = false;
+      hold = 0;
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+      beam.visible = false;
+      beamMat.opacity = 0;
+      beam.scale.set(1, 1, 1);
+    },
+    update(dt) {
+      phase += dt;
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 4.6);
+        ringMat.opacity = (1 - u) * 0.42;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+      const target = held ? 1 : 0;
+      hold = hold < target ? Math.min(target, hold + dt / 1.4) : Math.max(target, hold - dt / 1.4);
+      beam.visible = hold > 0.01;
+      beamMat.opacity = hold * (0.16 + 0.05 * Math.sin(phase * 2.6));
+      beam.scale.x = beam.scale.z = 1 + hold * 0.10 * Math.sin(phase * 2.0);
+    },
+  };
+}
+
 // Expanding "chord pulse" at the spire base, fired on resonance. Layer 1 so
 // the rings ride the same additive pass as the sky rig. Three rings in the
 // chorus's three voices (lilac, mint, gold) rise and fade one beat apart.
@@ -641,6 +702,80 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     cavityCrystal.opacity = 0.40;
   };
 
+  // --- Meridian Lens: a slender survey post on the ridge east of the beacon, a
+  // landmark that the surveyor aligns to survey the frontier. Distinct from the
+  // Signal Ridge beacon (dark rock, red lamp) and the Choir Spire (crystals):
+  // a tapered frame mast carrying a glass lens head that slowly sweeps the
+  // plains like a meridian instrument. Aligning it rings the lens itself and
+  // answers every landmark in the field with a one-shot ping — the whole
+  // frontier answers a survey. Not a scan target: it has its own interactable.
+  const lens = { x: 30, z: -112 };
+  const lensY = groundHeight(lens.x, lens.z);
+  pb.cyl(2.1, 2.7, 0.85, 16, mats.base, lens.x, lensY + 0.42, lens.z, { angle: 60 });
+  pb.cyl(0.44, 0.80, 8.2, 8, mats.frame, lens.x, lensY + 4.95, lens.z, { angle: 40 });
+  // A collar band around the mast where the survey ladder meets the dais.
+  pb.cyl(0.62, 0.74, 0.55, 10, mats.wall2, lens.x, lensY + 0.98, lens.z, { angle: 40 });
+  // Short neck from mast top to the head — the head lives in the group below so
+  // it can sweep slowly on its own.
+  pb.cyl(0.26, 0.38, 0.9, 8, mats.frame, lens.x, lensY + 8.75, lens.z, { angle: 40 });
+  // Counterweight arm and weight stub, one side of the head — a meridian
+  // instrument, not a beacon.
+  pb.box(1.9, 0.22, 0.22, mats.frame, lens.x + 1.15, lensY + 9.0, lens.z, { rotY: 0.5, ink: false });
+  pb.box(0.5, 0.5, 0.5, mats.wall2, lens.x + 2.0, lensY + 9.0, lens.z - 0.47, { rotY: 0.5, ink: false });
+  // The head group: a flat glass lens disc with a light rim ring and an ink
+  // edge, tilted slightly skyward. It sweeps ±0.55 rad on its own so the
+  // instrument reads as alive even when idle.
+  const lensGlass = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.78 });
+  const lensRim = mats.light.clone();
+  const lensGroup = new THREE.Group();
+  lensGroup.position.set(lens.x, lensY + 9.35, lens.z);
+  const lensDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.24, 22), lensGlass);
+  const lensRimMesh = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.13, 6, 30), lensRim);
+  lensRimMesh.rotation.x = Math.PI / 2;
+  const lensInk = new THREE.LineSegments(new THREE.EdgesGeometry(lensDisc.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  lensInk.layers.set(1);
+  lensDisc.add(lensInk);
+  lensGroup.add(lensRimMesh, lensDisc);
+  group.add(lensGroup);
+  // Dais collar ring: a thin light band at the dais rim that lights up with
+  // the hold — the lens's equivalent of the spire's dais ring.
+  const lensCollar = mats.lightWarm.clone();
+  const lensDaisRing = new THREE.Mesh(new THREE.TorusGeometry(2.28, 0.085, 6, 36), lensCollar);
+  lensDaisRing.rotation.x = Math.PI / 2;
+  lensDaisRing.position.set(lens.x, lensY + 0.9, lens.z);
+  lensDaisRing.visible = false;
+  group.add(lensDaisRing);
+  blockers.push({ x: lens.x, z: lens.z, r: 2.2 });
+  const lensPulse = addLensPulse(group, lens.x, lensY, lens.z);
+
+  // The lens breathes on its own — the head sweeps slowly like an idle
+  // meridian instrument, the collar brightens with the hold. A fresh expedition
+  // disarms it through reset: the hold, the one-shot ring and beam, and every
+  // derived state (glow, dais ring, colors) are dropped at once.
+  let lensPhase = 0;
+  let lensGlow = 0;
+  const updateLens = (dt) => {
+    lensPhase += dt;
+    lensPulse.update(dt);
+    const target = lensPulse.isHeld() ? 1 : 0;
+    lensGlow = damp(lensGlow, target, 1.8, dt);
+    lensGroup.rotation.y = Math.sin(lensPhase * 0.7) * 0.55;
+    lensGlass.opacity = 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(lensPhase * 2.3)) + lensGlow * 0.14;
+    lensRim.color.setHex(0xd8f6ff).lerp(new THREE.Color(0x8dffe0), lensGlow * 0.65 + 0.15 * Math.sin(lensPhase * 1.7));
+    lensCollar.color.setHex(0xffe9c4).lerp(new THREE.Color(0xd8f6ff), lensGlow * 0.7 + 0.1 * Math.sin(lensPhase * 2.3));
+    lensDaisRing.visible = lensGlow > 0.01;
+  };
+  const resetLens = () => {
+    lensPulse.reset?.();
+    lensPhase = 0;
+    lensGlow = 0;
+    lensGlass.opacity = 0.62;
+    lensRim.color.setHex(0xd8f6ff);
+    lensCollar.color.setHex(0xffe9c4);
+    lensDaisRing.visible = false;
+    lensGroup.rotation.y = 0;
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -650,6 +785,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
     if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
+    if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -671,6 +807,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue;
     if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
+    if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -847,6 +984,21 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       isHeld: beaconPulse.isHeld,
       reset: beaconPulse.reset,
       update: beaconPulse.update,
+    },
+    lens: {
+      x: lens.x, y: lensY, z: lens.z,
+      group: lensGroup,
+      ring: lensPulse.ring,
+      beam: lensPulse.beam,
+      glassMat: lensGlass,
+      rimMat: lensRim,
+      collarMat: lensCollar,
+      daisRing: lensDaisRing,
+      pulse: lensPulse.pulse,
+      hold: lensPulse.hold,
+      isHeld: lensPulse.isHeld,
+      reset: resetLens,
+      update: updateLens,
     },
     spire: {
       x: spire.x, y: spireY, z: spire.z,

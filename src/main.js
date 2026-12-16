@@ -691,9 +691,10 @@ function resetExpedition() {
   life?.reset();
   eva?.setDone(codex.hullNodes);
   // The beacon and the spire are persistent world states: a fresh expedition
-  // disarms them both.
+  // disarms them both, and so does the Meridian Lens.
   outside?.beacon?.reset?.();
   outside?.spire?.reset?.();
+  outside?.lens?.reset?.();
   outside?.cavity?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
@@ -1030,6 +1031,32 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'Listened at the Piezo Cavity — the deep mantle answers.'
         : 'The Piezo Cavity hums quietly — it holds no new signal.');
+    },
+  });
+
+  // 5d. Meridian Lens — the survey post on the ridge east of the Signal Ridge
+  // beacon. Aligning it rings the lens and answers every landmark in the field
+  // with a one-shot pulse — the whole frontier answers a survey. It holds a
+  // lit survey beam (and a thin bright hum) until a fresh expedition disarms it.
+  interactables.add({
+    id: 'meridianLens',
+    pos: new THREE.Vector3(outside.lens.x, outside.lens.y + 5.4, outside.lens.z),
+    radius: 3.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'SURVEY THE FRONTIER', action: 'SURVEY',
+    onInteract: () => {
+      sound.play('survey', { gain: 0.85 });
+      outside.lens.pulse();
+      outside.lens.hold(true);
+      // The survey reaches every landmark — the beacon, the spire and the cavity
+      // each answer with their own one-shot pulse, so the frontier reads as one
+      // surveyed whole.
+      outside.beacon?.pulse?.();
+      outside.spire?.pulse?.();
+      outside.cavity?.pulse?.();
+      const isNew = codex.unlockMilestone('lens');
+      ui.flash(isNew
+        ? 'Meridian Lens aligned — the survey reaches the beacon, the spire and the cavity.'
+        : 'The Meridian Lens holds its survey — the frontier answers.');
     },
   });
 
@@ -2172,6 +2199,7 @@ function stepSimulation(dt, fadeDt, t) {
   bell?.update(dt, t);
   outside.beacon?.update?.(dt);
   outside.spire?.update?.(dt);
+  outside.lens?.update?.(dt);
   outside.cavity?.update?.(dt, settings.sun);
   finale.update(dt, t);
 
@@ -2278,6 +2306,16 @@ function loop(now) {
         spireHum = { x: outside.spire.x, y: outside.spire.y + 4, z: outside.spire.z, active: true, dist: d };
       }
     }
+    // The Meridian Lens holds its survey — a thin bright lantern hum that
+    // fades as you walk off, so the ridge reads as an active survey post for
+    // the whole approach to the camp. No hum over an orbiting flight.
+    let lensHum = null;
+    if (!aboard && outside.lens?.isHeld?.()) {
+      const d = Math.hypot(outside.lens.x - controls.pos.x, outside.lens.z - controls.pos.z);
+      if (d <= 60) {
+        lensHum = { x: outside.lens.x, y: outside.lens.y + 6, z: outside.lens.z, active: true, dist: d };
+      }
+    }
     // The Piezo Cavity resonates when the sun sits low — a deep breathing drone
     // that fades as you walk off, so the landmark reads as alive from the road
     // at dusk. The resonance itself is derived from the sun, so there is no
@@ -2302,6 +2340,7 @@ function loop(now) {
       mining: miningHum,
       beacon: beaconHum,
       spire: spireHum,
+      lens: lensHum,
       cavity: cavityHum,
     });
 

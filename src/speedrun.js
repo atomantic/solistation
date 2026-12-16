@@ -1343,6 +1343,73 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // Meridian Lens — the survey post on the ridge: dark before the survey,
+    // rings the lens and every landmark on the frontier when aligned, and holds
+    // a lit survey beam afterwards — the same interaction a surveyor does in
+    // the world. The survey reaches the beacon, the spire and the cavity with
+    // one action, so the whole frontier answers the survey.
+    if (outside?.lens) {
+      record('World: Meridian Lens is dark before the survey', !outside.lens.isHeld() && !outside.lens.ring?.visible && !outside.lens.beam?.visible && !outside.lens.daisRing?.visible, '');
+      const standX = outside.lens.x + 4.4;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.lens.z) : outside.lens.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.lens.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('meridianLens', {
+        label: 'Interact: Meridian Lens',
+        expectCue: 'survey',
+        verify: () => codex.milestones.has('lens') || 'Meridian Lens milestone not recorded',
+      });
+      record('World: Meridian Lens rings on survey', outside.lens.ring?.visible === true, '');
+      record('World: Meridian Lens holds its survey after aligning', outside.lens.isHeld() === true, '');
+      record('World: the survey reaches the beacon', outside.beacon?.ring?.visible === true, '');
+      record('World: the survey reaches the Choir Spire', outside.spire?.pulseRings?.some((m) => m.visible) === true, '');
+      record('World: the survey reaches the Piezo Cavity', outside.cavity?.ring?.visible === true, '');
+      // Let the lens fade in and the landmark rings rise and fade.
+      for (let i = 0; i < 70; i++) simStep(0.05);
+      record('World: Meridian Lens beam is visibly held', outside.lens.beam?.visible === true, outside.lens.beam?.visible ? `opacity=${outside.lens.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+      record('World: Meridian Lens dais ring lights with the hold', outside.lens.daisRing?.visible === true, '');
+      record('World: the survey rings fade after the pulse', !outside.beacon?.ring?.visible && !outside.spire?.pulseRings?.some((m) => m.visible) && !outside.cavity?.ring?.visible, 'survey rings did not clear');
+
+      // Audio: the held hum engages through the real sound.update path and
+      // fades with the hold — the same contract as the beacon and the spire.
+      try {
+        await ensureAudioRunning();
+        const ln = outside.lens;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          lens: { x: ln.x, y: ln.y + 6, z: ln.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.lensHum;
+        record(
+          'Audio: Meridian Lens hum engages while the lens holds',
+          Boolean(after && after.gain > 0 && after.gain <= 0.3),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          lens: { x: ln.x, y: ln.y + 6, z: ln.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Meridian Lens hum fades when the lens is disarmed',
+          !sound?.lensHum,
+          sound?.lensHum ? 'hum stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Meridian Lens hum never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the lens held — sim one
+      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+      // player standing next to the lens. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.lens.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.lens.x + 30, outside.lens.z) : outside.lens.y, outside.lens.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // =========================================================================
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2178,6 +2245,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         spire: outside?.spire ? (!outside.spire.isHeld() && !outside.spire.beam?.visible && !outside.spire.pulseRings?.some((m) => m.visible)) : true,
         // The Piezo Cavity is a derived world state — a fresh expedition must leave it dark and faint.
         cavity: outside?.cavity ? (!outside.cavity.ring?.visible && !outside.cavity.beam?.visible && !outside.cavity.pool?.visible && outside.cavity.resonance < 0.001) : true,
+        // The Meridian Lens is a persistent world state too — a fresh expedition must disarm it.
+        lens: outside?.lens ? (!outside.lens.isHeld() && !outside.lens.ring?.visible && !outside.lens.beam?.visible && !outside.lens.daisRing?.visible) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,
