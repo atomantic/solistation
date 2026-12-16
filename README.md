@@ -60,13 +60,15 @@ glass gong.
   (the extractor hums while it runs, the beacon holds a lit signal pillar
   after you re-arm it, the spire holds its lit chord after you resonate
   it, the lens holds a survey beam after you align it, and the hidden Piezo
-  Cavity in the crystal field hums in deep twilight) — an asteroid belt under a banded gas giant, *Varrel*;
+  Cavity in the crystal field hums in deep twilight) — an asteroid belt under a banded gas giant, *Varrel*,
+  with the ember-lit **Lantern Dwarf** holding a low steady glimmer in the western sky;
   and a 20-zone starship across two decks.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
   the open ground — the mining extractor's grind, the beacon's held signal hum,
   the Choir Spire's held chorus, and the Meridian Lens's thin survey hum read
   across the surface, as does the Piezo
-  Cavity's deep twilight drone while the sun sits low; deep orbit fades
+  Cavity's deep twilight drone while the sun sits low, and the Lantern Dwarf's faint ember glimmer
+  rising with the dusk; deep orbit fades
   in a low breathing star-drone
   with sparse distant relay pings.
 - **Ink-and-halftone look.** Toon shading with ink outlines, halftone shadow

@@ -300,6 +300,60 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(giantGroup);
   const giantBaseY = giantGroup.position.y;
 
+  // The Lantern Dwarf: a small ember-lit dwarf planet hanging low in the
+  // western sky, distinct in size and hue from the twin moon (48 r) and the
+  // Indigo Giant (118 r) — a warm amber world whose maria lean brightest
+  // through the dusk. A long-lived sky landmark like the Giant, reading
+  // identically from the surface, the belt and orbit: slow drift, slow band
+  // shimmer and a slow self-rotation. Layer 1 like the Giant so it rides the
+  // same additive pass, and never doubles as surfaceVista (which fades in
+  // orbit).
+  const lanternUniforms = { uTime: { value: 0 } };
+  const lanternMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: lanternUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cEmber = vec3(0.96, 0.55, 0.30);
+      const vec3 cAmber = vec3(0.99, 0.76, 0.44);
+      const vec3 cMaria = vec3(0.19, 0.10, 0.25);
+      const vec3 cNight = vec3(0.07, 0.05, 0.13);
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.12 + y * 7.0));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cMaria;
+        col = mix(col, cEmber, band(y, 0.34, 0.22, 0.10));
+        col = mix(col, cAmber, band(y, -0.36, 0.18, 0.08));
+        col = mix(cNight, col * 1.04, lit);
+        gl_FragColor = vec4(col, mix(0.34, 0.86, lit));
+      }`,
+  });
+  const lanternMesh = new THREE.Mesh(new THREE.SphereGeometry(30, 30, 22), lanternMat);
+  lanternMesh.layers.set(1);
+  lanternMesh.frustumCulled = false;
+  lanternMesh.renderOrder = -2;
+  const lanternGroup = new THREE.Group();
+  lanternGroup.add(lanternMesh);
+  lanternGroup.position.set(-520, 168, -620);
+  skyRig.add(lanternGroup);
+  const lanternBaseY = lanternGroup.position.y;
+
   // Shooting star streak (periodically arcs across high sky / space!)
   const meteorGeo = new THREE.PlaneGeometry(42, 1.4);
   const meteorMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -414,10 +468,15 @@ export function buildCosmicSky(skyRig, r) {
     clearEtches,
     // The Indigo Giant is a long-lived sky landmark: slow drift, gentle band shimmer.
     giant: { group: giantGroup, mesh: giantMesh, ring: giantRing, radius: 118 },
+    // The Lantern Dwarf is a long-lived sky landmark: slow drift, slow shimmer.
+    lantern: { group: lanternGroup, mesh: lanternMesh, radius: 30 },
     update(dt, t, spaceMix, sunHeight, opts = {}) {
       if (opts.onMeteor) boundOnMeteor = opts.onMeteor;
       giantUniforms.uTime.value = t;
       giantGroup.position.y = giantBaseY + Math.sin(t * 0.09) * 4;
+      lanternUniforms.uTime.value = t;
+      lanternGroup.position.y = lanternBaseY + Math.sin(t * 0.07) * 4.2;
+      lanternMesh.rotation.y = t * 0.018;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);

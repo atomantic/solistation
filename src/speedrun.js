@@ -412,6 +412,53 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       giant ? `group@(${giant.group.position.x.toFixed(0)}, ${giant.group.position.y.toFixed(1)}, ${giant.group.position.z.toFixed(0)}) r=${giant.radius.toFixed(0)}` : 'missing',
     );
 
+    // The Lantern Dwarf hangs in the same camera-following sky rig — a faint
+    // ember beacon in the western sky, distinct in size and hue from the twin
+    // moon and the Indigo Giant. A regression here would only be caught by a
+    // human staring at the sky — assert the wiring instead.
+    const lantern = life?.cosmicSky?.lantern;
+    record(
+      'World: Lantern Dwarf hangs in the sky rig',
+      Boolean(lantern)
+        && lantern.group.visible
+        && lantern.group.parent === outside.skyRig
+        && Boolean(lantern.mesh && lantern.mesh.visible && lantern.mesh.parent === lantern.group)
+        && lantern.radius < 40,
+      lantern ? `group@(${lantern.group.position.x.toFixed(0)}, ${lantern.group.position.y.toFixed(1)}, ${lantern.group.position.z.toFixed(0)}) r=${lantern.radius.toFixed(0)}` : 'missing',
+    );
+
+    // Audio: the Lantern Dwarf's ember glimmer engages through the real
+    // sound.update path at dusk and fades as the sun climbs back — a derived
+    // state from the sun, like the cavity's resonance, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        lantern: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.lanternHum;
+      record(
+        'Audio: Lantern Dwarf glimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.04),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'glimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        lantern: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Lantern Dwarf glimmer fades as the sun climbs',
+        !sound?.lanternHum,
+        sound?.lanternHum ? 'glimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Lantern Dwarf glimmer never throws', false, String(err?.message || err));
+    }
+
     // Reset codex, missions, finale, toys and life-support state through the
     // real New-Expedition path (the same one the menu and "Reset All" call).
     if (typeof resetExpedition === 'function') resetExpedition();

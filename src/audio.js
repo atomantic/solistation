@@ -395,6 +395,7 @@ export class Sound {
     this.spireHum = null; // { gain, dist, active } from the last update()
     this.cavityHum = null; // { gain, dist, active, res } from the last update()
     this.lensHum = null; // { gain, dist, active } from the last update()
+    this.lanternHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -1099,6 +1100,57 @@ export class Sound {
     lensLfo.connect(lensLfoGain).connect(lensFilter.frequency);
     lensLfo.start();
 
+    // --- Lantern Dwarf shimmer: the faint ember glimmer of the dwarf planet
+    // in the western sky — a clear amber body with a fifth anchor through a
+    // slow breathing lowpass, glimmering faintly through the dusk. A derived
+    // state from the sun, like the cavity's twilight resonance, but far wider
+    // than any landmark's proximity — the whole west horizon answers the dusk.
+    // Deliberately pan-free: a sky landmark, no distance, no proximity gate.
+    const lanternBus = ctx.createGain();
+    lanternBus.gain.value = 0;
+    lanternBus.connect(master);
+    if (this._reverbSend) lanternBus.connect(this._reverbSend);
+
+    const lanternFilter = ctx.createBiquadFilter();
+    lanternFilter.type = 'lowpass';
+    lanternFilter.frequency.value = 1650;
+    lanternFilter.Q.value = 1.1;
+    lanternFilter.connect(lanternBus);
+
+    const lanternBody = ctx.createOscillator();
+    lanternBody.type = 'sine';
+    lanternBody.frequency.value = 523.25;
+    const lanternBodyGain = ctx.createGain();
+    lanternBodyGain.gain.value = 0.22;
+    lanternBody.connect(lanternBodyGain).connect(lanternFilter);
+    lanternBody.start();
+
+    const lanternMid = ctx.createOscillator();
+    lanternMid.type = 'sine';
+    lanternMid.frequency.value = 783.99;
+    lanternMid.detune.value = 6;
+    const lanternMidGain = ctx.createGain();
+    lanternMidGain.gain.value = 0.16;
+    lanternMid.connect(lanternMidGain).connect(lanternFilter);
+    lanternMid.start();
+
+    const lanternSub = ctx.createOscillator();
+    lanternSub.type = 'triangle';
+    lanternSub.frequency.value = 261.63;
+    const lanternSubGain = ctx.createGain();
+    lanternSubGain.gain.value = 0.12;
+    lanternSub.connect(lanternSubGain).connect(lanternFilter);
+    lanternSub.start();
+
+    // Slow LFO on the filter so the ember glimmer breathes rather than holds a steady line.
+    const lanternLfo = ctx.createOscillator();
+    lanternLfo.type = 'sine';
+    lanternLfo.frequency.value = 0.11;
+    const lanternLfoGain = ctx.createGain();
+    lanternLfoGain.gain.value = 220;
+    lanternLfo.connect(lanternLfoGain).connect(lanternFilter.frequency);
+    lanternLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1248,6 +1300,7 @@ export class Sound {
       beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
       choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
+      lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1324,7 +1377,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1555,6 +1608,22 @@ export class Sound {
       }
       n.cavityBus.gain.setTargetAtTime(target, now, 0.12);
       this.cavityHum = target > 0.001 ? { gain: target, dist: d, active: true, res } : null;
+    }
+
+    // --- Lantern Dwarf glimmer: a faint high ember shimmer that rises with
+    // the dusk and fades as the sun climbs — a derived state from the sun,
+    // like the cavity's resonance, but not distance-attenuated: the dwarf is
+    // a sky landmark, always ahead and always faint.
+    if (n.lanternBus) {
+      const lanternActive = lantern?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(lantern?.fade) ? lantern.fade : 0, 0, 1);
+      const target = lanternActive ? fade * 0.035 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.lanternFilter.frequency.setTargetAtTime(1500 + fade * 320, now, 0.4);
+        n.lanternBody.frequency.setTargetAtTime(523.25 + fade * 8, now, 0.4);
+      }
+      n.lanternBus.gain.setTargetAtTime(target, now, 0.22);
+      this.lanternHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with

@@ -302,7 +302,10 @@ Aim the center reticle at objects across both realms and press **E**:
   planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
   faint tilted ring, hanging high in the eastern sky from the surface, the belt
-  and orbit alike), drifting clouds, twilight bioluminescence and shooting
+  and orbit alike), the **Lantern Dwarf** (a small ember-lit dwarf planet in the
+  western sky — amber maria leaning bright through the dusk, slow drift and a
+  slow self-rotation, no ring and no stored hold), drifting clouds, twilight
+  bioluminescence and shooting
   stars that sweep the sky with a soft falling glass shimmer, via **Living sky
   cycle** or the Sun height slider.
 - **The Shearwater**: greet **GULL-3** along the spine; take the **Bridge
@@ -562,7 +565,9 @@ tap or key press and suspends when the tab is hidden or muted.
   twilight drone, never a persistent hold), a low warm settle with a bright
   glass chime and a soft low anchor for the Meridian Lens's survey (followed by a mint pulse off
   the dais, a persistent held light pillar and a thin bright held hum, and a one-shot pulse on every
-  landmark in the field), and a falling glass-shimmer whoosh for the shooting
+  landmark in the field), a faint high ember glimmer for the Lantern Dwarf
+  that rises with the dusk and fades as the sun climbs (never a stored hold,
+  never heard while aboard), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the

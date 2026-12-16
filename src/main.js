@@ -2327,6 +2327,16 @@ function loop(now) {
         cavityHum = { x: outside.cavity.x, y: outside.cavity.y + 2, z: outside.cavity.z, active: true, dist: d, res: outside.cavity.resonance };
       }
     }
+    // The Lantern Dwarf — a faint ember glimmer in the western sky that rises
+    // with the dusk and fades as the sun climbs, so the west horizon reads as
+    // lit before the sun sets. A derived state from the sun, like the cavity —
+    // no stored hold, and no proximity gate: the dwarf is a sky landmark,
+    // ahead of the whole frontier. Not heard while aboard or over an orbiting flight.
+    let lanternHum = null;
+    if (!aboard && life?.cosmicSky?.lantern && settings.sun < 0.34) {
+      const fade = clamp((0.34 - settings.sun) / 0.24, 0, 1);
+      lanternHum = { active: true, fade };
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2342,6 +2352,7 @@ function loop(now) {
       spire: spireHum,
       lens: lensHum,
       cavity: cavityHum,
+      lantern: lanternHum,
     });
 
     renderer.info.reset();
