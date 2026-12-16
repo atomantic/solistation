@@ -288,8 +288,9 @@ Aim the center reticle at objects across both realms and press **E**:
   drone with a slow crackle breathes under the wind; re-arm the blinking **Signal
   Ridge** beacon spire (press **E** at its base — it answers with a signal sweep,
   an expanding ring and a held light pillar, and the way to Mining Camp 04 stays
-  lit and audible from afar) alongside the road and sage-dotted plains;
-  enjoy Serath's planetary ring,
+  lit and audible from afar) alongside the road and sage-dotted plains, with
+  fine dust streaming across the open ground on the wind's behalf; enjoy Serath's
+  planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
   faint tilted ring, hanging high in the eastern sky from the surface, the belt
   and orbit alike), drifting clouds, twilight bioluminescence and shooting
