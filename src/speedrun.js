@@ -1787,7 +1787,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
     // World: the derelict relay blinks — the lamp breathes and the beacon ring
     // pulses. A frozen SOS would read as a crash, not a derelict, so the
-    // guard requires the live opacity/scale to actually move in a step.
+    // guard requires the live opacity/scale to actually move. The window is
+    // ~0.4 s, not a single step: a single step can land on the sine trough
+    // (where the derivative is zero), so the threshold is judged over the
+    // window, which moves both by a wide margin at every phase.
     try {
       const relay = space?.relay;
       if (!relay) {
@@ -1797,14 +1800,14 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         const ring = relay.userData.beaconRing;
         const op0 = lamp ? lamp.opacity : 0;
         const s0 = ring ? ring.scale.x : 1;
-        simStep(0.05);
+        for (let i = 0; i < 8; i++) simStep(0.05);
         await nextFrame();
         const op1 = lamp ? lamp.opacity : 0;
         const s1 = ring ? ring.scale.x : 1;
         record(
           'World: derelict relay lamp blinks and beacon ring pulses',
-          Boolean(lamp && ring) && Math.abs(op1 - op0) > 1e-4 && Math.abs(s1 - s0) > 1e-4,
-          `lamp=${op1.toFixed(2)} ring=${s1.toFixed(2)}`,
+          Boolean(lamp && ring) && Math.abs(op1 - op0) > 2e-3 && Math.abs(s1 - s0) > 2e-3,
+          `opΔ=${(op1 - op0).toFixed(3)} ringΔ=${(s1 - s0).toFixed(3)}`,
         );
       }
     } catch (err) {
