@@ -1214,6 +1214,69 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // Resonant Choir Spire — the rare triple-axis crystal landmark: resonate it
+    // and confirm the milestone records, the chord rings fire and the spire
+    // holds its lit state — the same interaction a surveyor does in the world.
+    // The species the spire reveals still counts as a discovery (it is the
+    // rarest species, hard to find), so the chapter-2 task advances too.
+    if (outside?.spire) {
+      record('World: Choir Spire is dark before resonance', !outside.spire.isHeld() && !outside.spire.beam?.visible && !outside.spire.pulseRings?.some((m) => m.visible), '');
+      const standX = outside.spire.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.spire.z) : outside.spire.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.spire.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('choirSpire', {
+        label: 'Interact: Resonant Choir Spire',
+        expectCue: 'choir',
+        verify: () => codex.milestones.has('spire') || 'Choir Spire milestone not recorded',
+      });
+      record('World: Choir Spire fires its chord rings', outside.spire.pulseRings?.some((m) => m.visible) === true, '');
+      record('World: Choir Spire holds its lit state after resonance', outside.spire.isHeld() === true, '');
+      record('World: Choir Spire reveals the singing-spire species', codex.crystalTypes.has('singing-spire'), '');
+      // The held beam fades in over ~1.8 s — let the frame loop run past the fade.
+      for (let i = 0; i < 40; i++) simStep(0.05);
+      record('World: Choir Spire beam is visibly held', outside.spire.beam?.visible === true, outside.spire.beam?.visible ? `opacity=${outside.spire.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+
+      // Audio: the held hum engages through the real sound.update path and
+      // fades with the hold — the same contract as the mining and beacon hums.
+      try {
+        await ensureAudioRunning();
+        const sp = outside.spire;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          spire: { x: sp.x, y: sp.y + 4, z: sp.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.spireHum;
+        record(
+          'Audio: Choir Spire hum engages while the spire holds',
+          Boolean(after && after.gain > 0 && after.gain <= 0.24),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          spire: { x: sp.x, y: sp.y + 4, z: sp.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Choir Spire hum fades when the spire is disarmed',
+          !sound?.spireHum,
+          sound?.spireHum ? 'hum stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Choir Spire hum never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the spire held — sim one
+      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+      // player standing next to the spire. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.spire.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.spire.x + 30, outside.spire.z) : outside.spire.y, outside.spire.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // =========================================================================
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2045,6 +2108,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Signal Ridge beacon is a persistent world state — a fresh
         // expedition must disarm it completely.
         signalRidge: outside?.beacon ? (!outside.beacon.isHeld() && !outside.beacon.ring?.visible && !outside.beacon.beam?.visible) : true,
+        // The Choir Spire is a persistent world state too — a fresh expedition must disarm it.
+        spire: outside?.spire ? (!outside.spire.isHeld() && !outside.spire.beam?.visible && !outside.spire.pulseRings?.some((m) => m.visible)) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

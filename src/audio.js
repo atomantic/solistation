@@ -392,6 +392,7 @@ export class Sound {
     this.crystalHum = null; // { freq, gain, scanned, dist } from the last update()
     this.miningHum = null; // { gain, dist, active } from the last update()
     this.beaconHum = null; // { gain, dist, active } from the last update()
+    this.spireHum = null; // { gain, dist, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -980,6 +981,64 @@ export class Sound {
     beaconLfo.connect(beaconLfoGain).connect(beaconFilter.frequency);
     beaconLfo.start();
 
+    // --- Resonant Choir Spire hum: a held, slightly richer body for the rare
+    // landmark — three voices (sine body, open mid, triangle sub) breathing
+    // through a slow filter LFO, so the chord reads as held rather than a
+    // static tone. Engages only while the spire holds its lit state — after a
+    // resonance — and fades with distance, like the beacon's held signal.
+    const choirPanner = ctx.createPanner();
+    choirPanner.panningModel = 'HRTF';
+    choirPanner.distanceModel = 'inverse';
+    choirPanner.refDistance = 3.2;
+    choirPanner.maxDistance = 70;
+    choirPanner.rolloffFactor = 1.1;
+    const choirBus = ctx.createGain();
+    choirBus.gain.value = 0;
+    choirBus.connect(choirPanner);
+    choirPanner.connect(master);
+    if (this._reverbSend) choirBus.connect(this._reverbSend);
+
+    const choirFilter = ctx.createBiquadFilter();
+    choirFilter.type = 'lowpass';
+    choirFilter.frequency.value = 640;
+    choirFilter.Q.value = 1.4;
+    choirFilter.connect(choirBus);
+
+    const choirBody = ctx.createOscillator();
+    choirBody.type = 'sine';
+    choirBody.frequency.value = 130;
+    const choirBodyGain = ctx.createGain();
+    choirBodyGain.gain.value = 0.42;
+    choirBody.connect(choirBodyGain).connect(choirFilter);
+    choirBody.start();
+
+    const choirMid = ctx.createOscillator();
+    choirMid.type = 'sine';
+    choirMid.frequency.value = 195.4;
+    choirMid.detune.value = 7;
+    const choirMidGain = ctx.createGain();
+    choirMidGain.gain.value = 0.22;
+    choirMid.connect(choirMidGain).connect(choirFilter);
+    choirMid.start();
+
+    const choirSub = ctx.createOscillator();
+    choirSub.type = 'triangle';
+    choirSub.frequency.value = 65;
+    const choirSubGain = ctx.createGain();
+    choirSubGain.gain.value = 0.26;
+    choirSub.connect(choirSubGain).connect(choirFilter);
+    choirSub.start();
+
+    // Slow LFO on the filter so the held chord ebbs and swells like a spire
+    // singing on station, not a static tone.
+    const choirLfo = ctx.createOscillator();
+    choirLfo.type = 'sine';
+    choirLfo.frequency.value = 0.16;
+    const choirLfoGain = ctx.createGain();
+    choirLfoGain.gain.value = 170;
+    choirLfo.connect(choirLfoGain).connect(choirFilter.frequency);
+    choirLfo.start();
+
     // --- Orbital ambience: a low breathing star-drone for deep orbit. A
     // faint, distant relay ping is fired from update() on a timer — a far
     // station answering in the dark, never a local bell. Distinct from the
@@ -1069,6 +1128,7 @@ export class Sound {
       crystalPanner, crystalBus, crystalFilter, crystalBody, crystalSub,
       miningPanner, miningBus, miningFilter, miningBody1, miningCrackleFilter,
       beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
+      choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
     };
@@ -1144,7 +1204,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1316,6 +1376,27 @@ export class Sound {
       }
       n.beaconBus.gain.setTargetAtTime(target, now, 0.12);
       this.beaconHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Resonant Choir Spire hum: a held, slightly richer chord — three
+    // voices through a breathing filter. Engages only while the spire holds its
+    // lit state — after a resonance — and fades with distance, like the
+    // beacon's held signal, but brighter, so the landmark reads as lit from
+    // afar. Panned toward the spire so it reads as the world's landmark.
+    if (n.choirBus) {
+      const spireActive = spire?.active === true && !this.disabled;
+      const d = Number.isFinite(spire?.dist) ? spire.dist : Infinity;
+      const closeness = clamp(1 - d / 70, 0, 1);
+      const target = spireActive ? closeness * 0.24 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.001) {
+        setNodePos(n.choirPanner, spire?.x ?? 0, spire?.y ?? 0, spire?.z ?? 0, now);
+        n.choirBody.frequency.setTargetAtTime(130 + closeness * 8, now, 0.3);
+        n.choirMid.frequency.setTargetAtTime(195.4 + closeness * 11, now, 0.3);
+        n.choirSub.frequency.setTargetAtTime(65, now, 0.3);
+        n.choirFilter.frequency.setTargetAtTime(640 + closeness * 240, now, 0.3);
+      }
+      n.choirBus.gain.setTargetAtTime(target, now, 0.12);
+      this.spireHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -2773,6 +2854,30 @@ export class Sound {
       ping.stop(st + 0.78);
       nodes.push(ping, pingEnv);
       ping.onended = () => cleanup(nodes);
+    } else if (name === 'choir') {
+      // Resonant Choir Spire: the full 5-species harmonic chord struck as one
+      // toll — a slow-attack pad in the species frequencies (412 / 528 / 349.23 /
+      // 659.25 / 784 Hz) with a faint glass tail, distinct from the beacon's
+      // clunk/sweep/ping and the relay's chirp.
+      const nodes = [];
+      const species = [412.0, 528.0, 349.23, 659.25, 784.0];
+      species.forEach((hz, i) => {
+        const st = now + i * 0.055;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime((i - 2) * 5, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.34 * vol / Math.sqrt(species.length), st + 0.24);
+        env.gain.exponentialRampToValueAtTime(0.0007, st + 2.0 + i * 0.08);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 2.3);
+        nodes.push(osc, env);
+        if (i === species.length - 1) osc.onended = () => cleanup(nodes);
+      });
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';

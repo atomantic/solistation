@@ -690,8 +690,10 @@ function resetExpedition() {
   orbs?.resetAll();
   life?.reset();
   eva?.setDone(codex.hullNodes);
-  // The beacon is a persistent world state: a fresh expedition disarms it.
+  // The beacon and the spire are persistent world states: a fresh expedition
+  // disarms them both.
   outside?.beacon?.reset?.();
+  outside?.spire?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -985,6 +987,29 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'Signal Ridge re-armed — the way to Mining Camp 04 is lit.'
         : 'Signal Ridge holds its steady pulse.');
+    },
+  });
+
+  // 5b. Resonant Choir Spire — the rare triple-axis crystal landmark on the
+  // plains beside the road. Resonated by the surveyor: three rings fire in the
+  // chorus's voices, the spire holds a lit signal (and a soft hum), and the
+  // survey log records the milestone and the species it reveals.
+  interactables.add({
+    id: 'choirSpire',
+    pos: new THREE.Vector3(outside.spire.x, outside.spire.y + 3.4, outside.spire.z),
+    radius: 3.4, maxDist: 10, realm: 'surface', modes: ['walk'],
+    label: 'RESONATE THE CHOIR SPIRE', action: 'RESONATE',
+    onInteract: () => {
+      sound.play('choir', { gain: 0.9 });
+      outside.spire.pulse();
+      outside.spire.hold(true);
+      const isNew = codex.unlockMilestone('spire');
+      const species = codex.discoverSpecies(4);
+      ui.flash(isNew
+        ? 'Resonant Choir Spire struck — the full chorus sings beneath the mesa.'
+        : species.isNewType
+          ? 'Resonant Choir Spire revealed — Resonant Choir Spire crystal logged.'
+          : 'The Choir Spire already hums — its hold is lit.');
     },
   });
 
@@ -2126,6 +2151,7 @@ function stepSimulation(dt, fadeDt, t) {
   echoShards.update(dt, t, { shuttle, aboard, spaceMix: sm });
   bell?.update(dt, t);
   outside.beacon?.update?.(dt);
+  outside.spire?.update?.(dt);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2222,6 +2248,15 @@ function loop(now) {
         beaconHum = { x: outside.beacon.x, y: outside.beacon.y + 4, z: outside.beacon.z, active: true, dist: d };
       }
     }
+    // The Choir Spire holds its chord after resonance — a richer, warmer hum
+    // that fades as you walk off, so the landmark reads as lit from the road.
+    let spireHum = null;
+    if (!aboard && outside.spire?.isHeld?.()) {
+      const d = Math.hypot(outside.spire.x - controls.pos.x, outside.spire.z - controls.pos.z);
+      if (d <= 70) {
+        spireHum = { x: outside.spire.x, y: outside.spire.y + 4, z: outside.spire.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2234,6 +2269,7 @@ function loop(now) {
       crystal: crystalHum,
       mining: miningHum,
       beacon: beaconHum,
+      spire: spireHum,
     });
 
     renderer.info.reset();
