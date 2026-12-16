@@ -391,6 +391,7 @@ export class Sound {
     this._lastFootVariant = {};
     this.crystalHum = null; // { freq, gain, scanned, dist } from the last update()
     this.miningHum = null; // { gain, dist, active } from the last update()
+    this.beaconHum = null; // { gain, dist, active } from the last update()
     this.finaleActive = false; // Operation Harmonic Dawn is burning
     this.finalePad = null; // [hz, ...] of the last finale pad chord, or null
 
@@ -928,6 +929,55 @@ export class Sound {
     miningCrackleLfo.connect(miningCrackleLfoGain).connect(miningCrackleFilter.frequency);
     miningCrackleLfo.start();
 
+    // --- Signal Ridge beacon hum: a held low-warm signal, distinct from the
+    // crystal hum (sine body + triangle sub) and the mining grind (detuned
+    // saws). Engages only while the beacon holds its signal — after a re-arm —
+    // and fades with distance, so the road to the camp reads as lit from
+    // afar. Panned toward the spire so it reads as the world's landmark.
+    const beaconPanner = ctx.createPanner();
+    beaconPanner.panningModel = 'HRTF';
+    beaconPanner.distanceModel = 'inverse';
+    beaconPanner.refDistance = 2.4;
+    beaconPanner.maxDistance = 55;
+    beaconPanner.rolloffFactor = 1.1;
+    const beaconBus = ctx.createGain();
+    beaconBus.gain.value = 0;
+    beaconBus.connect(beaconPanner);
+    beaconPanner.connect(master);
+    if (this._reverbSend) beaconBus.connect(this._reverbSend);
+
+    const beaconFilter = ctx.createBiquadFilter();
+    beaconFilter.type = 'lowpass';
+    beaconFilter.frequency.value = 520;
+    beaconFilter.Q.value = 1.2;
+    beaconFilter.connect(beaconBus);
+
+    const beaconBody = ctx.createOscillator();
+    beaconBody.type = 'sine';
+    beaconBody.frequency.value = 174;
+    const beaconBodyGain = ctx.createGain();
+    beaconBodyGain.gain.value = 0.55;
+    beaconBody.connect(beaconBodyGain).connect(beaconFilter);
+    beaconBody.start();
+
+    const beaconSub = ctx.createOscillator();
+    beaconSub.type = 'triangle';
+    beaconSub.frequency.value = 87;
+    const beaconSubGain = ctx.createGain();
+    beaconSubGain.gain.value = 0.24;
+    beaconSub.connect(beaconSubGain).connect(beaconFilter);
+    beaconSub.start();
+
+    // Slow LFO on the filter so the held signal ebbs and swells like a
+    // beacon breathing on station, not a static tone.
+    const beaconLfo = ctx.createOscillator();
+    beaconLfo.type = 'sine';
+    beaconLfo.frequency.value = 0.21;
+    const beaconLfoGain = ctx.createGain();
+    beaconLfoGain.gain.value = 130;
+    beaconLfo.connect(beaconLfoGain).connect(beaconFilter.frequency);
+    beaconLfo.start();
+
     // --- Generative Space-Ambient Pad Synthesizer (subtle, adaptive, toggleable)
     const musicBus = ctx.createGain();
     musicBus.gain.value = 0;
@@ -968,6 +1018,7 @@ export class Sound {
       coreBus, coreFilter, coreOsc1, coreOsc2,
       crystalPanner, crystalBus, crystalFilter, crystalBody, crystalSub,
       miningPanner, miningBus, miningFilter, miningBody1, miningCrackleFilter,
+      beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
       musicBus, musicFilter, padVoices,
     };
   }
@@ -1042,7 +1093,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1195,6 +1246,25 @@ export class Sound {
       }
       n.miningBus.gain.setTargetAtTime(target, now, 0.12);
       this.miningHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Signal Ridge beacon hum: low, warm, held — the spire breathe on
+    // station once re-armed. Distance-attenuated from the spire (like the
+    // crystal and mining hums) and faded by spaceMix so it never intrudes
+    // over an orbiting flight.
+    if (n.beaconBus) {
+      const beaconActive = beacon?.active === true && !this.disabled;
+      const d = Number.isFinite(beacon?.dist) ? beacon.dist : Infinity;
+      const closeness = clamp(1 - d / 55, 0, 1);
+      const target = beaconActive ? closeness * 0.30 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.001) {
+        setNodePos(n.beaconPanner, beacon?.x ?? 0, beacon?.y ?? 0, beacon?.z ?? 0, now);
+        n.beaconBody.frequency.setTargetAtTime(174 + closeness * 9, now, 0.3);
+        n.beaconSub.frequency.setTargetAtTime(87, now, 0.3);
+        n.beaconFilter.frequency.setTargetAtTime(520 + closeness * 170, now, 0.3);
+      }
+      n.beaconBus.gain.setTargetAtTime(target, now, 0.12);
+      this.beaconHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Generative Space-Ambient Synth Pad (slow pentatonic harmonic breathing)

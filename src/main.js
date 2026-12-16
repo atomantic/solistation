@@ -690,6 +690,8 @@ function resetExpedition() {
   orbs?.resetAll();
   life?.reset();
   eva?.setDone(codex.hullNodes);
+  // The beacon is a persistent world state: a fresh expedition disarms it.
+  outside?.beacon?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -967,8 +969,9 @@ function registerWorldInteractables() {
   }
 
   // 5a. Signal Ridge beacon — the landmark on the road to Mining Camp 04.
-  // Re-armed by the surveyor, not just looked at: the spire pulses its ring
-  // and the survey log records the re-arm.
+  // Re-armed by the surveyor, not just looked at: the spire pulses its ring,
+  // holds a lit signal pillar (and a soft hum) until a fresh expedition
+  // disarms it, and the survey log records the re-arm.
   interactables.add({
     id: 'signalRidge',
     pos: new THREE.Vector3(outside.beacon.x, outside.beacon.y + 3.4, outside.beacon.z),
@@ -977,6 +980,7 @@ function registerWorldInteractables() {
     onInteract: () => {
       sound.play('signal', { gain: 0.9 });
       outside.beacon.pulse();
+      outside.beacon.hold(true);
       const isNew = codex.unlockMilestone('ridge');
       ui.flash(isNew
         ? 'Signal Ridge re-armed — the way to Mining Camp 04 is lit.'
@@ -2189,6 +2193,16 @@ function loop(now) {
         miningHum = { x: outside.camp.x, y: outside.camp.y + 2, z: outside.camp.z, active: true, dist: d };
       }
     }
+    // The Signal Ridge beacon holds its signal after re-arm — a soft steady
+    // hum that fades as you walk off, so the road is lit and audible for the
+    // whole approach to the camp. No hum over an orbiting flight.
+    let beaconHum = null;
+    if (!aboard && outside.beacon?.isHeld?.()) {
+      const d = Math.hypot(outside.beacon.x - controls.pos.x, outside.beacon.z - controls.pos.z);
+      if (d <= 55) {
+        beaconHum = { x: outside.beacon.x, y: outside.beacon.y + 4, z: outside.beacon.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2200,6 +2214,7 @@ function loop(now) {
       evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : 0,
       crystal: crystalHum,
       mining: miningHum,
+      beacon: beaconHum,
     });
 
     renderer.info.reset();

@@ -1076,8 +1076,12 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
     // Signal Ridge beacon — the landmark on the road: re-arm it and confirm the
     // survey milestone records and the ring fires, the same interaction a
-    // player does in the world.
+    // player does in the world. The beacon now holds a lit signal after re-arm:
+    // a persistent additive pillar and a soft spatial hum that fades with
+    // distance, both through the real paths — the world's waymark stays lit
+    // for the whole approach to the camp instead of flashing once.
     if (outside?.beacon) {
+      record('World: Signal Ridge beacon is dark before re-arm', !outside.beacon.isHeld() && !outside.beacon.beam?.visible && !outside.beacon.ring?.visible, '');
       const standX = outside.beacon.x + 4.4;
       const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.beacon.z) : outside.beacon.y;
       controls.teleport(new THREE.Vector3(standX, standY, outside.beacon.z), -Math.PI / 2, 0);
@@ -1088,6 +1092,46 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         verify: () => codex.milestones.has('ridge') || 'Signal Ridge milestone not recorded',
       });
       record('World: Signal Ridge beacon rings on re-arm', outside.beacon.ring?.visible === true, '');
+      record('World: Signal Ridge beacon holds its signal after re-arm', outside.beacon.isHeld() === true, '');
+      // The held beam fades in over ~1.4 s — let the frame loop run past the fade.
+      for (let i = 0; i < 40; i++) simStep(0.05);
+      record('World: Signal Ridge beacon beam is visibly held', outside.beacon.beam?.visible === true, outside.beacon.beam?.visible ? `opacity=${outside.beacon.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+
+      // Audio: the held hum engages through the real sound.update path and
+      // fades with the hold — the same contract as the mining hum.
+      try {
+        await ensureAudioRunning();
+        const b = outside.beacon;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          beacon: { x: b.x, y: b.y + 4, z: b.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.beaconHum;
+        record(
+          'Audio: Signal Ridge beacon hum engages while the beacon holds',
+          Boolean(after && after.gain > 0 && after.gain <= 0.3),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          beacon: { x: b.x, y: b.y + 4, z: b.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Signal Ridge beacon hum fades when the beacon is disarmed',
+          !sound?.beaconHum,
+          sound?.beaconHum ? 'hum stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Signal Ridge beacon hum never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the beacon held — sim one
+      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+      // player standing next to the spire. A crash here fails the run.
+      simStep(0.05);
       // Teleport back off the plains so the pristine-reset assertion is unaffected.
       controls.teleport(new THREE.Vector3(outside.beacon.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.beacon.x + 30, outside.beacon.z) : outside.beacon.y, outside.beacon.z), -Math.PI / 2, 0);
       simStep(0.05);
@@ -1869,6 +1913,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         echoShards: codex.echoShards.size === 0 && (echoShards?.collectedCount === 0) && echoShards.shards.every((s) => s.group.visible),
         starcatch: codex.starCatches.size === 0 && (life?.cosmicSky?.etchCount() ?? 0) === 0,
         signalBell: codex.resonance.size === 0 && (bell?.pristine ?? false),
+        // The Signal Ridge beacon is a persistent world state — a fresh
+        // expedition must disarm it completely.
+        signalRidge: outside?.beacon ? (!outside.beacon.isHeld() && !outside.beacon.ring?.visible && !outside.beacon.beam?.visible) : true,
         // Vehicles must be parked in their boot spots with no leftover state.
         roverParked: rover && Math.hypot(rover.x - rover.home.x, rover.z - rover.home.z) < 0.01 && rover.speed === 0 && rover.throttle === 0 && !rover.headlights && !(rover.headlightGroup && rover.headlightGroup.visible) && rover.pitch === 0 && rover.roll === 0,
         shuttleParked: shuttle && shuttle.landed && !shuttle.docked && !shuttle.autopilot && shuttle.thrust === 0 && shuttle.boostTimer === 0 && shuttle.gearOpen === 1 && !shuttle.cockpit && !shuttle.spotlight && !(shuttle.spotlightGroup && shuttle.spotlightGroup.visible) && shuttle.group.position.distanceTo(shuttle.homePos) < 0.01,

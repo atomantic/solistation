@@ -20,18 +20,57 @@ function addBeaconPulse(group, x, y, z) {
   ring.visible = false;
   ring.layers.set(1);
   group.add(ring);
+  // Held signal: a slow additive pillar rising from the spire once the beacon
+  // is re-armed. A one-shot ring is an acknowledgment, not a signal — the
+  // beacon is a navigation landmark, so it should stay lit until a fresh
+  // expedition disarms it. Layer 1 like the ring so it rides the bloom pass.
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.95, 46, 10, 1, true), beamMat);
+  beam.position.set(x, y + 24.5, z);
+  beam.visible = false;
+  beam.layers.set(1);
+  group.add(beam);
   let t = 1;
   const dur = 2.4;
+  let hold = 0;
+  let held = false;
+  let phase = 0;
   return {
     ring,
+    beam,
     pulse() { t = 0; ring.visible = true; },
+    // Hold the signal on (a re-arm) and hold it off (a fresh expedition). The
+    // hold is the world's persistent state — it is not derived from the ring
+    // or the audio.
+    hold(on) { held = Boolean(on); },
+    isHeld() { return held; },
+    // A fresh expedition: silence the ring, collapse the held beam, and drop
+    // the hold — the pristine boot state of the beacon.
+    reset() {
+      held = false;
+      hold = 0;
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+      beam.visible = false;
+      beamMat.opacity = 0;
+      beam.scale.set(1, 1, 1);
+    },
     update(dt) {
-      if (t >= 1) return;
-      t += dt / dur;
-      const u = Math.min(1, t);
-      ring.scale.setScalar(1 + u * 5.5);
-      ringMat.opacity = (1 - u) * 0.5;
-      if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      phase += dt;
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.5);
+        ringMat.opacity = (1 - u) * 0.5;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+      const target = held ? 1 : 0;
+      hold = hold < target ? Math.min(target, hold + dt / 1.4) : Math.max(target, hold - dt / 1.4);
+      beam.visible = hold > 0.01;
+      beamMat.opacity = hold * (0.20 + 0.07 * Math.sin(phase * 2.1));
+      beam.scale.x = beam.scale.z = 1 + hold * 0.12 * Math.sin(phase * 1.7);
     },
   };
 }
@@ -507,7 +546,16 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     horizon: skyUniforms.uHorizon.value,
     crystals,
     camp: { x: camp.x, y: cy, z: camp.z },
-    beacon: { x: beacon.x, y: beaconY, z: beacon.z, ring: beaconPulse.ring, pulse: beaconPulse.pulse, update: beaconPulse.update },
+    beacon: {
+      x: beacon.x, y: beaconY, z: beacon.z,
+      ring: beaconPulse.ring,
+      beam: beaconPulse.beam,
+      pulse: beaconPulse.pulse,
+      hold: beaconPulse.hold,
+      isHeld: beaconPulse.isHeld,
+      reset: beaconPulse.reset,
+      update: beaconPulse.update,
+    },
     dishPivot,
   };
 }

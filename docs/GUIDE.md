@@ -286,9 +286,9 @@ Aim the center reticle at objects across both realms and press **E**:
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
   deep-core laser extractor and ore conveyor — while it runs, a low grinding
   drone with a slow crackle breathes under the wind; re-arm the blinking **Signal
-  Ridge** beacon spire (press **E** at its base — it answers with a signal sweep
-  and an expanding ring, and the way to Mining Camp 04 is lit) alongside the road
-  and sage-dotted plains;
+  Ridge** beacon spire (press **E** at its base — it answers with a signal sweep,
+  an expanding ring and a held light pillar, and the way to Mining Camp 04 stays
+  lit and audible from afar) alongside the road and sage-dotted plains;
   enjoy Serath's planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
   faint tilted ring, hanging high in the eastern sky from the surface, the belt
@@ -358,7 +358,11 @@ The **Signal Ridge** beacon on the road to Mining Camp 04 is a landmark that
 answers the surveyor, not just the eye: aim at the spire and press **E** to
 re-arm it. The beacon answers with a low warm clunk, a rising servo sweep and a
 glass ping — a signal sweep — with an expanding shimmer ring across the sage
-plains, and the **Signal Ridge** milestone is recorded in the Codex. The spire keeps its steady pulse afterward.
+plains, and the **Signal Ridge** milestone is recorded in the Codex. Once held,
+the spire keeps its signal: a soft warm pillar of light rises from the spire
+and a low held hum rides under the Serath wind — both fade with distance, so
+the road to Mining Camp 04 stays lit and audible for the whole approach —
+and a fresh expedition disarms it completely.
 
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
@@ -459,7 +463,10 @@ tap or key press and suspends when the tab is hidden or muted.
   Core in Engineering. While the Deep-Core Extractor is online at the camp, a
   low grinding drone with a slow band-passed crackle breathes under the wind —
   distance-attenuated from the rig and faded by altitude, so the camp reads as
-  a live industrial site rather than a silent rock field.
+  a live industrial site rather than a silent rock field. Once the **Signal
+  Ridge** beacon is re-armed, a soft low held hum rises with the light pillar —
+  distance-attenuated from the spire and faded by altitude, so the road to the
+  camp is lit and audible from afar.
 - **Movement**: surface-specific footsteps, rover motor, shuttle thrusters,
   the EVA thruster pack, and 3D-panned doors.
 - **Crystals**: the nearest cluster hums in 3D (brighter until scanned), and
@@ -481,7 +488,8 @@ tap or key press and suspends when the tab is hidden or muted.
   the Hydroponics mist sprayers, a bright glass-bell strike (octave over the
   species frequency with a short rising shimmer) for each Echo Shard recovery,
   a low warm clunk with a rising servo sweep and a glass ping for the Signal
-  Ridge beacon's re-arm, and a falling glass-shimmer whoosh for the shooting
+  Ridge beacon's re-arm (followed by a persistent held light pillar and a soft
+  low hum), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the
