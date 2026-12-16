@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -289,9 +289,10 @@ Aim the center reticle at objects across both realms and press **E**:
   deep-core laser extractor and ore conveyor — while it runs, a low grinding
   drone with a slow crackle breathes under the wind — and greet **VESK-4**, the
   scout drone patrolling the clear apron beside the rig; re-arm the blinking **Signal
-  Ridge** beacon spire (press **E** at its base — it answers with a signal sweep,
-  an expanding ring and a held light pillar, and the way to Mining Camp 04 stays
-  lit and audible from afar) alongside the road and sage-dotted plains, with
+  Ridge** beacon spire and resonate the rare **Choir Spire** (press **E** at its
+  base — three silvered crystal pillars fan off a shared dais, the spire rings the
+  full five-species chorus, holds a lit beam and a soft held hum, and reveals the
+  rarest crystal species) alongside the road and sage-dotted plains, with
   fine dust streaming across the open ground on the wind's behalf; enjoy Serath's
   planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
@@ -367,6 +368,18 @@ the spire keeps its signal: a soft warm pillar of light rises from the spire
 and a low held hum rides under the Serath wind — both fade with distance, so
 the road to Mining Camp 04 stays lit and audible for the whole approach —
 and a fresh expedition disarms it completely.
+
+The **Choir Spire** is the rarest of the surface landmarks — three silvered
+crystal pillars fanned off a shared dais with a small satellite cluster,
+sitting on the plains beside the road between the beacon and the camp. Aim at it
+and press **E** to resonate it: the spire answers with three expanding rings in
+the chorus's voices (lilac, mint and gold) rising off the dais, the full
+five-species chord sounds from the air, and the spire holds a lit pillar of
+light — and a soft held chorus hum — until a fresh expedition disarms it. The
+spire reveals the rarest crystal species, the **Resonant Choir Spire**
+(784 Hz · Tri-Harmonic), which counts toward the chapter-2 survey task like a
+cluster scan, and the **Resonant Choir Spire** milestone is recorded in the
+Codex.
 
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
@@ -470,7 +483,10 @@ tap or key press and suspends when the tab is hidden or muted.
   a live industrial site rather than a silent rock field. Once the **Signal
   Ridge** beacon is re-armed, a soft low held hum rises with the light pillar —
   distance-attenuated from the spire and faded by altitude, so the road to the
-  camp is lit and audible from afar. Deep in orbit, a low breathing
+  camp is lit and audible from afar. The same pattern holds for the **Choir
+  Spire**: once resonated, a soft rich chorus hum rides under the wind —
+  distance-attenuated from the spire and faded by altitude — so the plains
+  stay lit and audible from the road. Deep in orbit, a low breathing
   star-drone fades in with the dark — distinct from the wind (the atmosphere)
   and the cabin hum (an interior) — and a sparse distant relay ping, one soft
   glass bell every several seconds, reads the belt as a frontier still answering
@@ -497,7 +513,9 @@ tap or key press and suspends when the tab is hidden or muted.
   species frequency with a short rising shimmer) for each Echo Shard recovery,
   a low warm clunk with a rising servo sweep and a glass ping for the Signal
   Ridge beacon's re-arm (followed by a persistent held light pillar and a soft
-  low hum), and a falling glass-shimmer whoosh for the shooting
+  low hum), the full five-species chord struck as one toll for the Choir Spire's
+  resonance (followed by a persistent held light pillar and a soft rich chorus
+  hum), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the

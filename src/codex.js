@@ -132,6 +132,7 @@ export const MILESTONES = {
   hullSurvey: { title: 'Hull Whisperer', desc: 'Recalibrated all 5 exterior hull sensor nodes around the Shearwater.' },
   carillon: { title: 'Carillon', desc: 'Rang the Serath Signal Bell across all five crystal species.' },
   ridge: { title: 'Signal Ridge', desc: 'Re-armed the Signal Ridge beacon on the road to Mining Camp 04.' },
+  spire: { title: 'Resonant Choir Spire', desc: 'Resonated the triple-axis Choir Spire on the plains — the full chorus sings.' },
 };
 
 export class Codex {
@@ -328,6 +329,22 @@ export class Codex {
     this._save();
     this.onChange();
     return true;
+  }
+
+  // Discover a species without scanning a cluster: the Resonant Choir Spire
+  // plays the full chorus through a landmark, not a scan — the species it
+  // reveals still counts as a discovery (it is rare and otherwise scary to
+  // find), so the survey log and the chapter-2 task both advance.
+  discoverSpecies(typeIndex) {
+    const type = CRYSTAL_TYPES[typeIndex % CRYSTAL_TYPES.length];
+    const isNewType = !this.crystalTypes.has(type.id);
+    if (!isNewType) return { type, isNewType: false };
+    this.crystalTypes.add(type.id);
+    this.lastCrystal = type;
+    this._save();
+    this.onNotify('NEW SPECIMEN CATALOGUED', `${type.name} · ${type.band}`);
+    this.onChange();
+    return { type, isNewType: true };
   }
 
   scanCrystal(index, typeIndex) {

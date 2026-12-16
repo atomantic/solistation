@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { fbm, noise2, clamp, lerp } from './util.js';
+import { fbm, noise2, clamp, lerp, damp } from './util.js';
 import { ROOM, AIRLOCK } from './room.js';
 const AIRLOCK_X = (AIRLOCK.x0 + AIRLOCK.x1) / 2;
 const aw = AIRLOCK.x1 - AIRLOCK.x0;
@@ -71,6 +71,74 @@ function addBeaconPulse(group, x, y, z) {
       beam.visible = hold > 0.01;
       beamMat.opacity = hold * (0.20 + 0.07 * Math.sin(phase * 2.1));
       beam.scale.x = beam.scale.z = 1 + hold * 0.12 * Math.sin(phase * 1.7);
+    },
+  };
+}
+
+// Expanding "chord pulse" at the spire base, fired on resonance. Layer 1 so
+// the rings ride the same additive pass as the sky rig. Three rings in the
+// chorus's three voices (lilac, mint, gold) rise and fade one beat apart.
+function addChoirPulse(group, x, y, z) {
+  const rings = [];
+  const colors = [0xd4a6ff, 0x7fe3c8, 0xf5d27a];
+  for (let i = 0; i < 3; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const geo = new THREE.RingGeometry(2.0 + i * 1.3, 2.9 + i * 1.3, 44);
+    geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y + 0.14 + i * 0.035, z);
+    m.visible = false;
+    m.layers.set(1);
+    group.add(m);
+    rings.push({ mesh: m, mat });
+  }
+  // Held signal: a slow additive beam rising from the spire once it is lit — a
+  // quieter, cooler counterpart to the beacon's gold pillar, so the two
+  // landmarks read as different kinds of signal.
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.25, 44, 12, 1, true), beamMat);
+  beam.position.set(x, y + 23.5, z);
+  beam.visible = false;
+  beam.layers.set(1);
+  group.add(beam);
+  let t = 1;
+  const dur = 2.2;
+  let hold = 0;
+  let held = false;
+  let phase = 0;
+  return {
+    rings,
+    beam,
+    pulse() { t = 0; rings.forEach((r) => { r.mesh.visible = true; }); },
+    hold(on) { held = Boolean(on); },
+    isHeld() { return held; },
+    reset() {
+      held = false;
+      hold = 0;
+      t = 1;
+      rings.forEach((r) => { r.mesh.visible = false; r.mesh.scale.setScalar(1); r.mat.opacity = 0; });
+      beam.visible = false;
+      beamMat.opacity = 0;
+      beam.scale.set(1, 1, 1);
+    },
+    update(dt) {
+      phase += dt;
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        for (let i = 0; i < rings.length; i++) {
+          const nu = clamp(u * 1.35 - i * 0.16, 0, 1);
+          rings[i].mesh.scale.setScalar(1 + nu * 4.6);
+          rings[i].mat.opacity = (1 - nu) * 0.5 * (nu > 0 ? 1 : 0);
+          if (u >= 1 || nu >= 1) rings[i].mesh.visible = false;
+        }
+        if (u >= 1) { t = 1; rings.forEach((r) => { r.mesh.visible = false; r.mesh.scale.setScalar(1); r.mat.opacity = 0; }); }
+      }
+      const target = held ? 1 : 0;
+      hold = hold < target ? Math.min(target, hold + dt / 1.8) : Math.max(target, hold - dt / 1.8);
+      beam.visible = hold > 0.01;
+      beamMat.opacity = hold * (0.18 + 0.06 * Math.sin(phase * 1.9));
+      beam.scale.x = beam.scale.z = 1 + hold * 0.15 * Math.sin(phase * 1.55);
     },
   };
 }
@@ -354,6 +422,77 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   for (const [dx, dz] of [[-9, -9], [12, 0], [0, 13]]) { pb.cyl(0.1, 0.14, 4, 6, mats.frame, camp.x + dx, cy + 2, camp.z + dz, { ink: false }); pb.box(0.3, 0.3, 0.3, mats.lightWarm, camp.x + dx, cy + 4.2, camp.z + dz, { ink: false }); }
   blockers.push({ x: camp.x, z: camp.z, r: 3.2 }, { x: camp.x - 11, z: camp.z + 6, r: 5 }, { x: camp.x + 12, z: camp.z - 8, r: 5 }, { x: camp.x + 11, z: camp.z + 11, r: 3 });
 
+  // --- Resonant Choir Spire: a rare triple-axis crystal landmark on the plains
+  // beside the road — three silvered pillars fan off a shared dais with a small
+  // satellite cluster, a quiet landmark that gives the camp approach a second
+  // point of interest. Distinct from the Signal Ridge beacon (dark rock with a
+  // red lamp): the spire is all crystal, and it breathes with a slow pulse.
+  // Unlike the unnumbered crystal clusters it is not scan-able — the spire has
+  // its own interactable (it reveals a rare species and rings the full chorus).
+  const spire = { x: 92, z: -130 };
+  const spireY = groundHeight(spire.x, spire.z);
+  // Dais plate (merged into the static props so it shares one draw call)
+  pb.cyl(3.1, 4.0, 1.1, 20, mats.base, spire.x, spireY + 0.42, spire.z, { angle: 60 });
+  const spireCrystal = mats.crystalCyan.clone();
+  spireCrystal.transparent = true;
+  spireCrystal.opacity = 0.9;
+  const spireDaisRing = mats.lightWarm.clone();
+  const spireGroup = new THREE.Group();
+  spireGroup.position.set(spire.x, spireY, spire.z);
+  // Sparse ink edges so the spires read as outlined toon geometry
+  const addInk = (mesh) => {
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+    ink.layers.set(1);
+    mesh.add(ink);
+  };
+  // Three spires fanned in the three axes — tallest at centre, shorter flanks
+  const spireDefs = [
+    { h: 13.5, r: 1.08, tilt: 0.0, az: 0 },
+    { h: 10.2, r: 0.84, tilt: 0.16, az: (Math.PI * 2) / 3 },
+    { h: 7.6, r: 0.66, tilt: 0.21, az: (Math.PI * 4) / 3 },
+  ];
+  for (const def of spireDefs) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(def.r, def.h, 9), spireCrystal);
+    cone.geometry.translate(0, def.h / 2, 0);
+    cone.rotation.z = -def.tilt;
+    const holder = new THREE.Group();
+    holder.rotation.y = def.az;
+    holder.add(cone);
+    holder.position.y = 0.92;
+    spireGroup.add(holder);
+    addInk(cone);
+  }
+  // Satellite spires at the base, sharing the breathing crystal
+  for (const [sx, sz, sh, sr] of [[2.2, 0.5, 2.6, 0.3], [-1.9, -1.5, 1.8, 0.26], [0.6, 2.5, 2.1, 0.22]]) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(sr, sh, 7), spireCrystal);
+    cone.geometry.translate(0, sh / 2, 0);
+    cone.position.set(sx, 0.9, sz);
+    spireGroup.add(cone);
+    addInk(cone);
+  }
+  // The dais ring lights up with the hold — a thin gold collar at the plate's rim
+  const daisRing = new THREE.Mesh(new THREE.TorusGeometry(3.18, 0.09, 6, 40), spireDaisRing);
+  daisRing.rotation.x = Math.PI / 2;
+  daisRing.position.y = 0.95;
+  spireGroup.add(daisRing);
+  spireGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(spireGroup);
+  blockers.push({ x: spire.x, z: spire.z, r: 3.4 });
+  const choirPulse = addChoirPulse(group, spire.x, spireY, spire.z);
+  // The spire breathes on its own (a slow emissive pulse) and holds its
+  // lit state after resonance — the world's persistent state, like the beacon.
+  let spirePhase = 0;
+  let spireLitGlow = 0;
+  const updateSpire = (dt) => {
+    spirePhase += dt;
+    choirPulse.update(dt);
+    const target = choirPulse.isHeld() ? 1 : 0;
+    spireLitGlow = damp(spireLitGlow, target, 1.8, dt);
+    const breathe = 0.5 + 0.5 * Math.sin(spirePhase * 1.9);
+    spireCrystal.opacity = 0.78 + 0.1 * breathe + spireLitGlow * 0.16;
+    spireDaisRing.color.setHex(0xffd27a).lerp(new THREE.Color(0xffffff), spireLitGlow * 0.35 + breathe * 0.12);
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -361,6 +500,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
+    if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -380,6 +520,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue;
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue;
+    if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -555,6 +696,19 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       isHeld: beaconPulse.isHeld,
       reset: beaconPulse.reset,
       update: beaconPulse.update,
+    },
+    spire: {
+      x: spire.x, y: spireY, z: spire.z,
+      group: spireGroup,
+      crystalMat: spireCrystal,
+      daisRing: spireDaisRing,
+      pulseRings: choirPulse.rings.map((r) => r.mesh),
+      beam: choirPulse.beam,
+      pulse: choirPulse.pulse,
+      hold: choirPulse.hold,
+      isHeld: choirPulse.isHeld,
+      reset: choirPulse.reset,
+      update: updateSpire,
     },
     dishPivot,
   };
