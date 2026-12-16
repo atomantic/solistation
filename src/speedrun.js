@@ -1025,6 +1025,24 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: crystal resonance hum never throws', false, String(err?.message || err));
     }
 
+    // Signal Ridge beacon — the landmark on the road: re-arm it and confirm the
+    // survey milestone records and the ring fires, the same interaction a
+    // player does in the world.
+    if (outside?.beacon) {
+      const standX = outside.beacon.x + 4.4;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.beacon.z) : outside.beacon.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.beacon.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('signalRidge', {
+        label: 'Interact: Signal Ridge beacon',
+        verify: () => codex.milestones.has('ridge') || 'Signal Ridge milestone not recorded',
+      });
+      record('World: Signal Ridge beacon rings on re-arm', outside.beacon.ring?.visible === true, '');
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.beacon.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.beacon.x + 30, outside.beacon.z) : outside.beacon.y, outside.beacon.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // =========================================================================
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================

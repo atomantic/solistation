@@ -284,8 +284,10 @@ Aim the center reticle at objects across both realms and press **E**:
 - **Serath Surface & Mining Camp 04**: press **Q** to fire a 3D ground radar
   pulse marking up to six nearby unscanned crystal formations; scan clusters to
   catalogue five harmonic crystal species; toggle Mining Camp 04's spinning
-  deep-core laser extractor and ore conveyor; pass the blinking **Signal
-  Ridge** beacon spire on the road and range across the sage-dotted plains;
+  deep-core laser extractor and ore conveyor; re-arm the blinking **Signal
+  Ridge** beacon spire (press **E** at its base — it answers with a chime and
+  an expanding ring, and the way to Mining Camp 04 is lit) alongside the road
+  and sage-dotted plains;
   enjoy Serath's planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
   faint tilted ring, hanging high in the eastern sky from the surface, the belt
@@ -350,6 +352,12 @@ Codex **Toys** tab. The next unrecovered shard shows as a `◆ ECHO SHARD` nav
 marker and an `ECHO n/5` tag in the flight HUD, and recovering all five earns
 the **Echo Hunter** milestone. Collected shards drift to a dim husk for the
 rest of the expedition.
+
+The **Signal Ridge** beacon on the road to Mining Camp 04 is a landmark that
+answers the surveyor, not just the eye: aim at the spire and press **E** to
+re-arm it. The beacon answers with a soft two-tone chime and an expanding shimmer
+ring across the sage plains, and the **Signal Ridge** milestone is recorded in
+the Codex. The spire keeps its steady pulse afterward.
 
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
