@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -292,7 +292,10 @@ Aim the center reticle at objects across both realms and press **E**:
   Ridge** beacon spire and resonate the rare **Choir Spire** (press **E** at its
   base — three silvered crystal pillars fan off a shared dais, the spire rings the
   full five-species chorus, holds a lit beam and a soft held hum, and reveals the
-  rarest crystal species) alongside the road and sage-dotted plains, with
+  rarest crystal species), and listen at the hidden **Piezo Cavity** in the
+  crystal field — a basalt crater whose four deep-indigo piezo crystals and
+  violet emitter post hum in deep twilight — alongside the road and sage-dotted
+  plains, with
   fine dust streaming across the open ground on the wind's behalf; enjoy Serath's
   planetary ring,
   companion moon, the **Indigo Giant** (*Varrel* — a distant banded gas giant with a
@@ -380,6 +383,20 @@ spire reveals the rarest crystal species, the **Resonant Choir Spire**
 (784 Hz · Tri-Harmonic), which counts toward the chapter-2 survey task like a
 cluster scan, and the **Resonant Choir Spire** milestone is recorded in the
 Codex.
+
+The **Piezo Cavity** is a hidden discovery in the crystal field — a basalt
+crater set deep in the crystal field, its maw ringed with tapered ledges
+and pointed at the road, four deep-indigo piezo crystals leaning off the collar
+and a central emitter post with a glowing violet aperture. It is not a stored
+lit state: it is a derived one. As the sun sinks below the twilight
+threshold the piezo crystals deepen and shimmer, the emitter's pool of light
+and thin violet beam fade in, and a deep breathing drone — the same
+distance attenuation as the beacon and the spire — rises and settles with the
+dusk, a tuning fork the twilight strikes. Aim at it and press **E** to listen:
+the cavity rings a violet one-shot pulse, plays a low deep anchor with a rising
+piezo sweep and a glass ping, and the **Piezo Cavity** milestone is recorded in
+the Codex. At noon the cavity is dark and silent; the resonance returns with
+the low sun.
 
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
@@ -486,7 +503,11 @@ tap or key press and suspends when the tab is hidden or muted.
   camp is lit and audible from afar. The same pattern holds for the **Choir
   Spire**: once resonated, a soft rich chorus hum rides under the wind —
   distance-attenuated from the spire and faded by altitude — so the plains
-  stay lit and audible from the road. Deep in orbit, a low breathing
+  stay lit and audible from the road. The **Piezo Cavity** is different: its
+  hum is derived from the sun rather than from a stored hold — a deep breathing
+  drone (a low body, a mid anchor and a triangle sub, through a slow breathing
+  filter) that fades in as the sun sinks and fades out with the light. Deep in
+  orbit, a low breathing
   star-drone fades in with the dark — distinct from the wind (the atmosphere)
   and the cabin hum (an interior) — and a sparse distant relay ping, one soft
   glass bell every several seconds, reads the belt as a frontier still answering
@@ -515,7 +536,9 @@ tap or key press and suspends when the tab is hidden or muted.
   Ridge beacon's re-arm (followed by a persistent held light pillar and a soft
   low hum), the full five-species chord struck as one toll for the Choir Spire's
   resonance (followed by a persistent held light pillar and a soft rich chorus
-  hum), and a falling glass-shimmer whoosh for the shooting
+  hum), a low deep anchor with a rising piezo sweep and a glass ping for the
+  Piezo Cavity's listen (followed by a one-shot violet ring and a derived
+  twilight drone, never a persistent hold), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the

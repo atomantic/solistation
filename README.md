@@ -40,8 +40,10 @@ rings to recharge your boost faster. Each missed gate adds three seconds.
 observation bay, hallway and round pod; greet the survey drones — PIP-1 in the bay,
 TERN-2 on the apron, VESK-4 escorting the mining rig and GULL-3 on the ship; step
 outside to scan bioluminescent crystal fields with a radar pulse, re-arm the
-Signal Ridge beacon on the road out and resonate the rare triple-axis Choir Spire
-— the spire fires the full chorus and holds a lit signal — then drive the
+Signal Ridge beacon on the road out, resonate the rare triple-axis Choir Spire
+— the spire fires the full chorus and holds a lit signal — or listen at the
+hidden Piezo Cavity in the crystal field, whose crater hums in deep twilight —
+then drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
 *Shearwater* in orbit. Aboard, you can sit in the bridge chair, brew coffee,
@@ -55,11 +57,12 @@ glass gong.
   **Choir Spire** crystal formation mark the way out to Mining Camp 04
   (the extractor hums while it runs, the beacon holds a lit signal pillar
   after you re-arm it, and the spire holds its lit chord after you resonate
-  it) — an asteroid belt under a banded gas giant, *Varrel*;
+  it — and the hidden Piezo Cavity in the crystal field hums in deep twilight) — an asteroid belt under a banded gas giant, *Varrel*;
   and a 20-zone starship across two decks.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
   the open ground — the mining extractor's grind, the beacon's held signal hum
-  and the Choir Spire's held chorus read across the surface; deep orbit fades
+  and the Choir Spire's held chorus read across the surface, as does the Piezo
+  Cavity's deep twilight drone while the sun sits low; deep orbit fades
   in a low breathing star-drone
   with sparse distant relay pings.
 - **Ink-and-halftone look.** Toon shading with ink outlines, halftone shadow

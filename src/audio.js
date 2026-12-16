@@ -393,6 +393,7 @@ export class Sound {
     this.miningHum = null; // { gain, dist, active } from the last update()
     this.beaconHum = null; // { gain, dist, active } from the last update()
     this.spireHum = null; // { gain, dist, active } from the last update()
+    this.cavityHum = null; // { gain, dist, active, res } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -1039,6 +1040,64 @@ export class Sound {
     choirLfo.connect(choirLfoGain).connect(choirFilter.frequency);
     choirLfo.start();
 
+    // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
+    // three voices (a low body, a mid anchor, a triangle sub) through a slow
+    // filter breathing, like a tuning fork struck by the dusk. Engages only
+    // while the cavity resonates (low sun) and fades with distance, like the
+    // beacon and spire hums.
+    const cavityPanner = ctx.createPanner();
+    cavityPanner.panningModel = 'HRTF';
+    cavityPanner.distanceModel = 'inverse';
+    cavityPanner.refDistance = 3.4;
+    cavityPanner.maxDistance = 62;
+    cavityPanner.rolloffFactor = 1.1;
+    const cavityBus = ctx.createGain();
+    cavityBus.gain.value = 0;
+    cavityBus.connect(cavityPanner);
+    cavityPanner.connect(master);
+    if (this._reverbSend) cavityBus.connect(this._reverbSend);
+
+    const cavityFilter = ctx.createBiquadFilter();
+    cavityFilter.type = 'lowpass';
+    cavityFilter.frequency.value = 420;
+    cavityFilter.Q.value = 1.2;
+    cavityFilter.connect(cavityBus);
+
+    const cavityBody = ctx.createOscillator();
+    cavityBody.type = 'sine';
+    cavityBody.frequency.value = 82.4;
+    const cavityBodyGain = ctx.createGain();
+    cavityBodyGain.gain.value = 0.44;
+    cavityBody.connect(cavityBodyGain).connect(cavityFilter);
+    cavityBody.start();
+
+    const cavityMid = ctx.createOscillator();
+    cavityMid.type = 'sine';
+    cavityMid.frequency.value = 123.5;
+    cavityMid.detune.value = 9;
+    const cavityMidGain = ctx.createGain();
+    cavityMidGain.gain.value = 0.24;
+    cavityMid.connect(cavityMidGain).connect(cavityFilter);
+    cavityMid.start();
+
+    const cavitySub = ctx.createOscillator();
+    cavitySub.type = 'triangle';
+    cavitySub.frequency.value = 41.2;
+    const cavitySubGain = ctx.createGain();
+    cavitySubGain.gain.value = 0.22;
+    cavitySub.connect(cavitySubGain).connect(cavityFilter);
+    cavitySub.start();
+
+    // Slow LFO on the filter so the drone ebbs and swells like the landmark
+    // breathing rather than holding a steady tone.
+    const cavityLfo = ctx.createOscillator();
+    cavityLfo.type = 'sine';
+    cavityLfo.frequency.value = 0.14;
+    const cavityLfoGain = ctx.createGain();
+    cavityLfoGain.gain.value = 95;
+    cavityLfo.connect(cavityLfoGain).connect(cavityFilter.frequency);
+    cavityLfo.start();
+
     // --- Orbital ambience: a low breathing star-drone for deep orbit. A
     // faint, distant relay ping is fired from update() on a timer — a far
     // station answering in the dark, never a local bell. Distinct from the
@@ -1129,6 +1188,7 @@ export class Sound {
       miningPanner, miningBus, miningFilter, miningBody1, miningCrackleFilter,
       beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
       choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
+      cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
       orbitBus,
       musicBus, musicFilter, padVoices,
     };
@@ -1204,7 +1264,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1397,6 +1457,25 @@ export class Sound {
       }
       n.choirBus.gain.setTargetAtTime(target, now, 0.12);
       this.spireHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Piezo Cavity hum: a deep breathing drone that engages only while the
+    // cavity resonates (low sun). Distance-attenuated from the crater and faded
+    // by spaceMix, like the beacon and spire hums.
+    if (n.cavityBus) {
+      const cavityActive = cavity?.active === true && !this.disabled;
+      const d = Number.isFinite(cavity?.dist) ? cavity.dist : Infinity;
+      const res = clamp(Number.isFinite(cavity?.res) ? cavity.res : 0, 0, 1);
+      const closeness = clamp(1 - d / 60, 0, 1);
+      const target = cavityActive ? closeness * res * 0.26 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.001) {
+        setNodePos(n.cavityPanner, cavity?.x ?? 0, cavity?.y ?? 0, cavity?.z ?? 0, now);
+        n.cavityBody.frequency.setTargetAtTime(82.4 + closeness * 7, now, 0.3);
+        n.cavityMid.frequency.setTargetAtTime(123.5 + closeness * 9, now, 0.3);
+        n.cavityFilter.frequency.setTargetAtTime(420 + closeness * 160, now, 0.3);
+      }
+      n.cavityBus.gain.setTargetAtTime(target, now, 0.12);
+      this.cavityHum = target > 0.001 ? { gain: target, dist: d, active: true, res } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -2878,6 +2957,55 @@ export class Sound {
         nodes.push(osc, env);
         if (i === species.length - 1) osc.onended = () => cleanup(nodes);
       });
+    } else if (name === 'cavity') {
+      // Piezo Cavity listen: a low deep anchor (slow attack, deep mantle), a
+      // rising piezo sweep, and a glass ping an octave over the spire's top —
+      // a deliberate "the landmark answers" cue, distinct from the beacon's
+      // clunk/sweep/ping and the spire's five-species toll.
+      const nodes = [];
+      const anchor = ctx.createOscillator();
+      anchor.type = 'triangle';
+      anchor.frequency.setValueAtTime(98 * pitch, now);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0006, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.34 * vol, now + 0.1);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0007, now + 1.5);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 1.55);
+      nodes.push(anchor, anchorEnv);
+
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 3.1;
+      filt.frequency.setValueAtTime(300 * pitch, now + 0.05);
+      filt.frequency.exponentialRampToValueAtTime(1450 * pitch, now + 0.62);
+      const sweepEnv = ctx.createGain();
+      sweepEnv.gain.setValueAtTime(0.0006, now + 0.05);
+      sweepEnv.gain.linearRampToValueAtTime(0.13 * vol, now + 0.28);
+      sweepEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.68);
+      src.connect(filt).connect(sweepEnv);
+      connectOut(sweepEnv);
+      src.start(now + 0.05, Math.random() * 2, 0.66);
+      nodes.push(src, filt, sweepEnv);
+
+      const st = now + 0.42;
+      const ping = ctx.createOscillator();
+      ping.type = 'sine';
+      ping.frequency.setValueAtTime(1318.5 * pitch, st);
+      const pingEnv = ctx.createGain();
+      pingEnv.gain.setValueAtTime(0.0005, st);
+      pingEnv.gain.linearRampToValueAtTime(0.12 * vol, st + 0.02);
+      pingEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.85);
+      ping.connect(pingEnv);
+      connectOut(pingEnv);
+      ping.start(st);
+      ping.stop(st + 0.88);
+      nodes.push(ping, pingEnv);
+      ping.onended = () => cleanup(nodes);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';

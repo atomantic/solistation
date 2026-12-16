@@ -133,6 +133,7 @@ export const MILESTONES = {
   carillon: { title: 'Carillon', desc: 'Rang the Serath Signal Bell across all five crystal species.' },
   ridge: { title: 'Signal Ridge', desc: 'Re-armed the Signal Ridge beacon on the road to Mining Camp 04.' },
   spire: { title: 'Resonant Choir Spire', desc: 'Resonated the triple-axis Choir Spire on the plains — the full chorus sings.' },
+  cavity: { title: 'Piezo Cavity', desc: 'Listened at the deep-mantle piezo cavity beneath Kestrel basin — the twilight answered.' },
 };
 
 export class Codex {

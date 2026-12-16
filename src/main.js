@@ -694,6 +694,7 @@ function resetExpedition() {
   // disarms them both.
   outside?.beacon?.reset?.();
   outside?.spire?.reset?.();
+  outside?.cavity?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1010,6 +1011,25 @@ function registerWorldInteractables() {
         : species.isNewType
           ? 'Resonant Choir Spire revealed — Resonant Choir Spire crystal logged.'
           : 'The Choir Spire already hums — its hold is lit.');
+    },
+  });
+
+  // 5c. Piezo Cavity — the hidden resonance landmark in the crystal field,
+  // revealed by the relay black box. Listening drives the one-shot ring and
+  // records the milestone; the twilight resonance itself is derived from the
+  // sun, never stored.
+  interactables.add({
+    id: 'piezoCavity',
+    pos: new THREE.Vector3(outside.cavity.x, outside.cavity.y + 2.55, outside.cavity.z),
+    radius: 3.4, maxDist: 10, realm: 'surface', modes: ['walk'],
+    label: 'LISTEN AT THE PIEZO CAVITY', action: 'LISTEN',
+    onInteract: () => {
+      sound.play('cavity', { gain: 0.85 });
+      outside.cavity.pulse();
+      const isNew = codex.unlockMilestone('cavity');
+      ui.flash(isNew
+        ? 'Listened at the Piezo Cavity — the deep mantle answers.'
+        : 'The Piezo Cavity hums quietly — it holds no new signal.');
     },
   });
 
@@ -2152,6 +2172,7 @@ function stepSimulation(dt, fadeDt, t) {
   bell?.update(dt, t);
   outside.beacon?.update?.(dt);
   outside.spire?.update?.(dt);
+  outside.cavity?.update?.(dt, settings.sun);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2257,6 +2278,17 @@ function loop(now) {
         spireHum = { x: outside.spire.x, y: outside.spire.y + 4, z: outside.spire.z, active: true, dist: d };
       }
     }
+    // The Piezo Cavity resonates when the sun sits low — a deep breathing drone
+    // that fades as you walk off, so the landmark reads as alive from the road
+    // at dusk. The resonance itself is derived from the sun, so there is no
+    // stored hold — the hum follows the same rule the world itself plays by.
+    let cavityHum = null;
+    if (!aboard && outside.cavity?.isResonating?.()) {
+      const d = Math.hypot(outside.cavity.x - controls.pos.x, outside.cavity.z - controls.pos.z);
+      if (d <= 60) {
+        cavityHum = { x: outside.cavity.x, y: outside.cavity.y + 2, z: outside.cavity.z, active: true, dist: d, res: outside.cavity.resonance };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2270,6 +2302,7 @@ function loop(now) {
       mining: miningHum,
       beacon: beaconHum,
       spire: spireHum,
+      cavity: cavityHum,
     });
 
     renderer.info.reset();
