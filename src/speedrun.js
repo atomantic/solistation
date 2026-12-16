@@ -967,8 +967,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         simStep(0.05);
         await nextFrame();
         const live = dustFront.geometry.attributes.position.array;
+        // Require the x drift specifically — the gentle vertical bob alone
+        // must not satisfy the guard (a frozen drift behind a living bob is
+        // what the guard exists to catch).
         let moved = false;
-        for (let i = 0; i < live.length; i++) if (Math.abs(live[i] - snapshot[i]) > 1e-6) { moved = true; break; }
+        for (let i = 0; i < live.length; i += 3) if (Math.abs(live[i] - snapshot[i]) > 1e-6) { moved = true; break; }
         record(
           'World: Serath Wind Drift streams across the open frontier',
           dustFront.visible && (life?.dustFrontOpacity ?? 0) > 0.12 && moved,
