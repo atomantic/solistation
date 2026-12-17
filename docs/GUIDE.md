@@ -308,7 +308,10 @@ Aim the center reticle at objects across both realms and press **E**:
   faint tilted ring, hanging high in the eastern sky from the surface, the belt
   and orbit alike), the **Lantern Dwarf** (a small ember-lit dwarf planet in the
   western sky — amber maria leaning bright through the dusk, slow drift and a
-  slow self-rotation, no ring and no stored hold), drifting clouds, twilight
+  slow self-rotation, no ring and no stored hold), the **Ember Comet** (a slow-burning
+  ember world crossing the high sky on an irregular sweep — an ember-lit head with a
+  shedding tail, nothing like the 1.1-second shooting star, brighter as the dusk
+  deepens, never interactive, never a stored hold), drifting clouds, twilight
   bioluminescence and shooting
   stars that sweep the sky with a soft falling glass shimmer, via **Living sky
   cycle** or the Sun height slider.
@@ -599,7 +602,9 @@ the western plains read as a live wetland from the road. The **Piezo Cavity** is
   catch for the Windvane's wind reading (never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
-  never heard while aboard), a faint lapping shimmer for the Stillwater Lagoon
+  never heard while aboard), a faint ember breath for the Ember Comet that
+  drifts over the high sky as the comet crosses (never a stored hold, never
+  heard while aboard), a faint lapping shimmer for the Stillwater Lagoon
   that breathes under the wind while the player is near the western plains
   (never a stored hold, never heard while aboard), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater

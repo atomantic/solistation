@@ -398,6 +398,7 @@ export class Sound {
     this.lanternHum = null; // { gain, fade, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
+    this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -1153,6 +1154,47 @@ export class Sound {
     lanternLfo.connect(lanternLfoGain).connect(lanternFilter.frequency);
     lanternLfo.start();
 
+    // --- Ember Comet glimmer: the slow ember breath of the comet crossing
+    // the high sky — a long-voiced low body with a soft anchored mid, through a
+    // slow breathing lowpass. Derived from the arc, like the Lantern Dwarf, but
+    // wider and older: a far world, not a landmark. Deliberately pan-free.
+    const cometBus = ctx.createGain();
+    cometBus.gain.value = 0;
+    cometBus.connect(master);
+    if (this._reverbSend) cometBus.connect(this._reverbSend);
+
+    const cometFilter = ctx.createBiquadFilter();
+    cometFilter.type = 'lowpass';
+    cometFilter.frequency.value = 1250;
+    cometFilter.Q.value = 1.0;
+    cometFilter.connect(cometBus);
+
+    const cometBody = ctx.createOscillator();
+    cometBody.type = 'sine';
+    cometBody.frequency.value = 392.0;
+    const cometBodyGain = ctx.createGain();
+    cometBodyGain.gain.value = 0.16;
+    cometBody.connect(cometBodyGain).connect(cometFilter);
+    cometBody.start();
+
+    const cometMid = ctx.createOscillator();
+    cometMid.type = 'triangle';
+    cometMid.frequency.value = 587.33;
+    cometMid.detune.value = 5;
+    const cometMidGain = ctx.createGain();
+    cometMidGain.gain.value = 0.10;
+    cometMid.connect(cometMidGain).connect(cometFilter);
+    cometMid.start();
+
+    // Slow LFO on the filter so the ember breath breathes rather than holds a steady line.
+    const cometLfo = ctx.createOscillator();
+    cometLfo.type = 'sine';
+    cometLfo.frequency.value = 0.07;
+    const cometLfoGain = ctx.createGain();
+    cometLfoGain.gain.value = 260;
+    cometLfo.connect(cometLfoGain).connect(cometFilter.frequency);
+    cometLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -1411,6 +1453,7 @@ export class Sound {
       choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
       lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
+      cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
@@ -1489,7 +1532,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1736,6 +1779,21 @@ export class Sound {
       }
       n.lanternBus.gain.setTargetAtTime(target, now, 0.22);
       this.lanternHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Ember Comet glimmer: the ember breath of the comet crossing the high
+    // sky. A derived state from the arc, like the Lantern Dwarf, but wider:
+    // the whole frontier reads the ember through the dusk, no proximity gate.
+    if (n.cometBus) {
+      const cometActive = comet?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(comet?.fade) ? comet.fade : 0, 0, 1);
+      const target = cometActive ? fade * 0.030 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.cometFilter.frequency.setTargetAtTime(1100 + fade * 420, now, 0.4);
+        n.cometBody.frequency.setTargetAtTime(392 + fade * 9, now, 0.4);
+      }
+      n.cometBus.gain.setTargetAtTime(target, now, 0.3);
+      this.cometHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Windvane hum: a thin high whistle — the instrument reading the wind
