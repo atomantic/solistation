@@ -402,6 +402,7 @@ export class Sound {
     this.lagoonHum = null; // { gain, dist, active } from the last update()
     this.driftHum = null; // { gain, dist, active } from the last update()
     this.gateHum = null; // { gain, dist, active } from the last update()
+    this.shelterHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -1533,6 +1534,55 @@ export class Sound {
     gateLfo.connect(gateLfoGain).connect(gateFilter.frequency);
     gateLfo.start();
 
+    // --- Wayside Shelter hum: a small warm lamp glow from the lantern on the
+    // roadside rest — a low warm body, a mid anchor and a tight breathing
+    // lowpass, distance-attenuated like the gate and the driftstones, but
+    // smaller and warmer: the rest reads the road, not the dusk. Always on
+    // while the player is near (derived, never a stored hold).
+    const shelterPanner = ctx.createPanner();
+    shelterPanner.panningModel = 'HRTF';
+    shelterPanner.distanceModel = 'inverse';
+    shelterPanner.refDistance = 2.2;
+    shelterPanner.maxDistance = 52;
+    shelterPanner.rolloffFactor = 1.2;
+    const shelterBus = ctx.createGain();
+    shelterBus.gain.value = 0;
+    shelterBus.connect(shelterPanner);
+    shelterPanner.connect(master);
+    if (this._reverbSend) shelterBus.connect(this._reverbSend);
+
+    const shelterFilter = ctx.createBiquadFilter();
+    shelterFilter.type = 'lowpass';
+    shelterFilter.frequency.value = 340;
+    shelterFilter.Q.value = 1.2;
+    shelterFilter.connect(shelterBus);
+
+    const shelterBody = ctx.createOscillator();
+    shelterBody.type = 'sine';
+    shelterBody.frequency.value = 110.0; // A2
+    const shelterBodyGain = ctx.createGain();
+    shelterBodyGain.gain.value = 0.30;
+    shelterBody.connect(shelterBodyGain).connect(shelterFilter);
+    shelterBody.start();
+
+    const shelterMid = ctx.createOscillator();
+    shelterMid.type = 'triangle';
+    shelterMid.frequency.value = 220.0; // A3
+    shelterMid.detune.value = 6;
+    const shelterMidGain = ctx.createGain();
+    shelterMidGain.gain.value = 0.11;
+    shelterMid.connect(shelterMidGain).connect(shelterFilter);
+    shelterMid.start();
+
+    // Slow LFO on the filter so the lamp breathes rather than holds a tone.
+    const shelterLfo = ctx.createOscillator();
+    shelterLfo.type = 'sine';
+    shelterLfo.frequency.value = 0.13;
+    const shelterLfoGain = ctx.createGain();
+    shelterLfoGain.gain.value = 70;
+    shelterLfo.connect(shelterLfoGain).connect(shelterFilter.frequency);
+    shelterLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1690,6 +1740,7 @@ export class Sound {
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
       driftPanner, driftBus, driftFilter, driftBody, driftMid, driftTop,
       gatePanner, gateBus, gateFilter, gateBody, gateMid, gateTop,
+      shelterPanner, shelterBus, shelterFilter, shelterBody, shelterMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1766,7 +1817,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null, gate = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null, gate = null, shelter = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2143,6 +2194,25 @@ export class Sound {
       }
       n.gateBus.gain.setTargetAtTime(target, now, 0.12);
       this.gateHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Wayside Shelter hum: a small warm lamp glow from the lantern on the
+    // roadside rest. Distance-attenuated from the rest (like the gate) and
+    // faded by spaceMix, so the rest never intrudes over an orbiting flight.
+    // Always on while the player is near — derived, never stored.
+    if (n.shelterBus) {
+      const shelterActive = shelter?.active === true && !this.disabled;
+      const d = Number.isFinite(shelter?.dist) ? shelter.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = shelterActive ? closeness * 0.075 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.shelterPanner, shelter?.x ?? 0, shelter?.y ?? 0, shelter?.z ?? 0, now);
+        n.shelterBody.frequency.setTargetAtTime(110.0 + closeness * 9, now, 0.3);
+        n.shelterMid.frequency.setTargetAtTime(220.0 + closeness * 18, now, 0.3);
+        n.shelterFilter.frequency.setTargetAtTime(340 + closeness * 140, now, 0.3);
+      }
+      n.shelterBus.gain.setTargetAtTime(target, now, 0.12);
+      this.shelterHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -3892,6 +3962,81 @@ export class Sound {
       src.connect(filt).connect(breathEnv);
       connectOut(breathEnv);
       src.start(now + 0.12, Math.random() * 2, 0.36);
+      nodes.push(src, filt, breathEnv);
+    } else if (name === 'shelter') {
+      // Wayside Shelter rest: a soft wood settle as the lamp catches, a faint
+      // ceramic tick as the basin settles, a low two-note ladder (a fifth, then
+      // the octave) and a faint breath shimmer — a deliberate "the road rests a
+      // moment" cue, distinct from the vane's thin whistle, the hollow's
+      // thud-ratchet and the lens's survey chime. Warmer and quieter than every
+      // ridge instrument.
+      const nodes = [];
+      const settle = ctx.createOscillator();
+      settle.type = 'triangle';
+      settle.frequency.setValueAtTime(138 * pitch, now);
+      settle.frequency.exponentialRampToValueAtTime(92 * pitch, now + 0.1);
+      const settleEnv = ctx.createGain();
+      settleEnv.gain.setValueAtTime(0.001, now);
+      settleEnv.gain.linearRampToValueAtTime(0.22 * vol, now + 0.012);
+      settleEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.2);
+      settle.connect(settleEnv);
+      connectOut(settleEnv);
+      settle.start(now);
+      settle.stop(now + 0.22);
+      nodes.push(settle, settleEnv);
+
+      // A soft ceramic tick — the kettle settling back — like a hand resting
+      // on the basin rim.
+      const tick = ctx.createOscillator();
+      tick.type = 'triangle';
+      tick.frequency.setValueAtTime(668 * pitch, now + 0.12);
+      const tickEnv = ctx.createGain();
+      tickEnv.gain.setValueAtTime(0.0006, now + 0.12);
+      tickEnv.gain.linearRampToValueAtTime(0.12 * vol, now + 0.135);
+      tickEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.24);
+      tick.connect(tickEnv);
+      connectOut(tickEnv);
+      tick.start(now + 0.12);
+      tick.stop(now + 0.26);
+      nodes.push(tick, tickEnv);
+
+      // The two-note ladder — soft sines climbing a fifth and octave, like a
+      // lamp being lit in a room that is otherwise quiet.
+      const ladder = [174.61, 261.63];
+      ladder.forEach((hz, i) => {
+        const st = now + 0.16 + i * 0.14;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime((i - 0.5) * 6, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.26 * vol / Math.sqrt(ladder.length), st + 0.06);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 1.0 + i * 0.16);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 1.3);
+        nodes.push(osc, env);
+        if (i === ladder.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint warm breath shimmer at the ladder's top — the road settling
+      // rather than ringing a bell.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 2.2;
+      filt.frequency.setValueAtTime(640 * pitch, now + 0.2);
+      filt.frequency.exponentialRampToValueAtTime(460 * pitch, now + 0.5);
+      const breathEnv = ctx.createGain();
+      breathEnv.gain.setValueAtTime(0.0005, now + 0.2);
+      breathEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.32);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.55);
+      src.connect(filt).connect(breathEnv);
+      connectOut(breathEnv);
+      src.start(now + 0.2, Math.random() * 2, 0.36);
       nodes.push(src, filt, breathEnv);
     } else if (name === 'hollow') {
       // Hollow Spire awakening: a low warm thud as the broken mechanism locks
