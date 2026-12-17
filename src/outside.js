@@ -1677,9 +1677,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   wellBeamInk.layers.set(1);
   wellBeam.add(wellBeamInk);
   wellGroup.add(wellBeam);
-  // The pulley — a slim disc at the beam's far end, the well's one detail.
+  // The pulley — a slim disc at the beam's far end, its axis across the beam
+  // so the wheel rolls in the plane of the rope — the well's one detail.
   const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.09, 10), mats.frame);
-  pulley.rotation.x = Math.PI / 2;
+  pulley.rotation.z = Math.PI / 2;
   pulley.position.set(0, 3.22, 0.30);
   wellGroup.add(pulley);
   // The rope — a slim dark strand from the pulley down into the shaft.
