@@ -120,6 +120,24 @@ export const CHAPTERS = [
           ],
         },
       },
+      {
+        id: 't_well',
+        label: 'Look into the Dry Well in the lee of Mining Camp 04',
+        check: (c) => c.milestones.has('well'),
+        guide: {
+          where: 'Mining Camp 04 (south side, beside the camp dais)',
+          steps: [
+            'Step outside Kestrel Outpost via the north Airlock ramp onto the apron.',
+            'Follow the ◆ CAMP 04 compass marker across the violet dunes to Mining Camp 04.',
+            'Walk south of the camp dais to the stone-lined surveyor\'s well — a cold, dark shaft beside a leaning timber post.',
+            'Aim at the well and press E to look down the shaft and log the Dry Well.',
+          ],
+          waypoint: 'camp',
+          actions: [
+            { label: 'Fast Travel: Camp 04', go: 'camp' },
+          ],
+        },
+      },
     ],
   },
   {
@@ -326,6 +344,7 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
   if (!taskId) return '';
   if (mode === 'drive') {
     if (taskId === 't_mining') return 'You are driving the Rover — follow ◆ CAMP 04 on the compass, then aim at the rig and press E (or E to exit).';
+    if (taskId === 't_well') return 'You are driving the Rover — follow ◆ CAMP 04 on the compass, exit the Rover near the well, then aim at the shaft and press E.';
     if (taskId === 't_crystals') return 'You are in the Rover — press Q to ping nearby crystals, drive close, aim and press E to scan!';
     if (taskId === 't_liftoff') return 'Press E to step out of the Rover, then head to the Ibis-7 Shuttle on the lit circular landing pad.';
   }
@@ -337,7 +356,7 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
     }
   }
   if (aboard) {
-    if (['t_drone', 't_holo', 't_out', 't_mining', 't_crystals', 't_liftoff'].includes(taskId)) {
+    if (['t_drone', 't_holo', 't_out', 't_mining', 't_well', 't_crystals', 't_liftoff'].includes(taskId)) {
       return 'You are currently aboard the Shearwater in orbit. Use the Concourse Transit Pad (T) or the quick button below to return to Serath.';
     }
     if (zone === 'flightDeck' || zone === 'hangar' || zone === 'engineering' || zone === 'hydroponics' || zone === 'cargoHold' || zone === 'evaBay' || zone === 'lowerSpine' || zone === 'stairLower') {
@@ -349,7 +368,7 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
     if (['t_assay', 't_logs', 't_core', 't_finale'].includes(taskId)) {
       return 'You are on Serath. Reach the Shearwater by flying the Ibis-7 to orbit OR stepping onto the Observation Pod Transit Pad (T).';
     }
-    if ((zone === 'bay' || zone === 'hallway' || zone === 'pod') && ['t_mining', 't_crystals', 't_liftoff'].includes(taskId)) {
+    if ((zone === 'bay' || zone === 'hallway' || zone === 'pod') && ['t_mining', 't_well', 't_crystals', 't_liftoff'].includes(taskId)) {
       return 'You are inside Kestrel Outpost. Head out the north Airlock door and down the ramp to reach the Rover and Ibis-7 Landing Pad.';
     }
     if (zone === 'cabin' && taskId === 't_liftoff') {

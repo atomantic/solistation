@@ -403,6 +403,7 @@ export class Sound {
     this.driftHum = null; // { gain, dist, active } from the last update()
     this.gateHum = null; // { gain, dist, active } from the last update()
     this.shelterHum = null; // { gain, dist, active } from the last update()
+    this.wellHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -1583,6 +1584,55 @@ export class Sound {
     shelterLfo.connect(shelterLfoGain).connect(shelterFilter.frequency);
     shelterLfo.start();
 
+    // --- Dry Well hum: a cold hollow drone for the forgotten well at the camp —
+    // a low body and a soft fifth-ish mid through a slow breathing lowpass,
+    // distance-attenuated like the shelter lamp and the gate triad, but colder
+    // and hollower: a water source that has gone dry, not a lit waymark. Always
+    // on while the player is near (derived, never a stored hold).
+    const wellPanner = ctx.createPanner();
+    wellPanner.panningModel = 'HRTF';
+    wellPanner.distanceModel = 'inverse';
+    wellPanner.refDistance = 2.6;
+    wellPanner.maxDistance = 48;
+    wellPanner.rolloffFactor = 1.15;
+    const wellBus = ctx.createGain();
+    wellBus.gain.value = 0;
+    wellBus.connect(wellPanner);
+    wellPanner.connect(master);
+    if (this._reverbSend) wellBus.connect(this._reverbSend);
+
+    const wellFilter = ctx.createBiquadFilter();
+    wellFilter.type = 'lowpass';
+    wellFilter.frequency.value = 260;
+    wellFilter.Q.value = 1.3;
+    wellFilter.connect(wellBus);
+
+    const wellBody = ctx.createOscillator();
+    wellBody.type = 'sine';
+    wellBody.frequency.value = 65.41; // C2
+    const wellBodyGain = ctx.createGain();
+    wellBodyGain.gain.value = 0.42;
+    wellBody.connect(wellBodyGain).connect(wellFilter);
+    wellBody.start();
+
+    const wellMid = ctx.createOscillator();
+    wellMid.type = 'triangle';
+    wellMid.frequency.value = 98.0; // G2
+    wellMid.detune.value = -6;
+    const wellMidGain = ctx.createGain();
+    wellMidGain.gain.value = 0.14;
+    wellMid.connect(wellMidGain).connect(wellFilter);
+    wellMid.start();
+
+    // Slow LFO on the filter so the well breathes rather than holds a tone.
+    const wellLfo = ctx.createOscillator();
+    wellLfo.type = 'sine';
+    wellLfo.frequency.value = 0.09;
+    const wellLfoGain = ctx.createGain();
+    wellLfoGain.gain.value = 55;
+    wellLfo.connect(wellLfoGain).connect(wellFilter.frequency);
+    wellLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1741,6 +1791,7 @@ export class Sound {
       driftPanner, driftBus, driftFilter, driftBody, driftMid, driftTop,
       gatePanner, gateBus, gateFilter, gateBody, gateMid, gateTop,
       shelterPanner, shelterBus, shelterFilter, shelterBody, shelterMid,
+      wellPanner, wellBus, wellFilter, wellBody, wellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1817,7 +1868,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null, gate = null, shelter = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null, gate = null, shelter = null, well = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2213,6 +2264,25 @@ export class Sound {
       }
       n.shelterBus.gain.setTargetAtTime(target, now, 0.12);
       this.shelterHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Dry Well hum: a cold hollow drone for the forgotten well at the camp.
+    // Distance-attenuated from the well (like the shelter lamp) and faded by
+    // spaceMix, so the well never intrudes over an orbiting flight. Always on
+    // while the player is near — derived, never stored.
+    if (n.wellBus) {
+      const wellActive = well?.active === true && !this.disabled;
+      const d = Number.isFinite(well?.dist) ? well.dist : Infinity;
+      const closeness = clamp(1 - d / 48, 0, 1);
+      const target = wellActive ? closeness * 0.085 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.wellPanner, well?.x ?? 0, well?.y ?? 0, well?.z ?? 0, now);
+        n.wellBody.frequency.setTargetAtTime(65.41 + closeness * 5, now, 0.3);
+        n.wellMid.frequency.setTargetAtTime(98.0 + closeness * 9, now, 0.3);
+        n.wellFilter.frequency.setTargetAtTime(260 + closeness * 80, now, 0.3);
+      }
+      n.wellBus.gain.setTargetAtTime(target, now, 0.12);
+      this.wellHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -4038,6 +4108,74 @@ export class Sound {
       connectOut(breathEnv);
       src.start(now + 0.2, Math.random() * 2, 0.36);
       nodes.push(src, filt, breathEnv);
+    } else if (name === 'well') {
+      // Dry Well look: a deep dry thud as the rope settles over the mouth, a
+      // soft rope-creak, a low two-note ladder and a faint glass echo up through
+      // the shaft — a deliberate "the well answers" cue, distinct from the
+      // shelter's warm lamp rest, the hollow's ratchet and the gate's notch.
+      const nodes = [];
+      const thud = ctx.createOscillator();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(74 * pitch, now);
+      thud.frequency.exponentialRampToValueAtTime(41 * pitch, now + 0.18);
+      const thudEnv = ctx.createGain();
+      thudEnv.gain.setValueAtTime(0.001, now);
+      thudEnv.gain.linearRampToValueAtTime(0.30 * vol, now + 0.012);
+      thudEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.26);
+      thud.connect(thudEnv);
+      connectOut(thudEnv);
+      thud.start(now);
+      thud.stop(now + 0.28);
+      nodes.push(thud, thudEnv);
+
+      // A soft rope-creak — a dry wooden settle over the mouth.
+      const creak = ctx.createOscillator();
+      creak.type = 'triangle';
+      creak.frequency.setValueAtTime(118 * pitch, now + 0.10);
+      creak.frequency.exponentialRampToValueAtTime(72 * pitch, now + 0.24);
+      const creakEnv = ctx.createGain();
+      creakEnv.gain.setValueAtTime(0.0008, now + 0.10);
+      creakEnv.gain.linearRampToValueAtTime(0.16 * vol, now + 0.13);
+      creakEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.28);
+      creak.connect(creakEnv);
+      connectOut(creakEnv);
+      creak.start(now + 0.10);
+      creak.stop(now + 0.30);
+      nodes.push(creak, creakEnv);
+
+      // A low two-note ladder — E3 then B3, a fifth — like a rope being drawn up.
+      const ladder = [164.81, 246.94];
+      ladder.forEach((hz, i) => {
+        const st = now + 0.16 + i * 0.14;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime((i - 0.5) * 5, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.24 * vol / Math.sqrt(ladder.length), st + 0.06);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.95 + i * 0.14);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 1.24);
+        nodes.push(osc, env);
+        if (i === ladder.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint glass echo up through the shaft — the well answering.
+      const ping = ctx.createOscillator();
+      ping.type = 'sine';
+      ping.frequency.setValueAtTime(880 * pitch, now + 0.30);
+      const pingEnv = ctx.createGain();
+      pingEnv.gain.setValueAtTime(0.0005, now + 0.30);
+      pingEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.32);
+      pingEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.62);
+      ping.connect(pingEnv);
+      connectOut(pingEnv);
+      ping.start(now + 0.30);
+      ping.stop(now + 0.64);
+      nodes.push(ping, pingEnv);
     } else if (name === 'hollow') {
       // Hollow Spire awakening: a low warm thud as the broken mechanism locks
       // in, a two-click ratchet as the dead rotor spools, a slow low sweep and

@@ -349,6 +349,43 @@ function addShelterPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Dry Well, fired when the surveyor
+// looks down the shaft. Layer 1 so the ring rides the same additive pass as
+// the other pulses. A cool deep teal — distinct from the shelter's honey, the
+// gate's amber, the lens's mint and the hollow's frost-cyan — for a dry
+// water source rather than a lit waymark. No held beam: the well is derived,
+// not armed.
+function addWellPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x6fe3d0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.65, 2.15, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.24, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.2;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 4.4);
+        ringMat.opacity = (1 - u) * 0.36;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
 // plus a held signal pillar — a cold counterpart to the beacon's gold and the
 // lens's mint, for a derelict broken tower rather than an engineered waymark.
@@ -444,6 +481,13 @@ const GATE = { x: -186, z: -64, r: 3.4 };
 // Declared at module scope so the placement loops in buildOutside share one
 // source of truth for it.
 const SHELTER = { x: 62.0, z: -141.0, r: 2.6 };
+// The Dry Well: a stone-lined surveyor's well in the lee of Mining Camp 04 —
+// a small dais, an open-mouth stone shaft with a rope and a bucket hung over
+// it, a leaning timber post with a pulley beam, a derived, never-armed
+// landmark: the well breathes cold as the player nears and the survey logs
+// the look once, never stored, never reset. Declared at module scope so the
+// placement loops in buildOutside share one source of truth for it.
+const WELL = { x: 158.0, z: -313.0, r: 2.4 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -661,6 +705,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearDrift = (x, z, margin) => Math.hypot(x - DRIFT.x, z - DRIFT.z) < margin;
   const clearGate = (x, z, margin) => Math.hypot(x - GATE.x, z - GATE.z) < margin;
   const clearShelter = (x, z, margin) => Math.hypot(x - SHELTER.x, z - SHELTER.z) < margin;
+  const clearWell = (x, z, margin) => Math.hypot(x - WELL.x, z - WELL.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -681,6 +726,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearDrift(x, z, 22)) return; // keep the driftstones clear
     if (clearGate(x, z, 24)) return; // keep the dusk gate clear
     if (clearShelter(x, z, 20)) return; // keep the wayside shelter clear
+    if (clearWell(x, z, 20)) return; // keep the dry well clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -1570,6 +1616,118 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     lanternMat.emissive.setHex(0xffa14d).multiplyScalar(0.42);
   };
 
+  // --- The Dry Well: a stone-lined surveyor's well in the lee of Mining Camp 04 —
+  // a small dais, an open-mouth stone shaft with a rope and a bucket hung over
+  // it, a leaning timber post with a pulley beam, and a cool teal rim veil. A
+  // derived landmark, like the Wayside Shelter and the Driftstones: the well
+  // breathes cold as the player nears — a quiet shimmer through the dais rim —
+  // never stored, never reset. Distinct from the beacon (a live spire), the
+  // Shelter (a warm lamp) and the Gate (a waymark): a cold, dry water source —
+  // the camp's own forgotten well.
+  const wellY = groundHeight(WELL.x, WELL.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the well sits on the plains rather
+  // than floating on top of the terrain.
+  pb.cyl(4.1, 4.55, 0.22, 24, mats.base, WELL.x, wellY + 0.06, WELL.z, { angle: 60 });
+  const wellGroup = new THREE.Group();
+  wellGroup.position.set(WELL.x, wellY + 0.15, WELL.z);
+  const wellInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The shaft — a stone-lined cylinder open at the top, so the player can
+  // look down the dark mouth and see the bucket hanging inside. A dark floor
+  // disc sits near the bottom rim: a shallow well that has gone dry.
+  const shaftGeo = new THREE.CylinderGeometry(1.42, 1.58, 1.35, 12, 1, true);
+  shaftGeo.translate(0, 0.675, 0);
+  const shaft = new THREE.Mesh(shaftGeo, mats.rock);
+  const shaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(shaftGeo, 26), wellInkMat);
+  shaftInk.layers.set(1);
+  shaft.add(shaftInk);
+  wellGroup.add(shaft);
+  const mouth = new THREE.Mesh(
+    new THREE.CircleGeometry(1.34, 20),
+    new THREE.MeshBasicMaterial({ color: 0x151021 })
+  );
+  mouth.rotation.x = -Math.PI / 2;
+  mouth.position.y = 0.25;
+  wellGroup.add(mouth);
+  // The stone rim — a proud torus at the shaft's lip, the well's one proud
+  // edge. A slim ring of pale stone, not a collar.
+  const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.17, 6, 22), mats.base);
+  wellRim.rotation.x = Math.PI / 2;
+  wellRim.position.y = 1.38;
+  const wellRimInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellRim.geometry, 18), wellInkMat);
+  wellRimInk.layers.set(1);
+  wellRim.add(wellRimInk);
+  wellGroup.add(wellRim);
+  // The leaning post — a slim timber upright directly behind the shaft, with a
+  // pulley beam running out over it, like a well frame from the old survey
+  // camp. The rope and bucket hang at the beam's far end.
+  const wellPostGeo = new THREE.CylinderGeometry(0.10, 0.15, 3.45, 7);
+  wellPostGeo.translate(0, 1.725, 0);
+  const wellPost = new THREE.Mesh(wellPostGeo, mats.woodLam);
+  wellPost.position.set(0, 0, -1.85);
+  wellPost.rotation.x = 0.07;
+  const wellPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellPostGeo, 26), wellInkMat);
+  wellPostInk.layers.set(1);
+  wellPost.add(wellPostInk);
+  wellGroup.add(wellPost);
+  const wellBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 2.3), mats.frame);
+  wellBeam.geometry.translate(0, 0, 1.15);
+  wellBeam.position.set(0, 3.28, -1.85);
+  const wellBeamInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellBeam.geometry, 24), wellInkMat);
+  wellBeamInk.layers.set(1);
+  wellBeam.add(wellBeamInk);
+  wellGroup.add(wellBeam);
+  // The pulley — a slim disc at the beam's far end, its axis across the beam
+  // so the wheel rolls in the plane of the rope — the well's one detail.
+  const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.09, 10), mats.frame);
+  pulley.rotation.z = Math.PI / 2;
+  pulley.position.set(0, 3.22, 0.30);
+  wellGroup.add(pulley);
+  // The rope — a slim dark strand from the pulley down into the shaft.
+  const wellRope = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 2.29, 5), mats.frame);
+  wellRope.position.set(0, 2.075, 0.30);
+  wellGroup.add(wellRope);
+  // The bucket — a slim dark can at the rope's end, hanging over the mouth.
+  const wellBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.21, 0.42, 9), mats.rust);
+  wellBucket.position.set(0, 0.72, 0.30);
+  const wellBucketInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellBucket.geometry, 22), wellInkMat);
+  wellBucketInk.layers.set(1);
+  wellBucket.add(wellBucketInk);
+  wellGroup.add(wellBucket);
+  // A cool teal rim-veil at the dais edge, brightening as the well breathes.
+  const wellRimVeilMat = mats.light.clone();
+  wellRimVeilMat.transparent = true;
+  wellRimVeilMat.opacity = 0.12;
+  wellRimVeilMat.color.setHex(0x6fe3d0);
+  const wellRimVeil = new THREE.Mesh(new THREE.TorusGeometry(4.45, 0.06, 6, 44), wellRimVeilMat);
+  wellRimVeil.rotation.x = Math.PI / 2;
+  wellRimVeil.position.y = 0.1;
+  wellGroup.add(wellRimVeil);
+  wellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(wellGroup);
+  const wellPulse = addWellPulse(group, WELL.x, wellY, WELL.z);
+  // Keep the shaft and the post clear of the player's approach — the well is
+  // a cold dry place to look into, not a walkable corridor.
+  blockers.push({ x: WELL.x, z: WELL.z, r: 1.55 });
+  blockers.push({ x: WELL.x, z: WELL.z - 1.85, r: 0.36 });
+
+  // The well breathes cold as the player nears — a quiet shimmer through the
+  // dais rim, derived, never stored — and the one-shot ring ripples across
+  // the dais on a look.
+  let wellGlow = 0;
+  const updateWell = (dt, shimmer = 0) => {
+    wellPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    wellGlow = damp(wellGlow, target, 2.2, dt);
+    wellRimVeilMat.opacity = 0.12 + wellGlow * 0.42;
+  };
+  const pulseWell = () => { wellPulse.pulse(); };
+  const resetWell = () => {
+    wellPulse.reset?.();
+    wellGlow = 0;
+    wellRimVeilMat.opacity = 0.12;
+  };
+
 
   // --- crystal fields and boulders
   const crystals = [];
@@ -1587,6 +1745,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
     if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
     if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
+    if (clearWell(x, z, 16)) continue; // keep the dry well clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -1615,6 +1774,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
     if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
     if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
+    if (clearWell(x, z, 16)) continue; // keep the dry well clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1656,6 +1816,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
+    if (clearWell(x, z, 16)) continue; // keep the dry well clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -1858,6 +2019,24 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseShelter,
       reset: resetShelter,
       update: updateShelter,
+    },
+    well: {
+      x: WELL.x, y: wellY, z: WELL.z,
+      radius: WELL.r,
+      group: wellGroup,
+      shaft: shaft,
+      mouth: mouth,
+      rim: wellRim,
+      rimVeil: wellRimVeil,
+      post: wellPost,
+      beam: wellBeam,
+      rope: wellRope,
+      bucket: wellBucket,
+      rimVeilMat: wellRimVeilMat,
+      ring: wellPulse.ring,
+      pulse: pulseWell,
+      reset: resetWell,
+      update: updateWell,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

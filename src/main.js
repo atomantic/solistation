@@ -710,6 +710,9 @@ function resetExpedition() {
   // The Wayside Shelter is derived, not persistent — a fresh expedition only
   // drops its one-shot ring and the lantern glow.
   outside?.shelter?.reset?.();
+  // The Dry Well is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring and the dais rim veil.
+  outside?.well?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1175,6 +1178,27 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Wayside Shelter answers — the road rests a moment.'
         : 'The Wayside Shelter rests the same way.');
+    },
+  });
+
+  // 5j. The Dry Well — a stone-lined surveyor's well in the lee of Mining Camp 04,
+  // reading the camp. A derived landmark, like the Wayside Shelter and the
+  // Driftstones: the well breathes cold with proximity, never a stored hold —
+  // the survey log records the look, never an armed state. Distinct from the
+  // Shelter (a warm lamp) and the Gate (a waymark): a cold, dry water source —
+  // the camp's own forgotten well.
+  interactables.add({
+    id: 'well',
+    pos: new THREE.Vector3(outside.well.x, outside.well.y + 2.6, outside.well.z),
+    radius: 2.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'LOOK INTO THE WELL', action: 'LOOK',
+    onInteract: () => {
+      sound.play('well', { gain: 0.85 });
+      outside.well.pulse();
+      const isNew = codex.unlockMilestone('well');
+      ui.flash(isNew
+        ? 'The Dry Well answers — the camp\'s water source, gone dry.'
+        : 'The Dry Well answers the same way.');
     },
   });
 
@@ -2087,7 +2111,7 @@ function surfaceGuide() {
     if (zone === 'bay' || zone === 'airlock') return { id: 'west', name: 'WEST HALL', pos: westDoor };
     return { id: 'table', name: 'HOLO TABLE', pos: table };
   }
-  const id = pin || ({ t_out: 'outpost', t_mining: 'camp', t_crystals: 'crystal', t_liftoff: 'shuttle' })[task];
+  const id = pin || ({ t_out: 'outpost', t_mining: 'camp', t_well: 'camp', t_crystals: 'crystal', t_liftoff: 'shuttle' })[task];
   if (!id || id === 'shearwater' || id === 'relay') return null;
   if (outsideBay) return bay;
   if (indoors) return { id: 'exit', name: 'NORTH AIRLOCK', pos: airlock };
@@ -2346,6 +2370,14 @@ function stepSimulation(dt, fadeDt, t) {
     shelterShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.shelter?.update?.(dt, shelterShimmer);
+  // The Dry Well shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset.
+  let wellShimmer = 0;
+  if (outside?.well && controls?.pos) {
+    const d = Math.hypot(outside.well.x - controls.pos.x, outside.well.z - controls.pos.z);
+    wellShimmer = clamp(1 - d / 48, 0, 1);
+  }
+  outside.well?.update?.(dt, wellShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2563,6 +2595,16 @@ function loop(now) {
         shelterHum = { x: outside.shelter.x, y: outside.shelter.y + 2.3, z: outside.shelter.z, active: true, dist: d };
       }
     }
+    // The Dry Well hums while the player is near the camp — a cold hollow
+    // drone that fades as you walk away, so the camp's own forgotten well reads
+    // as a place for the whole approach. No hum over an orbiting flight.
+    let wellHum = null;
+    if (!aboard && outside?.well) {
+      const d = Math.hypot(outside.well.x - controls.pos.x, outside.well.z - controls.pos.z);
+      if (d <= 48) {
+        wellHum = { x: outside.well.x, y: outside.well.y + 2.6, z: outside.well.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2587,6 +2629,7 @@ function loop(now) {
       drift: driftHum,
       gate: gateHum,
       shelter: shelterHum,
+      well: wellHum,
     });
 
     renderer.info.reset();

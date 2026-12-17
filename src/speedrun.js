@@ -729,6 +729,58 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Wayside Shelter glow never throws', false, String(err?.message || err));
     }
 
+    // The Dry Well is a stone-lined surveyor's well in the lee of Mining Camp 04 —
+    // a derived, never-armed landmark. A regression would be caught by a human
+    // walking out to the camp — assert the wiring instead.
+    const well = outside?.well;
+    if (!well) {
+      record('World: Dry Well hangs at the camp', false, 'dry well missing');
+    } else {
+      record(
+        'World: Dry Well hangs at the camp',
+        Boolean(well.group?.visible && well.group.parent === outside.group)
+          && Boolean(well.ring && well.ring.parent === outside.group && !well.ring.visible)
+          && well.radius >= 2.4,
+        `group@(${well.x.toFixed(0)}, ${well.y.toFixed(1)}, ${well.z.toFixed(0)}) r=${well.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Dry Well's hollow drone engages through the real sound.update
+    // path while the player is near the well and fades when the well is quiet —
+    // the same contract as the shelter and gate hums, but a deeper cold voice.
+    const wellAudio = outside?.well;
+    if (!wellAudio) {
+      record('Audio: Dry Well drone engages', false, 'dry well missing');
+      record('Audio: Dry Well drone never throws', false, 'dry well missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        well: { x: wellAudio.x, y: wellAudio.y + 2.6, z: wellAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.wellHum;
+      record(
+        'Audio: Dry Well drone engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.09),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        well: { x: wellAudio.x, y: wellAudio.y + 2.6, z: wellAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Dry Well drone fades when unreadable',
+        !sound?.wellHum,
+        sound?.wellHum ? 'drone stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Dry Well drone never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Hollow Spire's cold drone engages through the real
     // sound.update path while it holds its signal — a derived contract, never
     // a stored hold tone. Broken coordinates must fail the check, not throw.
@@ -2138,6 +2190,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+
+    // The Dry Well — a stone-lined surveyor's well in the lee of Mining Camp 04,
+    // distinct from the Shelter (a warm lamp) and the Gate (a waymark): a cold,
+    // dry water source. A derived landmark — the dais rim breathes with proximity,
+    // never a stored hold — and a fresh expedition drops only the one-shot ring
+    // and the veil.
+    if (outside?.well) {
+      record('World: Dry Well is dark before looking', !outside.well.ring?.visible, '');
+      const standX = outside.well.x + 4.8;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.well.z) : outside.well.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.well.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('well', {
+        label: 'Interact: Dry Well',
+        expectCue: 'well',
+        verify: () => codex.milestones.has('well') || 'Dry Well milestone not recorded',
+      });
+      record('World: Dry Well rings the look', outside.well.ring?.visible === true, '');
+
+      // Audio: the hollow drone engages through the real sound.update path and
+      // fades when the well is quiet — the same contract as the Wayside Shelter,
+      // but a colder hollow voice.
+      try {
+        await ensureAudioRunning();
+        const w = outside.well;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          well: { x: w.x, y: w.y + 2.6, z: w.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.wellHum;
+        record(
+          'Audio: Dry Well drone engages while the well reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.09),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          well: { x: w.x, y: w.y + 2.6, z: w.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Dry Well drone fades when the well is quiet',
+          !sound?.wellHum,
+          sound?.wellHum ? 'drone stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Dry Well drone never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the well near — sim one real
+      // frame so the hum plumbing (proximity -> sound.update) runs with the
+      // player standing next to the well. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the camp so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.well.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.well.x + 30, outside.well.z) : outside.well.y, outside.well.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // ════════════════════════════════════════════════════════════════════════=
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2997,6 +3109,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Wayside Shelter is a derived world state — a fresh expedition must
         // leave the rest dark and quiet.
         shelter: outside?.shelter ? (!outside.shelter.ring?.visible) : true,
+        // The Dry Well is a derived world state — a fresh expedition must leave
+        // the well dark and quiet.
+        well: outside?.well ? (!outside.well.ring?.visible) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,
