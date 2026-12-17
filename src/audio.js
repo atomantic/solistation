@@ -397,6 +397,7 @@ export class Sound {
     this.lensHum = null; // { gain, dist, active } from the last update()
     this.lanternHum = null; // { gain, fade, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
+    this.lagoonHum = null; // { gain, dist, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -1201,6 +1202,65 @@ export class Sound {
     vaneLfo.connect(vaneLfoGain).connect(vaneFilter.frequency);
     vaneLfo.start();
 
+    // --- Stillwater Lagoon hum: a faint lapping shimmer over the still water —
+    // a quiet low body, a soft fifth anchor and a high lap shimmer through a
+    // slow breathing filter, distance-attenuated like the vane and the cavity.
+    // Always on while the player is near the pool (derived, never a hold), so
+    // the western plains read as a live wetland from the road.
+    const lagoonPanner = ctx.createPanner();
+    lagoonPanner.panningModel = 'HRTF';
+    lagoonPanner.distanceModel = 'inverse';
+    lagoonPanner.refDistance = 2.6;
+    lagoonPanner.maxDistance = 72;
+    lagoonPanner.rolloffFactor = 1.1;
+    const lagoonBus = ctx.createGain();
+    lagoonBus.gain.value = 0;
+    lagoonBus.connect(lagoonPanner);
+    lagoonPanner.connect(master);
+    if (this._reverbSend) lagoonBus.connect(this._reverbSend);
+
+    const lagoonFilter = ctx.createBiquadFilter();
+    lagoonFilter.type = 'lowpass';
+    lagoonFilter.frequency.value = 520;
+    lagoonFilter.Q.value = 1.0;
+    lagoonFilter.connect(lagoonBus);
+
+    const lagoonBody = ctx.createOscillator();
+    lagoonBody.type = 'sine';
+    lagoonBody.frequency.value = 98;
+    const lagoonBodyGain = ctx.createGain();
+    lagoonBodyGain.gain.value = 0.36;
+    lagoonBody.connect(lagoonBodyGain).connect(lagoonFilter);
+    lagoonBody.start();
+
+    const lagoonMid = ctx.createOscillator();
+    lagoonMid.type = 'sine';
+    lagoonMid.frequency.value = 196;
+    lagoonMid.detune.value = 5;
+    const lagoonMidGain = ctx.createGain();
+    lagoonMidGain.gain.value = 0.17;
+    lagoonMid.connect(lagoonMidGain).connect(lagoonFilter);
+    lagoonMid.start();
+
+    // The "lap": a soft high shimmer that rises and falls on a slow beat — the
+    // sound of water moving rather than a still tone.
+    const lagoonLap = ctx.createOscillator();
+    lagoonLap.type = 'sine';
+    lagoonLap.frequency.value = 660;
+    const lagoonLapGain = ctx.createGain();
+    lagoonLapGain.gain.value = 0.09;
+    lagoonLap.connect(lagoonLapGain).connect(lagoonFilter);
+    lagoonLap.start();
+
+    // Slow LFO on the filter so the ripple breathes rather than holds a tone.
+    const lagoonLfo = ctx.createOscillator();
+    lagoonLfo.type = 'sine';
+    lagoonLfo.frequency.value = 0.13;
+    const lagoonLfoGain = ctx.createGain();
+    lagoonLfoGain.gain.value = 130;
+    lagoonLfo.connect(lagoonLfoGain).connect(lagoonFilter.frequency);
+    lagoonLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1352,6 +1412,7 @@ export class Sound {
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
       lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
+      lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1428,7 +1489,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1694,6 +1755,25 @@ export class Sound {
       }
       n.vaneBus.gain.setTargetAtTime(target, now, 0.12);
       this.vaneHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Stillwater Lagoon hum: a faint lapping shimmer over the still water
+    // in the western plains. Distance-attenuated from the pool (like the vane)
+    // and faded by spaceMix, so the lagoon never intrudes over an orbiting flight.
+    if (n.lagoonBus) {
+      const lagoonActive = lagoon?.active === true && !this.disabled;
+      const d = Number.isFinite(lagoon?.dist) ? lagoon.dist : Infinity;
+      const closeness = clamp(1 - d / 70, 0, 1);
+      const target = lagoonActive ? closeness * 0.11 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.lagoonPanner, lagoon?.x ?? 0, lagoon?.y ?? 0, lagoon?.z ?? 0, now);
+        n.lagoonBody.frequency.setTargetAtTime(96 + closeness * 6, now, 0.3);
+        n.lagoonMid.frequency.setTargetAtTime(196 + closeness * 10, now, 0.3);
+        n.lagoonLap.frequency.setTargetAtTime(640 + closeness * 90, now, 0.3);
+        n.lagoonFilter.frequency.setTargetAtTime(500 + closeness * 160, now, 0.3);
+      }
+      n.lagoonBus.gain.setTargetAtTime(target, now, 0.12);
+      this.lagoonHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with

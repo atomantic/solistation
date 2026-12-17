@@ -298,7 +298,9 @@ Aim the center reticle at objects across both realms and press **E**:
   the ridge — a tapered survey mast whose glass head sweeps the plains and
   answers every landmark with a one-shot pulse — or log the wind at the
   **Windvane** on the ridge shoulder — a rotating-vane weather instrument whose
-  arrowhead points into the drift — alongside the road and
+  arrowhead points into the drift — the hidden **Stillwater Lagoon** in the
+  western plains — a mirror-still pool of slow-breathing teal water ringed
+  by basalt stones and teal sedges, always on, never a stored hold — alongside the road and
   sage-dotted plains, with
   fine dust streaming across the open ground on the wind's behalf; enjoy Serath's
   planetary ring,
@@ -430,6 +432,16 @@ onto the bearing for a beat — the snapshot of the wind — with an expanding
 peach ring and a thin silver whistle, and the **Windwatch** milestone is
 recorded in the Codex. At a fresh expedition the vane is plain idle again.
 
+The **Stillwater Lagoon** is the frontier's own weather: a shallow mirror-still
+pool in the open western plains, carved into a level teal-violet basin ringed
+by basalt stones and leaning teal sedges. It is derived and never a stored
+hold — it does not respond to the player at all — so there is nothing to reset
+and nothing to earn: it reads the air the way the wind drift streams across
+the plains. The water holds a slow
+teal-violet breath through the shader and a faint lapping shimmer under the
+Serath wind while you are near it, so the western plains read as a live
+wetland from the road and never intrude over an orbiting flight.
+
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
 Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
@@ -542,7 +554,10 @@ tap or key press and suspends when the tab is hidden or muted.
   active survey post from the road. The **Windvane** is different still: its whistle is always on, not a stored
 hold — a thin high body and a soft octave anchor through a slow breathing
 filter, distance-attenuated from the mast and faded by altitude, so the ridge
-reads the wind. The **Piezo Cavity** is different: its
+reads the wind. The **Stillwater Lagoon** is different still: a faint lapping
+shimmer — a quiet low body, a soft fifth anchor and a high lap — through a slow
+breathing filter, distance-attenuated from the pool and faded by altitude, so
+the western plains read as a live wetland from the road. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -584,7 +599,9 @@ reads the wind. The **Piezo Cavity** is different: its
   catch for the Windvane's wind reading (never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
-  never heard while aboard), and a falling glass-shimmer whoosh for the shooting
+  never heard while aboard), a faint lapping shimmer for the Stillwater Lagoon
+  that breathes under the wind while the player is near the western plains
+  (never a stored hold, never heard while aboard), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the

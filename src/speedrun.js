@@ -459,6 +459,63 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Lantern Dwarf glimmer never throws', false, String(err?.message || err));
     }
 
+    // The Stillwater Lagoon hangs in the open western plains, not in the sky rig:
+    // a shallow pool with a glossy skin that shimmers over time. A regression
+    // here would only be caught by a walk out to the frontier — assert the wiring
+    // and the shader clock instead.
+    const lagoon = outside?.lagoon;
+    if (!lagoon) {
+      record('World: Stillwater Lagoon holds still water', false, 'lagoon missing');
+    } else {
+      const t0 = lagoon.uniforms?.uTime?.value ?? 0;
+      simStep(0.05);
+      const t1 = lagoon.uniforms?.uTime?.value ?? 0;
+      record(
+        'World: Stillwater Lagoon holds still water',
+        Boolean(lagoon.water?.visible)
+          && lagoon.water.parent === outside.group
+          && lagoon.radius > 6 && lagoon.radius < 13
+          && t1 > t0,
+        `group@(${lagoon.x.toFixed(0)}, ${lagoon.y.toFixed(1)}, ${lagoon.z.toFixed(0)}) r=${lagoon.radius.toFixed(1)} lap=${(t1 - t0).toFixed(2)}s`,
+      );
+    }
+
+    // Audio: the lagoon's lapping shimmer engages through the real sound.update
+    // path while the player is near the pool and fades when the pool is gone —
+    // the same contract as the vane's whistle, but a softer, water-side voice.
+    const lg = outside?.lagoon;
+    if (!lg) {
+      record('Audio: Stillwater Lagoon lapping shimmer engages', false, 'lagoon missing');
+      record('Audio: Stillwater Lagoon lapping shimmer never throws', false, 'lagoon missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        lagoon: { x: lg.x, y: lg.y + 1.4, z: lg.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.lagoonHum;
+      record(
+        'Audio: Stillwater Lagoon lapping shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.12),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        lagoon: { x: lg.x, y: lg.y + 1.4, z: lg.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Stillwater Lagoon lapping shimmer fades when unreadable',
+        !sound?.lagoonHum,
+        sound?.lagoonHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Stillwater Lagoon lapping shimmer never throws', false, String(err?.message || err));
+    }
+
     // Reset codex, missions, finale, toys and life-support state through the
     // real New-Expedition path (the same one the menu and "Reset All" call).
     if (typeof resetExpedition === 'function') resetExpedition();
