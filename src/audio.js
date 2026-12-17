@@ -396,6 +396,7 @@ export class Sound {
     this.cavityHum = null; // { gain, dist, active, res } from the last update()
     this.lensHum = null; // { gain, dist, active } from the last update()
     this.lanternHum = null; // { gain, fade, active } from the last update()
+    this.frostHum = null; // { gain, fade, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
@@ -1195,6 +1196,57 @@ export class Sound {
     cometLfo.connect(cometLfoGain).connect(cometFilter.frequency);
     cometLfo.start();
 
+    // --- Frostmere shimmer: a faint cold breath of the frost world in the low
+    // eastern sky — a pale body with a soft octave anchor and a triangle sub
+    // through a slow breathing lowpass, glimmering faintly as the dusk deepens.
+    // Derived from the sun, like the Lantern Dwarf's glimmer, but colder: a
+    // world of ice, not embers. Deliberately pan-free — a sky landmark, no
+    // distance, no proximity gate.
+    const frostBus = ctx.createGain();
+    frostBus.gain.value = 0;
+    frostBus.connect(master);
+    if (this._reverbSend) frostBus.connect(this._reverbSend);
+
+    const frostFilter = ctx.createBiquadFilter();
+    frostFilter.type = 'lowpass';
+    frostFilter.frequency.value = 2400;
+    frostFilter.Q.value = 0.85;
+    frostFilter.connect(frostBus);
+
+    const frostBody = ctx.createOscillator();
+    frostBody.type = 'sine';
+    frostBody.frequency.value = 1046.5;
+    const frostBodyGain = ctx.createGain();
+    frostBodyGain.gain.value = 0.16;
+    frostBody.connect(frostBodyGain).connect(frostFilter);
+    frostBody.start();
+
+    const frostMid = ctx.createOscillator();
+    frostMid.type = 'sine';
+    frostMid.frequency.value = 1568.0;
+    frostMid.detune.value = 5;
+    const frostMidGain = ctx.createGain();
+    frostMidGain.gain.value = 0.10;
+    frostMid.connect(frostMidGain).connect(frostFilter);
+    frostMid.start();
+
+    const frostSub = ctx.createOscillator();
+    frostSub.type = 'triangle';
+    frostSub.frequency.value = 329.63;
+    const frostSubGain = ctx.createGain();
+    frostSubGain.gain.value = 0.10;
+    frostSub.connect(frostSubGain).connect(frostFilter);
+    frostSub.start();
+
+    // Slow LFO on the filter so the shimmer breathes rather than holds a steady line.
+    const frostLfo = ctx.createOscillator();
+    frostLfo.type = 'sine';
+    frostLfo.frequency.value = 0.085;
+    const frostLfoGain = ctx.createGain();
+    frostLfoGain.gain.value = 320;
+    frostLfo.connect(frostLfoGain).connect(frostFilter.frequency);
+    frostLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -1453,6 +1505,7 @@ export class Sound {
       choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
       lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
+      frostBus, frostFilter, frostBody, frostMid, frostSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -1532,7 +1585,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1779,6 +1832,24 @@ export class Sound {
       }
       n.lanternBus.gain.setTargetAtTime(target, now, 0.22);
       this.lanternHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Frostmere shimmer: a faint cold breath of the frost world in the low
+    // eastern sky, rising with the dusk and fading as the sun climbs back — a
+    // derived state from the sun, like the Lantern Dwarf's glimmer, but colder:
+    // a world of ice, not embers. Not distance-attenuated: a sky landmark,
+    // no proximity gate, ahead of the whole frontier.
+    if (n.frostBus) {
+      const frostActive = frost?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(frost?.fade) ? frost.fade : 0, 0, 1);
+      const target = frostActive ? fade * 0.030 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.frostFilter.frequency.setTargetAtTime(2400 + fade * 380, now, 0.4);
+        n.frostBody.frequency.setTargetAtTime(1046.5 + fade * 12, now, 0.4);
+        n.frostMid.frequency.setTargetAtTime(1568.0 + fade * 18, now, 0.4);
+      }
+      n.frostBus.gain.setTargetAtTime(target, now, 0.22);
+      this.frostHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high

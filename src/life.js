@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Frostmere, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -356,6 +356,68 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(lanternGroup);
   const lanternBaseY = lanternGroup.position.y;
 
+  // The Frostmere: a pale frost world hanging low in the eastern sky — a
+  // cool ice world that is neither the Indigo Giant (a wide banded gas giant
+  // high in the same sky) nor the Lantern Dwarf (an amber ember world in the
+  // west). A thin bright frost sash streaks across the ice at one latitude,
+  // wobbling slowly so the veins read as drifting ice rather than a painted
+  // stripe. A long-lived sky landmark like the Giant, reading identically
+  // from the surface, the belt and orbit: slow drift, very slow self-rotation
+  // and a slow shimmer, never doubling as surfaceVista (which fades in orbit).
+  // Layer 1 like the Giant so it rides the same additive pass. Its dusk-deepening
+  // voice is the sound (a cold shimmer that rises as the sun sinks), never a
+  // stored hold.
+  const frostUniforms = { uTime: { value: 0 } };
+  const frostMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: frostUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cIce = vec3(0.62, 0.78, 0.92);
+      const vec3 cPale = vec3(0.88, 0.94, 0.99);
+      const vec3 cViolet = vec3(0.42, 0.36, 0.62);
+      const vec3 cNight = vec3(0.06, 0.05, 0.13);
+      // Broad pale bands with a slow wobble — the ice reads as drifting, not painted.
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.10 + y * 6.0));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cViolet;
+        col = mix(col, cIce, band(y, 0.34, 0.24, 0.08));
+        col = mix(col, cPale, band(y, -0.36, 0.20, 0.06));
+        // The frost sash: a thin bright vein at one latitude, wobbling so it
+        // reads as a frost line drifting across the ice, not a painted stripe.
+        float sash = 1.0 - smoothstep(0.0, 0.045, abs(y - 0.05 + 0.06 * sin(uTime * 0.07 + y * 4.0)));
+        col = mix(col, cPale, sash * (0.55 + 0.35 * sin(uTime * 0.23)));
+        col = mix(cNight, col * 1.05, lit);
+        gl_FragColor = vec4(col, mix(0.30, 0.82, lit));
+      }`,
+  });
+  const frostMesh = new THREE.Mesh(new THREE.SphereGeometry(24, 30, 22), frostMat);
+  frostMesh.layers.set(1);
+  frostMesh.frustumCulled = false;
+  frostMesh.renderOrder = -2;
+  const frostGroup = new THREE.Group();
+  frostGroup.add(frostMesh);
+  frostGroup.position.set(430, 118, -660);
+  skyRig.add(frostGroup);
+  const frostBaseY = frostGroup.position.y;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -556,6 +618,9 @@ export function buildCosmicSky(skyRig, r) {
     giant: { group: giantGroup, mesh: giantMesh, ring: giantRing, radius: 118 },
     // The Lantern Dwarf is a long-lived sky landmark: slow drift, slow shimmer.
     lantern: { group: lanternGroup, mesh: lanternMesh, radius: 30 },
+    // The Frostmere is a long-lived sky landmark: slow drift, very slow
+    // self-rotation and a thin frost sash wobbling through the ice.
+    frostmere: { group: frostGroup, mesh: frostMesh, radius: 24 },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -578,6 +643,9 @@ export function buildCosmicSky(skyRig, r) {
       lanternUniforms.uTime.value = t;
       lanternGroup.position.y = lanternBaseY + Math.sin(t * 0.07) * 4.2;
       lanternMesh.rotation.y = t * 0.018;
+      frostUniforms.uTime.value = t;
+      frostGroup.position.y = frostBaseY + Math.sin(t * 0.085) * 3.6;
+      frostMesh.rotation.y = t * 0.011;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);

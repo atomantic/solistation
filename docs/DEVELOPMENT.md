@@ -87,7 +87,7 @@ src/textures.js   procedural canvas textures: speckle, decals, emblem, motes
 src/screens.js    throttled live canvas displays, nameplates & deck directories
 src/codex.js      Field Survey Codex, original lore, milestones & persistence
 src/interact.js   analytical gaze targeting, 3D radar pulse & scan beams
-src/life.js       autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode holo, mining rig, cosmic sky (ring, moon, Indigo Giant, Lantern Dwarf, Ember Comet, clouds, meteors), gates, Serath wind drift
+src/life.js       autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode holo, mining rig, cosmic sky (ring, moon, Indigo Giant, Lantern Dwarf, Frostmere, Ember Comet, clouds, meteors), gates, Serath wind drift
 src/greebles.js   wall dressing generator: plates, screens, pipes, vents, pads
 src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubbers
 src/room.js       observation bay, mood lighting, hallway door, airlock & ramp
@@ -102,7 +102,7 @@ src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight d
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
-src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, the Stillwater Lagoon lapping shimmer, synth pad
+src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, the Frostmere shimmer, the Stillwater Lagoon lapping shimmer, synth pad
 src/menu.js       title screen and pause menu
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation
