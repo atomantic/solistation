@@ -623,6 +623,59 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
+    // The Dusk Gate is a standing-stone waymark on the far western plains,
+    // past the Driftstones — a derived, never-armed landmark. A regression
+    // would be caught by a human walking out to the far west — assert the
+    // wiring instead.
+    const gate = outside?.gate;
+    if (!gate) {
+      record('World: Dusk Gate hangs on the far western plains', false, 'dusk gate missing');
+    } else {
+      record(
+        'World: Dusk Gate hangs on the far western plains',
+        Boolean(gate.group?.visible && gate.group.parent === outside.group)
+          && Boolean(gate.ring && gate.ring.parent === outside.group && !gate.ring.visible)
+          && gate.radius >= 2.5,
+        `group@(${gate.x.toFixed(0)}, ${gate.y.toFixed(1)}, ${gate.z.toFixed(0)}) r=${gate.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Dusk Gate's warm triad engages through the real
+    // sound.update path while the player is near the way and fades when the
+    // way is gone — a soft low shimmer, distinct from the driftstones' chime.
+    const gateAudio = outside?.gate;
+    if (!gateAudio) {
+      record('Audio: Dusk Gate warm triad engages', false, 'dusk gate missing');
+      record('Audio: Dusk Gate warm triad never throws', false, 'dusk gate missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        gate: { x: gateAudio.x, y: gateAudio.y + 2.4, z: gateAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.gateHum;
+      record(
+        'Audio: Dusk Gate warm triad engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.11),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'triad did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        gate: { x: gateAudio.x, y: gateAudio.y + 2.4, z: gateAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Dusk Gate warm triad fades when unreadable',
+        !sound?.gateHum,
+        sound?.gateHum ? 'triad stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Dusk Gate warm triad never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Hollow Spire's cold drone engages through the real
     // sound.update path while it holds its signal — a derived contract, never
     // a stored hold tone. Broken coordinates must fail the check, not throw.
@@ -1913,6 +1966,65 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // The Dusk Gate — a standing-stone gate on the far western plains,
+    // distinct from the Hollow Spire (a broken tower) and the Driftstones (a
+    // ring of stones): a lone lintel over an open way. A derived landmark — the
+    // gate shimmers with proximity, never a stored hold — and a fresh
+    // expedition drops only the one-shot ring and the glow.
+    if (outside?.gate) {
+      record('World: Dusk Gate is dark before ringing', !outside.gate.ring?.visible, '');
+      const standX = outside.gate.x + 4.8;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.gate.z) : outside.gate.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.gate.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('duskgate', {
+        label: 'Interact: Dusk Gate',
+        expectCue: 'duskgate',
+        verify: () => codex.milestones.has('duskgate') || 'Dusk Gate milestone not recorded',
+      });
+      record('World: Dusk Gate rings on opening', outside.gate.ring?.visible === true, '');
+
+      // Audio: the warm triad engages through the real sound.update path and
+      // fades when the way is quiet — the same contract as the driftstones, but
+      // a low warm voice.
+      try {
+        await ensureAudioRunning();
+        const g = outside.gate;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          gate: { x: g.x, y: g.y + 2.4, z: g.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.gateHum;
+        record(
+          'Audio: Dusk Gate triad engages while the way reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.11),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'triad did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          gate: { x: g.x, y: g.y + 2.4, z: g.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Dusk Gate triad fades when the way is quiet',
+          !sound?.gateHum,
+          sound?.gateHum ? 'triad stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Dusk Gate triad never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the gate near — sim one
+      // real frame so the hum plumbing (proximity -> sound.update) runs with the
+      // player standing next to the way. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.gate.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.gate.x + 30, outside.gate.z) : outside.gate.y, outside.gate.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // ════════════════════════════════════════════════════════════════════════=
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2766,6 +2878,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Driftstones are a derived world state — a fresh expedition must
         // leave the circle dark and quiet.
         driftstones: outside?.drift ? (!outside.drift.ring?.visible) : true,
+        // The Dusk Gate is a derived world state — a fresh expedition must
+        // leave the way dark and quiet.
+        duskgate: outside?.gate ? (!outside.gate.ring?.visible) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

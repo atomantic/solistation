@@ -302,7 +302,9 @@ Aim the center reticle at objects across both realms and press **E**:
   western plains — a mirror-still pool of slow-breathing teal water ringed
   by basalt stones and teal sedges, always on, never a stored hold — the wind-worn
   **Driftstones** — a ring of nine basalt stones that shimmer as you near and ring
-  their circle on a beat — awaken the
+  their circle on a beat — open the **Dusk Gate** — a standing-stone waymark on
+  the far western plains whose lintel spans two tapered pillars, shimmering as
+  you near and ringing once when you cross — awaken the
   **Hollow Spire** — a broken derelict survey tower on the far western rim, dark and
   silent until you ring it, then holding its old signal until a fresh expedition
   disarms it — alongside the road and
@@ -477,6 +479,18 @@ never stored, never reset by the player. Aim at the hearth stone and press
 shimmer — the circle answers with a one-shot lavender ring and the **Driftstones**
 milestone is recorded in the Codex.
 
+The **Dusk Gate** is the far west's own passage — a standing-stone gate on the
+far western plains past the **Driftstones**, a lone lintel spanning two tapered
+masonry pillars on a thin basalt dais with a warm collar ring at the rim and a
+keystone proud at the centre. It is the only landmark you can pass through: a
+lintel above your head and an open way between the pillars, a waymark the
+surveyors used to pass on the far approach. The gate shimmers faintly as you
+near — a low warm triad through the dusk, so the far west reads as a passage
+of air — and it is never armed, never stored, never reset by the player. Aim at
+the lintel and press **E** to open it: a low warm notch, a two-note ladder and a
+faint breath shimmer — the way answers with a one-shot amber ring and the
+**Dusk Gate** milestone is recorded in the Codex.
+
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
 Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
@@ -599,7 +613,11 @@ rim and faded by altitude, so the far west reads as a lit ruin from the lagoon. 
 third voice to the western plains: a soft chime shimmer — a low body, a mid
 anchor and a high bright edge through a slow breathing filter, distance-attenuated
 from the circle and faded by altitude, so the plains read as an instrument of air
-while you near it. The **Piezo Cavity** is different: its
+while you near it. The **Dusk Gate** adds a fourth voice to the far west: a
+low warm triad — a warm low body, a mid anchor and a triangle edge through a
+slow breathing filter, distance-attenuated from the way and faded by altitude,
+so the far west reads as a passage of air while you walk the approach. The
+**Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -642,7 +660,8 @@ while you near it. The **Piezo Cavity** is different: its
   ratchet, a slow low sweep and a cold glass ping for the Hollow Spire's awakening (followed by a persistent
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
-  lavender ring, never a stored hold), a faint high
+  lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere
