@@ -713,6 +713,9 @@ function resetExpedition() {
   // The Dry Well is derived, not persistent — a fresh expedition only drops
   // its one-shot ring and the dais rim veil.
   outside?.well?.reset?.();
+  // The Pale Crag is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the quartz seam glow and the rim veil.
+  outside?.crag?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1199,6 +1202,28 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Dry Well answers — the camp\'s water source, gone dry.'
         : 'The Dry Well answers the same way.');
+    },
+  });
+
+  // 5k. The Pale Crag — a leaning pale slab of rock on the eastern shoulder of
+  // the road, reading the dust wind. A derived landmark, like the Wayside
+  // Shelter and the Dry Well: the quartz seam breathes with proximity, never a
+  // stored hold — the survey log records the read, never an armed state.
+  // Distinct from the Choir Spire (a crystal fan) and the Dry Well (a cold
+  // shaft): a single pale cliff face with a glassy rose seam, the frontier's
+  // own geology.
+  interactables.add({
+    id: 'crag',
+    pos: new THREE.Vector3(outside.crag.x, outside.crag.y + 2.9, outside.crag.z),
+    radius: 2.6, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'READ THE PALE CRAG', action: 'READ',
+    onInteract: () => {
+      sound.play('crag', { gain: 0.85 });
+      outside.crag.pulse();
+      const isNew = codex.unlockMilestone('crag');
+      ui.flash(isNew
+        ? 'The Pale Crag answers — the thin quartz vein catches the light.'
+        : 'The Pale Crag answers the same way.');
     },
   });
 
@@ -2378,6 +2403,14 @@ function stepSimulation(dt, fadeDt, t) {
     wellShimmer = clamp(1 - d / 48, 0, 1);
   }
   outside.well?.update?.(dt, wellShimmer);
+  // The Pale Crag shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset.
+  let cragShimmer = 0;
+  if (outside?.crag && controls?.pos) {
+    const d = Math.hypot(outside.crag.x - controls.pos.x, outside.crag.z - controls.pos.z);
+    cragShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.crag?.update?.(dt, cragShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2615,6 +2648,17 @@ function loop(now) {
         wellHum = { x: outside.well.x, y: outside.well.y + 2.6, z: outside.well.z, active: true, dist: d };
       }
     }
+    // The Pale Crag hums while the player is near the eastern shoulder of the
+    // road — a soft glassy rose shimmer that fades as you walk off, so the
+    // eastern plains read as a geology for the whole approach. No hum over an
+    // orbiting flight.
+    let cragHum = null;
+    if (!aboard && outside?.crag) {
+      const d = Math.hypot(outside.crag.x - controls.pos.x, outside.crag.z - controls.pos.z);
+      if (d <= 52) {
+        cragHum = { x: outside.crag.x, y: outside.crag.y + 2.4, z: outside.crag.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2641,6 +2685,7 @@ function loop(now) {
       gate: gateHum,
       shelter: shelterHum,
       well: wellHum,
+      crag: cragHum,
     });
 
     renderer.info.reset();
