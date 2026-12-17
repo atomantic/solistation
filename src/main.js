@@ -2535,6 +2535,16 @@ function loop(now) {
       const fade = clamp((0.40 - settings.sun) / 0.28, 0, 1);
       frostHum = { active: true, fade };
     }
+    // The Saltmere — a wide pale salt world hanging low in the sky over the
+    // outpost side of the frontier, reading brighter as the dusk deepens, so the
+    // low sky answers the low sun. A derived state from the sun, like the
+    // Frostmere — no stored hold, and no proximity gate: a sky landmark. Not
+    // heard while aboard.
+    let saltHum = null;
+    if (!aboard && life?.cosmicSky?.saltmere && settings.sun < 0.36) {
+      const fade = clamp((0.36 - settings.sun) / 0.26, 0, 1);
+      saltHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2625,6 +2635,7 @@ function loop(now) {
       lagoon: lagoonHum,
       comet: cometHum,
       frost: frostHum,
+      salt: saltHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,

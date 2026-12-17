@@ -506,6 +506,53 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Frostmere cold shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Saltmere hangs in the same camera-following sky rig — a wide, pale
+    // salt world in the low sky, distinct in size and hue from the twin moon,
+    // the Indigo Giant, the Lantern Dwarf and the Frostmere. A regression here
+    // would only be caught by a human staring at the sky — assert the wiring.
+    const salt = life?.cosmicSky?.saltmere;
+    record(
+      'World: Saltmere hangs in the sky rig',
+      Boolean(salt)
+        && salt.group.visible
+        && salt.group.parent === outside.skyRig
+        && Boolean(salt.mesh && salt.mesh.visible && salt.mesh.parent === salt.group)
+        && salt.radius < 40,
+      salt ? `group@(${salt.group.position.x.toFixed(0)}, ${salt.group.position.y.toFixed(1)}, ${salt.group.position.z.toFixed(0)}) r=${salt.radius.toFixed(0)}` : 'missing',
+    );
+
+    // Audio: the Saltmere's wide shimmer engages through the real sound.update
+    // path at dusk and fades as the sun climbs back — a derived state from the
+    // sun, like the Frostmere's shimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        salt: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.saltHum;
+      record(
+        'Audio: Saltmere wide shimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.032),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        salt: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Saltmere wide shimmer fades as the sun climbs',
+        !sound?.saltHum,
+        sound?.saltHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Saltmere wide shimmer never throws', false, String(err?.message || err));
+    }
+
     // The Ember Comet is a slow-burning ember world crossing the high sky —
     // not the 1.1-second shooting star, not a milestone, not catchable. A
     // regression here would only be caught by a human staring at the sky, so

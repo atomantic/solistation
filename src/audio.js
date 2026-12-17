@@ -397,6 +397,7 @@ export class Sound {
     this.lensHum = null; // { gain, dist, active } from the last update()
     this.lanternHum = null; // { gain, fade, active } from the last update()
     this.frostHum = null; // { gain, fade, active } from the last update()
+    this.saltHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
@@ -1310,6 +1311,56 @@ export class Sound {
     frostLfo.connect(frostLfoGain).connect(frostFilter.frequency);
     frostLfo.start();
 
+    // --- Saltmere shimmer: a low, wide pale breath of the wide salt world in the
+    // low sky — a root body with a soft fifth anchor and a triangle sub through a
+    // slow breathing lowpass. Derived from the sun, like the Frostmere's shimmer,
+    // but lower and wider: a vast still pan, not a cold ice face. No panner — a
+    // sky landmark, ahead of the frontier.
+    const saltBus = ctx.createGain();
+    saltBus.gain.value = 0;
+    saltBus.connect(master);
+    if (this._reverbSend) saltBus.connect(this._reverbSend);
+
+    const saltFilter = ctx.createBiquadFilter();
+    saltFilter.type = 'lowpass';
+    saltFilter.frequency.value = 560;
+    saltFilter.Q.value = 0.85;
+    saltFilter.connect(saltBus);
+
+    const saltBody = ctx.createOscillator();
+    saltBody.type = 'sine';
+    saltBody.frequency.value = 174.61;
+    const saltBodyGain = ctx.createGain();
+    saltBodyGain.gain.value = 0.20;
+    saltBody.connect(saltBodyGain).connect(saltFilter);
+    saltBody.start();
+
+    const saltMid = ctx.createOscillator();
+    saltMid.type = 'sine';
+    saltMid.frequency.value = 261.63;
+    saltMid.detune.value = 4;
+    const saltMidGain = ctx.createGain();
+    saltMidGain.gain.value = 0.13;
+    saltMid.connect(saltMidGain).connect(saltFilter);
+    saltMid.start();
+
+    const saltSub = ctx.createOscillator();
+    saltSub.type = 'triangle';
+    saltSub.frequency.value = 87.31;
+    const saltSubGain = ctx.createGain();
+    saltSubGain.gain.value = 0.12;
+    saltSub.connect(saltSubGain).connect(saltFilter);
+    saltSub.start();
+
+    // Slow LFO on the filter so the pan breathes rather than holding a steady line.
+    const saltLfo = ctx.createOscillator();
+    saltLfo.type = 'sine';
+    saltLfo.frequency.value = 0.065;
+    const saltLfoGain = ctx.createGain();
+    saltLfoGain.gain.value = 95;
+    saltLfo.connect(saltLfoGain).connect(saltFilter.frequency);
+    saltLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -1785,6 +1836,7 @@ export class Sound {
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
       lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
       frostBus, frostFilter, frostBody, frostMid, frostSub,
+      saltBus, saltFilter, saltBody, saltMid, saltSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -1868,7 +1920,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null, gate = null, shelter = null, well = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, hollow = null, drift = null, gate = null, shelter = null, well = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2151,6 +2203,24 @@ export class Sound {
       }
       n.frostBus.gain.setTargetAtTime(target, now, 0.22);
       this.frostHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Saltmere shimmer: a low, wide pale breath of the wide salt world in the
+    // low sky, rising with the dusk and fading as the sun climbs back — a derived
+    // state from the sun, like the Frostmere's shimmer, but lower and wider: a
+    // vast still pan, not a cold ice face. Not distance-attenuated: a sky landmark,
+    // no proximity gate, ahead of the frontier.
+    if (n.saltBus) {
+      const saltActive = salt?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(salt?.fade) ? salt.fade : 0, 0, 1);
+      const target = saltActive ? fade * 0.026 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.saltFilter.frequency.setTargetAtTime(560 + fade * 130, now, 0.4);
+        n.saltBody.frequency.setTargetAtTime(174.61 + fade * 5, now, 0.4);
+        n.saltMid.frequency.setTargetAtTime(261.63 + fade * 7, now, 0.4);
+      }
+      n.saltBus.gain.setTargetAtTime(target, now, 0.22);
+      this.saltHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high

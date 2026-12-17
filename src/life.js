@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Frostmere, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -418,6 +418,68 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(frostGroup);
   const frostBaseY = frostGroup.position.y;
 
+  // The Saltmere: a wide, pale salt world hanging low in the sky over the
+  // outpost side of the frontier — a vast flat pan, not a crested
+  // ice face or a warm ember dwarf. A slow-drifting body with a very slow self-rotation and a
+  // thin dark vein wobbling at one latitude, distinct in size and hue from the
+  // Indigo Giant (tall and banded), the Lantern Dwarf (a small amber sphere)
+  // and the Frostmere (a small ice sphere): wide and low, like a salt flat
+  // lit from the horizon. A long-lived sky landmark like the rest, riding the
+  // same camera-following sky rig, never doubling as surfaceVista (which
+  // fades in orbit).
+  const saltUniforms = { uTime: { value: 0 } };
+  const saltMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: saltUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cSalt = vec3(0.93, 0.88, 0.79);
+      const vec3 cDusk = vec3(0.64, 0.47, 0.57);
+      const vec3 cViolet = vec3(0.33, 0.27, 0.44);
+      const vec3 cNight = vec3(0.07, 0.05, 0.13);
+      const vec3 cVein = vec3(0.13, 0.11, 0.19);
+      // Wide pale bands with a slow wobble — a salt pan, not a painted stripe.
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.09 + y * 5.5));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cViolet;
+        col = mix(col, cSalt, band(y, 0.38, 0.26, 0.07));
+        col = mix(col, cDusk, band(y, -0.34, 0.22, 0.06));
+        // The salt-pan vein: a thin dark fissure at one latitude, wobbling
+        // slowly so the vein reads as a drifting pan edge, not a painted line.
+        float vein = 1.0 - smoothstep(0.0, 0.055, abs(y - 0.03 + 0.045 * sin(uTime * 0.06 + y * 3.5)));
+        col = mix(col, cVein, vein * (0.55 + 0.30 * sin(uTime * 0.19)));
+        col = mix(cNight, col * 1.05, lit);
+        gl_FragColor = vec4(col, mix(0.30, 0.82, lit));
+      }`,
+  });
+  const saltMesh = new THREE.Mesh(new THREE.SphereGeometry(30, 30, 22), saltMat);
+  saltMesh.scale.set(1.5, 0.85, 1.0);
+  saltMesh.layers.set(1);
+  saltMesh.frustumCulled = false;
+  saltMesh.renderOrder = -2;
+  const saltGroup = new THREE.Group();
+  saltGroup.add(saltMesh);
+  saltGroup.position.set(-260, 72, -670);
+  skyRig.add(saltGroup);
+  const saltBaseY = saltGroup.position.y;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -621,6 +683,9 @@ export function buildCosmicSky(skyRig, r) {
     // The Frostmere is a long-lived sky landmark: slow drift, very slow
     // self-rotation and a thin frost sash wobbling through the ice.
     frostmere: { group: frostGroup, mesh: frostMesh, radius: 24 },
+    // The Saltmere is a long-lived sky landmark: slow drift, very slow
+    // self-rotation and a wide rim with a thin vein wobbling through the pale.
+    saltmere: { group: saltGroup, mesh: saltMesh, radius: 30 },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -646,6 +711,9 @@ export function buildCosmicSky(skyRig, r) {
       frostUniforms.uTime.value = t;
       frostGroup.position.y = frostBaseY + Math.sin(t * 0.085) * 3.6;
       frostMesh.rotation.y = t * 0.011;
+      saltUniforms.uTime.value = t;
+      saltGroup.position.y = saltBaseY + Math.sin(t * 0.075) * 3.2;
+      saltMesh.rotation.y = t * 0.010;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);

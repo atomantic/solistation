@@ -321,6 +321,10 @@ Aim the center reticle at objects across both realms and press **E**:
   slow self-rotation, no ring and no stored hold), the **Frostmere** (a small
   pale frost world in the low eastern sky — a thin bright frost sash drifting
   through violet ice, very slow self-rotation, no ring and no stored hold),
+  the **Saltmere** (a wide, flat salt world hanging low in the sky over the
+  outpost side of the frontier — wide pale bands with a thin dark vein
+  drifting through the pan, slow drift and very slow self-rotation, no ring
+  and no stored hold),
   the **Ember Comet** (a slow-burning
   ember world crossing the high sky on an irregular sweep — an ember-lit head with a
   shedding tail, nothing like the 1.1-second shooting star, brighter as the dusk
@@ -695,7 +699,9 @@ the camp's own forgotten well reads as a cold place for the whole approach. The 
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere
   that rises with the low eastern sky (never a stored hold, never heard
-  while aboard), a faint ember breath for the Ember Comet that
+  while aboard), a low wide pale shimmer for the Saltmere
+  that rises with the low sky over the outpost side of the frontier (never a stored hold,
+  never heard while aboard), a faint ember breath for the Ember Comet that
   drifts over the high sky as the comet crosses (never a stored hold, never
   heard while aboard), a faint lapping shimmer for the Stillwater Lagoon
   that breathes under the wind while the player is near the western plains
