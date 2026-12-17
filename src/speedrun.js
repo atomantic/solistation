@@ -676,6 +676,59 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Dusk Gate warm triad never throws', false, String(err?.message || err));
     }
 
+    // The Wayside Shelter is a lean-to roadside rest on the eastern shoulder
+    // of the road — a derived, never-armed landmark. A regression would be
+    // caught by a human walking out to the road — assert the wiring instead.
+    const shelter = outside?.shelter;
+    if (!shelter) {
+      record('World: Wayside Shelter hangs on the roadside', false, 'wayside shelter missing');
+    } else {
+      record(
+        'World: Wayside Shelter hangs on the roadside',
+        Boolean(shelter.group?.visible && shelter.group.parent === outside.group)
+          && Boolean(shelter.ring && shelter.ring.parent === outside.group && !shelter.ring.visible)
+          && shelter.radius >= 2.5,
+        `group@(${shelter.x.toFixed(0)}, ${shelter.y.toFixed(1)}, ${shelter.z.toFixed(0)}) r=${shelter.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Wayside Shelter's lantern glow engages through the real
+    // sound.update path while the player is near the rest and fades when the
+    // rest is gone — a small warm lamp voice, distinct from the dusk gate's
+    // triad and the hollow's drone.
+    const shelterAudio = outside?.shelter;
+    if (!shelterAudio) {
+      record('Audio: Wayside Shelter glow engages', false, 'wayside shelter missing');
+      record('Audio: Wayside Shelter glow never throws', false, 'wayside shelter missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        shelter: { x: shelterAudio.x, y: shelterAudio.y + 2.3, z: shelterAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.shelterHum;
+      record(
+        'Audio: Wayside Shelter glow engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.09),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'glow did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        shelter: { x: shelterAudio.x, y: shelterAudio.y + 2.3, z: shelterAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Wayside Shelter glow fades when unreadable',
+        !sound?.shelterHum,
+        sound?.shelterHum ? 'glow stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Wayside Shelter glow never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Hollow Spire's cold drone engages through the real
     // sound.update path while it holds its signal — a derived contract, never
     // a stored hold tone. Broken coordinates must fail the check, not throw.
@@ -2025,6 +2078,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // The Wayside Shelter — a lean-to roadside rest on the eastern shoulder of
+    // the road between the Signal Ridge beacon and the Choir Spire, distinct
+    // from the beacon (a live spire) and the Meridian Lens (an instrument): a
+    // small lived-in rest on the road. A derived landmark — the lantern breathes
+    // with proximity, never a stored hold — and a fresh expedition drops only
+    // the one-shot ring and the glow.
+    if (outside?.shelter) {
+      record('World: Wayside Shelter is dark before resting', !outside.shelter.ring?.visible, '');
+      const standX = outside.shelter.x + 4.8;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.shelter.z) : outside.shelter.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.shelter.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('shelter', {
+        label: 'Interact: Wayside Shelter',
+        expectCue: 'shelter',
+        verify: () => codex.milestones.has('shelter') || 'Wayside Shelter milestone not recorded',
+      });
+      record('World: Wayside Shelter rings the rest', outside.shelter.ring?.visible === true, '');
+
+      // Audio: the lantern glow engages through the real sound.update path and
+      // fades when the rest is quiet — the same contract as the Dusk Gate, but
+      // a small warm lamp voice.
+      try {
+        await ensureAudioRunning();
+        const sh = outside.shelter;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          shelter: { x: sh.x, y: sh.y + 2.3, z: sh.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.shelterHum;
+        record(
+          'Audio: Wayside Shelter glow engages while the rest reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.09),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'glow did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          shelter: { x: sh.x, y: sh.y + 2.3, z: sh.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Wayside Shelter glow fades when the rest is quiet',
+          !sound?.shelterHum,
+          sound?.shelterHum ? 'glow stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Wayside Shelter glow never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the rest near — sim one
+      // real frame so the hum plumbing (proximity -> sound.update) runs with the
+      // player standing next to the rest. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the road so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.shelter.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.shelter.x + 30, outside.shelter.z) : outside.shelter.y, outside.shelter.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // ════════════════════════════════════════════════════════════════════════=
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2881,6 +2994,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Dusk Gate is a derived world state — a fresh expedition must
         // leave the way dark and quiet.
         duskgate: outside?.gate ? (!outside.gate.ring?.visible) : true,
+        // The Wayside Shelter is a derived world state — a fresh expedition must
+        // leave the rest dark and quiet.
+        shelter: outside?.shelter ? (!outside.shelter.ring?.visible) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

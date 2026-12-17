@@ -139,6 +139,7 @@ export const MILESTONES = {
   hollow: { title: 'Hollow Spire', desc: 'Awakened the broken Hollow Spire on the western mesa rim — its old signal wakes.' },
   driftstones: { title: 'The Driftstones', desc: 'Rang the nine basalt stones on the western plains — the circle reads the dust drift.' },
   duskgate: { title: 'The Dusk Gate', desc: 'Opened the standing-stone gate on the far western plains — the way through the western frontier.' },
+  shelter: { title: 'The Wayside Shelter', desc: 'Rested at the lean-to roadside rest between the beacon and the camp — the lantern answers the road.' },
 };
 
 export class Codex {

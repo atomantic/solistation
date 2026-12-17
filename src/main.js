@@ -707,6 +707,9 @@ function resetExpedition() {
   // The Dusk Gate is derived, not persistent — a fresh expedition only drops
   // its one-shot ring and the shimmer glow.
   outside?.gate?.reset?.();
+  // The Wayside Shelter is derived, not persistent — a fresh expedition only
+  // drops its one-shot ring and the lantern glow.
+  outside?.shelter?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1150,6 +1153,28 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Dusk Gate opens — the western frontier passes through.'
         : 'The Dusk Gate passes the same dusk.');
+    },
+  });
+
+
+  // 5i. The Wayside Shelter — a lean-to roadside rest on the eastern shoulder of
+  // the road between the Signal Ridge beacon and the Choir Spire, reading the
+  // road. A derived landmark, like the Dusk Gate and the Driftstones: the
+  // lantern breathes with proximity, never a stored hold — the survey log
+  // records the rest, never an armed state. Distinct from the beacon (a live
+  // spire) and the Lens (an instrument): a small lived-in rest on the road.
+  interactables.add({
+    id: 'shelter',
+    pos: new THREE.Vector3(outside.shelter.x, outside.shelter.y + 2.9, outside.shelter.z),
+    radius: 2.6, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'REST AT THE WAYSIDE', action: 'REST',
+    onInteract: () => {
+      sound.play('shelter', { gain: 0.85 });
+      outside.shelter.pulse();
+      const isNew = codex.unlockMilestone('shelter');
+      ui.flash(isNew
+        ? 'The Wayside Shelter answers — the road rests a moment.'
+        : 'The Wayside Shelter rests the same way.');
     },
   });
 
@@ -2313,6 +2338,14 @@ function stepSimulation(dt, fadeDt, t) {
     gateShimmer = clamp(1 - d / 64, 0, 1);
   }
   outside.gate?.update?.(dt, gateShimmer);
+  // The Wayside Shelter shimmers with proximity — the same derived contract as
+  // the Dusk Gate: never stored, never reset.
+  let shelterShimmer = 0;
+  if (outside?.shelter && controls?.pos) {
+    const d = Math.hypot(outside.shelter.x - controls.pos.x, outside.shelter.z - controls.pos.z);
+    shelterShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.shelter?.update?.(dt, shelterShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2520,6 +2553,16 @@ function loop(now) {
         gateHum = { x: outside.gate.x, y: outside.gate.y + 2.4, z: outside.gate.z, active: true, dist: d };
       }
     }
+    // The Wayside Shelter hums while the player is near the rest — a small
+    // warm lamp glow that fades as you walk off, so the road reads as a rest
+    // for the whole approach. No hum over an orbiting flight.
+    let shelterHum = null;
+    if (!aboard && outside?.shelter) {
+      const d = Math.hypot(outside.shelter.x - controls.pos.x, outside.shelter.z - controls.pos.z);
+      if (d <= 52) {
+        shelterHum = { x: outside.shelter.x, y: outside.shelter.y + 2.3, z: outside.shelter.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2543,6 +2586,7 @@ function loop(now) {
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,
+      shelter: shelterHum,
     });
 
     renderer.info.reset();

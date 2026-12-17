@@ -313,6 +313,42 @@ function addGatePulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Wayside Shelter, fired when the
+// surveyor rests at the lean-to. Layer 1 so the ring rides the same additive
+// pass as the other pulses. A warm honey — distinct from the gate's amber,
+// the hollow's frost-cyan and the beacon's pale gold — for a lived-in roadside
+// rest rather than a waymark. No held beam: the shelter is derived, not armed.
+function addShelterPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.05, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.24, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.4;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.0);
+        ringMat.opacity = (1 - u) * 0.38;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
 // plus a held signal pillar — a cold counterpart to the beacon's gold and the
 // lens's mint, for a derelict broken tower rather than an engineered waymark.
@@ -400,6 +436,14 @@ const DRIFT = { x: -140, z: -84, r: 7.4 };
 // at module scope so the placement loops in buildOutside share one source of
 // truth for it.
 const GATE = { x: -186, z: -64, r: 3.4 };
+// The Wayside Shelter: a lean-to roadside rest on the eastern shoulder of the
+// road between the Signal Ridge beacon and the Choir Spire — a canvas roof on
+// timber posts over a stone basin, a stack of surveyor's crates and a warm
+// lantern, a derived, never-armed landmark: the lantern breathes warm as the
+// player nears and the rest logs itself once, never stored, never reset.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const SHELTER = { x: 62.0, z: -141.0, r: 2.6 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -616,6 +660,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearHollow = (x, z, margin) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < margin;
   const clearDrift = (x, z, margin) => Math.hypot(x - DRIFT.x, z - DRIFT.z) < margin;
   const clearGate = (x, z, margin) => Math.hypot(x - GATE.x, z - GATE.z) < margin;
+  const clearShelter = (x, z, margin) => Math.hypot(x - SHELTER.x, z - SHELTER.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -635,6 +680,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHollow(x, z, 26)) return; // keep the hollow spire clear
     if (clearDrift(x, z, 22)) return; // keep the driftstones clear
     if (clearGate(x, z, 24)) return; // keep the dusk gate clear
+    if (clearShelter(x, z, 20)) return; // keep the wayside shelter clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -1393,6 +1439,138 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const pulseGate = () => { gatePulse.pulse(); };
   const resetGate = () => { gatePulse.reset?.(); gateGlow = 0; gateRimMat.opacity = 0.12; gateCollarMat.color.setHex(0xffc478); for (let i = 0; i < gatePillarMats.length; i++) gatePillarMats[i].emissive?.setHex(0x000000); gateLintel.material.emissive?.setHex(0x000000); gateKeystone.material.emissive?.setHex(0x000000); };
 
+  // --- The Wayside Shelter: a lean-to roadside rest on the eastern shoulder of
+  // the road between the Signal Ridge beacon and the Choir Spire — a canvas roof
+  // on timber posts over a stone basin, a stack of surveyor's crates and a warm
+  // lantern, a derived, never-armed landmark: the lantern breathes warm as the
+  // player nears and the rest logs itself once, never stored, never reset.
+  // Distinct from the beacon (a live spire), the Lens (an instrument) and the
+  // Choir Spire (a crystal): a small lived-in rest a surveyor would use on the
+  // long middle stretch of the road.
+  const shelterY = groundHeight(SHELTER.x, SHELTER.z);
+  // Face the open side toward the road — the middle stretch of the beacon-to-camp
+  // road — so the lantern catches the same approach a surveyor would walk up.
+  const shelterAngle = Math.atan2(67.5 - SHELTER.x, -137.5 - SHELTER.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the rest reads as sitting on the
+  // plains rather than floating on top of the terrain.
+  pb.cyl(4.8, 5.3, 0.22, 24, mats.base, SHELTER.x, shelterY + 0.06, SHELTER.z, { angle: 60 });
+  const shelterGroup = new THREE.Group();
+  shelterGroup.position.set(SHELTER.x, shelterY + 0.17, SHELTER.z);
+  shelterGroup.rotation.y = shelterAngle;
+  const shelterInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // Timber posts — four leaning uprights, the front pair tilted outward toward
+  // the road and the back pair raked gently back, like a canvas lean-to that
+  // has been up on the road long enough to be settled in.
+  const shelterPostGeo = new THREE.CylinderGeometry(0.14, 0.19, 2.75, 7);
+  shelterPostGeo.translate(0, 1.375, 0);
+  const shelterPosts = [];
+  for (const [lx, lz, front] of [[-1.55, 1.05, true], [1.55, 1.05, true], [-1.55, -1.05, false], [1.55, -1.05, false]]) {
+    const post = new THREE.Mesh(shelterPostGeo, mats.woodLam);
+    post.position.set(lx, 0, lz);
+    post.rotation.x = front ? 0.10 : -0.06;
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(shelterPostGeo, 28), shelterInkMat);
+    ink.layers.set(1);
+    post.add(ink);
+    shelterGroup.add(post);
+    shelterPosts.push(post);
+  }
+  // The canvas roof — a single sloped slab with a proud ridge, so the shelter
+  // reads as a small dry rest under a low shade, not a structure. No blocker:
+  // it sits well above the player's head.
+  const shelterRoof = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.12, 2.75), mats.hull.clone());
+  shelterRoof.geometry.translate(0, 2.52, 0);
+  shelterRoof.material.color.offsetHSL(0.03, 0.06, -0.16);
+  shelterRoof.rotation.x = 0.10;
+  const shelterRoofInk = new THREE.LineSegments(new THREE.EdgesGeometry(shelterRoof.geometry, 24), shelterInkMat);
+  shelterRoofInk.layers.set(1);
+  shelterRoof.add(shelterRoofInk);
+  shelterGroup.add(shelterRoof);
+  // The crate stack — the surveyor's own message left behind, two boxes
+  // leaning at different angles on the back-right corner.
+  const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.74, 0.74), mats.rust);
+  crate1.position.set(1.05, 0.37, -0.45);
+  crate1.rotation.y = 0.28;
+  const crate1Ink = new THREE.LineSegments(new THREE.EdgesGeometry(crate1.geometry, 24), shelterInkMat);
+  crate1Ink.layers.set(1);
+  crate1.add(crate1Ink);
+  shelterGroup.add(crate1);
+  const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.55, 0.56), mats.hullDark);
+  crate2.position.set(1.02, 1.015, -0.42);
+  crate2.rotation.y = 0.62;
+  const crate2Ink = new THREE.LineSegments(new THREE.EdgesGeometry(crate2.geometry, 24), shelterInkMat);
+  crate2Ink.layers.set(1);
+  crate2.add(crate2Ink);
+  shelterGroup.add(crate2);
+  // The stone basin — a cool bowl on the back-left corner, the rest's
+  // hearth-less counterpart to the lagoon's still water.
+  const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.5, 0.6, 9), mats.rock);
+  basin.position.set(-1.05, 0.30, -0.55);
+  shelterGroup.add(basin);
+  const basinRim = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.07, 6, 20), mats.base);
+  basinRim.rotation.x = Math.PI / 2;
+  basinRim.position.set(-1.05, 0.62, -0.55);
+  shelterGroup.add(basinRim);
+  // The lantern — a slim post with a warm glass cube, the shelter's one
+  // light. It always glows a touch (a resting lamp) and brightens with the
+  // shimmer as the surveyor nears: derived, never stored.
+  const lanternPostMat = mats.frame;
+  const lanternPost = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 2.15, 7), lanternPostMat);
+  lanternPost.position.set(-1.30, 1.075, 2.18);
+  const lanternPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(lanternPost.geometry, 28), shelterInkMat);
+  lanternPostInk.layers.set(1);
+  lanternPost.add(lanternPostInk);
+  shelterGroup.add(lanternPost);
+  const lanternMat = mats.base.clone();
+  lanternMat.color.setHex(0xffdfae);
+  lanternMat.emissive.setHex(0xffa14d).multiplyScalar(0.42);
+  const lanternGlass = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.30, 0.30), lanternMat);
+  lanternGlass.position.set(-1.30, 2.26, 2.18);
+  const lanternCap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.07, 0.38), mats.frame);
+  lanternCap.position.set(-1.30, 2.45, 2.18);
+  shelterGroup.add(lanternGlass, lanternCap);
+  // A honey rim-veil at the dais edge, brightening as the rest shimmers.
+  const shelterRimMat = mats.light.clone();
+  shelterRimMat.transparent = true;
+  shelterRimMat.opacity = 0.12;
+  const shelterRim = new THREE.Mesh(new THREE.TorusGeometry(4.95, 0.06, 6, 44), shelterRimMat);
+  shelterRim.rotation.x = Math.PI / 2;
+  shelterRim.position.y = 0.08;
+  shelterGroup.add(shelterRim);
+  shelterGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(shelterGroup);
+  const shelterPulse = addShelterPulse(group, SHELTER.x, shelterY, SHELTER.z);
+  // Keep each solid footprint clear of the player's approach — the lean-to
+  // opens toward the road and the way is left walkable.
+  const shelterLocal = (lx, lz) => ({ x: SHELTER.x + lx * Math.cos(shelterAngle) + lz * Math.sin(shelterAngle), z: SHELTER.z - lx * Math.sin(shelterAngle) + lz * Math.cos(shelterAngle) });
+  blockers.push({ x: shelterLocal(-1.55, 1.05).x, z: shelterLocal(-1.55, 1.05).z, r: 0.45 });
+  blockers.push({ x: shelterLocal(1.55, 1.05).x, z: shelterLocal(1.55, 1.05).z, r: 0.45 });
+  blockers.push({ x: shelterLocal(-1.55, -1.05).x, z: shelterLocal(-1.55, -1.05).z, r: 0.45 });
+  blockers.push({ x: shelterLocal(1.55, -1.05).x, z: shelterLocal(1.55, -1.05).z, r: 0.45 });
+  blockers.push({ x: shelterLocal(1.05, -0.45).x, z: shelterLocal(1.05, -0.45).z, r: 0.9 });
+  blockers.push({ x: shelterLocal(-1.05, -0.55).x, z: shelterLocal(-1.05, -0.55).z, r: 0.75 });
+  blockers.push({ x: shelterLocal(-1.30, 2.18).x, z: shelterLocal(-1.30, 2.18).z, r: 0.34 });
+
+  // The rest reads the road: a quiet shimmer creeps through the lantern and
+  // the dais rim as the player nears — derived, never stored — and the one-shot
+  // ring ripples across the floor on a rest.
+  let shelterGlow = 0;
+  const updateShelter = (dt, shimmer = 0) => {
+    shelterPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    shelterGlow = damp(shelterGlow, target, 2.2, dt);
+    shelterRimMat.opacity = 0.12 + shelterGlow * 0.40;
+    lanternMat.emissive.setHex(0xffa14d).multiplyScalar(0.42 + shelterGlow * 0.85);
+  };
+  const pulseShelter = () => { shelterPulse.pulse(); };
+  const resetShelter = () => {
+    shelterPulse.reset?.();
+    shelterGlow = 0;
+    shelterRimMat.opacity = 0.12;
+    lanternMat.emissive.setHex(0xffa14d).multiplyScalar(0.42);
+  };
+
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -1408,6 +1586,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
     if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
     if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
+    if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -1435,6 +1614,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
     if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
     if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
+    if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1662,6 +1842,22 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseGate,
       reset: resetGate,
       update: updateGate,
+    },
+    shelter: {
+      x: SHELTER.x, y: shelterY, z: SHELTER.z,
+      radius: SHELTER.r,
+      group: shelterGroup,
+      roof: shelterRoof,
+      posts: shelterPosts,
+      crates: [crate1, crate2],
+      basin: basin,
+      lantern: lanternGlass,
+      lanternMat: lanternMat,
+      rim: shelterRim,
+      ring: shelterPulse.ring,
+      pulse: pulseShelter,
+      reset: resetShelter,
+      update: updateShelter,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
