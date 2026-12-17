@@ -240,6 +240,43 @@ function addWindPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Driftstones, fired when the surveyor
+// rings the circle. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A pale lavender — distinct from the vane's peach whistle, the
+// lens's mint survey and the hollow's frost-cyan hold — for a circle of
+// stones that reads the drift rather than a signal. No held beam: the circle
+// is derived, not armed.
+function addDriftPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xd6bcff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.25, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.26, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.2;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.6);
+        ringMat.opacity = (1 - u) * 0.36;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
 // plus a held signal pillar — a cold counterpart to the beacon's gold and the
 // lens's mint, for a derelict broken tower rather than an engineered waymark.
@@ -314,6 +351,12 @@ const LAGOON_BED = -3.35;
 // not a stored hold by default: dark all day, awakened once by the surveyor,
 // then it holds its signal until a fresh expedition disarms it.
 const HOLLOW = { x: -178, z: -128, r: 3.4 };
+// The Driftstones: a ring of nine standing basalt stones on the western plains,
+// a wind-worn circle between the Stillwater Lagoon and the Hollow Spire — not a
+// stored hold: the stones read the drift (derived from the air) and are only
+// rung by the player, never armed, never reset. Declared at module scope so the
+// placement loops in buildOutside share one source of truth for it.
+const DRIFT = { x: -140, z: -84, r: 7.4 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -528,6 +571,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const camp = { x: 162, z: -290 };
   const clearLagoon = (x, z, margin) => Math.hypot(x - LAGOON.x, z - LAGOON.z) < margin;
   const clearHollow = (x, z, margin) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < margin;
+  const clearDrift = (x, z, margin) => Math.hypot(x - DRIFT.x, z - DRIFT.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -545,6 +589,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - camp.x, z - camp.z) < foot + 28 || distToRoad(x, z) < foot + 10) return;
     if (clearLagoon(x, z, 22)) return; // keep the lagoon clear
     if (clearHollow(x, z, 26)) return; // keep the hollow spire clear
+    if (clearDrift(x, z, 22)) return; // keep the driftstones clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -1128,6 +1173,91 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const pulseHollow = () => { hollowPulse.pulse(); };
   const resetHollow = () => { hollowPulse.reset?.(); hollowGlow = 0; hollowDais.visible = false; hollowShardMat.opacity = 0.28; hollowDaisMat.color.setHex(0x9fdcff); };
 
+  // --- The Driftstones: a ring of nine standing basalt stones on a flat dais in
+  // the western plains, reading the dust drift between the Stillwater Lagoon and
+  // the Hollow Spire. Distinct from the Lagoon (a wet mirror), the Hollow Spire
+  // (a broken ruin) and every engineered landmark — this is not armed, not a
+  // hold, not scan-able: the stones shimmer faintly as the player comes near and
+  // ring once on interaction, like the Windvane's logged reading but wider.
+  // A derived landmark — never stored, never reset by the player.
+  const driftY = groundHeight(DRIFT.x, DRIFT.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the ring reads as sitting on the plains.
+  pb.cyl(8.2, 8.8, 0.22, 28, mats.base, DRIFT.x, driftY + 0.06, DRIFT.z, { angle: 60 });
+  const driftGroup = new THREE.Group();
+  driftGroup.position.set(DRIFT.x, driftY + 0.17, DRIFT.z);
+  // Stones: nine tapered basalt pillars on the rim, varied heights and slight
+  // tilts so they read as wind-worn masonwork rather than a fence.
+  const driftStoneMats = [];
+  const driftInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  for (let i = 0; i < 9; i++) {
+    const az = (i / 9) * Math.PI * 2 + 0.28;
+    const h = r.range(2.2, 4.5);
+    const rb = r.range(0.58, 0.88);
+    const rt = rb * r.range(0.55, 0.72);
+    const g = new THREE.CylinderGeometry(rt, rb, h, 7);
+    g.translate(0, h / 2, 0);
+    const mat = mats.rock.clone();
+    mat.color.offsetHSL(r.range(-0.02, 0.02), r.range(-0.04, 0.04), r.range(-0.05, 0.05));
+    const stone = new THREE.Mesh(g, mat);
+    stone.rotation.y = az;
+    stone.rotation.z = r.range(-0.05, 0.05);
+    stone.position.set(Math.sin(az) * 6.2, 0, Math.cos(az) * 6.2);
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), driftInkMat);
+    ink.layers.set(1);
+    stone.add(ink);
+    driftGroup.add(stone);
+    driftStoneMats.push(mat);
+    // Keep the stones off the player's way on their own small footprints.
+    blockers.push({ x: DRIFT.x + Math.sin(az) * 6.2, z: DRIFT.z + Math.cos(az) * 6.2, r: 0.95 });
+  }
+  // The hearth stone at the centre — a single taller pillar that catches the
+  // light — plus a lavender collar ring at its foot that brightens with the
+  // circle's shimmer.
+  const driftHearth = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.35, 5.0, 8), mats.rock.clone());
+  driftHearth.geometry.translate(0, 2.5, 0);
+  driftHearth.material.color.offsetHSL(0.0, 0.02, -0.02);
+  const driftHearthInk = new THREE.LineSegments(new THREE.EdgesGeometry(driftHearth.geometry, 28), driftInkMat);
+  driftHearthInk.layers.set(1);
+  driftHearth.add(driftHearthInk);
+  driftGroup.add(driftHearth);
+  const driftCollarMat = mats.light.clone();
+  const driftCollar = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.09, 6, 24), driftCollarMat);
+  driftCollar.rotation.x = Math.PI / 2;
+  driftCollar.position.y = 0.28;
+  driftGroup.add(driftCollar);
+  // Frost-vein band on the rim dais — a thin lavender torus that brightens as
+  // the circle reads the drift, not a waymark.
+  const driftRimMat = mats.light.clone();
+  driftRimMat.transparent = true;
+  driftRimMat.opacity = 0.14;
+  const driftRim = new THREE.Mesh(new THREE.TorusGeometry(8.35, 0.075, 6, 52), driftRimMat);
+  driftRim.rotation.x = Math.PI / 2;
+  driftRim.position.y = 0.02;
+  driftGroup.add(driftRim);
+  driftGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(driftGroup);
+  blockers.push({ x: DRIFT.x, z: DRIFT.z, r: 1.7 });
+  const driftPulse = addDriftPulse(group, DRIFT.x, driftY, DRIFT.z);
+
+  // The circle reads the drift: a quiet shimmer creeps through the dais rim,
+  // the hearth collar and the stones as the player nears — derived, never
+  // stored — and the one-shot ring ripples across the floor on a ring.
+  let driftGlow = 0;
+  const updateDrift = (dt, shimmer = 0) => {
+    driftPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    driftGlow = damp(driftGlow, target, 2.2, dt);
+    driftRimMat.opacity = 0.14 + driftGlow * 0.46;
+    driftCollarMat.color.setHex(0xd6bcff).lerp(new THREE.Color(0xffffff), driftGlow * 0.5);
+    for (const mat of driftStoneMats) {
+      mat.emissive.setHex(0x8b6fd8).multiplyScalar(driftGlow * 0.32);
+    }
+    driftHearth.material.emissive.setHex(0x8b6fd8).multiplyScalar(driftGlow * 0.42);
+  };
+  const pulseDrift = () => { driftPulse.pulse(); };
+  const resetDrift = () => { driftPulse.reset?.(); driftGlow = 0; driftRimMat.opacity = 0.14; driftCollarMat.color.setHex(0xd6bcff); for (let i = 0; i < driftStoneMats.length; i++) driftStoneMats[i].emissive?.setHex(0x000000); driftHearth.material.emissive?.setHex(0x000000); };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -1141,6 +1271,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
     if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
     if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
+    if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -1166,6 +1297,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
     if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
     if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
+    if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1366,6 +1498,19 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       reset: resetWindvane,
       update: updateWindvane,
       snapping() { return snapT > 0; },
+    },
+    drift: {
+      x: DRIFT.x, y: driftY, z: DRIFT.z,
+      radius: DRIFT.r,
+      group: driftGroup,
+      stones: driftStoneMats,
+      hearth: driftHearth,
+      collar: driftCollar,
+      rim: driftRim,
+      ring: driftPulse.ring,
+      pulse: pulseDrift,
+      reset: resetDrift,
+      update: updateDrift,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

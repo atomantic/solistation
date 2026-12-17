@@ -96,13 +96,13 @@ src/annex.js      round observation pod: wraparound windows, holo table, pad
 src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
 src/rover.js      six-wheel surface rover with spinning wheels & headlights
 src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
-src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Stillwater Lagoon, the Hollow Spire, twilight sky rig
+src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Stillwater Lagoon, the Driftstones, the Hollow Spire, twilight sky rig
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
-src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, the Frostmere shimmer, the Stillwater Lagoon lapping shimmer, the Hollow Spire drone, synth pad
+src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, the Frostmere shimmer, the Stillwater Lagoon lapping shimmer, the Driftstones chime shimmer, the Hollow Spire drone, synth pad
 src/menu.js       title screen and pause menu
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation

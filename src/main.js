@@ -701,6 +701,9 @@ function resetExpedition() {
   // The Windvane is derived, not persistent — a fresh expedition only drops
   // its one-shot ring and the snap-to-wind snapshot.
   outside?.windvane?.reset?.();
+  // The Driftstones are derived, not persistent — a fresh expedition only
+  // drops their one-shot ring and the shimmer glow.
+  outside?.drift?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1102,6 +1105,27 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Hollow Spire wakes — the old signal burns again.'
         : 'The Hollow Spire holds its old signal.');
+    },
+  });
+
+  // 5g. The Driftstones — a ring of nine basalt stones on the western plains
+  // between the Stillwater Lagoon and the Hollow Spire, reading the dust drift.
+  // A derived landmark: the circle shimmers with proximity, never a stored
+  // hold — the player only rings it, once per approach, and the survey log
+  // records the ring. Distinct from the hollow (a broken ruin) and the vane
+  // (a single instrument): wider, quieter, and all wind.
+  interactables.add({
+    id: 'driftstones',
+    pos: new THREE.Vector3(outside.drift.x, outside.drift.y + 4.6, outside.drift.z),
+    radius: 3.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'RING THE DRIFTSTONES', action: 'RING',
+    onInteract: () => {
+      sound.play('driftstone', { gain: 0.85 });
+      outside.drift.pulse();
+      const isNew = codex.unlockMilestone('driftstones');
+      ui.flash(isNew
+        ? 'The Driftstones ring — the nine stones answer the drift.'
+        : 'The Driftstones answer the same wind.');
     },
   });
 
@@ -2249,6 +2273,14 @@ function stepSimulation(dt, fadeDt, t) {
   outside.windvane?.update?.(dt);
   outside.lagoon?.update?.(dt, t);
   outside.hollow?.update?.(dt);
+  // The Driftstones shimmer with proximity — a derived state from the circle's
+  // distance, like the vane and the lagoon: never stored, never reset.
+  let driftShimmer = 0;
+  if (outside?.drift && controls?.pos) {
+    const d = Math.hypot(outside.drift.x - controls.pos.x, outside.drift.z - controls.pos.z);
+    driftShimmer = clamp(1 - d / 70, 0, 1);
+  }
+  outside.drift?.update?.(dt, driftShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2436,6 +2468,16 @@ function loop(now) {
         hollowHum = { x: outside.hollow.x, y: outside.hollow.y + 4, z: outside.hollow.z, active: true, dist: d };
       }
     }
+    // The Driftstones shimmer while the player is near the circle — a soft
+    // chime shimmer that fades as you walk off, so the western plains read as
+    // an instrument of air for the whole approach. No hum over an orbiting flight.
+    let driftHum = null;
+    if (!aboard && outside?.drift) {
+      const d = Math.hypot(outside.drift.x - controls.pos.x, outside.drift.z - controls.pos.z);
+      if (d <= 70) {
+        driftHum = { x: outside.drift.x, y: outside.drift.y + 2.6, z: outside.drift.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2457,6 +2499,7 @@ function loop(now) {
       comet: cometHum,
       frost: frostHum,
       hollow: hollowHum,
+      drift: driftHum,
     });
 
     renderer.info.reset();
