@@ -386,6 +386,42 @@ function addWellPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Pale Crag, fired when the surveyor
+// reads the quartz vein. Layer 1 so the ring rides the same additive pass as
+// the other pulses. A soft rose — distinct from the shelter's honey, the
+// well's teal and the gate's amber — for a pale rock face with a thin glassy
+// seam, not a lit waymark. No held beam: the crag is derived, not armed.
+function addCragPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd0e0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.25, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.24, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.3;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 4.8);
+        ringMat.opacity = (1 - u) * 0.40;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
 // plus a held signal pillar — a cold counterpart to the beacon's gold and the
 // lens's mint, for a derelict broken tower rather than an engineered waymark.
@@ -488,6 +524,13 @@ const SHELTER = { x: 62.0, z: -141.0, r: 2.6 };
 // the look once, never stored, never reset. Declared at module scope so the
 // placement loops in buildOutside share one source of truth for it.
 const WELL = { x: 158.0, z: -313.0, r: 2.4 };
+// The Pale Crag: a leaning pale slab of rock on the eastern shoulder of the
+// road between the Choir Spire and Mining Camp 04, reading the dust wind. A
+// derived, never-armed landmark — a soft rose shimmer as the player nears and
+// a thin quartz vein that catches the light, never stored, never reset.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const CRAG = { x: 132.0, z: -198.0, r: 2.6 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -706,6 +749,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearGate = (x, z, margin) => Math.hypot(x - GATE.x, z - GATE.z) < margin;
   const clearShelter = (x, z, margin) => Math.hypot(x - SHELTER.x, z - SHELTER.z) < margin;
   const clearWell = (x, z, margin) => Math.hypot(x - WELL.x, z - WELL.z) < margin;
+  const clearCrag = (x, z, margin) => Math.hypot(x - CRAG.x, z - CRAG.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -727,6 +771,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearGate(x, z, 24)) return; // keep the dusk gate clear
     if (clearShelter(x, z, 20)) return; // keep the wayside shelter clear
     if (clearWell(x, z, 20)) return; // keep the dry well clear
+    if (clearCrag(x, z, 20)) return; // keep the pale crag clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -1728,6 +1773,96 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     wellRimVeilMat.opacity = 0.12;
   };
 
+  // --- The Pale Crag: a leaning pale slab of rock on the eastern shoulder of the
+  // road between the Choir Spire and Mining Camp 04 — a soft rose shimmer
+  // through the dais rim as the player nears, a thin quartz seam glowing through
+  // the stone, a derived, never-armed landmark like the Wayside Shelter and the
+  // Dry Well. Distinct from the beacon (a live spire), the Choir Spire (a crystal
+  // fan) and the Dry Well (a cold shaft): a single pale cliff face with a glassy
+  // seam, the frontier's own geology — a quiet landmark that reads the dust wind.
+  const cragY = groundHeight(CRAG.x, CRAG.z);
+  // Face the slab toward the road so the quartz seam catches the same approach
+  // a surveyor would walk up the road.
+  const cragAngle = Math.atan2(120 - CRAG.x, -222 - CRAG.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the crag sits on the plains rather
+  // than floating on top of the terrain.
+  pb.cyl(3.6, 4.0, 0.22, 24, mats.base, CRAG.x, cragY + 0.06, CRAG.z, { angle: 60 });
+  const cragGroup = new THREE.Group();
+  cragGroup.position.set(CRAG.x, cragY + 0.15, CRAG.z);
+  cragGroup.rotation.y = cragAngle;
+  const cragInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The slab — a tall, slim pale rock face, raked a touch toward the road so it
+  // reads as a leaning cliff, not a pillar. The pale tone is deliberately a
+  // dust-rose, distinct from the basalt caps of every other landmark.
+  const cragGeo = new THREE.BoxGeometry(2.9, 7.2, 1.35);
+  cragGeo.translate(0, 3.6, 0);
+  const cragSlab = new THREE.Mesh(cragGeo, mats.base.clone());
+  cragSlab.material.color.setHex(0xe9d8c4);
+  cragSlab.rotation.z = 0.07;
+  cragSlab.rotation.x = 0.04;
+  const cragSlabInk = new THREE.LineSegments(new THREE.EdgesGeometry(cragGeo, 24), cragInkMat);
+  cragSlabInk.layers.set(1);
+  cragSlab.add(cragSlabInk);
+  cragGroup.add(cragSlab);
+  // A second, smaller shoulder slab leaning off the base — a rough ridge line,
+  // not a slab, so the crag reads as a rock face rather than a tower.
+  const cragShoulderGeo = new THREE.BoxGeometry(2.1, 3.4, 1.1);
+  cragShoulderGeo.translate(0, 1.7, 0);
+  const cragShoulder = new THREE.Mesh(cragShoulderGeo, mats.base.clone());
+  cragShoulder.material.color.setHex(0xdcc9b2);
+  cragShoulder.position.set(-1.55, 0, 0.62);
+  cragShoulder.rotation.z = -0.14;
+  cragShoulder.rotation.y = 0.35;
+  cragGroup.add(cragShoulder);
+  // The quartz vein — a slim emissive seam running the height of the slab's
+  // front face, glowing soft rose as the player nears. Distinct from the
+  // well's teal and the shelter's honey: a glassy pale rose that catches the
+  // dusk. It is the one light the crag holds, never an armed beam.
+  const quartzMat = mats.base.clone();
+  quartzMat.color.setHex(0xffd9e8);
+  quartzMat.emissive.setHex(0xff9fc4).multiplyScalar(0.30);
+  const quartz = new THREE.Mesh(new THREE.BoxGeometry(0.30, 6.6, 0.10), quartzMat);
+  quartz.geometry.translate(0, 3.3, 0);
+  quartz.position.set(0.95, 0, 0.72);
+  quartz.rotation.z = 0.07;
+  quartz.rotation.x = 0.04;
+  cragGroup.add(quartz);
+  // A thin rose rim-veil at the dais edge, brightening as the crag shimmers.
+  const cragRimMat = mats.light.clone();
+  cragRimMat.transparent = true;
+  cragRimMat.opacity = 0.12;
+  cragRimMat.color.setHex(0xffd0e0);
+  const cragRim = new THREE.Mesh(new THREE.TorusGeometry(4.05, 0.06, 6, 44), cragRimMat);
+  cragRim.rotation.x = Math.PI / 2;
+  cragRim.position.y = 0.08;
+  cragGroup.add(cragRim);
+  cragGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(cragGroup);
+  const cragPulse = addCragPulse(group, CRAG.x, cragY, CRAG.z);
+  // Keep the slab and the shoulder clear of the player's approach — the crag is
+  // a quiet place to look at, not a walkable corridor.
+  blockers.push({ x: CRAG.x, z: CRAG.z, r: 1.9 });
+
+  // The crag reads the dust wind: a soft shimmer creeps through the quartz
+  // seam and the rim veil as the player nears — derived, never stored — and the
+  // one-shot ring ripples across the dais on a read.
+  let cragGlow = 0;
+  const updateCrag = (dt, shimmer = 0) => {
+    cragPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    cragGlow = damp(cragGlow, target, 2.2, dt);
+    cragRimMat.opacity = 0.12 + cragGlow * 0.40;
+    quartzMat.emissive.setHex(0xff9fc4).multiplyScalar(0.30 + cragGlow * 0.85);
+  };
+  const pulseCrag = () => { cragPulse.pulse(); };
+  const resetCrag = () => {
+    cragPulse.reset?.();
+    cragGlow = 0;
+    cragRimMat.opacity = 0.12;
+    quartzMat.emissive.setHex(0xff9fc4).multiplyScalar(0.30);
+  };
+
 
   // --- crystal fields and boulders
   const crystals = [];
@@ -1746,6 +1881,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
     if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
+    if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -1775,6 +1911,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
     if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
+    if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1817,6 +1954,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
+    if (clearCrag(x, z, 16)) continue; // keep the pale crag clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -2037,6 +2175,21 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseWell,
       reset: resetWell,
       update: updateWell,
+    },
+    crag: {
+      x: CRAG.x, y: cragY, z: CRAG.z,
+      radius: CRAG.r,
+      group: cragGroup,
+      slab: cragSlab,
+      shoulder: cragShoulder,
+      quartz: quartz,
+      quartzMat: quartzMat,
+      rim: cragRim,
+      rimMat: cragRimMat,
+      ring: cragPulse.ring,
+      pulse: pulseCrag,
+      reset: resetCrag,
+      update: updateCrag,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

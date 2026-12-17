@@ -405,6 +405,7 @@ export class Sound {
     this.gateHum = null; // { gain, dist, active } from the last update()
     this.shelterHum = null; // { gain, dist, active } from the last update()
     this.wellHum = null; // { gain, dist, active } from the last update()
+    this.cragHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -1684,6 +1685,55 @@ export class Sound {
     wellLfo.connect(wellLfoGain).connect(wellFilter.frequency);
     wellLfo.start();
 
+    // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
+    // shoulder of the road — a thin bright body with a soft high anchor through
+    // a slow breathing lowpass, distance-attenuated like the shelter lamp and
+    // the well drone but lighter, a dust-rose voice rather than a cold hollow one.
+    // Always on while the player is near — derived, never a stored hold.
+    const cragPanner = ctx.createPanner();
+    cragPanner.panningModel = 'HRTF';
+    cragPanner.distanceModel = 'inverse';
+    cragPanner.refDistance = 2.8;
+    cragPanner.maxDistance = 52;
+    cragPanner.rolloffFactor = 1.15;
+    const cragBus = ctx.createGain();
+    cragBus.gain.value = 0;
+    cragBus.connect(cragPanner);
+    cragPanner.connect(master);
+    if (this._reverbSend) cragBus.connect(this._reverbSend);
+
+    const cragFilter = ctx.createBiquadFilter();
+    cragFilter.type = 'lowpass';
+    cragFilter.frequency.value = 980;
+    cragFilter.Q.value = 0.85;
+    cragFilter.connect(cragBus);
+
+    const cragBody = ctx.createOscillator();
+    cragBody.type = 'sine';
+    cragBody.frequency.value = 392.0; // G4
+    const cragBodyGain = ctx.createGain();
+    cragBodyGain.gain.value = 0.30;
+    cragBody.connect(cragBodyGain).connect(cragFilter);
+    cragBody.start();
+
+    const cragMid = ctx.createOscillator();
+    cragMid.type = 'triangle';
+    cragMid.frequency.value = 587.33; // D5
+    cragMid.detune.value = 5;
+    const cragMidGain = ctx.createGain();
+    cragMidGain.gain.value = 0.11;
+    cragMid.connect(cragMidGain).connect(cragFilter);
+    cragMid.start();
+
+    // Slow LFO on the filter so the crag breathes rather than holds a tone.
+    const cragLfo = ctx.createOscillator();
+    cragLfo.type = 'sine';
+    cragLfo.frequency.value = 0.11;
+    const cragLfoGain = ctx.createGain();
+    cragLfoGain.gain.value = 130;
+    cragLfo.connect(cragLfoGain).connect(cragFilter.frequency);
+    cragLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1844,6 +1894,7 @@ export class Sound {
       gatePanner, gateBus, gateFilter, gateBody, gateMid, gateTop,
       shelterPanner, shelterBus, shelterFilter, shelterBody, shelterMid,
       wellPanner, wellBus, wellFilter, wellBody, wellMid,
+      cragPanner, cragBus, cragFilter, cragBody, cragMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1920,7 +1971,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, hollow = null, drift = null, gate = null, shelter = null, well = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2353,6 +2404,25 @@ export class Sound {
       }
       n.wellBus.gain.setTargetAtTime(target, now, 0.12);
       this.wellHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
+    // shoulder of the road. Distance-attenuated from the crag (like the shelter
+    // lamp) and faded by spaceMix, so the crag never intrudes over an orbiting
+    // flight. Always on while the player is near — derived, never stored.
+    if (n.cragBus) {
+      const cragActive = crag?.active === true && !this.disabled;
+      const d = Number.isFinite(crag?.dist) ? crag.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = cragActive ? closeness * 0.055 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.cragPanner, crag?.x ?? 0, crag?.y ?? 0, crag?.z ?? 0, now);
+        n.cragBody.frequency.setTargetAtTime(392.0 + closeness * 32, now, 0.3);
+        n.cragMid.frequency.setTargetAtTime(587.33 + closeness * 48, now, 0.3);
+        n.cragFilter.frequency.setTargetAtTime(980 + closeness * 340, now, 0.3);
+      }
+      n.cragBus.gain.setTargetAtTime(target, now, 0.12);
+      this.cragHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -4317,6 +4387,55 @@ export class Sound {
       ping.stop(st + 0.76);
       nodes.push(ping, pingEnv);
       ping.onended = () => cleanup(nodes);
+    } else if (name === 'crag') {
+      // Pale Crag read: a soft glassy chime as the quartz seam catches the
+      // light — a bright body and a soft fifth anchor through a slow breath, a
+      // deliberate "the stone answers" cue, distinct from the well's dry thud,
+      // the shelter's warm lamp, the lens's settle chime and the hollow's ratchet.
+      const nodes = [];
+      const chime = ctx.createOscillator();
+      chime.type = 'sine';
+      chime.frequency.setValueAtTime(784 * pitch, now);
+      chime.frequency.exponentialRampToValueAtTime(880 * pitch, now + 0.30);
+      const chimeEnv = ctx.createGain();
+      chimeEnv.gain.setValueAtTime(0.0006, now);
+      chimeEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.025);
+      chimeEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.85);
+      chime.connect(chimeEnv);
+      connectOut(chimeEnv);
+      chime.start(now);
+      chime.stop(now + 0.88);
+      nodes.push(chime, chimeEnv);
+
+      // A soft fifth anchor beneath — the stone settling, not a singer.
+      const anchor = ctx.createOscillator();
+      anchor.type = 'triangle';
+      anchor.frequency.setValueAtTime(587.33 * pitch, now + 0.10);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0006, now + 0.10);
+      anchorEnv.gain.linearRampToValueAtTime(0.13 * vol, now + 0.17);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.05);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now + 0.10);
+      anchor.stop(now + 1.1);
+      nodes.push(anchor, anchorEnv);
+      anchor.onended = () => cleanup(nodes);
+
+      // A faint dusk breath up through the seam — a soft, slow swell.
+      const breath = ctx.createOscillator();
+      breath.type = 'sine';
+      breath.frequency.setValueAtTime(1174.66 * pitch, now + 0.16);
+      breath.frequency.exponentialRampToValueAtTime(1318.51 * pitch, now + 0.42);
+      const breathEnv = ctx.createGain();
+      breathEnv.gain.setValueAtTime(0.0005, now + 0.16);
+      breathEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.22);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.55);
+      breath.connect(breathEnv);
+      connectOut(breathEnv);
+      breath.start(now + 0.16);
+      breath.stop(now + 0.58);
+      nodes.push(breath, breathEnv);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';

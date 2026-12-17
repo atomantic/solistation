@@ -50,7 +50,7 @@ that answers once, then holds its old signal until a fresh expedition disarms
 it — ring the nine basalt stones of the Driftstones on the western plains — a
 wind-worn circle that reads the dust drift — pass through the Dusk Gate — a
 standing-stone waymark on the far western plains that shimmers as you near
-and opens with a warm ring when you cross — rest a moment at the Wayside Shelter, a lean-to roadside rest with a warm lantern on the road to the camp — look down the Dry Well, a stone-lined surveyor's well in the lee of the camp that answers once and never wakes again — or simply watch the Ember Comet cross the high sky — a slow ember world with a
+and opens with a warm ring when you cross — rest a moment at the Wayside Shelter, a lean-to roadside rest with a warm lantern on the road to the camp — look down the Dry Well, a stone-lined surveyor's well in the lee of the camp that answers once and never wakes again — read the **Pale Crag**, a leaning pale slab of rock on the eastern shoulder of the road with a thin quartz vein that breathes as you near and rings once when you read — or simply watch the Ember Comet cross the high sky — a slow ember world with a
 shedding tail, reading brighter as the dusk deepens — then drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
@@ -70,7 +70,7 @@ glass gong.
   on its own, and the hidden Piezo
   Cavity in the crystal field hums in deep twilight, and the hidden
   **Stillwater Lagoon** — a mirror-still pool in the western plains with a
-  slow-breathing teal skin — reads the air on its own, the wind-worn **Driftstones** — a ring of nine basalt stones that shimmer as you near and ring their circle on a beat — the stone **Dusk Gate** — a standing-stone waymark that shimmers as you near and rings once when you cross — the lean-to **Wayside Shelter** — a roadside rest with a warm lantern on the road between the beacon and the camp, shimmering as you near and ringing once when you rest — the **Dry Well** — a stone-lined surveyor's well in the lee of the camp, shimmering as you near and ringing once when you look — and the broken **Hollow Spire** — a derelict survey tower on the western rim, dark and silent until you awaken it — holds its old signal until a fresh expedition disarms it) — an asteroid belt
+  slow-breathing teal skin — reads the air on its own, the wind-worn **Driftstones** — a ring of nine basalt stones that shimmer as you near and ring their circle on a beat — the stone **Dusk Gate** — a standing-stone waymark that shimmers as you near and rings once when you cross — the lean-to **Wayside Shelter** — a roadside rest with a warm lantern on the road between the beacon and the camp, shimmering as you near and ringing once when you rest — the **Dry Well** — a stone-lined surveyor's well in the lee of the camp, shimmering as you near and ringing once when you look — a leaning pale slab of rock on the eastern shoulder of the road, the **Pale Crag** — with a thin quartz vein that breathes as you near and rings once when you read — and the broken **Hollow Spire** — a derelict survey tower on the western rim, dark and silent until you awaken it — holds its old signal until a fresh expedition disarms it) — an asteroid belt
   under a banded gas giant, *Varrel*, with the ember-lit **Lantern Dwarf**
   holding a low steady glimmer in the western sky, the pale **Frostmere** —
   a cold ice world with a thin frost sash in the low eastern sky — the wide
@@ -89,7 +89,7 @@ glass gong.
   lapping shimmer while the player is near the western plains, the Driftstones' soft
   chime shimmer while the circle is near, the Dusk Gate's low warm triad
   while the way is near, the Wayside Shelter's soft lamp glow while the road
-  is near, the Dry Well's cold hollow drone while the camp is near, and the Hollow Spire's cold steady drone while the ruin holds its
+  is near, the Dry Well's cold hollow drone while the camp is near, the Pale Crag's soft glassy rose shimmer while the eastern shoulder is near, and the Hollow Spire's cold steady drone while the ruin holds its
   old signal; deep orbit fades
   in a low breathing star-drone
   with sparse distant relay pings.

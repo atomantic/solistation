@@ -828,6 +828,59 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Dry Well drone never throws', false, String(err?.message || err));
     }
 
+    // The Pale Crag is a leaning pale slab of rock on the eastern shoulder of
+    // the road — a derived, never-armed landmark. A regression would be caught
+    // by a human walking the road — assert the wiring instead.
+    const crag = outside?.crag;
+    if (!crag) {
+      record('World: Pale Crag hangs on the eastern shoulder', false, 'pale crag missing');
+    } else {
+      record(
+        'World: Pale Crag hangs on the eastern shoulder',
+        Boolean(crag.group?.visible && crag.group.parent === outside.group)
+          && Boolean(crag.ring && crag.ring.parent === outside.group && !crag.ring.visible)
+          && crag.radius >= 2.4,
+        `group@(${crag.x.toFixed(0)}, ${crag.y.toFixed(1)}, ${crag.z.toFixed(0)}) r=${crag.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Pale Crag's glassy rose shimmer engages through the real
+    // sound.update path while the player is near the slab and fades when the
+    // crag is quiet — the same contract as the shelter lantern and well drone,
+    // but a lighter rose voice.
+    const cragAudio = outside?.crag;
+    if (!cragAudio) {
+      record('Audio: Pale Crag shimmer engages', false, 'pale crag missing');
+      record('Audio: Pale Crag shimmer never throws', false, 'pale crag missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        crag: { x: cragAudio.x, y: cragAudio.y + 2.4, z: cragAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.cragHum;
+      record(
+        'Audio: Pale Crag shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.07),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        crag: { x: cragAudio.x, y: cragAudio.y + 2.4, z: cragAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Pale Crag shimmer fades when unreadable',
+        !sound?.cragHum,
+        sound?.cragHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Pale Crag shimmer never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Hollow Spire's cold drone engages through the real
     // sound.update path while it holds its signal — a derived contract, never
     // a stored hold tone. Broken coordinates must fail the check, not throw.
@@ -2294,6 +2347,65 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
       // Teleport back off the camp so the pristine-reset assertion is unaffected.
       controls.teleport(new THREE.Vector3(outside.well.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.well.x + 30, outside.well.z) : outside.well.y, outside.well.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // The Pale Crag — a leaning pale slab of rock on the eastern shoulder of the
+    // road, distinct from the Shelter (a warm lamp) and the Dry Well (a cold
+    // shaft): a single pale cliff face with a glassy rose seam. A derived
+    // landmark — the seam breathes with proximity, never a stored hold — and a
+    // fresh expedition drops only the one-shot ring, the seam glow and the veil.
+    if (outside?.crag) {
+      record('World: Pale Crag is dark before reading', !outside.crag.ring?.visible, '');
+      const standX = outside.crag.x + 4.2;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.crag.z) : outside.crag.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.crag.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('crag', {
+        label: 'Interact: Pale Crag',
+        expectCue: 'crag',
+        verify: () => codex.milestones.has('crag') || 'Pale Crag milestone not recorded',
+      });
+      record('World: Pale Crag rings the read', outside.crag.ring?.visible === true, '');
+
+      // Audio: the rose shimmer engages through the real sound.update path and
+      // fades when the crag is quiet — the same contract as the shelter and
+      // well hums, but a lighter rose voice.
+      try {
+        await ensureAudioRunning();
+        const c = outside.crag;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          crag: { x: c.x, y: c.y + 2.4, z: c.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.cragHum;
+        record(
+          'Audio: Pale Crag shimmer engages while the crag reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.07),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          crag: { x: c.x, y: c.y + 2.4, z: c.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Pale Crag shimmer fades when the crag is quiet',
+          !sound?.cragHum,
+          sound?.cragHum ? 'shimmer stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Pale Crag shimmer never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the crag near — sim one real
+      // frame so the hum plumbing (proximity -> sound.update) runs with the
+      // player standing next to the crag. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the road so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.crag.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.crag.x + 34, outside.crag.z) : outside.crag.y, outside.crag.z), -Math.PI / 2, 0);
       simStep(0.05);
     }
 
