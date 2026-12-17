@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, REST, LOOK) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -305,7 +305,9 @@ Aim the center reticle at objects across both realms and press **E**:
   their circle on a beat — open the **Dusk Gate** — a standing-stone waymark on
   the far western plains whose lintel spans two tapered pillars, shimmering as
   you near and ringing once when you cross — rest a moment at the **Wayside Shelter**, a lean-to
-  roadside rest with a warm lantern on the road between the beacon and the camp — awaken the
+  roadside rest with a warm lantern on the road between the beacon and the camp — look
+  down the **Dry Well**, a cold stone-lined surveyor's well in the lee of the camp
+  that shimmers as you near and rings once when you look — awaken the
   **Hollow Spire** — a broken derelict survey tower on the far western rim, dark and
   silent until you ring it, then holding its old signal until a fresh expedition
   disarms it — alongside the road and
@@ -503,6 +505,15 @@ ceramic tick, a two-note ladder and a faint breath shimmer — the way answers
 with a one-shot honey ring and the **Wayside Shelter** milestone is recorded in
 the Codex.
 
+The **Dry Well** is the camp's own forgotten water source — a cold stone-lined
+well in the lee of Mining Camp 04, out on the plains south of the dais. It
+is a derived landmark, like the **Wayside Shelter** and the **Driftstones**:
+the well breathes cold as you near — a quiet shimmer through the dais rim —
+never a stored hold, never reset by the player. Aim at the shaft and press
+**E** to look down: a deep dry thud, a soft rope-creak, a low two-note ladder
+and a faint glass echo up through the shaft — the well answers with a one-shot
+teal ring and the **Dry Well** milestone is recorded in the Codex.
+
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
 Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
@@ -632,7 +643,10 @@ so the far west reads as a passage of air while you walk the approach. The
 **Wayside Shelter** adds a fifth voice on the road: a small warm lamp glow — a
 low warm body and a soft mid anchor through a tight breathing lowpass,
 distance-attenuated from the rest and faded by altitude, so the road reads as a
-rest for the whole approach. The **Piezo Cavity** is different: its
+rest for the whole approach. The **Dry Well** adds a sixth voice at the camp:
+a cold hollow drone — a low body and a soft fifth-ish mid through a slow
+breathing lowpass, distance-attenuated from the well and faded by altitude, so
+the camp's own forgotten well reads as a cold place for the whole approach. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -676,7 +690,7 @@ rest for the whole approach. The **Piezo Cavity** is different: its
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
   lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
-  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a faint high
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere

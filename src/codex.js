@@ -140,6 +140,7 @@ export const MILESTONES = {
   driftstones: { title: 'The Driftstones', desc: 'Rang the nine basalt stones on the western plains — the circle reads the dust drift.' },
   duskgate: { title: 'The Dusk Gate', desc: 'Opened the standing-stone gate on the far western plains — the way through the western frontier.' },
   shelter: { title: 'The Wayside Shelter', desc: 'Rested at the lean-to roadside rest between the beacon and the camp — the lantern answers the road.' },
+  well: { title: 'The Dry Well', desc: 'Looked down the stone-lined surveyor\'s well in the lee of Mining Camp 04 — the camp\'s water source, gone dry.' },
 };
 
 export class Codex {
