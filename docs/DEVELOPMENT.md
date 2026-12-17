@@ -96,7 +96,7 @@ src/annex.js      round observation pod: wraparound windows, holo table, pad
 src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
 src/rover.js      six-wheel surface rover with spinning wheels & headlights
 src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
-src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, twilight sky rig
+src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, twilight sky rig
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain

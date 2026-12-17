@@ -44,6 +44,7 @@ Signal Ridge beacon on the road out, resonate the rare triple-axis Choir Spire
 — the spire fires the full chorus and holds a lit signal — listen at the
 hidden Piezo Cavity in the crystal field, whose crater hums in deep twilight,
 or align the Meridian Lens on the ridge — the whole frontier answers the survey —
+or log the wind at the Signal Ridge Windvane — the ridge reads the drift —
 then drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
@@ -55,18 +56,19 @@ glass gong.
 
 - **A whole world in one page.** A surface with mesas, a road, sage-dotted
   plains and a mining camp — the **Signal Ridge** beacon spire, the rare
-  **Choir Spire** crystal formation and the slender **Meridian Lens** survey post
-  mark the way out to Mining Camp 04
+  **Choir Spire** crystal formation, the slender **Meridian Lens** survey post
+  and the **Windvane** — a rotating-vane weather instrument — mark the way out to Mining Camp 04
   (the extractor hums while it runs, the beacon holds a lit signal pillar
   after you re-arm it, the spire holds its lit chord after you resonate
-  it, the lens holds a survey beam after you align it, and the hidden Piezo
+  it, the lens holds a survey beam after you align it, the vane reads the wind
+  on its own, and the hidden Piezo
   Cavity in the crystal field hums in deep twilight) — an asteroid belt under a banded gas giant, *Varrel*,
   with the ember-lit **Lantern Dwarf** holding a low steady glimmer in the western sky;
   and a 20-zone starship across two decks.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
   the open ground — the mining extractor's grind, the beacon's held signal hum,
   the Choir Spire's held chorus, and the Meridian Lens's thin survey hum read
-  across the surface, as does the Piezo
+  across the surface, as does the Windvane's faint high whistle while the ridge is near, the Piezo
   Cavity's deep twilight drone while the sun sits low, and the Lantern Dwarf's faint ember glimmer
   rising with the dusk; deep orbit fades
   in a low breathing star-drone
