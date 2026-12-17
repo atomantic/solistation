@@ -136,6 +136,7 @@ export const MILESTONES = {
   cavity: { title: 'Piezo Cavity', desc: 'Listened at the deep-mantle piezo cavity beneath Kestrel basin — the twilight answered.' },
   lens: { title: 'Meridian Lens', desc: 'Aligned the Meridian Lens on the ridge and surveyed the frontier — every landmark answered the survey.' },
   windwatch: { title: 'Windwatch', desc: 'Logged the wind at the Signal Ridge weather vane — the ridge reads the drift that sweeps the plains.' },
+  hollow: { title: 'Hollow Spire', desc: 'Awakened the broken Hollow Spire on the western mesa rim — its old signal wakes.' },
 };
 
 export class Codex {

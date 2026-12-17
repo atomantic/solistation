@@ -45,7 +45,9 @@ Signal Ridge beacon on the road out, resonate the rare triple-axis Choir Spire
 hidden Piezo Cavity in the crystal field, whose crater hums in deep twilight,
 or align the Meridian Lens on the ridge — the whole frontier answers the survey —
 or log the wind at the Signal Ridge Windvane — the ridge reads the drift —
-or simply watch the Ember Comet cross the high sky — a slow ember world with a
+wake the broken Hollow Spire on the far western rim — a derelict survey tower
+that answers once, then holds its old signal until a fresh expedition disarms
+it — or simply watch the Ember Comet cross the high sky — a slow ember world with a
 shedding tail, reading brighter as the dusk deepens — then drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
@@ -65,7 +67,7 @@ glass gong.
   on its own, and the hidden Piezo
   Cavity in the crystal field hums in deep twilight, and the hidden
   **Stillwater Lagoon** — a mirror-still pool in the western plains with a
-  slow-breathing teal skin — reads the air on its own) — an asteroid belt
+  slow-breathing teal skin — reads the air on its own, and the broken **Hollow Spire** — a derelict survey tower on the western rim, dark and silent until you awaken it — holds its old signal until a fresh expedition disarms it) — an asteroid belt
   under a banded gas giant, *Varrel*, with the ember-lit **Lantern Dwarf**
   holding a low steady glimmer in the western sky, the pale **Frostmere** —
   a cold ice world with a thin frost sash in the low eastern sky — and the
@@ -78,8 +80,9 @@ glass gong.
   Cavity's deep twilight drone while the sun sits low, the Lantern Dwarf's
   faint ember glimmer rising with the dusk, the Frostmere's cold shimmer
   rising with the low eastern sky, the Ember Comet's ember breath
-  drifting over the high sky as it crosses, and the Stillwater Lagoon's faint
-  lapping shimmer while the player is near the western plains; deep orbit fades
+  drifting over the high sky as it crosses, the Stillwater Lagoon's faint
+  lapping shimmer while the player is near the western plains, and the Hollow
+  Spire's cold steady drone while the ruin holds its old signal; deep orbit fades
   in a low breathing star-drone
   with sparse distant relay pings.
 - **Ink-and-halftone look.** Toon shading with ink outlines, halftone shadow

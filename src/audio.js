@@ -397,6 +397,7 @@ export class Sound {
     this.lensHum = null; // { gain, dist, active } from the last update()
     this.lanternHum = null; // { gain, fade, active } from the last update()
     this.frostHum = null; // { gain, fade, active } from the last update()
+    this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
@@ -988,6 +989,64 @@ export class Sound {
     beaconLfo.connect(beaconLfoGain).connect(beaconFilter.frequency);
     beaconLfo.start();
 
+    // --- Hollow Spire hum: a cold, low, steady drone — a derelict, not a
+    // waymark. Three voices (a low body, a warped fifth anchor and a triangle
+    // sub) through a slow breathing lowpass, engaged only while the broken
+    // tower holds its signal after the awakening, fading with distance like
+    // the beacon but quieter and colder.
+    const hollowPanner = ctx.createPanner();
+    hollowPanner.panningModel = 'HRTF';
+    hollowPanner.distanceModel = 'inverse';
+    hollowPanner.refDistance = 2.4;
+    hollowPanner.maxDistance = 50;
+    hollowPanner.rolloffFactor = 1.1;
+    const hollowBus = ctx.createGain();
+    hollowBus.gain.value = 0;
+    hollowBus.connect(hollowPanner);
+    hollowPanner.connect(master);
+    if (this._reverbSend) hollowBus.connect(this._reverbSend);
+
+    const hollowFilter = ctx.createBiquadFilter();
+    hollowFilter.type = 'lowpass';
+    hollowFilter.frequency.value = 340;
+    hollowFilter.Q.value = 1.1;
+    hollowFilter.connect(hollowBus);
+
+    const hollowBody = ctx.createOscillator();
+    hollowBody.type = 'sine';
+    hollowBody.frequency.value = 96;
+    const hollowBodyGain = ctx.createGain();
+    hollowBodyGain.gain.value = 0.5;
+    hollowBody.connect(hollowBodyGain).connect(hollowFilter);
+    hollowBody.start();
+
+    const hollowMid = ctx.createOscillator();
+    hollowMid.type = 'sine';
+    hollowMid.frequency.value = 144;
+    hollowMid.detune.value = 6;
+    const hollowMidGain = ctx.createGain();
+    hollowMidGain.gain.value = 0.22;
+    hollowMid.connect(hollowMidGain).connect(hollowFilter);
+    hollowMid.start();
+
+    const hollowSub = ctx.createOscillator();
+    hollowSub.type = 'triangle';
+    hollowSub.frequency.value = 48;
+    const hollowSubGain = ctx.createGain();
+    hollowSubGain.gain.value = 0.24;
+    hollowSub.connect(hollowSubGain).connect(hollowFilter);
+    hollowSub.start();
+
+    // Slow LFO on the filter so the held drone ebbs and swells rather than
+    // holding a static line.
+    const hollowLfo = ctx.createOscillator();
+    hollowLfo.type = 'sine';
+    hollowLfo.frequency.value = 0.09;
+    const hollowLfoGain = ctx.createGain();
+    hollowLfoGain.gain.value = 55;
+    hollowLfo.connect(hollowLfoGain).connect(hollowFilter.frequency);
+    hollowLfo.start();
+
     // --- Resonant Choir Spire hum: a held, slightly richer body for the rare
     // landmark — three voices (sine body, open mid, triangle sub) breathing
     // through a slow filter LFO, so the chord reads as held rather than a
@@ -1502,6 +1561,7 @@ export class Sound {
       crystalPanner, crystalBus, crystalFilter, crystalBody, crystalSub,
       miningPanner, miningBus, miningFilter, miningBody1, miningCrackleFilter,
       beaconPanner, beaconBus, beaconFilter, beaconBody, beaconSub,
+      hollowPanner, hollowBus, hollowFilter, hollowBody, hollowMid, hollowSub,
       choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
       lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
@@ -1585,7 +1645,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1757,6 +1817,24 @@ export class Sound {
       }
       n.beaconBus.gain.setTargetAtTime(target, now, 0.12);
       this.beaconHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Hollow Spire hum: a cold steady drone that engages only while the
+    // broken tower holds its signal after the awakening, fades with distance
+    // and is never heard over an orbiting flight — a derelict, not a waymark.
+    if (n.hollowBus) {
+      const hollowActive = hollow?.active === true && !this.disabled;
+      const d = Number.isFinite(hollow?.dist) ? hollow.dist : Infinity;
+      const closeness = clamp(1 - d / 50, 0, 1);
+      const target = hollowActive ? closeness * 0.20 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.001) {
+        setNodePos(n.hollowPanner, hollow?.x ?? 0, hollow?.y ?? 0, hollow?.z ?? 0, now);
+        n.hollowBody.frequency.setTargetAtTime(96 + closeness * 8, now, 0.3);
+        n.hollowMid.frequency.setTargetAtTime(144 + closeness * 12, now, 0.3);
+        n.hollowFilter.frequency.setTargetAtTime(340 + closeness * 160, now, 0.3);
+      }
+      n.hollowBus.gain.setTargetAtTime(target, now, 0.12);
+      this.hollowHum = target > 0.001 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Resonant Choir Spire hum: a held, slightly richer chord — three
@@ -3534,6 +3612,77 @@ export class Sound {
       nodes.push(catch_, catchEnv);
 
       whistle.onended = () => cleanup(nodes);
+    } else if (name === 'hollow') {
+      // Hollow Spire awakening: a low warm thud as the broken mechanism locks
+      // in, a two-click ratchet as the dead rotor spools, a slow low sweep and
+      // a cold glass ping — a deliberate "the ruin wakes" cue, distinct from
+      // the beacon's clunk/sweep/ping, the lens's settle/chime and the vane's
+      // whistle. Duller and colder than every engineered landmark.
+      const nodes = [];
+      const thud = ctx.createOscillator();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(96 * pitch, now);
+      thud.frequency.exponentialRampToValueAtTime(54 * pitch, now + 0.2);
+      const thudEnv = ctx.createGain();
+      thudEnv.gain.setValueAtTime(0.001, now);
+      thudEnv.gain.linearRampToValueAtTime(0.3 * vol, now + 0.01);
+      thudEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.26);
+      thud.connect(thudEnv);
+      connectOut(thudEnv);
+      thud.start(now);
+      thud.stop(now + 0.28);
+      nodes.push(thud, thudEnv);
+
+      // A two-click ratchet — the broken mechanism catching, not a smooth sweep.
+      for (let i = 0; i < 2; i++) {
+        const st = now + 0.06 + i * 0.11;
+        const src = ctx.createBufferSource();
+        src.buffer = this._noise.pink;
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.Q.value = 3.4;
+        filt.frequency.value = 520 * pitch;
+        const clickEnv = ctx.createGain();
+        clickEnv.gain.setValueAtTime(0.0006, st);
+        clickEnv.gain.linearRampToValueAtTime(0.16 * vol, st + 0.01);
+        clickEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.07);
+        src.connect(filt).connect(clickEnv);
+        connectOut(clickEnv);
+        src.start(st, Math.random() * 2, 0.09);
+        nodes.push(src, filt, clickEnv);
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 2.8;
+      filt.frequency.setValueAtTime(240 * pitch, now + 0.1);
+      filt.frequency.exponentialRampToValueAtTime(760 * pitch, now + 0.42);
+      const sweepEnv = ctx.createGain();
+      sweepEnv.gain.setValueAtTime(0.0006, now + 0.1);
+      sweepEnv.gain.linearRampToValueAtTime(0.07 * vol, now + 0.26);
+      sweepEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.46);
+      src.connect(filt).connect(sweepEnv);
+      connectOut(sweepEnv);
+      src.start(now + 0.1, Math.random() * 2, 0.44);
+      nodes.push(src, filt, sweepEnv);
+
+      const st = now + 0.36;
+      const ping = ctx.createOscillator();
+      ping.type = 'sine';
+      ping.frequency.setValueAtTime(1760 * pitch, st);
+      ping.frequency.exponentialRampToValueAtTime(1567.98 * pitch, st + 0.3);
+      const pingEnv = ctx.createGain();
+      pingEnv.gain.setValueAtTime(0.0005, st);
+      pingEnv.gain.linearRampToValueAtTime(0.13 * vol, st + 0.02);
+      pingEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.72);
+      ping.connect(pingEnv);
+      connectOut(pingEnv);
+      ping.start(st);
+      ping.stop(st + 0.76);
+      nodes.push(ping, pingEnv);
+      ping.onended = () => cleanup(nodes);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';
