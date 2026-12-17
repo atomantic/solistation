@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -300,7 +300,9 @@ Aim the center reticle at objects across both realms and press **E**:
   **Windvane** on the ridge shoulder — a rotating-vane weather instrument whose
   arrowhead points into the drift — the hidden **Stillwater Lagoon** in the
   western plains — a mirror-still pool of slow-breathing teal water ringed
-  by basalt stones and teal sedges, always on, never a stored hold — awaken the
+  by basalt stones and teal sedges, always on, never a stored hold — the wind-worn
+  **Driftstones** — a ring of nine basalt stones that shimmer as you near and ring
+  their circle on a beat — awaken the
   **Hollow Spire** — a broken derelict survey tower on the far western rim, dark and
   silent until you ring it, then holding its old signal until a fresh expedition
   disarms it — alongside the road and
@@ -463,6 +465,18 @@ interaction, and the **Hollow Spire** milestone is recorded in the Codex. The he
 signal persists until a fresh expedition disarms it, like the beacon, but it is
 never heard over an orbiting flight.
 
+The **Driftstones** are the western plains' own instrument — a ring of nine
+standing basalt stones on a thin collar dais between the **Stillwater Lagoon**
+and the **Hollow Spire**, a single hearth stone at the centre and a frost-vein
+band around the rim. They are the plainest landmark on the surface: not a
+waymark, not a ruin, not a crystal — a circle of wind-worn stones that read
+the drift. The stones shimmer faintly as you near — a soft chime through the
+choir, so the plains read as an instrument of air — and they are never armed,
+never stored, never reset by the player. Aim at the hearth stone and press
+**E** to ring them: a soft notch, a three-note chime ladder and a faint breath
+shimmer — the circle answers with a one-shot lavender ring and the **Driftstones**
+milestone is recorded in the Codex.
+
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
 Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
@@ -581,7 +595,11 @@ breathing filter, distance-attenuated from the pool and faded by altitude, so
 the western plains read as a live wetland from the road. The **Hollow Spire** is different still: a cold,
 low steady drone — a low body, a warped anchor and a triangle sub through a slow breathing
 filter, engaged only while the broken tower holds its signal after the awakening, distance-attenuated from the
-rim and faded by altitude, so the far west reads as a lit ruin from the lagoon. The **Piezo Cavity** is different: its
+rim and faded by altitude, so the far west reads as a lit ruin from the lagoon. The **Driftstones** add a
+third voice to the western plains: a soft chime shimmer — a low body, a mid
+anchor and a high bright edge through a slow breathing filter, distance-attenuated
+from the circle and faded by altitude, so the plains read as an instrument of air
+while you near it. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -622,7 +640,9 @@ rim and faded by altitude, so the far west reads as a lit ruin from the lagoon. 
   landmark in the field), a thin silver whistle with a low notch and a faint
   catch for the Windvane's wind reading (never a stored hold), a low warm thud with a two-click
   ratchet, a slow low sweep and a cold glass ping for the Hollow Spire's awakening (followed by a persistent
-  held light pillar and a soft cold drone, never heard over an orbiting flight), a faint high
+  held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
+  three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
+  lavender ring, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere

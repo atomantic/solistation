@@ -137,6 +137,7 @@ export const MILESTONES = {
   lens: { title: 'Meridian Lens', desc: 'Aligned the Meridian Lens on the ridge and surveyed the frontier — every landmark answered the survey.' },
   windwatch: { title: 'Windwatch', desc: 'Logged the wind at the Signal Ridge weather vane — the ridge reads the drift that sweeps the plains.' },
   hollow: { title: 'Hollow Spire', desc: 'Awakened the broken Hollow Spire on the western mesa rim — its old signal wakes.' },
+  driftstones: { title: 'The Driftstones', desc: 'Rang the nine basalt stones on the western plains — the circle reads the dust drift.' },
 };
 
 export class Codex {

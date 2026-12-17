@@ -606,6 +606,23 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
+    // The Driftstones are a ring of nine basalt stones on the western plains
+    // between the Lagoon and the Hollow Spire — a derived, never-armed landmark.
+    // A regression would be caught by a human walking out to the far plains —
+    // assert the wiring instead.
+    const drift = outside?.drift;
+    if (!drift) {
+      record('World: Driftstones hang in the western plains', false, 'driftstones missing');
+    } else {
+      record(
+        'World: Driftstones hang in the western plains',
+        Boolean(drift.group?.visible && drift.group.parent === outside.group)
+          && Boolean(drift.ring && drift.ring.parent === outside.group && !drift.ring.visible)
+          && drift.radius >= 2.5,
+        `group@(${drift.x.toFixed(0)}, ${drift.y.toFixed(1)}, ${drift.z.toFixed(0)}) r=${drift.radius.toFixed(1)}`,
+      );
+    }
+
     // Audio: the Hollow Spire's cold drone engages through the real
     // sound.update path while it holds its signal — a derived contract, never
     // a stored hold tone. Broken coordinates must fail the check, not throw.
@@ -676,6 +693,42 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     } catch (err) {
       record('Audio: Stillwater Lagoon lapping shimmer never throws', false, String(err?.message || err));
+    }
+
+    // Audio: the Driftstones' chime shimmer engages through the real
+    // sound.update path while the player is near the circle and fades when the
+    // circle is gone — a soft chord voice, distinct from the vane's thin whistle.
+    const driftAudio = outside?.drift;
+    if (!driftAudio) {
+      record('Audio: Driftstones chime shimmer engages', false, 'driftstones missing');
+      record('Audio: Driftstones chime shimmer never throws', false, 'driftstones missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        drift: { x: driftAudio.x, y: driftAudio.y + 2.6, z: driftAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.driftHum;
+      record(
+        'Audio: Driftstones chime shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.09),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        drift: { x: driftAudio.x, y: driftAudio.y + 2.6, z: driftAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Driftstones chime shimmer fades when unreadable',
+        !sound?.driftHum,
+        sound?.driftHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Driftstones chime shimmer never throws', false, String(err?.message || err));
     }
 
     // Reset codex, missions, finale, toys and life-support state through the
@@ -1801,7 +1854,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
-    // =========================================================================
+    // The Driftstones — a ring of nine basalt stones on the western plains,
+    // distinct from the Hollow Spire (a broken ruin) and the Windvane (a single
+    // instrument): a wind-worn circle that rings once on interaction. A derived
+    // landmark — the stones shimmer with proximity, never a stored hold — and a
+    // fresh expedition drops only the one-shot ring and the glow.
+    if (outside?.drift) {
+      record('World: Driftstones are dark before ringing', !outside.drift.ring?.visible, '');
+      const standX = outside.drift.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.drift.z) : outside.drift.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.drift.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('driftstones', {
+        label: 'Interact: Driftstones',
+        expectCue: 'driftstone',
+        verify: () => codex.milestones.has('driftstones') || 'Driftstones milestone not recorded',
+      });
+      record('World: Driftstones ring on awakening', outside.drift.ring?.visible === true, '');
+
+      // Audio: the chime shimmer engages through the real sound.update path and
+      // fades when the circle is unreadable — the same contract as the vane, but
+      // a soft chord voice.
+      try {
+        await ensureAudioRunning();
+        const d = outside.drift;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          drift: { x: d.x, y: d.y + 2.6, z: d.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.driftHum;
+        record(
+          'Audio: Driftstones chime engages while the circle reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.09),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'chime did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          drift: { x: d.x, y: d.y + 2.6, z: d.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Driftstones chime fades when the circle is quiet',
+          !sound?.driftHum,
+          sound?.driftHum ? 'chime stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Driftstones chime never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the circle near — sim one
+      // real frame so the hum plumbing (proximity -> sound.update) runs with the
+      // player standing next to the stones. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.drift.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.drift.x + 30, outside.drift.z) : outside.drift.y, outside.drift.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════=
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
     goTo('podPad');
@@ -2651,6 +2763,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         windvane: outside?.windvane ? (!outside.windvane.ring?.visible && !outside.windvane.snapping()) : true,
         // The Hollow Spire is a persistent world state — a fresh expedition must disarm it.
         hollow: outside?.hollow ? (!outside.hollow.isHeld() && !outside.hollow.ring?.visible && !outside.hollow.beam?.visible && !outside.hollow.collar?.visible) : true,
+        // The Driftstones are a derived world state — a fresh expedition must
+        // leave the circle dark and quiet.
+        driftstones: outside?.drift ? (!outside.drift.ring?.visible) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

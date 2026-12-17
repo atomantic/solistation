@@ -400,6 +400,7 @@ export class Sound {
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
+    this.driftHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -1414,6 +1415,65 @@ export class Sound {
     lagoonLfo.connect(lagoonLfoGain).connect(lagoonFilter.frequency);
     lagoonLfo.start();
 
+    // --- Driftstones hum: a soft chime shimmer from the nine standing stones —
+    // a gentle low body, a mid anchor and a high bright edge through a slow
+    // breathing filter, distance-attenuated like the vane and the lagoon — but
+    // chord-ish rather than a single thin whistle: the stones read the drift
+    // together. Always on while the player is near the circle (derived, never
+    // a stored hold), so the western plains read as an instrument of air.
+    const driftPanner = ctx.createPanner();
+    driftPanner.panningModel = 'HRTF';
+    driftPanner.distanceModel = 'inverse';
+    driftPanner.refDistance = 2.8;
+    driftPanner.maxDistance = 70;
+    driftPanner.rolloffFactor = 1.1;
+    const driftBus = ctx.createGain();
+    driftBus.gain.value = 0;
+    driftBus.connect(driftPanner);
+    driftPanner.connect(master);
+    if (this._reverbSend) driftBus.connect(this._reverbSend);
+
+    const driftFilter = ctx.createBiquadFilter();
+    driftFilter.type = 'lowpass';
+    driftFilter.frequency.value = 1250;
+    driftFilter.Q.value = 1.0;
+    driftFilter.connect(driftBus);
+
+    const driftBody = ctx.createOscillator();
+    driftBody.type = 'sine';
+    driftBody.frequency.value = 523.25;
+    const driftBodyGain = ctx.createGain();
+    driftBodyGain.gain.value = 0.30;
+    driftBody.connect(driftBodyGain).connect(driftFilter);
+    driftBody.start();
+
+    const driftMid = ctx.createOscillator();
+    driftMid.type = 'sine';
+    driftMid.frequency.value = 784.0;
+    driftMid.detune.value = 6;
+    const driftMidGain = ctx.createGain();
+    driftMidGain.gain.value = 0.17;
+    driftMid.connect(driftMidGain).connect(driftFilter);
+    driftMid.start();
+
+    const driftTop = ctx.createOscillator();
+    driftTop.type = 'triangle';
+    driftTop.frequency.value = 1174.66;
+    driftTop.detune.value = -8;
+    const driftTopGain = ctx.createGain();
+    driftTopGain.gain.value = 0.10;
+    driftTop.connect(driftTopGain).connect(driftFilter);
+    driftTop.start();
+
+    // Slow LFO on the filter so the chime shimmer breathes rather than holds a tone.
+    const driftLfo = ctx.createOscillator();
+    driftLfo.type = 'sine';
+    driftLfo.frequency.value = 0.17;
+    const driftLfoGain = ctx.createGain();
+    driftLfoGain.gain.value = 210;
+    driftLfo.connect(driftLfoGain).connect(driftFilter.frequency);
+    driftLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1569,6 +1629,7 @@ export class Sound {
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
+      driftPanner, driftBus, driftFilter, driftBody, driftMid, driftTop,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1645,7 +1706,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1982,6 +2043,26 @@ export class Sound {
       }
       n.lagoonBus.gain.setTargetAtTime(target, now, 0.12);
       this.lagoonHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Driftstones hum: a soft chime shimmer from the nine standing stones in
+    // the western plains. Distance-attenuated from the circle (like the vane and
+    // the lagoon) and faded by spaceMix, so the stones never intrude over an
+    // orbiting flight. Always on while the player is near — derived, never stored.
+    if (n.driftBus) {
+      const driftActive = drift?.active === true && !this.disabled;
+      const d = Number.isFinite(drift?.dist) ? drift.dist : Infinity;
+      const closeness = clamp(1 - d / 70, 0, 1);
+      const target = driftActive ? closeness * 0.075 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.driftPanner, drift?.x ?? 0, drift?.y ?? 0, drift?.z ?? 0, now);
+        n.driftBody.frequency.setTargetAtTime(523.25 + closeness * 26, now, 0.3);
+        n.driftMid.frequency.setTargetAtTime(784.0 + closeness * 36, now, 0.3);
+        n.driftTop.frequency.setTargetAtTime(1174.66 + closeness * 110, now, 0.3);
+        n.driftFilter.frequency.setTargetAtTime(1250 + closeness * 380, now, 0.3);
+      }
+      n.driftBus.gain.setTargetAtTime(target, now, 0.12);
+      this.driftHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -3612,6 +3693,66 @@ export class Sound {
       nodes.push(catch_, catchEnv);
 
       whistle.onended = () => cleanup(nodes);
+    } else if (name === 'driftstone') {
+      // Driftstones ring: a soft warm notch as the stones catch the air, then a
+      // three-note chime ladder (a fifth and octave) with a slow settle and a
+      // faint breath shimmer at the top — a deliberate "the circle answers"
+      // cue, distinct from the vane's thin whistle, the hollow's thud-ratchet
+      // and the lens's survey chime. Wider and gentler than every instrument cue.
+      const nodes = [];
+      const settle = ctx.createOscillator();
+      settle.type = 'triangle';
+      settle.frequency.setValueAtTime(156 * pitch, now);
+      settle.frequency.exponentialRampToValueAtTime(104 * pitch, now + 0.1);
+      const settleEnv = ctx.createGain();
+      settleEnv.gain.setValueAtTime(0.001, now);
+      settleEnv.gain.linearRampToValueAtTime(0.22 * vol, now + 0.012);
+      settleEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.2);
+      settle.connect(settleEnv);
+      connectOut(settleEnv);
+      settle.start(now);
+      settle.stop(now + 0.22);
+      nodes.push(settle, settleEnv);
+
+      // The chime ladder — three soft triangle partials climbing a fifth and
+      // octave, each slow-attacking and slow-decaying, like a hand lifting a
+      // hanging chime against the wind.
+      const ladder = [523.25, 659.25, 784.0];
+      ladder.forEach((hz, i) => {
+        const st = now + 0.06 + i * 0.09;
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime((i - 1) * 7, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.24 * vol / Math.sqrt(ladder.length), st + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 1.0 + i * 0.14);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 1.35);
+        nodes.push(osc, env);
+        if (i === ladder.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint breath shimmer at the ladder's top — the stones settling back
+      // into the air rather than ringing a bell.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 2.1;
+      filt.frequency.setValueAtTime(1180 * pitch, now + 0.12);
+      filt.frequency.exponentialRampToValueAtTime(880 * pitch, now + 0.42);
+      const breathEnv = ctx.createGain();
+      breathEnv.gain.setValueAtTime(0.0005, now + 0.12);
+      breathEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.24);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.46);
+      src.connect(filt).connect(breathEnv);
+      connectOut(breathEnv);
+      src.start(now + 0.12, Math.random() * 2, 0.34);
+      nodes.push(src, filt, breathEnv);
     } else if (name === 'hollow') {
       // Hollow Spire awakening: a low warm thud as the broken mechanism locks
       // in, a two-click ratchet as the dead rotor spools, a slow low sweep and
