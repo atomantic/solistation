@@ -690,12 +690,14 @@ function resetExpedition() {
   orbs?.resetAll();
   life?.reset();
   eva?.setDone(codex.hullNodes);
-  // The beacon and the spire are persistent world states: a fresh expedition
-  // disarms them both, and so does the Meridian Lens.
+  // The beacon, the spire, the lens and the Hollow Spire are persistent world
+  // states: a fresh expedition disarms them all. The cavity is derived, but
+  // it holds its one-shot ring and the pulse wake, so it resets too.
   outside?.beacon?.reset?.();
   outside?.spire?.reset?.();
   outside?.lens?.reset?.();
   outside?.cavity?.reset?.();
+  outside?.hollow?.reset?.();
   // The Windvane is derived, not persistent — a fresh expedition only drops
   // its one-shot ring and the snap-to-wind snapshot.
   outside?.windvane?.reset?.();
@@ -1079,6 +1081,27 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Windvane settles on the reading — the ridge is logged.'
         : 'The Windvane settles on the same wind.');
+    },
+  });
+
+  // 5f. Hollow Spire — the broken survey tower on the far western mesa rim,
+  // awakened once by the surveyor. The spire pulses its ring, holds its cold
+  // signal pillar (and a faint held hum), and the survey log records the
+  // awakening — distinct from the Engineered Signal Ridge, which is live and
+  // engineered, and the Piezo Cavity, which is derived and silent by default.
+  interactables.add({
+    id: 'hollowSpire',
+    pos: new THREE.Vector3(outside.hollow.x, outside.hollow.y + 4.4, outside.hollow.z),
+    radius: 3.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'AWAKEN THE HOLLOW SPIRE', action: 'AWAKEN',
+    onInteract: () => {
+      sound.play('hollow', { gain: 0.9 });
+      outside.hollow.pulse();
+      outside.hollow.hold(true);
+      const isNew = codex.unlockMilestone('hollow');
+      ui.flash(isNew
+        ? 'The Hollow Spire wakes — the old signal burns again.'
+        : 'The Hollow Spire holds its old signal.');
     },
   });
 
@@ -2225,6 +2248,7 @@ function stepSimulation(dt, fadeDt, t) {
   outside.cavity?.update?.(dt, settings.sun);
   outside.windvane?.update?.(dt);
   outside.lagoon?.update?.(dt, t);
+  outside.hollow?.update?.(dt);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2402,6 +2426,16 @@ function loop(now) {
         lagoonHum = { x: outside.lagoon.x, y: outside.lagoon.y + 1.4, z: outside.lagoon.z, active: true, dist: d };
       }
     }
+    // The Hollow Spire holds its signal after the awakening — a cold, steady
+    // drone that fades as you walk off, so the western rim reads as a live
+    // ruin for the whole approach. No hum over an orbiting flight.
+    let hollowHum = null;
+    if (!aboard && outside.hollow?.isHeld?.()) {
+      const d = Math.hypot(outside.hollow.x - controls.pos.x, outside.hollow.z - controls.pos.z);
+      if (d <= 50) {
+        hollowHum = { x: outside.hollow.x, y: outside.hollow.y + 4, z: outside.hollow.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2422,6 +2456,7 @@ function loop(now) {
       lagoon: lagoonHum,
       comet: cometHum,
       frost: frostHum,
+      hollow: hollowHum,
     });
 
     renderer.info.reset();

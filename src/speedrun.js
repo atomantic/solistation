@@ -587,6 +587,61 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
+    // The Hollow Spire is a broken survey tower on the far western mesa rim —
+    // a derelict ruin, not an engineered waymark. A regression would be caught
+    // by a human walking out to the far plains — assert the wiring instead.
+    const hollow = outside?.hollow;
+    if (!hollow) {
+      record('World: Hollow Spire hangs on the western rim', false, 'hollow spire missing');
+    } else {
+      record(
+        'World: Hollow Spire hangs on the western rim',
+        Boolean(hollow.group?.visible && hollow.group.parent === outside.group)
+          && Boolean(hollow.ring && hollow.ring.parent === outside.group && !hollow.ring.visible)
+          && Boolean(hollow.beam && hollow.beam.parent === outside.group && !hollow.beam.visible)
+          && Boolean(hollow.collar && hollow.collar.parent === outside.group && !hollow.collar.visible)
+          && !hollow.isHeld()
+          && hollow.radius >= 2.5,
+        `group@(${hollow.x.toFixed(0)}, ${hollow.y.toFixed(1)}, ${hollow.z.toFixed(0)}) r=${hollow.radius.toFixed(1)} held=${hollow.isHeld()}`,
+      );
+    }
+
+    // Audio: the Hollow Spire's cold drone engages through the real
+    // sound.update path while it holds its signal — a derived contract, never
+    // a stored hold tone. Broken coordinates must fail the check, not throw.
+    const hollowAudio = outside?.hollow;
+    if (!hollowAudio) {
+      record('Audio: Hollow Spire drone engages while held', false, 'hollow spire missing');
+      record('Audio: Hollow Spire drone never throws', false, 'hollow spire missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        hollow: { x: hollowAudio.x, y: hollowAudio.y + 4, z: hollowAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.hollowHum;
+      record(
+        'Audio: Hollow Spire drone engages while held',
+        Boolean(after && after.gain > 0 && after.gain <= 0.22),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        hollow: { x: hollowAudio.x, y: hollowAudio.y + 4, z: hollowAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Hollow Spire drone fades when unreadable',
+        !sound?.hollowHum,
+        sound?.hollowHum ? 'drone stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Hollow Spire drone never throws', false, String(err?.message || err));
+    }
+
     // Audio: the lagoon's lapping shimmer engages through the real sound.update
     // path while the player is near the pool and fades when the pool is gone —
     // the same contract as the vane's whistle, but a softer, water-side voice.
@@ -1684,6 +1739,68 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // Hollow Spire — the broken survey tower on the far western mesa rim: a
+    // derelict ruin, distinct from the Engineered Signal Ridge (a live
+    // waymark) and the Piezo Cavity (a derived twilight landmark). Awakening
+    // it rings the ring, holds the cold signal pillar and records the milestone.
+    if (outside?.hollow) {
+      record('World: Hollow Spire is broken and dark before awakening', !outside.hollow.isHeld() && !outside.hollow.ring?.visible && !outside.hollow.beam?.visible && !outside.hollow.collar?.visible, '');
+      const standX = outside.hollow.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.hollow.z) : outside.hollow.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.hollow.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('hollowSpire', {
+        label: 'Interact: Hollow Spire',
+        expectCue: 'hollow',
+        verify: () => codex.milestones.has('hollow') || 'Hollow Spire milestone not recorded',
+      });
+      record('World: Hollow Spire rings on awakening', outside.hollow.ring?.visible === true, '');
+      record('World: Hollow Spire holds its signal after awakening', outside.hollow.isHeld() === true, '');
+      // The held beam fades in over ~1.4 s — let the frame loop run past the fade.
+      for (let i = 0; i < 40; i++) simStep(0.05);
+      record('World: Hollow Spire beam is visibly held', outside.hollow.beam?.visible === true, outside.hollow.beam?.visible ? `opacity=${outside.hollow.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+      record('World: Hollow Spire collar lights with the hold', outside.hollow.collar?.visible === true, outside.hollow.collar?.visible ? `color=${outside.hollow.collar.material.color.getHexString()}` : 'collar stayed dark');
+
+      // Audio: the held drone engages through the real sound.update path and
+      // fades with the hold — the same contract as the beacon, but colder.
+      try {
+        await ensureAudioRunning();
+        const h = outside.hollow;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          hollow: { x: h.x, y: h.y + 4, z: h.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.hollowHum;
+        record(
+          'Audio: Hollow Spire drone engages while the spire holds',
+          Boolean(after && after.gain > 0 && after.gain <= 0.22),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          hollow: { x: h.x, y: h.y + 4, z: h.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Hollow Spire drone fades when the spire is disarmed',
+          !sound?.hollowHum,
+          sound?.hollowHum ? 'drone stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Hollow Spire drone never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the hollow held — sim one
+      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+      // player standing next to the spire. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.hollow.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.hollow.x + 30, outside.hollow.z) : outside.hollow.y, outside.hollow.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // =========================================================================
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2532,6 +2649,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         lens: outside?.lens ? (!outside.lens.isHeld() && !outside.lens.ring?.visible && !outside.lens.beam?.visible && !outside.lens.daisRing?.visible) : true,
         // The Windvane is derived — a fresh expedition must leave it idle.
         windvane: outside?.windvane ? (!outside.windvane.ring?.visible && !outside.windvane.snapping()) : true,
+        // The Hollow Spire is a persistent world state — a fresh expedition must disarm it.
+        hollow: outside?.hollow ? (!outside.hollow.isHeld() && !outside.hollow.ring?.visible && !outside.hollow.beam?.visible && !outside.hollow.collar?.visible) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

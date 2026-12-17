@@ -240,6 +240,66 @@ function addWindPulse(group, x, y, z) {
   };
 }
 
+// The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
+// plus a held signal pillar — a cold counterpart to the beacon's gold and the
+// lens's mint, for a derelict broken tower rather than an engineered waymark.
+// Layer 1 so both ride the bloom pass.
+function addHollowPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.9, 44), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.16, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.85, 34, 10, 1, true), beamMat);
+  beam.position.set(x, y + 18.5, z);
+  beam.visible = false;
+  beam.layers.set(1);
+  group.add(beam);
+  let t = 1;
+  const dur = 2.2;
+  let hold = 0;
+  let held = false;
+  let phase = 0;
+  return {
+    ring,
+    beam,
+    pulse() { t = 0; ring.visible = true; },
+    // Hold the signal on (an awakening) and off (a fresh expedition). The hold
+    // is the world's persistent state — not derived from the ring or the audio.
+    hold(on) { held = Boolean(on); },
+    isHeld() { return held; },
+    reset() {
+      held = false;
+      hold = 0;
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+      beam.visible = false;
+      beamMat.opacity = 0;
+      beam.scale.set(1, 1, 1);
+    },
+    update(dt) {
+      phase += dt;
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.2);
+        ringMat.opacity = (1 - u) * 0.42;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+      const target = held ? 1 : 0;
+      hold = hold < target ? Math.min(target, hold + dt / 1.4) : Math.max(target, hold - dt / 1.4);
+      beam.visible = hold > 0.01;
+      beamMat.opacity = hold * (0.15 + 0.055 * Math.sin(phase * 2.3));
+      beam.scale.x = beam.scale.z = 1 + hold * 0.10 * Math.sin(phase * 1.8);
+    },
+  };
+}
+
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // Stillwater Lagoon: a shallow mirror-still pool in the open western plains.
@@ -249,6 +309,11 @@ const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); retu
 const LAGOON = { x: -120, z: -40, r: 10.6 };
 // The flattened, level bed the pool sits in — a shallow wet basin, not a slab.
 const LAGOON_BED = -3.35;
+// The Hollow Spire: a broken survey tower on the far western rim —
+// a derelict ruin distinct from the Engineered Signal Ridge and the Choir Spire,
+// not a stored hold by default: dark all day, awakened once by the surveyor,
+// then it holds its signal until a fresh expedition disarms it.
+const HOLLOW = { x: -178, z: -128, r: 3.4 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -462,6 +527,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // mesas: a near ring across the window's field of view, a far hazy ring all round
   const camp = { x: 162, z: -290 };
   const clearLagoon = (x, z, margin) => Math.hypot(x - LAGOON.x, z - LAGOON.z) < margin;
+  const clearHollow = (x, z, margin) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -478,6 +544,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const foot = m.userData.foot * Math.max(m.scale.x, m.scale.z);
     if (Math.hypot(x - camp.x, z - camp.z) < foot + 28 || distToRoad(x, z) < foot + 10) return;
     if (clearLagoon(x, z, 22)) return; // keep the lagoon clear
+    if (clearHollow(x, z, 26)) return; // keep the hollow spire clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -984,6 +1051,83 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   };
   const resetWindvane = () => { snapT = 0; windPhase = 0; vaneHead.rotation.y = windYaw; windPulse.reset?.(); };
 
+  // --- The Hollow Spire: a broken survey tower on the far western rim — a
+  // derelict ruin distinct from the Engineered Signal Ridge (a live waymark)
+  // and the Choir Spire (engineered, crystalline). Dark and silent all day:
+  // a weathered broken collar, three staggered parapet chunks with a gap like
+  // the cavity's maw, and a snapped shaft leaning out of true, with a sliver
+  // of frost-cyan glass lying where the tower broke. Not a stored hold at
+  // boot — the surveyor rings it once, and then it holds its signal until a
+  // fresh expedition disarms it, like the beacon.
+  const hollowY = groundHeight(HOLLOW.x, HOLLOW.z);
+  pb.cyl(3.05, 3.85, 0.8, 18, mats.base, HOLLOW.x, hollowY + 0.4, HOLLOW.z, { angle: 60 });
+  const parapetAngles = [0.45, 2.35, 4.40];
+  for (let i = 0; i < parapetAngles.length; i++) {
+    const az = parapetAngles[i];
+    const px = HOLLOW.x + Math.sin(az) * 2.5;
+    const pz = HOLLOW.z + Math.cos(az) * 2.5;
+    const ph = 0.85 + (i % 2) * 0.6;
+    pb.box(1.45, ph, 0.72, mats.rock, px, hollowY + 0.75 + ph / 2, pz, { rotY: az + 0.38, angle: 40 });
+  }
+  // The snapped shaft — the broken core of the tower, leaning out of true like
+  // a collapsed chimney. A real mesh in a group so it can lean; ink edges so
+  // it reads as outlined toon geometry like the other landmarks.
+  const hollowShaft = new THREE.Group();
+  hollowShaft.position.set(HOLLOW.x, hollowY + 0.72, HOLLOW.z);
+  hollowShaft.rotation.z = 0.13;
+  hollowShaft.rotation.x = 0.05;
+  const hollowShaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 1.18, 6.4, 10), mats.rock);
+  hollowShaftMesh.position.y = 3.2;
+  const hollowShaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(hollowShaftMesh.geometry, 30), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  hollowShaftInk.layers.set(1);
+  hollowShaftMesh.add(hollowShaftInk);
+  hollowShaft.add(hollowShaftMesh);
+  // A broken rim band where the shaft snapped — a tilted collar ring with a
+  // collapsed notch, so the fracture is visible from the dais.
+  const hollowCollar = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.14, 6, 22, Math.PI * 1.62), mats.light);
+  hollowCollar.rotation.x = Math.PI / 2;
+  hollowCollar.rotation.z = 0.55;
+  hollowCollar.position.y = 1.02;
+  const hollowCollarInk = new THREE.LineSegments(new THREE.EdgesGeometry(hollowCollar.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  hollowCollarInk.layers.set(1);
+  hollowCollar.add(hollowCollarInk);
+  hollowShaft.add(hollowCollar);
+  hollowShaft.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(hollowShaft);
+  // The sliver of frost-cyan glass the tower broke on — a thin disc lying
+  // against the shaft base, hidden by the broken parapet. It lights with the hold.
+  const hollowShardMat = new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.28, depthWrite: false });
+  const hollowShard = new THREE.Mesh(new THREE.CircleGeometry(0.78, 20), hollowShardMat);
+  hollowShard.rotation.set(-Math.PI / 2 + 0.35, 0, 0.5);
+  hollowShard.position.set(HOLLOW.x + 1.15, hollowY + 0.95, HOLLOW.z + 1.02);
+  hollowShard.layers.set(1);
+  group.add(hollowShard);
+  // The broken collar ring at the dais rim — lights with the hold, the
+  // landmark's equivalent of the lens's dais ring.
+  const hollowDaisMat = mats.light.clone();
+  const hollowDais = new THREE.Mesh(new THREE.TorusGeometry(3.28, 0.085, 6, 36), hollowDaisMat);
+  hollowDais.rotation.x = Math.PI / 2;
+  hollowDais.position.set(HOLLOW.x, hollowY + 0.82, HOLLOW.z);
+  hollowDais.visible = false;
+  group.add(hollowDais);
+  blockers.push({ x: HOLLOW.x, z: HOLLOW.z, r: 3.2 });
+  const hollowPulse = addHollowPulse(group, HOLLOW.x, hollowY, HOLLOW.z);
+
+  // The hollow wakes with the hold: the broken collar ring and the glass
+  // sliver brighten slowly, like the lens, so the ruin reads as lit from the
+  // dais even when the beam is faint.
+  let hollowGlow = 0;
+  const updateHollow = (dt) => {
+    hollowPulse.update(dt);
+    const target = hollowPulse.isHeld() ? 1 : 0;
+    hollowGlow = damp(hollowGlow, target, 1.8, dt);
+    hollowDais.visible = hollowGlow > 0.01;
+    hollowDaisMat.color.setHex(0x9fdcff).lerp(new THREE.Color(0xe8f8ff), hollowGlow * 0.55);
+    hollowShardMat.opacity = 0.28 + hollowGlow * 0.55;
+  };
+  const pulseHollow = () => { hollowPulse.pulse(); };
+  const resetHollow = () => { hollowPulse.reset?.(); hollowGlow = 0; hollowDais.visible = false; hollowShardMat.opacity = 0.28; hollowDaisMat.color.setHex(0x9fdcff); };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -996,6 +1140,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
     if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
     if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
+    if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -1020,6 +1165,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
     if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
     if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
+    if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1228,6 +1374,23 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       water: lagoonWater,
       uniforms: lagoonUniforms,
       update: updateLagoon,
+    },
+    hollow: {
+      x: HOLLOW.x, y: hollowY, z: HOLLOW.z,
+      radius: HOLLOW.r,
+      group: hollowShaft,
+      shaft: hollowShaftMesh,
+      ring: hollowPulse.ring,
+      beam: hollowPulse.beam,
+      collar: hollowDais,
+      shard: hollowShard,
+      shardMat: hollowShardMat,
+      daisMat: hollowDaisMat,
+      pulse: pulseHollow,
+      hold: hollowPulse.hold,
+      isHeld: hollowPulse.isHeld,
+      reset: resetHollow,
+      update: updateHollow,
     },
     spire: {
       x: spire.x, y: spireY, z: spire.z,

@@ -300,7 +300,10 @@ Aim the center reticle at objects across both realms and press **E**:
   **Windvane** on the ridge shoulder — a rotating-vane weather instrument whose
   arrowhead points into the drift — the hidden **Stillwater Lagoon** in the
   western plains — a mirror-still pool of slow-breathing teal water ringed
-  by basalt stones and teal sedges, always on, never a stored hold — alongside the road and
+  by basalt stones and teal sedges, always on, never a stored hold — awaken the
+  **Hollow Spire** — a broken derelict survey tower on the far western rim, dark and
+  silent until you ring it, then holding its old signal until a fresh expedition
+  disarms it — alongside the road and
   sage-dotted plains, with
   fine dust streaming across the open ground on the wind's behalf; enjoy Serath's
   planetary ring,
@@ -448,6 +451,18 @@ teal-violet breath through the shader and a faint lapping shimmer under the
 Serath wind while you are near it, so the western plains read as a live
 wetland from the road and never intrude over an orbiting flight.
 
+The **Hollow Spire** is the far west's own lost survey tower — a broken collar of
+stone and three staggered parapet chunks with a gap like a maw, a snapped shaft
+leaning out of true, and a sliver of frost-cyan glass lying where the tower broke.
+It is the one surface landmark that is nothing like the engineered ones: not the
+Signal Ridge beacon (live and polished), not the Choir Spire (crystalline), not
+the Meridian Lens (instrumented) — a derelict. Aim at the shard and press **E** to
+awaken it: the spire rings a one-shot frost-cyan ring, a cold pillar rises from the
+shaft and a soft cold drone rides under the wind — the awakening is the only
+interaction, and the **Hollow Spire** milestone is recorded in the Codex. The held
+signal persists until a fresh expedition disarms it, like the beacon, but it is
+never heard over an orbiting flight.
+
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
 Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
@@ -563,7 +578,10 @@ filter, distance-attenuated from the mast and faded by altitude, so the ridge
 reads the wind. The **Stillwater Lagoon** is different still: a faint lapping
 shimmer — a quiet low body, a soft fifth anchor and a high lap — through a slow
 breathing filter, distance-attenuated from the pool and faded by altitude, so
-the western plains read as a live wetland from the road. The **Piezo Cavity** is different: its
+the western plains read as a live wetland from the road. The **Hollow Spire** is different still: a cold,
+low steady drone — a low body, a warped anchor and a triangle sub through a slow breathing
+filter, engaged only while the broken tower holds its signal after the awakening, distance-attenuated from the
+rim and faded by altitude, so the far west reads as a lit ruin from the lagoon. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -602,7 +620,9 @@ the western plains read as a live wetland from the road. The **Piezo Cavity** is
   glass chime and a soft low anchor for the Meridian Lens's survey (followed by a mint pulse off
   the dais, a persistent held light pillar and a thin bright held hum, and a one-shot pulse on every
   landmark in the field), a thin silver whistle with a low notch and a faint
-  catch for the Windvane's wind reading (never a stored hold), a faint high
+  catch for the Windvane's wind reading (never a stored hold), a low warm thud with a two-click
+  ratchet, a slow low sweep and a cold glass ping for the Hollow Spire's awakening (followed by a persistent
+  held light pillar and a soft cold drone, never heard over an orbiting flight), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere
