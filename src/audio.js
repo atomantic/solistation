@@ -396,6 +396,7 @@ export class Sound {
     this.cavityHum = null; // { gain, dist, active, res } from the last update()
     this.lensHum = null; // { gain, dist, active } from the last update()
     this.lanternHum = null; // { gain, fade, active } from the last update()
+    this.vaneHum = null; // { gain, dist, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -1151,6 +1152,55 @@ export class Sound {
     lanternLfo.connect(lanternLfoGain).connect(lanternFilter.frequency);
     lanternLfo.start();
 
+    // --- Windvane hum: a thin, high whistle — the vane reading the wind that
+    // carries the dust across the plains. Two voices (a bright body and a
+    // soft octave anchor) through a slow breathing filter, distance-attenuated
+    // like the lens's held lantern — but always on: the vane is instrumented,
+    // not armed, so the whole ridge reads the air while you are near it.
+    const vanePanner = ctx.createPanner();
+    vanePanner.panningModel = 'HRTF';
+    vanePanner.distanceModel = 'inverse';
+    vanePanner.refDistance = 2.6;
+    vanePanner.maxDistance = 72;
+    vanePanner.rolloffFactor = 1.1;
+    const vaneBus = ctx.createGain();
+    vaneBus.gain.value = 0;
+    vaneBus.connect(vanePanner);
+    vanePanner.connect(master);
+    if (this._reverbSend) vaneBus.connect(this._reverbSend);
+
+    const vaneFilter = ctx.createBiquadFilter();
+    vaneFilter.type = 'lowpass';
+    vaneFilter.frequency.value = 1750;
+    vaneFilter.Q.value = 1.05;
+    vaneFilter.connect(vaneBus);
+
+    const vaneBody = ctx.createOscillator();
+    vaneBody.type = 'sine';
+    vaneBody.frequency.value = 1180;
+    const vaneBodyGain = ctx.createGain();
+    vaneBodyGain.gain.value = 0.34;
+    vaneBody.connect(vaneBodyGain).connect(vaneFilter);
+    vaneBody.start();
+
+    const vaneMid = ctx.createOscillator();
+    vaneMid.type = 'sine';
+    vaneMid.frequency.value = 1770;
+    vaneMid.detune.value = 7;
+    const vaneMidGain = ctx.createGain();
+    vaneMidGain.gain.value = 0.15;
+    vaneMid.connect(vaneMidGain).connect(vaneFilter);
+    vaneMid.start();
+
+    // Slow LFO on the filter so the whistle breathes rather than holds a steady line.
+    const vaneLfo = ctx.createOscillator();
+    vaneLfo.type = 'sine';
+    vaneLfo.frequency.value = 0.16;
+    const vaneLfoGain = ctx.createGain();
+    vaneLfoGain.gain.value = 260;
+    vaneLfo.connect(vaneLfoGain).connect(vaneFilter.frequency);
+    vaneLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1301,6 +1351,7 @@ export class Sound {
       choirPanner, choirBus, choirFilter, choirBody, choirMid, choirSub,
       cavityPanner, cavityBus, cavityFilter, cavityBody, cavityMid, cavitySub,
       lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
+      vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1377,7 +1428,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -1624,6 +1675,25 @@ export class Sound {
       }
       n.lanternBus.gain.setTargetAtTime(target, now, 0.22);
       this.lanternHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Windvane hum: a thin high whistle — the instrument reading the wind
+    // that sweeps the plains. Always on while the vane is near (derived, never
+    // a stored hold), faded with distance and spaceMix like the lens's held
+    // lantern, but quieter and brighter: an instrument, not a waymark.
+    if (n.vaneBus) {
+      const vaneActive = vane?.active === true && !this.disabled;
+      const d = Number.isFinite(vane?.dist) ? vane.dist : Infinity;
+      const closeness = clamp(1 - d / 70, 0, 1);
+      const target = vaneActive ? closeness * 0.05 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.vanePanner, vane?.x ?? 0, vane?.y ?? 0, vane?.z ?? 0, now);
+        n.vaneBody.frequency.setTargetAtTime(1180 + closeness * 160, now, 0.3);
+        n.vaneMid.frequency.setTargetAtTime(1770 + closeness * 240, now, 0.3);
+        n.vaneFilter.frequency.setTargetAtTime(1700 + closeness * 320, now, 0.3);
+      }
+      n.vaneBus.gain.setTargetAtTime(target, now, 0.12);
+      this.vaneHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -3203,6 +3273,57 @@ export class Sound {
       anchor.stop(now + 1.0);
       nodes.push(anchor, anchorEnv);
       anchor.onended = () => cleanup(nodes);
+    } else if (name === 'vane') {
+      // Windvane wind reading: a soft low notch as the vane settles, then a
+      // thin silver whistle climbing the pitch with a faint catch at the top —
+      // a deliberate "the wind is logged" cue, distinct from the lens's survey
+      // (heavier settle + glass chime) and the cavity's piezo sweep. Thin and
+      // high so the ridge reads as a wind instrument, not a waymark.
+      const nodes = [];
+      const settle = ctx.createOscillator();
+      settle.type = 'triangle';
+      settle.frequency.setValueAtTime(185 * pitch, now);
+      settle.frequency.exponentialRampToValueAtTime(124 * pitch, now + 0.1);
+      const settleEnv = ctx.createGain();
+      settleEnv.gain.setValueAtTime(0.001, now);
+      settleEnv.gain.linearRampToValueAtTime(0.2 * vol, now + 0.012);
+      settleEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.2);
+      settle.connect(settleEnv);
+      connectOut(settleEnv);
+      settle.start(now);
+      settle.stop(now + 0.22);
+      nodes.push(settle, settleEnv);
+
+      const st = now + 0.1;
+      const whistle = ctx.createOscillator();
+      whistle.type = 'sine';
+      whistle.frequency.setValueAtTime(1318.5 * pitch, st);
+      whistle.frequency.exponentialRampToValueAtTime(1760 * pitch, st + 0.1);
+      const whistleEnv = ctx.createGain();
+      whistleEnv.gain.setValueAtTime(0.0004, st);
+      whistleEnv.gain.linearRampToValueAtTime(0.14 * vol, st + 0.03);
+      whistleEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.46);
+      whistle.connect(whistleEnv);
+      connectOut(whistleEnv);
+      whistle.start(st);
+      whistle.stop(st + 0.5);
+      nodes.push(whistle, whistleEnv);
+
+      // A faint catch under the whistle — the anemometer's feather settling.
+      const catch_ = ctx.createOscillator();
+      catch_.type = 'sine';
+      catch_.frequency.setValueAtTime(2217 * pitch, st + 0.03);
+      const catchEnv = ctx.createGain();
+      catchEnv.gain.setValueAtTime(0.0003, st + 0.03);
+      catchEnv.gain.linearRampToValueAtTime(0.055 * vol, st + 0.07);
+      catchEnv.gain.exponentialRampToValueAtTime(0.0005, st + 0.34);
+      catch_.connect(catchEnv);
+      connectOut(catchEnv);
+      catch_.start(st + 0.03);
+      catch_.stop(st + 0.38);
+      nodes.push(catch_, catchEnv);
+
+      whistle.onended = () => cleanup(nodes);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';

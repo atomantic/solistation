@@ -135,6 +135,7 @@ export const MILESTONES = {
   spire: { title: 'Resonant Choir Spire', desc: 'Resonated the triple-axis Choir Spire on the plains — the full chorus sings.' },
   cavity: { title: 'Piezo Cavity', desc: 'Listened at the deep-mantle piezo cavity beneath Kestrel basin — the twilight answered.' },
   lens: { title: 'Meridian Lens', desc: 'Aligned the Meridian Lens on the ridge and surveyed the frontier — every landmark answered the survey.' },
+  windwatch: { title: 'Windwatch', desc: 'Logged the wind at the Signal Ridge weather vane — the ridge reads the drift that sweeps the plains.' },
 };
 
 export class Codex {

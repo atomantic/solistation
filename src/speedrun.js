@@ -1457,6 +1457,69 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // Windvane — the weather instrument on the Signal Ridge: always alive
+    // (derived, never a stored hold), snapping onto the wind bearing when a
+    // reading is logged. No hold means there is nothing to reset but the ring
+    // and the snap snapshot — the same one-shot pattern as the cavity.
+    if (outside?.windvane) {
+      record('World: Windvane is idle before the reading', !outside.windvane.ring?.visible && !outside.windvane.snapping(), '');
+      const standX = outside.windvane.x + 4.2;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.windvane.z) : outside.windvane.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.windvane.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('windvane', {
+        label: 'Interact: Windvane',
+        expectCue: 'vane',
+        verify: () => codex.milestones.has('windwatch') || 'Windvane milestone not recorded',
+      });
+      record('World: Windvane fires its ring on the reading', outside.windvane.ring?.visible === true, '');
+      record('World: Windvane snaps onto the wind bearing', outside.windvane.snapping() === true, '');
+      // Let the ring rise and fade — the same one-shot pulse the cavity rings.
+      for (let i = 0; i < 40; i++) simStep(0.05);
+      record('World: Windvane ring fades after the reading', !outside.windvane.ring?.visible, '');
+      record('World: Windvane resumes its idle wobble', !outside.windvane.snapping(), '');
+
+      // Audio: the vane's whistle engages through the real sound.update path
+      // while the player is near the ridge and fades when the vane is gone —
+      // the same contract as the beacon's held hum, but always-on (derived).
+      try {
+        await ensureAudioRunning();
+        const w = outside.windvane;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          vane: { x: w.x, y: w.y + 8.9, z: w.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.vaneHum;
+        record(
+          'Audio: Windvane whistle engages near the ridge',
+          Boolean(after && after.gain > 0 && after.gain <= 0.06),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'whistle did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          vane: { x: w.x, y: w.y + 8.9, z: w.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Windvane whistle fades when the vane is unreadable',
+          !sound?.vaneHum,
+          sound?.vaneHum ? 'whistle stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Windvane whistle never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running — sim one real frame so the hum
+      // plumbing (derived from position -> sound.update) runs with the player
+      // standing next to the vane. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.windvane.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.windvane.x + 30, outside.windvane.z) : outside.windvane.y, outside.windvane.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // =========================================================================
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
@@ -2294,6 +2357,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         cavity: outside?.cavity ? (!outside.cavity.ring?.visible && !outside.cavity.beam?.visible && !outside.cavity.pool?.visible && outside.cavity.resonance < 0.001) : true,
         // The Meridian Lens is a persistent world state too — a fresh expedition must disarm it.
         lens: outside?.lens ? (!outside.lens.isHeld() && !outside.lens.ring?.visible && !outside.lens.beam?.visible && !outside.lens.daisRing?.visible) : true,
+        // The Windvane is derived — a fresh expedition must leave it idle.
+        windvane: outside?.windvane ? (!outside.windvane.ring?.visible && !outside.windvane.snapping()) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

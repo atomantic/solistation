@@ -204,6 +204,42 @@ function addChoirPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the vane base, fired when the surveyor
+// logs the wind. Layer 1 so the ring rides the same additive pass as the
+// other pulses. Deliberately distinct from the beacon's gold, the spire's
+// cyan and the lens's mint — the vane's signal is a soft peach. No held
+// beam: the vane is instrumented, not armed.
+function addWindPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.3, 40), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.14, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 1.7;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 4.2);
+        ringMat.opacity = (1 - u) * 0.45;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export function groundHeight(x, z) {
@@ -776,6 +812,76 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     lensGroup.rotation.y = 0;
   };
 
+  // --- Windvane: the Signal Ridge weather instrument — a slim mast on a
+  // collar dais carrying a rotating vane head, on the roadside ridge east of
+  // the lens. Distinct from the waymark (beacon) and the survey post (lens):
+  // the vane reads the wind that carries the dust front across the plains.
+  // Derived from the air itself — never a stored hold — so it is not armed
+  // by the player, only logged: the ridge is instrumented, not armed. Not
+  // scan-able — it has its own interactable (it logs the wind).
+  const windvane = { x: 52, z: -88 };
+  const windvaneY = groundHeight(windvane.x, windvane.z);
+  // Dais plate and mast (merged into the static props so it shares a draw call)
+  pb.cyl(2.0, 2.6, 0.8, 15, mats.base, windvane.x, windvaneY + 0.4, windvane.z, { angle: 60 });
+  pb.cyl(0.34, 0.55, 8.0, 8, mats.frame, windvane.x, windvaneY + 4.7, windvane.z, { angle: 40 });
+  // Collar band at the foot of the mast — the instrument's mounting flange.
+  pb.cyl(0.5, 0.62, 0.5, 9, mats.wall2, windvane.x, windvaneY + 1.1, windvane.z, { angle: 40 });
+  // The vane head: a horizontal arrow arm with a flattened nose, a small tail
+  // vane and an ink edge — in a group that rotates on its own so the
+  // instrument reads as alive even while idle. The arrowhead points into the
+  // wind (toward the drift's source).
+  const windSource = { x: -0.68, z: 0.73 }; // the dust drift runs toward (+x, -z)
+  const windYaw = Math.atan2(-windSource.z, windSource.x); // local +X -> the wind source
+  const vaneHead = new THREE.Group();
+  vaneHead.position.set(windvane.x, windvaneY + 8.95, windvane.z);
+  const armGeo = new THREE.BoxGeometry(2.7, 0.11, 0.16);
+  const arm = new THREE.Mesh(armGeo, mats.frame);
+  arm.position.set(0.75, 0, 0);
+  vaneHead.add(arm);
+  const armInk = new THREE.LineSegments(new THREE.EdgesGeometry(armGeo, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  armInk.layers.set(1);
+  arm.add(armInk);
+  const noseGeo = new THREE.ConeGeometry(0.24, 0.72, 6);
+  noseGeo.rotateZ(-Math.PI / 2);
+  noseGeo.translate(2.24, 0, 0);
+  const nose = new THREE.Mesh(noseGeo, mats.lightWarm);
+  vaneHead.add(nose);
+  const tailGeo = new THREE.BoxGeometry(0.72, 0.5, 0.07);
+  const tail = new THREE.Mesh(tailGeo, mats.wall2);
+  tail.position.set(-0.62, 0, 0);
+  vaneHead.add(tail);
+  const tailInk = new THREE.LineSegments(new THREE.EdgesGeometry(tailGeo, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  tailInk.layers.set(1);
+  tail.add(tailInk);
+  vaneHead.rotation.y = windYaw;
+  vaneHead.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(vaneHead);
+  // The one-shot signal ring, fired when a wind reading is logged.
+  const windPulse = addWindPulse(group, windvane.x, windvaneY, windvane.z);
+  blockers.push({ x: windvane.x, z: windvane.z, r: 2.0 });
+
+  // The vane always reads the wind: its head sweeps on a slow wobble around
+  // the wind bearing. A logged reading snaps it exactly onto the bearing for
+  // a beat — the snapshot of the wind — then it drifts back to idle. The
+  // ring is a one-shot, like the cavity's.
+  let windPhase = 0;
+  let snapT = 0;
+  const SNAP_DUR = 1.15;
+  const updateWindvane = (dt) => {
+    windPhase += dt;
+    windPulse.update(dt);
+    if (snapT > 0) {
+      snapT = Math.max(0, snapT - dt);
+      vaneHead.rotation.y += (windYaw - vaneHead.rotation.y) * Math.min(1, dt * 14);
+    } else {
+      const wobble = Math.sin(windPhase * 0.55) * 0.34 + Math.sin(windPhase * 1.65 + 1.2) * 0.11;
+      const target = windYaw + wobble;
+      vaneHead.rotation.y += (target - vaneHead.rotation.y) * Math.min(1, dt * 3.2);
+    }
+  };
+  const pulseWindvane = () => { snapT = SNAP_DUR; windPulse.pulse(); };
+  const resetWindvane = () => { snapT = 0; windPhase = 0; vaneHead.rotation.y = windYaw; windPulse.reset?.(); };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -786,6 +892,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
+    if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -808,6 +915,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
+    if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -999,6 +1107,15 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       isHeld: lensPulse.isHeld,
       reset: resetLens,
       update: updateLens,
+    },
+    windvane: {
+      x: windvane.x, y: windvaneY, z: windvane.z,
+      group: vaneHead,
+      ring: windPulse.ring,
+      pulse: pulseWindvane,
+      reset: resetWindvane,
+      update: updateWindvane,
+      snapping() { return snapT > 0; },
     },
     spire: {
       x: spire.x, y: spireY, z: spire.z,

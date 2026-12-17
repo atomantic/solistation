@@ -696,6 +696,9 @@ function resetExpedition() {
   outside?.spire?.reset?.();
   outside?.lens?.reset?.();
   outside?.cavity?.reset?.();
+  // The Windvane is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring and the snap-to-wind snapshot.
+  outside?.windvane?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1057,6 +1060,25 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'Meridian Lens aligned — the survey reaches the beacon, the spire and the cavity.'
         : 'The Meridian Lens holds its survey — the frontier answers.');
+    },
+  });
+
+  // 5e. Windvane — the weather instrument on the Signal Ridge. The vane is
+  // alive the whole time (derived from the air, never a stored hold) — the
+  // player only logs the reading, which snaps the vane onto the bearing and
+  // rings its one-shot signal. The milestone records the log.
+  interactables.add({
+    id: 'windvane',
+    pos: new THREE.Vector3(outside.windvane.x, outside.windvane.y + 6.2, outside.windvane.z),
+    radius: 3.2, maxDist: 10, realm: 'surface', modes: ['walk'],
+    label: 'LOG THE WIND', action: 'LOG',
+    onInteract: () => {
+      sound.play('vane', { gain: 0.85 });
+      outside.windvane.pulse();
+      const isNew = codex.unlockMilestone('windwatch');
+      ui.flash(isNew
+        ? 'The Windvane settles on the reading — the ridge is logged.'
+        : 'The Windvane settles on the same wind.');
     },
   });
 
@@ -2201,6 +2223,7 @@ function stepSimulation(dt, fadeDt, t) {
   outside.spire?.update?.(dt);
   outside.lens?.update?.(dt);
   outside.cavity?.update?.(dt, settings.sun);
+  outside.windvane?.update?.(dt);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2337,6 +2360,16 @@ function loop(now) {
       const fade = clamp((0.34 - settings.sun) / 0.24, 0, 1);
       lanternHum = { active: true, fade };
     }
+    // The Windvane — a thin high whistle from the vane on the Signal Ridge,
+    // always on while the player is near it (derived, never a stored hold):
+    // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
+    let vaneHum = null;
+    if (!aboard && outside?.windvane) {
+      const d = Math.hypot(outside.windvane.x - controls.pos.x, outside.windvane.z - controls.pos.z);
+      if (d <= 70) {
+        vaneHum = { x: outside.windvane.x, y: outside.windvane.y + 8.9, z: outside.windvane.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2353,6 +2386,7 @@ function loop(now) {
       lens: lensHum,
       cavity: cavityHum,
       lantern: lanternHum,
+      vane: vaneHum,
     });
 
     renderer.info.reset();

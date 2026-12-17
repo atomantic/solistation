@@ -294,9 +294,11 @@ Aim the center reticle at objects across both realms and press **E**:
   full five-species chorus, holds a lit beam and a soft held hum, and reveals the
   rarest crystal species), listen at the hidden **Piezo Cavity** in the
   crystal field — a basalt crater whose four deep-indigo piezo crystals and
-  violet emitter post hum in deep twilight — and align the **Meridian Lens** on
+  violet emitter post hum in deep twilight — align the **Meridian Lens** on
   the ridge — a tapered survey mast whose glass head sweeps the plains and
-  answers every landmark with a one-shot pulse — alongside the road and
+  answers every landmark with a one-shot pulse — or log the wind at the
+  **Windvane** on the ridge shoulder — a rotating-vane weather instrument whose
+  arrowhead points into the drift — alongside the road and
   sage-dotted plains, with
   fine dust streaming across the open ground on the wind's behalf; enjoy Serath's
   planetary ring,
@@ -418,6 +420,16 @@ survey post for the whole approach to the camp — and a fresh expedition
 disarms it completely. The **Meridian Lens** milestone is recorded in the
 Codex.
 
+The **Windvane** is the third instrument on the Signal Ridge — a slim collar-
+daised mast on the roadside ridge, carrying an arrowhead that always points
+into the drift the dust streams across the plains. It is derived from the
+wind itself: the vane head sweeps a slow wobble around the bearing and the
+whistle rises under the Serath wind while you are near it — never a stored hold —
+the player only logs the reading. Aim at it and press **E** to log the reading: the vane snaps exactly
+onto the bearing for a beat — the snapshot of the wind — with an expanding
+peach ring and a thin silver whistle, and the **Windwatch** milestone is
+recorded in the Codex. At a fresh expedition the vane is plain idle again.
+
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
 Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
@@ -527,7 +539,10 @@ tap or key press and suspends when the tab is hidden or muted.
   Lens**: once aligned, a thin bright held hum rides under the wind — a clear
   body, a fifth anchor and a triangle sub through a slow breathing filter,
   distance-attenuated from the mast and faded by altitude, so the ridge reads as an
-  active survey post from the road. The **Piezo Cavity** is different: its
+  active survey post from the road. The **Windvane** is different still: its whistle is always on, not a stored
+hold — a thin high body and a soft octave anchor through a slow breathing
+filter, distance-attenuated from the mast and faded by altitude, so the ridge
+reads the wind. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -565,7 +580,9 @@ tap or key press and suspends when the tab is hidden or muted.
   twilight drone, never a persistent hold), a low warm settle with a bright
   glass chime and a soft low anchor for the Meridian Lens's survey (followed by a mint pulse off
   the dais, a persistent held light pillar and a thin bright held hum, and a one-shot pulse on every
-  landmark in the field), a faint high ember glimmer for the Lantern Dwarf
+  landmark in the field), a thin silver whistle with a low notch and a faint
+  catch for the Windvane's wind reading (never a stored hold), a faint high
+  ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
