@@ -2224,6 +2224,7 @@ function stepSimulation(dt, fadeDt, t) {
   outside.lens?.update?.(dt);
   outside.cavity?.update?.(dt, settings.sun);
   outside.windvane?.update?.(dt);
+  outside.lagoon?.update?.(dt, t);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2370,6 +2371,16 @@ function loop(now) {
         vaneHum = { x: outside.windvane.x, y: outside.windvane.y + 8.9, z: outside.windvane.z, active: true, dist: d };
       }
     }
+    // The Stillwater Lagoon — a faint lapping shimmer over the still water in
+    // the western plains, always on while the player is near it (derived, never
+    // a stored hold). No hum over an orbiting flight.
+    let lagoonHum = null;
+    if (!aboard && outside?.lagoon) {
+      const d = Math.hypot(outside.lagoon.x - controls.pos.x, outside.lagoon.z - controls.pos.z);
+      if (d <= 70) {
+        lagoonHum = { x: outside.lagoon.x, y: outside.lagoon.y + 1.4, z: outside.lagoon.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2387,6 +2398,7 @@ function loop(now) {
       cavity: cavityHum,
       lantern: lanternHum,
       vane: vaneHum,
+      lagoon: lagoonHum,
     });
 
     renderer.info.reset();

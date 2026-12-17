@@ -242,10 +242,26 @@ function addWindPulse(group, x, y, z) {
 
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+// Stillwater Lagoon: a shallow mirror-still pool in the open western plains.
+// Fixed spot, clear of the road, the apron, the camp, the mesa bands and every
+// other landmark. Declared at module scope so the terrain dip below and the
+// placement loops in buildOutside share one source of truth for it.
+const LAGOON = { x: -120, z: -40, r: 10.6 };
+// The flattened, level bed the pool sits in — a shallow wet basin, not a slab.
+const LAGOON_BED = -3.35;
+
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
   const mask = smoothstep(46, 84, d);
-  return -3 + mask * (fbm(x * 0.012, z * 0.012, 4) * 2.4 + fbm(x * 0.07, z * 0.07, 3) * 0.3 - 0.9);
+  let h = -3 + mask * (fbm(x * 0.012, z * 0.012, 4) * 2.4 + fbm(x * 0.07, z * 0.07, 3) * 0.3 - 0.9);
+  // Stillwater Lagoon: a level wet meadow in the western plains — the terrain
+  // dips into a shallow basin so the pool and the stones read as sitting in
+  // the ground rather than floating on top of it. The falloff is smooth and
+  // isolated, clear of every landmark and route.
+  const dl = Math.hypot(x - LAGOON.x, z - LAGOON.z);
+  const flat = smoothstep(26, 9, dl);
+  if (flat > 0) h = lerp(h, LAGOON_BED, flat);
+  return h;
 }
 
 function makeMesa(r, index, mat, baseColor) {
@@ -445,6 +461,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   // mesas: a near ring across the window's field of view, a far hazy ring all round
   const camp = { x: 162, z: -290 };
+  const clearLagoon = (x, z, margin) => Math.hypot(x - LAGOON.x, z - LAGOON.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -460,6 +477,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const placeMesa = (m, x, z, scale = 1) => {
     const foot = m.userData.foot * Math.max(m.scale.x, m.scale.z);
     if (Math.hypot(x - camp.x, z - camp.z) < foot + 28 || distToRoad(x, z) < foot + 10) return;
+    if (clearLagoon(x, z, 22)) return; // keep the lagoon clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -880,6 +898,90 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
   const pulseWindvane = () => { snapT = SNAP_DUR; windPulse.pulse(); };
+
+  // --- Stillwater Lagoon: a shallow mirror-still pool in the open western
+  // plains — a level basin carved into the terrain, a glossy teal-violet
+  // skin, a ring of stones and leaning teal sedges at the rim. Derived,
+  // never a stored hold: the lagoon is the frontier's own weather, always
+  // on, never changed by the player — like the wind drift and the Lantern
+  // Dwarf, not like the beacon or the cavity. No milestone, no interaction,
+  // nothing to reset: it reads the air, not the expedition.
+  const lagoonY = groundHeight(LAGOON.x, LAGOON.z);
+  // Glossy skin: a custom shader — a teal breath with a slow lap drifting
+  // across it, so the water holds still like a mirror while it breathes.
+  const lagoonUniforms = { uTime: { value: 0 } };
+  const lagoonMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    uniforms: lagoonUniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vLocal;
+      void main() {
+        // The disc is flat in the XY plane before the mesh rotation, so the
+        // local position gives a clean -1..1 coordinate across the water
+        // without relying on the CircleGeometry UV mapping.
+        vLocal = vec2(position.x, position.y) / 10.6;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vLocal;
+      void main() {
+        float r2 = dot(vLocal, vLocal);
+        if (r2 > 1.0) discard;
+        float lap = 0.5 + 0.5 * sin((vLocal.x * 1.4 + vLocal.y * 0.6) * 8.5 + uTime * 0.8 + sin(uTime * 0.33 + vLocal.x * 3.5) * 0.8);
+        float deep = 1.0 - r2 * 0.55;
+        vec3 deepCol = vec3(0.045, 0.13, 0.30);
+        vec3 teal = vec3(0.22, 0.74, 0.68);
+        vec3 col = mix(teal, deepCol, deep);
+        col += teal * lap * 0.16;
+        col += vec3(0.62, 0.95, 0.86) * smoothstep(0.74, 0.98, r2) * 0.30;
+        gl_FragColor = vec4(col, 0.92);
+      }`,
+  });
+  const lagoonWater = new THREE.Mesh(new THREE.CircleGeometry(LAGOON.r, 36), lagoonMat);
+  lagoonWater.rotation.x = -Math.PI / 2;
+  lagoonWater.position.set(LAGOON.x, lagoonY + 0.22, LAGOON.z);
+  lagoonWater.layers.set(0);
+  group.add(lagoonWater);
+  // A ring of basalt stones along the basin's rim — deterministic angles so
+  // the shore reads the same every load. A handful of leaning teal sedges at
+  // the rim keep it a shoreline, not a floating pond.
+  for (let i = 0; i < 7; i++) {
+    const az = (i / 7) * Math.PI * 2 + 0.42;
+    const sr = 11.9 + (i % 2) * 1.1;
+    const sx = LAGOON.x + Math.sin(az) * sr;
+    const sz = LAGOON.z + Math.cos(az) * sr;
+    const sy = groundHeight(sx, sz);
+    const rw = 0.7 + (i % 3) * 0.34;
+    let rockG = new THREE.IcosahedronGeometry(rw, 1);
+    if (rockG.index) rockG = rockG.toNonIndexed();
+    rockG.rotateY(az * 1.7);
+    rockG.translate(sx, sy + rw * 0.42, sz);
+    pb.add(rockG, mats.rock, { angle: 50 });
+  }
+  for (let i = 0; i < 6; i++) {
+    const az = (i / 6) * Math.PI * 2 + 0.95;
+    const sx = LAGOON.x + Math.sin(az) * 10.6;
+    const sz = LAGOON.z + Math.cos(az) * 10.6;
+    const sy = groundHeight(sx, sz);
+    const blades = 3 + (i % 2);
+    for (let k = 0; k < blades; k++) {
+      const lean = 0.28 + (k % 3) * 0.14;
+      const len = 0.55 + (k % 2) * 0.3;
+      const gcone = new THREE.ConeGeometry(0.13, len, 5);
+      gcone.translate(0, len / 2, 0);
+      gcone.rotateZ(lean);
+      gcone.rotateY(az + k * 1.9);
+      gcone.translate(sx + (k % 2) * 0.22 - 0.11, sy + 0.08, sz + (k % 2) * 0.22 - 0.11);
+      pb.add(gcone, mats.plant, { angle: 10 });
+    }
+  }
+  blockers.push({ x: LAGOON.x, z: LAGOON.z, r: 13.0 });
+  const updateLagoon = (dt, t) => {
+    lagoonUniforms.uTime.value = t ?? (lagoonUniforms.uTime.value + dt);
+  };
   const resetWindvane = () => { snapT = 0; windPhase = 0; vaneHead.rotation.y = windYaw; windPulse.reset?.(); };
 
   // --- crystal fields and boulders
@@ -893,6 +995,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
     if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
+    if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -916,6 +1019,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
     if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
+    if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1116,6 +1220,14 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       reset: resetWindvane,
       update: updateWindvane,
       snapping() { return snapT > 0; },
+    },
+    lagoon: {
+      x: LAGOON.x, y: lagoonY, z: LAGOON.z,
+      radius: LAGOON.r,
+      group: lagoonWater,
+      water: lagoonWater,
+      uniforms: lagoonUniforms,
+      update: updateLagoon,
     },
     spire: {
       x: spire.x, y: spireY, z: spire.z,
