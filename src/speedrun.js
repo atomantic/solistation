@@ -479,7 +479,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && comet.group.parent === outside.skyRig
           && Boolean(comet.head && comet.tail && comet.core)
           && Boolean(cs?.active)
-          && u1 >= u0,
+          && u1 > u0,
         `group@(${comet.group.position.x.toFixed(0)}, ${comet.group.position.y.toFixed(1)}, ${comet.group.position.z.toFixed(0)}) fade=${cs?.fade?.toFixed(2)} clock=${(u1 - u0).toFixed(2)}s`,
       );
       // The comet is derived, never a stored hold: retire it so the rest of

@@ -1791,6 +1791,7 @@ export class Sound {
       if (target > 0.0005) {
         n.cometFilter.frequency.setTargetAtTime(1100 + fade * 420, now, 0.4);
         n.cometBody.frequency.setTargetAtTime(392 + fade * 9, now, 0.4);
+        n.cometMid.frequency.setTargetAtTime(587.33 + fade * 14, now, 0.4);
       }
       n.cometBus.gain.setTargetAtTime(target, now, 0.3);
       this.cometHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
