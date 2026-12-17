@@ -277,6 +277,42 @@ function addDriftPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Dusk Gate, fired when the surveyor
+// opens the way. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A warm amber — distinct from the driftstones' lavender ring
+// and the hollow's frost-cyan hold — for a standing-stone waymark rather than
+// a signal. No held beam: the gate is derived, not armed.
+function addGatePulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc478, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.5, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.28, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.3;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.4);
+        ringMat.opacity = (1 - u) * 0.40;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
 // plus a held signal pillar — a cold counterpart to the beacon's gold and the
 // lens's mint, for a derelict broken tower rather than an engineered waymark.
@@ -357,6 +393,13 @@ const HOLLOW = { x: -178, z: -128, r: 3.4 };
 // rung by the player, never armed, never reset. Declared at module scope so the
 // placement loops in buildOutside share one source of truth for it.
 const DRIFT = { x: -140, z: -84, r: 7.4 };
+// The Dusk Gate: a standing-stone gate on the far western plains — a single
+// lintel spanning two pillars, a waymark for the last leg of the western
+// approach, not a stored hold: the stones read the dusk (derived from the
+// air) and are only opened by the player, never armed, never reset. Declared
+// at module scope so the placement loops in buildOutside share one source of
+// truth for it.
+const GATE = { x: -186, z: -64, r: 3.4 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -572,6 +615,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearLagoon = (x, z, margin) => Math.hypot(x - LAGOON.x, z - LAGOON.z) < margin;
   const clearHollow = (x, z, margin) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < margin;
   const clearDrift = (x, z, margin) => Math.hypot(x - DRIFT.x, z - DRIFT.z) < margin;
+  const clearGate = (x, z, margin) => Math.hypot(x - GATE.x, z - GATE.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -590,6 +634,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearLagoon(x, z, 22)) return; // keep the lagoon clear
     if (clearHollow(x, z, 26)) return; // keep the hollow spire clear
     if (clearDrift(x, z, 22)) return; // keep the driftstones clear
+    if (clearGate(x, z, 24)) return; // keep the dusk gate clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -1258,6 +1303,96 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const pulseDrift = () => { driftPulse.pulse(); };
   const resetDrift = () => { driftPulse.reset?.(); driftGlow = 0; driftRimMat.opacity = 0.14; driftCollarMat.color.setHex(0xd6bcff); for (let i = 0; i < driftStoneMats.length; i++) driftStoneMats[i].emissive?.setHex(0x000000); driftHearth.material.emissive?.setHex(0x000000); };
 
+  // --- The Dusk Gate: a standing-stone waymark on the far western plains,
+  // past the Driftstones and the Hollow Spire — a lintel spanning two
+  // tapered pillars, like a waymark the fleet used to pass along the west
+  // approach. Not armed, not a stored hold, not scan-able: the gate reads the
+  // dusk (derived from the air) — it shimmers as the player nears and rings
+  // once on interaction, like the Driftstones but wider and warmer, and the
+  // surveyor passes through the opening on the way to the ruin.
+  const gateY = groundHeight(GATE.x, GATE.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the gate reads as sitting on the
+  // plains rather than floating on top of the terrain.
+  pb.cyl(6.4, 7.0, 0.22, 26, mats.base, GATE.x, gateY + 0.06, GATE.z, { angle: 60 });
+  const gateGroup = new THREE.Group();
+  gateGroup.position.set(GATE.x, gateY + 0.17, GATE.z);
+  // The two pillars — tapered masonry with ink edges, one either side of an
+  // open way. A warm emissive crawl from the base up catches the shimmer.
+  const gatePillarMats = [];
+  const gateInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const gatePillarGeo = new THREE.CylinderGeometry(0.78, 1.16, 4.9, 6);
+  gatePillarGeo.translate(0, 2.45, 0);
+  for (const side of [-1, 1]) {
+    const mat = mats.rock.clone();
+    mat.color.offsetHSL(r.range(-0.02, 0.02), r.range(-0.03, 0.03), r.range(-0.04, 0.04));
+    const pillar = new THREE.Mesh(gatePillarGeo, mat);
+    pillar.rotation.y = side * 0.12;
+    pillar.position.set(0, 0, side * 2.35);
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(gatePillarGeo, 28), gateInkMat);
+    ink.layers.set(1);
+    pillar.add(ink);
+    gateGroup.add(pillar);
+    gatePillarMats.push(mat);
+    // Keep each pillar's own footprint clear of the player's way through.
+    blockers.push({ x: GATE.x, z: GATE.z + side * 2.35, r: 0.92 });
+  }
+  // The lintel — a single wide beam capping the two pillars, with a small
+  // keystone proud at the centre, like a masonry arch. The way passes along
+  // the x-axis; the lintel spans the pillars across z. No blocker: it sits
+  // well above the player's head.
+  const gateLintel = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.15, 6.6), mats.rock.clone());
+  gateLintel.geometry.translate(0, 4.9 + 0.575, 0);
+  gateLintel.material.color.offsetHSL(0.0, 0.02, -0.03);
+  const gateLintelInk = new THREE.LineSegments(new THREE.EdgesGeometry(gateLintel.geometry, 26), gateInkMat);
+  gateLintelInk.layers.set(1);
+  gateLintel.add(gateLintelInk);
+  gateGroup.add(gateLintel);
+  const gateKeystone = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.45, 1.05), mats.rock.clone());
+  gateKeystone.geometry.translate(0, 4.9 + 0.575, 0);
+  gateKeystone.material.color.offsetHSL(0.0, 0.03, -0.05);
+  const gateKeystoneInk = new THREE.LineSegments(new THREE.EdgesGeometry(gateKeystone.geometry, 26), gateInkMat);
+  gateKeystoneInk.layers.set(1);
+  gateKeystone.add(gateKeystoneInk);
+  gateGroup.add(gateKeystone);
+  // A thin warm collar ring at the dais rim, brightening with the shimmer.
+  const gateCollarMat = mats.light.clone();
+  const gateCollar = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.08, 6, 48), gateCollarMat);
+  gateCollar.rotation.x = Math.PI / 2;
+  gateCollar.position.y = 0.14;
+  gateGroup.add(gateCollar);
+  // A warm veil of dais rim — a faint amber torus that brightens as the gate
+  // reads the dusk, the landmark's equivalent of the driftstones' frost band.
+  const gateRimMat = mats.light.clone();
+  gateRimMat.transparent = true;
+  gateRimMat.opacity = 0.12;
+  const gateRim = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.065, 6, 52), gateRimMat);
+  gateRim.rotation.x = Math.PI / 2;
+  gateRim.position.y = 0.06;
+  gateGroup.add(gateRim);
+  gateGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(gateGroup);
+  const gatePulse = addGatePulse(group, GATE.x, gateY, GATE.z);
+
+  // The gate reads the dusk: a quiet shimmer creeps through the pillars, the
+  // keystone, the collar and the dais rim as the player nears — derived,
+  // never stored — and the one-shot ring ripples across the floor on a ring.
+  let gateGlow = 0;
+  const updateGate = (dt, shimmer = 0) => {
+    gatePulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    gateGlow = damp(gateGlow, target, 2.2, dt);
+    gateRimMat.opacity = 0.12 + gateGlow * 0.42;
+    gateCollarMat.color.setHex(0xffc478).lerp(new THREE.Color(0xffffff), gateGlow * 0.5);
+    for (const mat of gatePillarMats) {
+      mat.emissive.setHex(0xa0661f).multiplyScalar(gateGlow * 0.46);
+    }
+    gateLintel.material.emissive.setHex(0xa0661f).multiplyScalar(gateGlow * 0.40);
+    gateKeystone.material.emissive.setHex(0xa0661f).multiplyScalar(gateGlow * 0.46);
+  };
+  const pulseGate = () => { gatePulse.pulse(); };
+  const resetGate = () => { gatePulse.reset?.(); gateGlow = 0; gateRimMat.opacity = 0.12; gateCollarMat.color.setHex(0xffc478); for (let i = 0; i < gatePillarMats.length; i++) gatePillarMats[i].emissive?.setHex(0x000000); gateLintel.material.emissive?.setHex(0x000000); gateKeystone.material.emissive?.setHex(0x000000); };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -1272,6 +1407,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
     if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
     if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
+    if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -1298,6 +1434,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
     if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
     if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
+    if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1511,6 +1648,20 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseDrift,
       reset: resetDrift,
       update: updateDrift,
+    },
+    gate: {
+      x: GATE.x, y: gateY, z: GATE.z,
+      radius: GATE.r,
+      group: gateGroup,
+      pillars: gatePillarMats,
+      lintel: gateLintel,
+      keystone: gateKeystone,
+      collar: gateCollar,
+      rim: gateRim,
+      ring: gatePulse.ring,
+      pulse: pulseGate,
+      reset: resetGate,
+      update: updateGate,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

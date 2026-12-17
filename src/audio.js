@@ -401,6 +401,7 @@ export class Sound {
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
     this.driftHum = null; // { gain, dist, active } from the last update()
+    this.gateHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -1474,6 +1475,64 @@ export class Sound {
     driftLfo.connect(driftLfoGain).connect(driftFilter.frequency);
     driftLfo.start();
 
+    // --- Dusk Gate hum: a low, warm triad from the standing stones — a warm
+    // low body, a mid anchor and a triangle edge through a slow breathing
+    // lowpass, distance-attenuated like the driftstones and the lagoon, but
+    // warmer and lower: the gate reads the dusk, not the wind. Always on while
+    // the player is near (derived, never a stored hold).
+    const gatePanner = ctx.createPanner();
+    gatePanner.panningModel = 'HRTF';
+    gatePanner.distanceModel = 'inverse';
+    gatePanner.refDistance = 2.8;
+    gatePanner.maxDistance = 64;
+    gatePanner.rolloffFactor = 1.1;
+    const gateBus = ctx.createGain();
+    gateBus.gain.value = 0;
+    gateBus.connect(gatePanner);
+    gatePanner.connect(master);
+    if (this._reverbSend) gateBus.connect(this._reverbSend);
+
+    const gateFilter = ctx.createBiquadFilter();
+    gateFilter.type = 'lowpass';
+    gateFilter.frequency.value = 520;
+    gateFilter.Q.value = 1.1;
+    gateFilter.connect(gateBus);
+
+    const gateBody = ctx.createOscillator();
+    gateBody.type = 'sine';
+    gateBody.frequency.value = 130.81; // C3
+    const gateBodyGain = ctx.createGain();
+    gateBodyGain.gain.value = 0.28;
+    gateBody.connect(gateBodyGain).connect(gateFilter);
+    gateBody.start();
+
+    const gateMid = ctx.createOscillator();
+    gateMid.type = 'sine';
+    gateMid.frequency.value = 196.0; // G3
+    gateMid.detune.value = 5;
+    const gateMidGain = ctx.createGain();
+    gateMidGain.gain.value = 0.17;
+    gateMid.connect(gateMidGain).connect(gateFilter);
+    gateMid.start();
+
+    const gateTop = ctx.createOscillator();
+    gateTop.type = 'triangle';
+    gateTop.frequency.value = 261.63; // C4
+    gateTop.detune.value = -7;
+    const gateTopGain = ctx.createGain();
+    gateTopGain.gain.value = 0.09;
+    gateTop.connect(gateTopGain).connect(gateFilter);
+    gateTop.start();
+
+    // Slow LFO on the filter so the shimmer breathes rather than holds a tone.
+    const gateLfo = ctx.createOscillator();
+    gateLfo.type = 'sine';
+    gateLfo.frequency.value = 0.11;
+    const gateLfoGain = ctx.createGain();
+    gateLfoGain.gain.value = 90;
+    gateLfo.connect(gateLfoGain).connect(gateFilter.frequency);
+    gateLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -1630,6 +1689,7 @@ export class Sound {
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
       driftPanner, driftBus, driftFilter, driftBody, driftMid, driftTop,
+      gatePanner, gateBus, gateFilter, gateBody, gateMid, gateTop,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -1706,7 +1766,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, hollow = null, drift = null, gate = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2063,6 +2123,26 @@ export class Sound {
       }
       n.driftBus.gain.setTargetAtTime(target, now, 0.12);
       this.driftHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Dusk Gate hum: a low warm triad from the standing stones. Distance-
+    // attenuated from the gate (like the vane and the lagoon) and faded by
+    // spaceMix, so the gate never intrudes over an orbiting flight. Always on
+    // while the player is near — derived, never stored.
+    if (n.gateBus) {
+      const gateActive = gate?.active === true && !this.disabled;
+      const d = Number.isFinite(gate?.dist) ? gate.dist : Infinity;
+      const closeness = clamp(1 - d / 64, 0, 1);
+      const target = gateActive ? closeness * 0.085 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.gatePanner, gate?.x ?? 0, gate?.y ?? 0, gate?.z ?? 0, now);
+        n.gateBody.frequency.setTargetAtTime(130.81 + closeness * 11, now, 0.3);
+        n.gateMid.frequency.setTargetAtTime(196.0 + closeness * 14, now, 0.3);
+        n.gateTop.frequency.setTargetAtTime(261.63 + closeness * 22, now, 0.3);
+        n.gateFilter.frequency.setTargetAtTime(520 + closeness * 170, now, 0.3);
+      }
+      n.gateBus.gain.setTargetAtTime(target, now, 0.12);
+      this.gateHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -3752,6 +3832,66 @@ export class Sound {
       src.connect(filt).connect(breathEnv);
       connectOut(breathEnv);
       src.start(now + 0.12, Math.random() * 2, 0.34);
+      nodes.push(src, filt, breathEnv);
+    } else if (name === 'duskgate') {
+      // Dusk Gate opening: a low warm notch as the lintel settles into the
+      // dusk, a two-note ladder (a fifth, then the octave) with a slow settle
+      // and a faint low breath shimmer — a deliberate "the way is open" cue,
+      // distinct from the driftstones' three-note ladder (warmer and lower)
+      // and the hollow's thud-and-ratchet (no ratchet — the gate opens softly).
+      const nodes = [];
+      const notch = ctx.createOscillator();
+      notch.type = 'triangle';
+      notch.frequency.setValueAtTime(98 * pitch, now);
+      notch.frequency.exponentialRampToValueAtTime(65 * pitch, now + 0.13);
+      const notchEnv = ctx.createGain();
+      notchEnv.gain.setValueAtTime(0.001, now);
+      notchEnv.gain.linearRampToValueAtTime(0.26 * vol, now + 0.012);
+      notchEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.24);
+      notch.connect(notchEnv);
+      connectOut(notchEnv);
+      notch.start(now);
+      notch.stop(now + 0.26);
+      nodes.push(notch, notchEnv);
+
+      // The two-note ladder — two soft triangle partials climbing a fifth and
+      // octave, each slow-attacking and slow-decaying, like a hand lifting
+      // the dusk through the arch.
+      const ladder = [261.63, 392.0];
+      ladder.forEach((hz, i) => {
+        const st = now + 0.07 + i * 0.12;
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime((i - 0.5) * 9, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.24 * vol / Math.sqrt(ladder.length), st + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 1.05 + i * 0.18);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 1.45);
+        nodes.push(osc, env);
+        if (i === ladder.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint warm breath shimmer at the ladder's top — the dusk settling
+      // through the arch rather than ringing a bell.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 2.3;
+      filt.frequency.setValueAtTime(760 * pitch, now + 0.12);
+      filt.frequency.exponentialRampToValueAtTime(540 * pitch, now + 0.46);
+      const breathEnv = ctx.createGain();
+      breathEnv.gain.setValueAtTime(0.0005, now + 0.12);
+      breathEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.26);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.5);
+      src.connect(filt).connect(breathEnv);
+      connectOut(breathEnv);
+      src.start(now + 0.12, Math.random() * 2, 0.36);
       nodes.push(src, filt, breathEnv);
     } else if (name === 'hollow') {
       // Hollow Spire awakening: a low warm thud as the broken mechanism locks

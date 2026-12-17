@@ -704,6 +704,9 @@ function resetExpedition() {
   // The Driftstones are derived, not persistent — a fresh expedition only
   // drops their one-shot ring and the shimmer glow.
   outside?.drift?.reset?.();
+  // The Dusk Gate is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring and the shimmer glow.
+  outside?.gate?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1126,6 +1129,27 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Driftstones ring — the nine stones answer the drift.'
         : 'The Driftstones answer the same wind.');
+    },
+  });
+
+  // 5h. The Dusk Gate — a standing-stone gate on the far western plains,
+  // past the Driftstones, reading the dusk. A derived landmark, like the
+  // Driftstones and the Windvane: the gate shimmers with proximity and opens
+  // once on interaction — the survey log records the crossing, never a stored
+  // hold. Distinct from the Driftstones (a ring of vertical stones) and the
+  // Hollow Spire (a broken tower): a lone lintel over an open way.
+  interactables.add({
+    id: 'duskgate',
+    pos: new THREE.Vector3(outside.gate.x, outside.gate.y + 5.0, outside.gate.z),
+    radius: 2.6, maxDist: 12, realm: 'surface', modes: ['walk'],
+    label: 'OPEN THE DUSK GATE', action: 'OPEN',
+    onInteract: () => {
+      sound.play('duskgate', { gain: 0.85 });
+      outside.gate.pulse();
+      const isNew = codex.unlockMilestone('duskgate');
+      ui.flash(isNew
+        ? 'The Dusk Gate opens — the western frontier passes through.'
+        : 'The Dusk Gate passes the same dusk.');
     },
   });
 
@@ -2281,6 +2305,14 @@ function stepSimulation(dt, fadeDt, t) {
     driftShimmer = clamp(1 - d / 70, 0, 1);
   }
   outside.drift?.update?.(dt, driftShimmer);
+  // The Dusk Gate shimmers with proximity — the same derived contract as the
+  // Driftstones: never stored, never reset.
+  let gateShimmer = 0;
+  if (outside?.gate && controls?.pos) {
+    const d = Math.hypot(outside.gate.x - controls.pos.x, outside.gate.z - controls.pos.z);
+    gateShimmer = clamp(1 - d / 64, 0, 1);
+  }
+  outside.gate?.update?.(dt, gateShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2478,6 +2510,16 @@ function loop(now) {
         driftHum = { x: outside.drift.x, y: outside.drift.y + 2.6, z: outside.drift.z, active: true, dist: d };
       }
     }
+    // The Dusk Gate hums while the player is near the way — a low warm triad
+    // that fades as you walk off, so the western plains read as a passage for
+    // the whole approach. No hum over an orbiting flight.
+    let gateHum = null;
+    if (!aboard && outside?.gate) {
+      const d = Math.hypot(outside.gate.x - controls.pos.x, outside.gate.z - controls.pos.z);
+      if (d <= 64) {
+        gateHum = { x: outside.gate.x, y: outside.gate.y + 2.4, z: outside.gate.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2500,6 +2542,7 @@ function loop(now) {
       frost: frostHum,
       hollow: hollowHum,
       drift: driftHum,
+      gate: gateHum,
     });
 
     renderer.info.reset();

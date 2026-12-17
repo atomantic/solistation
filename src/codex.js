@@ -138,6 +138,7 @@ export const MILESTONES = {
   windwatch: { title: 'Windwatch', desc: 'Logged the wind at the Signal Ridge weather vane — the ridge reads the drift that sweeps the plains.' },
   hollow: { title: 'Hollow Spire', desc: 'Awakened the broken Hollow Spire on the western mesa rim — its old signal wakes.' },
   driftstones: { title: 'The Driftstones', desc: 'Rang the nine basalt stones on the western plains — the circle reads the dust drift.' },
+  duskgate: { title: 'The Dusk Gate', desc: 'Opened the standing-stone gate on the far western plains — the way through the western frontier.' },
 };
 
 export class Codex {
