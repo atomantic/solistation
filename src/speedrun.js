@@ -459,6 +459,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Lantern Dwarf glimmer never throws', false, String(err?.message || err));
     }
 
+    // The Ember Comet is a slow-burning ember world crossing the high sky —
+    // not the 1.1-second shooting star, not a milestone, not catchable. A
+    // regression here would only be caught by a human staring at the sky, so
+    // the wiring, the live clock and the arc are asserted directly.
+    const comet = life?.cosmicSky?.comet;
+    if (!comet) {
+      record('World: Ember Comet arcs across the sky rig', false, 'comet missing');
+    } else {
+      life.cosmicSky.triggerComet?.();
+      simStep(0.02); // first live frame — the tail clock stamps itself
+      const u0 = comet.uniforms?.uTime?.value ?? 0;
+      simStep(0.05);
+      const u1 = comet.uniforms?.uTime?.value ?? 0;
+      const cs = life.cosmicSky.cometState?.();
+      record(
+        'World: Ember Comet arcs across the sky rig',
+        Boolean(comet.group?.visible)
+          && comet.group.parent === outside.skyRig
+          && Boolean(comet.head && comet.tail && comet.core)
+          && Boolean(cs?.active)
+          && u1 > u0,
+        `group@(${comet.group.position.x.toFixed(0)}, ${comet.group.position.y.toFixed(1)}, ${comet.group.position.z.toFixed(0)}) fade=${cs?.fade?.toFixed(2)} clock=${(u1 - u0).toFixed(2)}s`,
+      );
+      // The comet is derived, never a stored hold: retire it so the rest of
+      // the run is unaffected.
+      life.cosmicSky.resetComet?.();
+    }
+
+    // Audio: the Ember Comet's ember glimmer engages through the real
+    // sound.update path and fades when the comet is unreadable — a derived
+    // state from the arc, like the Lantern Dwarf's glimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        comet: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.cometHum;
+      record(
+        'Audio: Ember Comet glimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.035),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'glimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        comet: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Ember Comet glimmer fades when unreadable',
+        !sound?.cometHum,
+        sound?.cometHum ? 'glimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Ember Comet glimmer never throws', false, String(err?.message || err));
+    }
+
     // The Stillwater Lagoon hangs in the open western plains, not in the sky rig:
     // a shallow pool with a glossy skin that shimmers over time. A regression
     // here would only be caught by a walk out to the frontier — assert the wiring
@@ -2150,10 +2210,12 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
     // World: the derelict relay blinks — the lamp breathes and the beacon ring
     // pulses. A frozen SOS would read as a crash, not a derelict, so the
-    // guard requires the live opacity/scale to actually move. The window is
-    // ~0.4 s, not a single step: a single step can land on the sine trough
-    // (where the derivative is zero), so the threshold is judged over the
-    // window, which moves both by a wide margin at every phase.
+    // guard requires the live opacity/scale to actually range. The window is
+    // a full blink period (~2.62 s, not a single step): a net change over a
+    // short window cancels out at any phase of the sine (peak or trough),
+    // which is exactly what a frozen lamp would also show — so judge the
+    // range across the whole period instead, which ranges by a wide margin
+    // at every phase.
     try {
       const relay = space?.relay;
       if (!relay) {
@@ -2161,16 +2223,23 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } else {
         const lamp = relay.userData.lampMat;
         const ring = relay.userData.beaconRing;
-        const op0 = lamp ? lamp.opacity : 0;
-        const s0 = ring ? ring.scale.x : 1;
-        for (let i = 0; i < 8; i++) simStep(0.05);
+        let opMin = Infinity, opMax = -Infinity, sMin = Infinity, sMax = -Infinity;
+        for (let i = 0; i < 60; i++) {
+          simStep(0.05);
+          const o = lamp ? lamp.opacity : 0;
+          const s = ring ? ring.scale.x : 1;
+          if (o < opMin) opMin = o;
+          if (o > opMax) opMax = o;
+          if (s < sMin) sMin = s;
+          if (s > sMax) sMax = s;
+        }
         await nextFrame();
-        const op1 = lamp ? lamp.opacity : 0;
-        const s1 = ring ? ring.scale.x : 1;
+        const opSpan = opMax - opMin;
+        const ringSpan = sMax - sMin;
         record(
           'World: derelict relay lamp blinks and beacon ring pulses',
-          Boolean(lamp && ring) && Math.abs(op1 - op0) > 2e-3 && Math.abs(s1 - s0) > 2e-3,
-          `opΔ=${(op1 - op0).toFixed(3)} ringΔ=${(s1 - s0).toFixed(3)}`,
+          Boolean(lamp && ring) && opSpan > 2e-3 && ringSpan > 2e-3,
+          `opSpan=${opSpan.toFixed(3)} ringSpan=${ringSpan.toFixed(3)}`,
         );
       }
     } catch (err) {

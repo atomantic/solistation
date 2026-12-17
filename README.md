@@ -45,7 +45,8 @@ Signal Ridge beacon on the road out, resonate the rare triple-axis Choir Spire
 hidden Piezo Cavity in the crystal field, whose crater hums in deep twilight,
 or align the Meridian Lens on the ridge — the whole frontier answers the survey —
 or log the wind at the Signal Ridge Windvane — the ridge reads the drift —
-then drive the
+or simply watch the Ember Comet cross the high sky — a slow ember world with a
+shedding tail, reading brighter as the dusk deepens — then drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
 *Shearwater* in orbit. Aboard, you can sit in the bridge chair, brew coffee,
@@ -66,14 +67,16 @@ glass gong.
   **Stillwater Lagoon** — a mirror-still pool in the western plains with a
   slow-breathing teal skin — reads the air on its own) — an asteroid belt
   under a banded gas giant, *Varrel*, with the ember-lit **Lantern Dwarf**
-  holding a low steady glimmer in the western sky; and a 20-zone starship
-  across two decks.
+  holding a low steady glimmer in the western sky, the Ember Comet crossing
+  the high sky as a slow ember world with a shedding tail, and a 20-zone
+  starship across two decks.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
   the open ground — the mining extractor's grind, the beacon's held signal hum,
   the Choir Spire's held chorus, and the Meridian Lens's thin survey hum read
   across the surface, as does the Windvane's faint high whistle while the ridge is near, the Piezo
   Cavity's deep twilight drone while the sun sits low, the Lantern Dwarf's
-  faint ember glimmer rising with the dusk, and the Stillwater Lagoon's faint
+  faint ember glimmer rising with the dusk, the Ember Comet's ember breath
+  drifting over the high sky as it crosses, and the Stillwater Lagoon's faint
   lapping shimmer while the player is near the western plains; deep orbit fades
   in a low breathing star-drone
   with sparse distant relay pings.

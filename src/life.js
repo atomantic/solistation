@@ -6,9 +6,9 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, drifting toon clouds, shooting stars, orbital telemetry
-// gates, rover dust puffs, Serath wind drift (dust streams across the open frontier)
-// and animated scan/mist effects.
+// twin moon & Indigo Giant, the Ember Comet, drifting toon clouds, shooting stars,
+// orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
+// the open frontier) and animated scan/mist effects.
 
 function buildDroneMesh(mats, accentMat) {
   const g = new THREE.Group();
@@ -141,6 +141,8 @@ export function buildInteractiveHolo(podHoloGroup, r) {
     },
   };
 }
+
+const AX_X = new THREE.Vector3(1, 0, 0);
 
 // Build cosmic sky vistas added directly to skyRig (Serath planetary ring, twin crescent moon, the Indigo Giant,
 // drifting toon cloud wisps, and occasional shooting stars).
@@ -354,6 +356,90 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(lanternGroup);
   const lanternBaseY = lanternGroup.position.y;
 
+  // The Ember Comet: a slow-burning ember world crossing the high sky over an
+  // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
+  // nothing like the 1.1-second shooting star. A derived state, never a stored
+  // hold: it is the sky's own weather, the same rule the Lantern Dwarf and the
+  // wind drift follow. Darker at full day, brightest in the dusk. Never
+  // interactive, never a catch.
+  const cometUniforms = { uTime: { value: 0 }, uOpacity: { value: 0 } };
+  const cometHead = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: moteTexture(), color: 0xffd9a0, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  cometHead.scale.setScalar(30);
+  const cometCore = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(3.2, 1),
+    new THREE.MeshBasicMaterial({ color: 0xffe0b0, transparent: true, opacity: 0, fog: false }),
+  );
+  const cometTailMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+    uniforms: cometUniforms,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      void main() {
+        // PlaneGeometry runs uv.x 0 at the far tail tip and 1 at the head end.
+        float fade = pow(vUv.x, 1.55);
+        // Shimmer along the tail so the shedding cinders read as a stream, not a ribbon.
+        fade *= 0.82 + 0.18 * sin(vUv.x * 26.0 - uTime * 5.2);
+        vec3 col = mix(vec3(0.55, 0.22, 0.62), vec3(1.0, 0.72, 0.38), fade);
+        gl_FragColor = vec4(col, fade * uOpacity);
+      }`,
+  });
+  const cometTail = new THREE.Mesh(new THREE.PlaneGeometry(190, 6), cometTailMat);
+  // The tail extends backward (local -X) from the head; the plane's long side
+  // is X, so the mesh is slid half its length off the group origin.
+  cometTail.position.x = -95;
+  const cometGroup = new THREE.Group();
+  cometGroup.add(cometCore, cometTail, cometHead);
+  cometGroup.layers.set(1);
+  cometGroup.traverse((o) => { o.layers.set(1); o.frustumCulled = false; o.renderOrder = -1; });
+  cometGroup.visible = false;
+  skyRig.add(cometGroup);
+  const cometState = {
+    active: false, timer: 16 + Math.random() * 30,
+    age: 0, dur: 36, fade: 0,
+    start: new THREE.Vector3(), end: new THREE.Vector3(),
+  };
+  const fireComet = () => {
+    cometState.active = true;
+    cometState.age = 0;
+    cometState.dur = 32 + Math.random() * 10;
+    const az = Math.random() * Math.PI * 2;
+    const el = 0.30 + Math.random() * 0.14;
+    const rad = 700;
+    const sx = Math.cos(az) * Math.cos(el) * rad;
+    const sy = Math.sin(el) * rad;
+    const sz = Math.sin(az) * Math.cos(el) * rad;
+    // A slow sideways crossing with a gentle sink — the ember dips toward the
+    // horizon as it laps the sky and never pops into view.
+    const travel = 950 + Math.random() * 260;
+    const perpX = -Math.sin(az), perpZ = Math.cos(az);
+    cometState.start.set(sx, sy, sz);
+    cometState.end.set(sx + perpX * travel, sy - 46 - Math.random() * 26, sz + perpZ * travel);
+    cometState.fade = 0;
+  };
+  const resetComet = () => {
+    cometState.active = false;
+    cometState.timer = 16 + Math.random() * 30;
+    cometState.fade = 0;
+    cometGroup.visible = false;
+    cometHead.material.opacity = 0;
+    cometCore.material.opacity = 0;
+    cometTailMat.uniforms.uOpacity.value = 0;
+  };
+
   // Shooting star streak (periodically arcs across high sky / space!)
   const meteorGeo = new THREE.PlaneGeometry(42, 1.4);
   const meteorMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -470,6 +556,21 @@ export function buildCosmicSky(skyRig, r) {
     giant: { group: giantGroup, mesh: giantMesh, ring: giantRing, radius: 118 },
     // The Lantern Dwarf is a long-lived sky landmark: slow drift, slow shimmer.
     lantern: { group: lanternGroup, mesh: lanternMesh, radius: 30 },
+    // The Ember Comet is a slow-burning sky event: an ember-lit head with a
+    // shimmering tail crossing the high sky over an irregular sweep, never an
+    // interaction.
+    comet: { group: cometGroup, head: cometHead, tail: cometTail, core: cometCore, uniforms: cometUniforms, radius: 3 },
+    cometState() {
+      return {
+        active: cometState.active,
+        fade: cometState.fade,
+        progress: cometState.dur > 0 ? Math.min(1, cometState.age / cometState.dur) : 0,
+      };
+    },
+    triggerComet() {
+      fireComet();
+    },
+    resetComet,
     update(dt, t, spaceMix, sunHeight, opts = {}) {
       if (opts.onMeteor) boundOnMeteor = opts.onMeteor;
       giantUniforms.uTime.value = t;
@@ -493,6 +594,36 @@ export function buildCosmicSky(skyRig, r) {
         e.glowMat.opacity = 0.95 * opacity;
         e.lineMat.opacity = 0.55 * opacity;
       }
+
+      // The Ember Comet: a slow arc across the high sky — an ember world,
+      // not a shooting star. Fades in and out over the arc and reads brighter
+      // as the dusk deepens; never pops into view.
+      const duskFactor = clamp((0.62 - sunHeight) / 0.34, 0, 1);
+      const dayDim = 0.6 + 0.4 * duskFactor;
+      if (!cometState.active) {
+        cometState.timer -= dt;
+        if (cometState.timer <= 0) fireComet();
+      } else {
+        cometState.age += dt;
+        const u = Math.min(1, cometState.age / cometState.dur);
+        if (u >= 1) {
+          resetComet();
+        } else {
+          const fade = clamp(Math.sin(u * Math.PI), 0, 1);
+          cometState.fade = fade;
+          cometUniforms.uTime.value = t;
+          cometUniforms.uOpacity.value = fade * 0.5 * dayDim * (1 - spaceMix * 0.35);
+          cometCore.material.opacity = fade * 0.95 * dayDim * (1 - spaceMix * 0.3);
+          cometCore.scale.setScalar(1 + fade * 0.25);
+          cometCore.rotation.y = t * 0.6;
+          cometHead.material.opacity = fade * 0.85 * dayDim * (1 - spaceMix * 0.3);
+          cometHead.scale.setScalar(26 + fade * 18);
+          cometGroup.position.lerpVectors(cometState.start, cometState.end, u);
+          const vel = new THREE.Vector3().subVectors(cometState.end, cometState.start).normalize();
+          cometGroup.quaternion.setFromUnitVectors(AX_X, vel);
+        }
+      }
+      cometGroup.visible = cometState.active;
 
       // Occasional shooting star (especially magical in twilight or orbit)
       if (!meteorState.active) {
@@ -812,6 +943,7 @@ export class LivingWorld {
     for (const d of this.drones) d.greetT = 0;
     this.podHolo.reset();
     this.cosmicSky.clearEtches();
+    this.cosmicSky.resetComet?.();
     this.dustFrontOpacity = 0;
     this.dustFront.visible = false;
   }

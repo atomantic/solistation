@@ -2361,6 +2361,17 @@ function loop(now) {
       const fade = clamp((0.34 - settings.sun) / 0.24, 0, 1);
       lanternHum = { active: true, fade };
     }
+    // The Ember Comet — a slow ember world crossing the high sky, reading
+    // brighter as the dusk deepens. A derived state from the arc, like the
+    // Lantern Dwarf — no stored hold, and no proximity gate: the whole sky
+    // reads the ember. Not heard while aboard.
+    let cometHum = null;
+    if (!aboard && life?.cosmicSky?.comet && settings.sun < 0.62) {
+      const cs = life.cosmicSky.cometState?.();
+      if (cs?.active && cs.fade > 0.05) {
+        cometHum = { active: true, fade: cs.fade };
+      }
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2399,6 +2410,7 @@ function loop(now) {
       lantern: lanternHum,
       vane: vaneHum,
       lagoon: lagoonHum,
+      comet: cometHum,
     });
 
     renderer.info.reset();
