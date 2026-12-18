@@ -801,6 +801,64 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Umbral Moon rim glimmer never throws', false, String(err?.message || err));
     }
 
+    // The Vigil is a small dark beacon world in the high eastern sky with a
+    // warm light sweeping slowly around the body — the one active, moving
+    // light in the whole sky, distinct in size and hue from every other
+    // landmark in the sky. A regression here would only be caught by a human
+    // staring at the sky — assert the wiring and the live drift.
+    const vigil = life?.cosmicSky?.vigil;
+    if (!vigil) {
+      record('World: Vigil sweeps the high eastern sky', false, 'vigil missing');
+    } else {
+      const driftA = vigil.group.position.y;
+      simStep(0.5); // live frame advances the drift and the shader clock
+      const driftB = vigil.group.position.y;
+      const haloAfter = vigil.haloMat?.opacity ?? 0;
+      record(
+        'World: Vigil sweeps the high eastern sky',
+        Boolean(vigil.group?.visible)
+          && vigil.group.parent === outside.skyRig
+          && Boolean(vigil.mesh && vigil.mesh.visible && vigil.mesh.parent === vigil.group)
+          && Boolean(vigil.halo && vigil.halo.visible && vigil.halo.parent === vigil.group)
+          && haloAfter > 0.05
+          && vigil.radius < 26
+          && driftB !== driftA,
+        `group@(${vigil.group.position.x.toFixed(0)}, ${vigil.group.position.y.toFixed(1)}, ${vigil.group.position.z.toFixed(0)}) r=${vigil.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)} halo=${haloAfter.toFixed(2)}`,
+      );
+    }
+
+    // Audio: the Vigil's heartbeat pulse engages through the real sound.update
+    // path at dusk and fades as the sun climbs back — a derived state from the
+    // sun, like the Umbral Moon's glimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        vigil: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.vigilHum;
+      record(
+        'Audio: Vigil beacon pulse engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'pulse did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        vigil: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Vigil beacon pulse fades as the sun climbs',
+        !sound?.vigilHum,
+        sound?.vigilHum ? 'pulse stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Vigil beacon pulse never throws', false, String(err?.message || err));
+    }
+
     // The Ember Comet is a slow-burning ember world crossing the high sky —
     // not the 1.1-second shooting star, not a milestone, not catchable. A
     // regression here would only be caught by a human staring at the sky, so
