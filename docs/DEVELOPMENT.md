@@ -93,7 +93,7 @@ serve.js          zero-dependency static dev server
 src/main.js       bootstraps renderer, builds world, runs loop & interactions
 src/builder.js    toon material factory (halftone shader) and geometry merger
 src/materials.js  violet & starship toon/emissive palette
-src/textures.js   procedural canvas textures: speckle, decals, emblem, motes
+src/textures.js   procedural canvas textures: speckle, decals, emblem, motes, cloud wisps
 src/screens.js    throttled live canvas displays, nameplates & deck directories
 src/codex.js      Field Survey Codex, original lore, milestones & persistence
 src/interact.js   analytical gaze targeting, 3D radar pulse & scan beams
