@@ -716,6 +716,9 @@ function resetExpedition() {
   // The Pale Crag is derived, not persistent — a fresh expedition only drops
   // its one-shot ring, the quartz seam glow and the rim veil.
   outside?.crag?.reset?.();
+  // The Amber Cairn is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the amber seam glow and the rim veil.
+  outside?.cairn?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1224,6 +1227,29 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Pale Crag answers — the thin quartz vein catches the light.'
         : 'The Pale Crag answers the same way.');
+    },
+  });
+
+  // 5k2. The Amber Cairn — a leaning stack of flat basalt slabs on the eastern
+  // shoulder of the road, between the Pale Crag and Mining Camp 04, reading
+  // the road. A derived landmark, like the Wayside Shelter and the Pale Crag:
+  // the amber seam breathes with proximity, never a stored hold — the survey
+  // log records the read, never an armed state. Distinct from the Shelter (a
+  // warm lamp), the Dry Well (a cold shaft) and the Pale Crag (a pale slab with
+  // a rose seam): a dark cairn of stacked slabs with a single warm amber light,
+  // the road's own landmark.
+  interactables.add({
+    id: 'cairn',
+    pos: new THREE.Vector3(outside.cairn.x, outside.cairn.y + 2.2, outside.cairn.z),
+    radius: 2.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'READ THE AMBER CAIRN', action: 'READ',
+    onInteract: () => {
+      sound.play('cairn', { gain: 0.85 });
+      outside.cairn.pulse();
+      const isNew = codex.unlockMilestone('cairn');
+      ui.flash(isNew
+        ? 'The Amber Cairn answers — the amber seam catches the light.'
+        : 'The Amber Cairn answers the same way.');
     },
   });
 
@@ -2411,6 +2437,14 @@ function stepSimulation(dt, fadeDt, t) {
     cragShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.crag?.update?.(dt, cragShimmer);
+  // The Amber Cairn shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset.
+  let cairnShimmer = 0;
+  if (outside?.cairn && controls?.pos) {
+    const d = Math.hypot(outside.cairn.x - controls.pos.x, outside.cairn.z - controls.pos.z);
+    cairnShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.cairn?.update?.(dt, cairnShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2679,6 +2713,16 @@ function loop(now) {
         cragHum = { x: outside.crag.x, y: outside.crag.y + 2.4, z: outside.crag.z, active: true, dist: d };
       }
     }
+    // The Amber Cairn hums while the player is near the eastern shoulder — a
+    // warm glassy chime shimmer that fades as you walk off, so the road reads
+    // as a lit landmark for the whole approach. No hum over an orbiting flight.
+    let cairnHum = null;
+    if (!aboard && outside?.cairn) {
+      const d = Math.hypot(outside.cairn.x - controls.pos.x, outside.cairn.z - controls.pos.z);
+      if (d <= 52) {
+        cairnHum = { x: outside.cairn.x, y: outside.cairn.y + 2.2, z: outside.cairn.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2708,6 +2752,7 @@ function loop(now) {
       shelter: shelterHum,
       well: wellHum,
       crag: cragHum,
+      cairn: cairnHum,
     });
 
     renderer.info.reset();

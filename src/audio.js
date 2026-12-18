@@ -408,6 +408,7 @@ export class Sound {
     this.shelterHum = null; // { gain, dist, active } from the last update()
     this.wellHum = null; // { gain, dist, active } from the last update()
     this.cragHum = null; // { gain, dist, active } from the last update()
+    this.cairnHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -1837,6 +1838,55 @@ export class Sound {
     cragLfo.connect(cragLfoGain).connect(cragFilter.frequency);
     cragLfo.start();
 
+    // --- Amber Cairn hum: a warm glassy chime shimmer for the stacked slabs
+    // on the eastern shoulder of the road — a bright body with a soft anchor
+    // through a slow breathing lowpass, distance-attenuated like the crag's
+    // but a warmer, looser voice: the cairn reads the road, not the dusk.
+    // Always on while the player is near — derived, never a stored hold.
+    const cairnPanner = ctx.createPanner();
+    cairnPanner.panningModel = 'HRTF';
+    cairnPanner.distanceModel = 'inverse';
+    cairnPanner.refDistance = 2.8;
+    cairnPanner.maxDistance = 52;
+    cairnPanner.rolloffFactor = 1.15;
+    const cairnBus = ctx.createGain();
+    cairnBus.gain.value = 0;
+    cairnBus.connect(cairnPanner);
+    cairnPanner.connect(master);
+    if (this._reverbSend) cairnBus.connect(this._reverbSend);
+
+    const cairnFilter = ctx.createBiquadFilter();
+    cairnFilter.type = 'lowpass';
+    cairnFilter.frequency.value = 740;
+    cairnFilter.Q.value = 0.9;
+    cairnFilter.connect(cairnBus);
+
+    const cairnBody = ctx.createOscillator();
+    cairnBody.type = 'sine';
+    cairnBody.frequency.value = 659.25; // E5
+    const cairnBodyGain = ctx.createGain();
+    cairnBodyGain.gain.value = 0.26;
+    cairnBody.connect(cairnBodyGain).connect(cairnFilter);
+    cairnBody.start();
+
+    const cairnMid = ctx.createOscillator();
+    cairnMid.type = 'triangle';
+    cairnMid.frequency.value = 987.77; // B5
+    cairnMid.detune.value = 4;
+    const cairnMidGain = ctx.createGain();
+    cairnMidGain.gain.value = 0.10;
+    cairnMid.connect(cairnMidGain).connect(cairnFilter);
+    cairnMid.start();
+
+    // Slow LFO on the filter so the cairn breathes rather than holds a tone.
+    const cairnLfo = ctx.createOscillator();
+    cairnLfo.type = 'sine';
+    cairnLfo.frequency.value = 0.09;
+    const cairnLfoGain = ctx.createGain();
+    cairnLfoGain.gain.value = 95;
+    cairnLfo.connect(cairnLfoGain).connect(cairnFilter.frequency);
+    cairnLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -2000,6 +2050,7 @@ export class Sound {
       shelterPanner, shelterBus, shelterFilter, shelterBody, shelterMid,
       wellPanner, wellBus, wellFilter, wellBody, wellMid,
       cragPanner, cragBus, cragFilter, cragBody, cragMid,
+      cairnPanner, cairnBus, cairnFilter, cairnBody, cairnMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -2076,7 +2127,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2565,6 +2616,25 @@ export class Sound {
       }
       n.cragBus.gain.setTargetAtTime(target, now, 0.12);
       this.cragHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Amber Cairn hum: a warm glassy chime shimmer for the stacked slabs
+    // on the eastern shoulder of the road. Distance-attenuated from the cairn
+    // (like the crag) and faded by spaceMix, so the cairn never intrudes over an
+    // orbiting flight. Always on while the player is near — derived, never stored.
+    if (n.cairnBus) {
+      const cairnActive = cairn?.active === true && !this.disabled;
+      const d = Number.isFinite(cairn?.dist) ? cairn.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = cairnActive ? closeness * 0.055 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.cairnPanner, cairn?.x ?? 0, cairn?.y ?? 0, cairn?.z ?? 0, now);
+        n.cairnBody.frequency.setTargetAtTime(659.25 + closeness * 40, now, 0.3);
+        n.cairnMid.frequency.setTargetAtTime(987.77 + closeness * 60, now, 0.3);
+        n.cairnFilter.frequency.setTargetAtTime(740 + closeness * 320, now, 0.3);
+      }
+      n.cairnBus.gain.setTargetAtTime(target, now, 0.12);
+      this.cairnHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -4578,6 +4648,44 @@ export class Sound {
       breath.start(now + 0.16);
       breath.stop(now + 0.58);
       nodes.push(breath, breathEnv);
+    } else if (name === 'cairn') {
+      // Amber Cairn read: a small amber cascade as the seam catches the light —
+      // three rising struck glass tones like a reed comb, with a faint slow swell
+      // beneath — a deliberate "the cairn answers" cue, distinct from the crag's
+      // single chime, the well's dry thud and the shelter's warm lamp.
+      const nodes = [];
+      const notes = [523.25, 659.25, 783.99]; // C5 E5 G5 — a simple up-wedge
+      notes.forEach((hz, i) => {
+        const st = now + i * 0.09;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime((i - 1) * 4, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.22 * vol / Math.sqrt(notes.length), st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.85 + i * 0.10);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 1.05);
+        nodes.push(osc, env);
+        if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint slow swell beneath the last note — the seam breathing.
+      const swell = ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(392.0 * pitch, now + 0.18);
+      const swellEnv = ctx.createGain();
+      swellEnv.gain.setValueAtTime(0.0005, now + 0.18);
+      swellEnv.gain.linearRampToValueAtTime(0.09 * vol, now + 0.24);
+      swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.72);
+      swell.connect(swellEnv);
+      connectOut(swellEnv);
+      swell.start(now + 0.18);
+      swell.stop(now + 0.75);
+      nodes.push(swell, swellEnv);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';

@@ -422,6 +422,42 @@ function addCragPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Amber Cairn, fired when the surveyor
+// reads the seam. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A warm amber — the same hue family as the Dusk Gate's ring,
+// but a thinner, brighter marker for a cairn of flat slabs rather than a
+// standing waymark. No held beam: the cairn is derived, not armed.
+function addCairnPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc46e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.2, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.24, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.5;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.2);
+        ringMat.opacity = (1 - u) * 0.38;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
 // plus a held signal pillar — a cold counterpart to the beacon's gold and the
 // lens's mint, for a derelict broken tower rather than an engineered waymark.
@@ -531,6 +567,13 @@ const WELL = { x: 158.0, z: -313.0, r: 2.4 };
 // Declared at module scope so the placement loops in buildOutside share one
 // source of truth for it.
 const CRAG = { x: 132.0, z: -198.0, r: 2.6 };
+// The Amber Cairn: a leaning stack of flat basalt slabs on the eastern shoulder
+// of the road between the Pale Crag and Mining Camp 04, a small observatory
+// marker with a thin amber-glass seam climbing its spine. A derived, never-armed
+// landmark — the seam breathes with proximity and the survey logs the read once,
+// never stored, never reset. Declared at module scope so the placement loops in
+// buildOutside share one source of truth for it.
+const CAIRN = { x: 150.0, z: -240.0, r: 2.4 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -750,6 +793,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearShelter = (x, z, margin) => Math.hypot(x - SHELTER.x, z - SHELTER.z) < margin;
   const clearWell = (x, z, margin) => Math.hypot(x - WELL.x, z - WELL.z) < margin;
   const clearCrag = (x, z, margin) => Math.hypot(x - CRAG.x, z - CRAG.z) < margin;
+  const clearCairn = (x, z, margin) => Math.hypot(x - CAIRN.x, z - CAIRN.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -772,6 +816,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearShelter(x, z, 20)) return; // keep the wayside shelter clear
     if (clearWell(x, z, 20)) return; // keep the dry well clear
     if (clearCrag(x, z, 20)) return; // keep the pale crag clear
+    if (clearCairn(x, z, 20)) return; // keep the amber cairn clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -1863,6 +1908,102 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     quartzMat.emissive.setHex(0xff9fc4).multiplyScalar(0.30);
   };
 
+  // --- The Amber Cairn: a leaning stack of flat basalt slabs on the eastern
+  // shoulder of the road between the Pale Crag and Mining Camp 04 — a small
+  // observatory marker with an amber-glass seam climbing its spine. A derived,
+  // never-armed landmark: the seam breathes with proximity and the survey logs
+  // the read once, never stored, never reset. Distinct from the Shelter (a warm
+  // lamp), the Dry Well (a cold shaft) and the Pale Crag (a pale slab with a
+  // rose seam): a flat cairn of stacked slabs with a single thin amber light,
+  // the road's own landmark.
+  const cairnY = groundHeight(CAIRN.x, CAIRN.z);
+  // Face the seam toward the road so the amber light catches the same approach
+  // a surveyor would walk up the road.
+  const cairnAngle = Math.atan2(130 - CAIRN.x, -236 - CAIRN.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the cairn sits on the plains rather
+  // than floating on top of the terrain.
+  pb.cyl(3.3, 3.7, 0.22, 22, mats.base, CAIRN.x, cairnY + 0.06, CAIRN.z, { angle: 60 });
+  const cairnGroup = new THREE.Group();
+  cairnGroup.position.set(CAIRN.x, cairnY + 0.15, CAIRN.z);
+  cairnGroup.rotation.y = cairnAngle;
+  const cairnInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // A stack of five flat basalt slabs, each smaller and raked a touch off the
+  // last, so the cairn leans and reads as stonework, not a pillar. The basalt
+  // tone is deliberately darker than the crag's pale slab — the cairn is a
+  // dark landmark with one warm light, not a light one.
+  const cairnSlabs = [];
+  const cairnSeamMat = mats.base.clone();
+  cairnSeamMat.color.setHex(0xffd9a0);
+  cairnSeamMat.emissive.setHex(0xffa040).multiplyScalar(0.24);
+  const cairnSlabDefs = [
+    { w: 3.1, d: 2.3, h: 0.72, drop: -0.06, rotY: 0.06 },
+    { w: 2.6, d: 1.9, h: 0.68, drop: 0.05, rotY: -0.14 },
+    { w: 2.1, d: 1.55, h: 0.64, drop: -0.04, rotY: 0.22 },
+    { w: 1.7, d: 1.25, h: 0.60, drop: 0.07, rotY: -0.19 },
+    { w: 1.3, d: 0.98, h: 0.56, drop: -0.05, rotY: 0.13 },
+  ];
+  let cairnRimY = 0;
+  for (let i = 0; i < cairnSlabDefs.length; i++) {
+    const def = cairnSlabDefs[i];
+    const slabGeo = new THREE.BoxGeometry(def.w, def.h, def.d);
+    slabGeo.translate(0, def.h / 2, 0);
+    const slabMat = mats.base.clone();
+    slabMat.color.setHex(i % 2 ? 0x55486b : 0x4b4159);
+    const slab = new THREE.Mesh(slabGeo, slabMat);
+    slab.position.set(def.drop, cairnRimY, 0);
+    slab.rotation.y = def.rotY;
+    const slabInk = new THREE.LineSegments(new THREE.EdgesGeometry(slabGeo, 24), cairnInkMat);
+    slabInk.layers.set(1);
+    slab.add(slabInk);
+    // The amber seam — a slim emissive glass line running the front face of
+    // every slab at the same lateral offset, so one continuous glass spine
+    // climbs the stack. Distinct from the well's teal and the crag's rose: a
+    // cairn catching the last light of the plains, not a lit waymark.
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.26, def.h, 0.10), cairnSeamMat);
+    seam.geometry.translate(0, def.h / 2, 0);
+    seam.position.set(0.12, cairnRimY, def.d / 2 + 0.05);
+    seam.rotation.y = def.rotY;
+    cairnGroup.add(seam);
+    cairnGroup.add(slab);
+    cairnSlabs.push(slab);
+    cairnRimY += def.h + 0.04;
+  }
+  // A thin amber rim-veil at the dais edge, brightening as the cairn shimmers.
+  const cairnRimMat = mats.light.clone();
+  cairnRimMat.transparent = true;
+  cairnRimMat.opacity = 0.12;
+  cairnRimMat.color.setHex(0xffd9a0);
+  const cairnRim = new THREE.Mesh(new THREE.TorusGeometry(3.85, 0.06, 6, 44), cairnRimMat);
+  cairnRim.rotation.x = Math.PI / 2;
+  cairnRim.position.y = 0.08;
+  cairnGroup.add(cairnRim);
+  cairnGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(cairnGroup);
+  const cairnPulse = addCairnPulse(group, CAIRN.x, cairnY, CAIRN.z);
+  // Keep the slabs and the seam clear of the player's approach — the cairn is
+  // a quiet place to look at, not a walkable corridor.
+  blockers.push({ x: CAIRN.x, z: CAIRN.z, r: 1.8 });
+
+  // The cairn reads the road: a soft shimmer creeps through the amber seam and
+  // the rim veil as the player nears — derived, never stored — and the one-shot
+  // ring ripples across the dais on a read.
+  let cairnGlow = 0;
+  const updateCairn = (dt, shimmer = 0) => {
+    cairnPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    cairnGlow = damp(cairnGlow, target, 2.2, dt);
+    cairnRimMat.opacity = 0.12 + cairnGlow * 0.42;
+    cairnSeamMat.emissive.setHex(0xffa040).multiplyScalar(0.24 + cairnGlow * 0.70);
+  };
+  const pulseCairn = () => { cairnPulse.pulse(); };
+  const resetCairn = () => {
+    cairnPulse.reset?.();
+    cairnGlow = 0;
+    cairnRimMat.opacity = 0.12;
+    cairnSeamMat.emissive.setHex(0xffa040).multiplyScalar(0.24);
+  };
+
 
   // --- crystal fields and boulders
   const crystals = [];
@@ -1882,6 +2023,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
     if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
+    if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -1912,6 +2054,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
     if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
+    if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -1955,6 +2098,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
     if (clearCrag(x, z, 16)) continue; // keep the pale crag clear
+    if (clearCairn(x, z, 16)) continue; // keep the amber cairn clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -2190,6 +2334,19 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseCrag,
       reset: resetCrag,
       update: updateCrag,
+    },
+    cairn: {
+      x: CAIRN.x, y: cairnY, z: CAIRN.z,
+      radius: CAIRN.r,
+      group: cairnGroup,
+      slabs: cairnSlabs,
+      seamMat: cairnSeamMat,
+      rim: cairnRim,
+      rimMat: cairnRimMat,
+      ring: cairnPulse.ring,
+      pulse: pulseCairn,
+      reset: resetCairn,
+      update: updateCairn,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
