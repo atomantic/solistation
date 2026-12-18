@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { noGlow } from './builder.js';
 import { clamp, damp, lerp } from './util.js';
-import { moteTexture } from './textures.js';
+import { moteTexture, wispTexture } from './textures.js';
 import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
@@ -222,9 +222,12 @@ export function buildCosmicSky(skyRig, r) {
   moon.renderOrder = -2;
   surfaceVista.add(moon);
 
-  // Soft cel-shaded high cloud wisps drifting slowly above the mesas
+  // Soft cel-shaded high cloud wisps drifting slowly above the mesas. The
+  // thin plane carries a soft texture (lit lip, pale body, shaded underside)
+  // so the wisp reads as a soft bright streak, not a flat grey slab.
   const clouds = new THREE.Group();
-  const cloudMat = noGlow(new THREE.MeshBasicMaterial({ color: 0xf4e8fa, transparent: true, opacity: 0.26, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+  const cloudTex = wispTexture();
+  const cloudMat = noGlow(new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.26, depthWrite: false, fog: false, side: THREE.DoubleSide }));
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + r.range(-0.15, 0.15);
     const dist = r.range(520, 760);
