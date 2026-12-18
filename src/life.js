@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -612,6 +612,70 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(riftGroup);
   const riftBaseY = riftGroup.position.y;
 
+  // The Tidemere: a wide, calm teal tide world hanging low in the far eastern sky
+  // beneath the Indigo Giant — a vast tide pan, not an ice face (the Frostmere), a
+  // pale salt pan (the Saltmere), an ochre desert pan (the Dunemere) or a dark
+  // rift husk (the Riftmere). A slow-drifting body with a very slow self-rotation
+  // and a thin bright tideline seam wobbling across the face, riding the same
+  // camera-following sky rig, layer 1 so it rides the additive pass, never
+  // doubling as surfaceVista (which fades in orbit). Its shimmer is derived
+  // from the sun (a wide low lapping breath that rises as the dusk deepens),
+  // never a stored hold.
+  const tideUniforms = { uTime: { value: 0 } };
+  const tideMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: tideUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cTide = vec3(0.05, 0.24, 0.27);
+      const vec3 cAqua = vec3(0.20, 0.62, 0.66);
+      const vec3 cDawn = vec3(0.45, 0.80, 0.78);
+      const vec3 cNight = vec3(0.03, 0.05, 0.11);
+      const vec3 cSeam = vec3(0.66, 1.00, 0.88);
+      // A broad deep-teal body with wide soft bands — the pan is more sea than land.
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.07 + y * 4.5));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cTide;
+        col = mix(col, cAqua, band(y, 0.36, 0.24, 0.07));
+        col = mix(col, cDawn, band(y, -0.36, 0.20, 0.05) * 0.50);
+        // The tideline seam: a thin bright line at one latitude, wobbling slowly
+        // so it reads as a drifting shore, not a painted stripe, with a soft halo.
+        float seamDist = abs(y - 0.03 + 0.05 * sin(uTime * 0.062 + y * 3.4));
+        float seam = 1.0 - smoothstep(0.0, 0.045, seamDist);
+        float halo = exp(-seamDist * 6.5) * 0.28;
+        col = mix(col, cSeam, (seam * 0.85 + halo) * (0.58 + 0.34 * sin(uTime * 0.19)));
+        col = mix(cNight, col * 1.05, lit);
+        gl_FragColor = vec4(col, mix(0.32, 0.84, lit));
+      }`,
+  });
+  const tideMesh = new THREE.Mesh(new THREE.SphereGeometry(33, 30, 22), tideMat);
+  tideMesh.scale.set(1.5, 0.78, 1.0);
+  tideMesh.layers.set(1);
+  tideMesh.frustumCulled = false;
+  tideMesh.renderOrder = -2;
+  const tideGroup = new THREE.Group();
+  tideGroup.add(tideMesh);
+  tideGroup.position.set(600, 104, -690);
+  skyRig.add(tideGroup);
+  const tideBaseY = tideGroup.position.y;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -826,6 +890,10 @@ export function buildCosmicSky(skyRig, r) {
     // hanging low in the eastern sky, slow drift, slow self-rotation and a
     // thin ember fissure breathing slowly through the husk.
     riftmere: { group: riftGroup, mesh: riftMesh, radius: 36 },
+    // The Tidemere is a long-lived sky landmark: a wide, calm teal tide world
+    // hanging low in the far eastern sky, slow drift, very slow self-rotation and
+    // a thin bright tideline seam breathing through the pan.
+    tidemere: { group: tideGroup, mesh: tideMesh, radius: 33 },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -860,6 +928,9 @@ export function buildCosmicSky(skyRig, r) {
       riftUniforms.uTime.value = t;
       riftGroup.position.y = riftBaseY + Math.sin(t * 0.082) * 3.4;
       riftMesh.rotation.y = t * 0.008;
+      tideUniforms.uTime.value = t;
+      tideGroup.position.y = tideBaseY + Math.sin(t * 0.076) * 3.5;
+      tideMesh.rotation.y = t * 0.007;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);

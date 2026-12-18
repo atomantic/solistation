@@ -400,6 +400,7 @@ export class Sound {
     this.saltHum = null; // { gain, fade, active } from the last update()
     this.duneHum = null; // { gain, fade, active } from the last update()
     this.riftHum = null; // { gain, fade, active } from the last update()
+    this.tideHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
@@ -1466,6 +1467,56 @@ export class Sound {
     riftLfo.connect(riftLfoGain).connect(riftFilter.frequency);
     riftLfo.start();
 
+    // --- Tidemere shimmer: a slow lapping breath of the calm teal tide world in the
+    // far eastern sky — a deep root body with a soft fifth anchor and a triangle
+    // sub through a slow breathing lowpass. Derived from the sun, like the Riftmere's
+    // shimmer, but a sea rather than a husk: a wide teal tide pan, not a dark rift.
+    // No panner — a sky landmark, no distance, no proximity gate.
+    const tideBus = ctx.createGain();
+    tideBus.gain.value = 0;
+    tideBus.connect(master);
+    if (this._reverbSend) tideBus.connect(this._reverbSend);
+
+    const tideFilter = ctx.createBiquadFilter();
+    tideFilter.type = 'lowpass';
+    tideFilter.frequency.value = 380;
+    tideFilter.Q.value = 0.85;
+    tideFilter.connect(tideBus);
+
+    const tideBody = ctx.createOscillator();
+    tideBody.type = 'sine';
+    tideBody.frequency.value = 65.41;
+    const tideBodyGain = ctx.createGain();
+    tideBodyGain.gain.value = 0.22;
+    tideBody.connect(tideBodyGain).connect(tideFilter);
+    tideBody.start();
+
+    const tideMid = ctx.createOscillator();
+    tideMid.type = 'sine';
+    tideMid.frequency.value = 98.0;
+    tideMid.detune.value = 5;
+    const tideMidGain = ctx.createGain();
+    tideMidGain.gain.value = 0.13;
+    tideMid.connect(tideMidGain).connect(tideFilter);
+    tideMid.start();
+
+    const tideSub = ctx.createOscillator();
+    tideSub.type = 'triangle';
+    tideSub.frequency.value = 32.7;
+    const tideSubGain = ctx.createGain();
+    tideSubGain.gain.value = 0.12;
+    tideSub.connect(tideSubGain).connect(tideFilter);
+    tideSub.start();
+
+    // Slow LFO on the filter so the tide breathes rather than holds a steady line.
+    const tideLfo = ctx.createOscillator();
+    tideLfo.type = 'sine';
+    tideLfo.frequency.value = 0.07;
+    const tideLfoGain = ctx.createGain();
+    tideLfoGain.gain.value = 95;
+    tideLfo.connect(tideLfoGain).connect(tideFilter.frequency);
+    tideLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -2042,6 +2093,7 @@ export class Sound {
       saltBus, saltFilter, saltBody, saltMid, saltSub,
       duneBus, duneFilter, duneBody, duneMid, duneSub,
       riftBus, riftFilter, riftBody, riftMid, riftSub,
+      tideBus, tideFilter, tideBody, tideMid, tideSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -2127,7 +2179,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2465,6 +2517,24 @@ export class Sound {
       }
       n.riftBus.gain.setTargetAtTime(target, now, 0.22);
       this.riftHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Tidemere shimmer: a slow lapping breath of the calm teal tide world in
+    // the far eastern sky, rising with the dusk and fading as the sun climbs back —
+    // a derived state from the sun, like the Riftmere's shimmer, but a sea rather
+    // than a husk. Not distance-attenuated: a sky landmark, no proximity gate,
+    // ahead of the whole frontier.
+    if (n.tideBus) {
+      const tideActive = tide?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(tide?.fade) ? tide.fade : 0, 0, 1);
+      const target = tideActive ? fade * 0.024 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.tideFilter.frequency.setTargetAtTime(380 + fade * 110, now, 0.4);
+        n.tideBody.frequency.setTargetAtTime(65.41 + fade * 4, now, 0.4);
+        n.tideMid.frequency.setTargetAtTime(98.0 + fade * 6, now, 0.4);
+      }
+      n.tideBus.gain.setTargetAtTime(target, now, 0.22);
+      this.tideHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high

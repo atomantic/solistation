@@ -335,7 +335,10 @@ Aim the center reticle at objects across both realms and press **E**:
   the **Riftmere** (a wide, dark rift world hanging low in the eastern sky
   over the mesas — a mostly-dark husk with a thin ember fissure crossing it
   diagonally, breathing slowly through the dusk, slow drift and slow
-  self-rotation, no ring and no stored hold),
+  self-rotation, no ring and no stored hold), the **Tidemere** (a wide, calm
+  teal tide world hanging low in the far eastern sky beneath the Giant — a
+  vast tide pan with a thin bright tideline seam wobbling through the
+  teal, slow drift and very slow self-rotation, no ring and no stored hold),
   the **Ember Comet** (a slow-burning
   ember world crossing the high sky on an irregular sweep — an ember-lit head with a
   shedding tail, nothing like the 1.1-second shooting star, brighter as the dusk
@@ -742,6 +745,8 @@ of the eastern shoulder reads as a lit landmark for the whole approach. The **Pi
   never heard while aboard), a low warm dry shimmer for the Dunemere
   that rises with the low sky over the mesas (never a stored hold, never heard
   while aboard), a slow deep ember shimmer for the Riftmere
+  that rises with the low eastern sky (never a stored hold, never heard while
+  aboard), a slow lapping shimmer for the Tidemere
   that rises with the low eastern sky (never a stored hold, never heard while
   aboard), a faint ember breath for the Ember Comet that
   drifts over the high sky as the comet crosses (never a stored hold, never

@@ -78,7 +78,8 @@ glass gong.
   over the outpost side of the frontier — the wide **Dunemere** — a flat arid
   pan with a thin bright playa seam in the low sky over the mesas — the wide
   **Riftmere** — a dark rift world with a thin ember fissure breathing through
-  its husk — and the Ember Comet crossing the high sky as a slow
+  its husk — the wide **Tidemere** — a calm teal tide world with a thin bright
+  tideline seam breathing through the pan — and the Ember Comet crossing the high sky as a slow
   ember world with a shedding tail, and a 20-zone starship across two decks.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
   the open ground — the mining extractor's grind, the beacon's held signal hum,
@@ -89,7 +90,8 @@ glass gong.
   rising with the low eastern sky, the Saltmere's low wide shimmer rising
   with the low sky over the outpost side of the frontier, the Dunemere's low
   warm dry shimmer rising with the low sky over the mesas, the Riftmere's slow
-  deep ember shimmer rising with the low eastern sky, the Ember Comet's ember breath
+  deep ember shimmer rising with the low eastern sky, the Tidemere's slow
+  lapping shimmer rising with the low eastern sky, the Ember Comet's ember breath
   drifting over the high sky as it crosses, the Stillwater Lagoon's faint
   lapping shimmer while the player is near the western plains, the Driftstones' soft
   chime shimmer while the circle is near, the Dusk Gate's low warm triad

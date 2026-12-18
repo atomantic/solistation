@@ -2632,6 +2632,16 @@ function loop(now) {
       const fade = clamp((0.40 - settings.sun) / 0.30, 0, 1);
       riftHum = { active: true, fade };
     }
+    // The Tidemere — a wide, calm teal tide world hanging low in the far
+    // eastern sky beneath the Giant, reading brighter as the dusk deepens, so
+    // the eastern sky answers the low sun. A derived state from the sun, like
+    // the Riftmere — no stored hold, and no proximity gate: a sky landmark. Not
+    // heard while aboard.
+    let tideHum = null;
+    if (!aboard && life?.cosmicSky?.tidemere && settings.sun < 0.42) {
+      const fade = clamp((0.42 - settings.sun) / 0.30, 0, 1);
+      tideHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2746,6 +2756,7 @@ function loop(now) {
       salt: saltHum,
       dune: duneHum,
       rift: riftHum,
+      tide: tideHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,
