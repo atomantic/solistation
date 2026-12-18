@@ -778,7 +778,7 @@ of the eastern shoulder reads as a lit landmark for the whole approach. The **Pi
   while aboard), a thin warm-rim glimmer for the Umbral Moon
   that rises with the dusk as it sweeps a slow circle above the Giant's crest (never a stored hold, never heard
   while aboard), a slow steady heartbeat pulse for the Vigil
-  that rises with the low eastern sky as the beacon light sweeps its body (never a stored hold, never heard
+  that rises with the high eastern sky as the beacon light sweeps its body (never a stored hold, never heard
   while aboard), a faint ember breath for the Ember Comet that
   drifts over the high sky as the comet crosses (never a stored hold, never
   heard while aboard), a faint lapping shimmer for the Stillwater Lagoon

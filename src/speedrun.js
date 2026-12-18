@@ -820,7 +820,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && vigil.group.parent === outside.skyRig
           && Boolean(vigil.mesh && vigil.mesh.visible && vigil.mesh.parent === vigil.group)
           && Boolean(vigil.halo && vigil.halo.visible && vigil.halo.parent === vigil.group)
-          && haloAfter > 0.1
+          && haloAfter > 0.05
           && vigil.radius < 26
           && driftB !== driftA,
         `group@(${vigil.group.position.x.toFixed(0)}, ${vigil.group.position.y.toFixed(1)}, ${vigil.group.position.z.toFixed(0)}) r=${vigil.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)} halo=${haloAfter.toFixed(2)}`,

@@ -858,9 +858,11 @@ export function buildCosmicSky(skyRig, r) {
         // The beacon: a broad warm arc that sweeps the body slowly — the one
         // active, moving light in the whole sky. The arc fades in and out of
         // the silhouette as it passes the lit side, so it never reads as a
-        // painted stripe.
+        // painted stripe, and it fades toward the poles so the sweep reads
+        // as a meridian light around the equator rather than a pole strobe.
+        float equator = 1.0 - smoothstep(0.2, 1.0, abs(vLocal.y));
         float arc = sin(atan(vLocal.x, vLocal.z) - uTime * 0.42);
-        float sweep = pow(max(arc, 0.0), 4.0);
+        float sweep = pow(max(arc, 0.0), 4.0) * equator;
         col = mix(col, cBeacon, sweep * (0.88 + 0.26 * sin(uTime * 0.9)));
         // A soft edge rim for the lit crescent, the same language as the Umbral Moon.
         float rim = 1.0 - smoothstep(0.0, 0.16, abs(ndl));

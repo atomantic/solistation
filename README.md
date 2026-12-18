@@ -96,7 +96,7 @@ glass gong.
   warm dry shimmer rising with the low sky over the mesas, the Riftmere's slow
   deep ember shimmer rising with the low eastern sky, the Tidemere's slow
   lapping shimmer rising with the low eastern sky, the Shardmere's cool glass
-  shimmer rising with the low western sky, the Umbral Moon's thin warm-rim glimmer rising with the dusk as it sweeps the Giant, the Vigil's slow steady heartbeat rising with the low eastern sky, the Ember Comet's ember breath
+  shimmer rising with the low western sky, the Umbral Moon's thin warm-rim glimmer rising with the dusk as it sweeps the Giant, the Vigil's slow steady heartbeat rising with the high eastern sky, the Ember Comet's ember breath
   drifting over the high sky as it crosses, the Stillwater Lagoon's faint
   lapping shimmer while the player is near the western plains, the Driftstones' soft
   chime shimmer while the circle is near, the Dusk Gate's low warm triad
