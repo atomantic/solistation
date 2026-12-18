@@ -403,6 +403,7 @@ export class Sound {
     this.tideHum = null; // { gain, fade, active } from the last update()
     this.shardHum = null; // { gain, fade, active } from the last update()
     this.umbralHum = null; // { gain, fade, active } from the last update()
+    this.vigilHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
@@ -1621,6 +1622,57 @@ export class Sound {
     umbralLfo.connect(umbralLfoGain).connect(umbralFilter.frequency);
     umbralLfo.start();
 
+    // --- Vigil beacon pulse: a slow, steady heartbeat of the dark beacon
+    // world in the high eastern sky — a low root body with a soft fifth anchor
+    // and a triangle sub through a slow breathing lowpass, derived from the
+    // sun, like the Umbral Moon's glimmer, but a pulse rather than a shimmer:
+    // the beacon breathes on its own slow rhythm, not just the filter. No
+    // panner — a sky landmark, no distance, no proximity gate.
+    const vigilBus = ctx.createGain();
+    vigilBus.gain.value = 0;
+    vigilBus.connect(master);
+    if (this._reverbSend) vigilBus.connect(this._reverbSend);
+
+    const vigilFilter = ctx.createBiquadFilter();
+    vigilFilter.type = 'lowpass';
+    vigilFilter.frequency.value = 320;
+    vigilFilter.Q.value = 0.85;
+    vigilFilter.connect(vigilBus);
+
+    const vigilBody = ctx.createOscillator();
+    vigilBody.type = 'sine';
+    vigilBody.frequency.value = 98.0;
+    const vigilBodyGain = ctx.createGain();
+    vigilBodyGain.gain.value = 0.20;
+    vigilBody.connect(vigilBodyGain).connect(vigilFilter);
+    vigilBody.start();
+
+    const vigilMid = ctx.createOscillator();
+    vigilMid.type = 'sine';
+    vigilMid.frequency.value = 146.83;
+    vigilMid.detune.value = 6;
+    const vigilMidGain = ctx.createGain();
+    vigilMidGain.gain.value = 0.11;
+    vigilMid.connect(vigilMidGain).connect(vigilFilter);
+    vigilMid.start();
+
+    const vigilSub = ctx.createOscillator();
+    vigilSub.type = 'triangle';
+    vigilSub.frequency.value = 49.0;
+    const vigilSubGain = ctx.createGain();
+    vigilSubGain.gain.value = 0.10;
+    vigilSub.connect(vigilSubGain).connect(vigilFilter);
+    vigilSub.start();
+
+    // Slow LFO on the filter so the pulse breathes rather than holds a steady line.
+    const vigilLfo = ctx.createOscillator();
+    vigilLfo.type = 'sine';
+    vigilLfo.frequency.value = 0.06;
+    const vigilLfoGain = ctx.createGain();
+    vigilLfoGain.gain.value = 85;
+    vigilLfo.connect(vigilLfoGain).connect(vigilFilter.frequency);
+    vigilLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -2250,6 +2302,7 @@ export class Sound {
       tideBus, tideFilter, tideBody, tideMid, tideSub,
       shardBus, shardFilter, shardBody, shardMid, shardSub,
       umbralBus, umbralFilter, umbralBody, umbralMid, umbralSub,
+      vigilBus, vigilFilter, vigilBody, vigilMid, vigilSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -2336,7 +2389,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, vigil = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2728,6 +2781,25 @@ export class Sound {
       }
       n.umbralBus.gain.setTargetAtTime(target, now, 0.22);
       this.umbralHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Vigil beacon pulse: a slow, steady heartbeat of the dark beacon
+    // world in the high eastern sky — derived from the sun, like the Umbral
+    // Moon's glimmer, but a pulse rather than a shimmer: the line breathes at
+    // the beacon's own slow rhythm. Not distance-attenuated: a sky landmark,
+    // no proximity gate, above the whole eastern frontier.
+    if (n.vigilBus) {
+      const vigilActive = vigil?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(vigil?.fade) ? vigil.fade : 0, 0, 1);
+      const pulse = 0.62 + 0.38 * Math.sin(now * 0.62);
+      const target = vigilActive ? fade * 0.024 * pulse * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.vigilFilter.frequency.setTargetAtTime(320 + fade * 110 + 40 * pulse, now, 0.4);
+        n.vigilBody.frequency.setTargetAtTime(98.0 + fade * 5, now, 0.4);
+        n.vigilMid.frequency.setTargetAtTime(146.83 + fade * 6, now, 0.4);
+      }
+      n.vigilBus.gain.setTargetAtTime(target, now, 0.22);
+      this.vigilHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high

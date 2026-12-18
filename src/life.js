@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Umbral Moon orbiting it, the Vigil, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -812,6 +812,87 @@ export function buildCosmicSky(skyRig, r) {
   giantGroup.add(umbralGroup);
   const umbralRadius = 16;
 
+  // The Vigil: a small dark beacon world hanging high in the eastern sky,
+  // distinct in size and hue from every other body in the sky — the Giant at
+  // 118 r, the twin moon at 48, the Lantern Dwarf at 30, the Frostmere at 24,
+  // the Saltmere/Dunemere/Riftmere/Tidemere at 30–36 and the Shardmere at 26:
+  // smaller than the twin moon, well above the low-sky pans. Unlike every
+  // static body in the sky, its warm beacon light sweeps slowly around the
+  // body — the one active, moving light in the whole sky — with a crown halo
+  // that flashes with the sweep. A derived state, never a stored hold: it
+  // answers the live sky, the same rule the Lantern Dwarf and the Umbral Moon
+  // follow. Layer 1 and depth-writing like the rest, so it depth-sorts cleanly
+  // against the pans.
+  const vigilUniforms = { uTime: { value: 0 } };
+  const vigilMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: vigilUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cCold  = vec3(0.13, 0.14, 0.24);
+      const vec3 cAsh   = vec3(0.36, 0.30, 0.42);
+      const vec3 cBeacon = vec3(0.98, 0.71, 0.42);
+      const vec3 cNight = vec3(0.05, 0.04, 0.11);
+      // A single ash band wobbling slowly — the maria, not a painted stripe.
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.08 + y * 5.0));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cCold;
+        col = mix(col, cAsh, band(y, -0.28, 0.32, 0.06));
+        // The beacon: a broad warm arc that sweeps the body slowly — the one
+        // active, moving light in the whole sky. The arc fades in and out of
+        // the silhouette as it passes the lit side, so it never reads as a
+        // painted stripe.
+        float arc = sin(atan(vLocal.x, vLocal.z) - uTime * 0.42);
+        float sweep = pow(max(arc, 0.0), 4.0);
+        col = mix(col, cBeacon, sweep * (0.88 + 0.26 * sin(uTime * 0.9)));
+        // A soft edge rim for the lit crescent, the same language as the Umbral Moon.
+        float rim = 1.0 - smoothstep(0.0, 0.16, abs(ndl));
+        col = mix(col, cBeacon * 0.70, rim * 0.38);
+        col = mix(cNight, col * 1.06, lit);
+        gl_FragColor = vec4(col, mix(0.30, 0.84, lit + sweep * 0.35));
+      }`,
+  });
+  const vigilMesh = new THREE.Mesh(new THREE.SphereGeometry(22, 30, 22), vigilMat);
+  vigilMesh.layers.set(1);
+  vigilMesh.frustumCulled = false;
+  vigilMesh.renderOrder = -2;
+  // A warm halo at the crown that pulses with the sweep — the beacon flash
+  // that reads from the surface as the world's own lighthouse. Additive and
+  // camera-facing, like the Ember Comet's head, never a stored hold.
+  const vigilHaloMat = new THREE.SpriteMaterial({
+    map: moteTexture(), color: 0xffc37a, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const vigilHalo = new THREE.Sprite(vigilHaloMat);
+  vigilHalo.scale.setScalar(30);
+  vigilHalo.position.set(0, 23, 0);
+  vigilHalo.layers.set(1);
+  vigilHalo.frustumCulled = false;
+  vigilHalo.renderOrder = -1;
+  const vigilGroup = new THREE.Group();
+  vigilGroup.add(vigilMesh, vigilHalo);
+  vigilGroup.position.set(140, 262, -680);
+  skyRig.add(vigilGroup);
+  const vigilBaseY = vigilGroup.position.y;
+  const vigilRadius = 22;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -1038,6 +1119,10 @@ export function buildCosmicSky(skyRig, r) {
     // orbiting the Indigo Giant on a slow circle above its crest — the only
     // body in the sky that actually orbits.
     moonlet: { group: umbralGroup, mesh: umbralMesh, radius: umbralRadius },
+    // The Vigil is a slow-drifting sky landmark: a small dark beacon world
+    // hanging high in the eastern sky with a warm light sweeping slowly around
+    // the body — the one active, moving light in the sky.
+    vigil: { group: vigilGroup, mesh: vigilMesh, halo: vigilHalo, haloMat: vigilHaloMat, radius: vigilRadius },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -1089,6 +1174,17 @@ export function buildCosmicSky(skyRig, r) {
         Math.sin(umbralAngle) * 170,
       );
       umbralMesh.rotation.y = t * 0.02;
+      // The Vigil: slow drift and a very slow self-rotation like the rest of
+      // the sky landmarks — the sweeping beacon arc is carried by the shader,
+      // not by the mesh rotation.
+      vigilUniforms.uTime.value = t;
+      vigilGroup.position.y = vigilBaseY + Math.sin(t * 0.077) * 3.6;
+      vigilMesh.rotation.y = t * 0.012;
+      // The crown halo breathes with the sweep and reads brighter in the dusk,
+      // the same rule the Ember Comet follows.
+      const vigilPulse = 0.5 + 0.5 * Math.sin(t * 0.42);
+      const vigilDusk = clamp((0.55 - sunHeight) / 0.4, 0, 1);
+      vigilHaloMat.opacity = (0.24 + 0.38 * vigilPulse) * lerp(0.38, 1.0, vigilDusk);
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);

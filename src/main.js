@@ -2696,6 +2696,15 @@ function loop(now) {
       const fade = clamp((0.44 - settings.sun) / 0.30, 0, 1);
       umbralHum = { active: true, fade };
     }
+    // The Vigil — a dark beacon world high in the eastern sky, reading brighter
+    // as the dusk deepens, so the eastern high sky answers the low sun. A
+    // derived state from the sun, like the Umbral Moon — no stored hold, and no
+    // proximity gate: a sky landmark. Not heard while aboard.
+    let vigilHum = null;
+    if (!aboard && life?.cosmicSky?.vigil && settings.sun < 0.46) {
+      const fade = clamp((0.46 - settings.sun) / 0.34, 0, 1);
+      vigilHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2823,6 +2832,7 @@ function loop(now) {
       tide: tideHum,
       shard: shardHum,
       umbral: umbralHum,
+      vigil: vigilHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,
