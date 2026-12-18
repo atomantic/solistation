@@ -2642,6 +2642,16 @@ function loop(now) {
       const fade = clamp((0.42 - settings.sun) / 0.30, 0, 1);
       tideHum = { active: true, fade };
     }
+    // The Umbral Moon — a small dark moonlet orbiting the Indigo Giant, reading
+    // brighter as the rim catches the light as the dusk deepens, so the orbit
+    // reads as lit from beyond the horizon. A derived state from the sun, like
+    // the Tidemere — no stored hold, and no proximity gate: a sky landmark. Not
+    // heard while aboard.
+    let umbralHum = null;
+    if (!aboard && life?.cosmicSky?.moonlet && settings.sun < 0.44) {
+      const fade = clamp((0.44 - settings.sun) / 0.30, 0, 1);
+      umbralHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2757,6 +2767,7 @@ function loop(now) {
       dune: duneHum,
       rift: riftHum,
       tide: tideHum,
+      umbral: umbralHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,
