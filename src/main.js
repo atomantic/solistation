@@ -719,6 +719,10 @@ function resetExpedition() {
   // The Amber Cairn is derived, not persistent — a fresh expedition only drops
   // its one-shot ring, the amber seam glow and the rim veil.
   outside?.cairn?.reset?.();
+  // The Sundial is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring and the proximity glow. The gnomon re-derives itself
+  // from the sun.
+  outside?.dial?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1250,6 +1254,27 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Amber Cairn answers — the amber seam catches the light.'
         : 'The Amber Cairn answers the same way.');
+    },
+  });
+
+  // 5k3. The Sundial — the third instrument on the Signal Ridge. A flared
+  // dial face carrying a gnomon that tracks the sun live — the only landmark
+  // that reads the sky itself. Derived, never armed: the instrument breathes
+  // warm as the player nears, the survey logs the sun once, never a stored
+  // hold. Distinct from the lens (a survey post) and the vane (a weather
+  // instrument): a clock.
+  interactables.add({
+    id: 'dial',
+    pos: new THREE.Vector3(outside.dial.x, outside.dial.y + 2.85, outside.dial.z),
+    radius: 2.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'LOG THE SUN', action: 'LOG',
+    onInteract: () => {
+      sound.play('dial', { gain: 0.85 });
+      outside.dial.pulse();
+      const isNew = codex.unlockMilestone('dial');
+      ui.flash(isNew
+        ? 'The Sundial settles on the sun — the ridge keeps the time.'
+        : 'The Sundial settles on the same sun.');
     },
   });
 
@@ -2445,6 +2470,15 @@ function stepSimulation(dt, fadeDt, t) {
     cairnShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.cairn?.update?.(dt, cairnShimmer);
+  // The Sundial shimmers with proximity — the same derived contract as the
+  // roadside landmarks: never stored, never reset — and its gnomon tracks the
+  // sun through the same call.
+  let dialShimmer = 0;
+  if (outside?.dial && controls?.pos) {
+    const d = Math.hypot(outside.dial.x - controls.pos.x, outside.dial.z - controls.pos.z);
+    dialShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.dial?.update?.(dt, dialShimmer, settings.sun);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2743,6 +2777,16 @@ function loop(now) {
         cairnHum = { x: outside.cairn.x, y: outside.cairn.y + 2.2, z: outside.cairn.z, active: true, dist: d };
       }
     }
+    // The Sundial hums while the player is near the Signal Ridge — a thin,
+    // steady instrument shimmer that fades as you walk off, so the ridge reads
+    // as a clock for the whole approach. No hum over an orbiting flight.
+    let dialHum = null;
+    if (!aboard && outside?.dial) {
+      const d = Math.hypot(outside.dial.x - controls.pos.x, outside.dial.z - controls.pos.z);
+      if (d <= 52) {
+        dialHum = { x: outside.dial.x, y: outside.dial.y + 2.9, z: outside.dial.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2775,6 +2819,7 @@ function loop(now) {
       well: wellHum,
       crag: cragHum,
       cairn: cairnHum,
+      dial: dialHum,
     });
 
     renderer.info.reset();

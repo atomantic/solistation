@@ -1132,6 +1132,60 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Amber Cairn chime shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Sundial — the third instrument on the Signal Ridge, a derived,
+    // never-armed landmark. A regression here would only be caught by a human
+    // staring at the ridge — assert the wiring instead.
+    const dial = outside?.dial;
+    if (!dial) {
+      record('World: Sundial hangs on the Signal Ridge', false, 'sundial missing');
+    } else {
+      record(
+        'World: Sundial hangs on the Signal Ridge',
+        Boolean(dial.group?.visible && dial.group.parent === outside.group)
+          && Boolean(dial.ring && dial.ring.parent === outside.group && !dial.ring.visible)
+          && dial.radius >= 2.4
+          && Boolean(dial.gnomon && dial.gnomon.parent === dial.group)
+          && Boolean(dial.shadow?.parent === dial.gnomon),
+        `group@(${dial.x.toFixed(0)}, ${dial.y.toFixed(1)}, ${dial.z.toFixed(0)}) r=${dial.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Sundial's steady instrument shimmer engages through the real
+    // sound.update path while the player is near the dial and fades when the
+    // dial is quiet — the same contract as the other roadside landmarks.
+    const dialAudio = outside?.dial;
+    if (!dialAudio) {
+      record('Audio: Sundial shimmer engages', false, 'sundial missing');
+      record('Audio: Sundial shimmer never throws', false, 'sundial missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        dial: { x: dialAudio.x, y: dialAudio.y + 2.9, z: dialAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.dialHum;
+      record(
+        'Audio: Sundial shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.07),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        dial: { x: dialAudio.x, y: dialAudio.y + 2.9, z: dialAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Sundial shimmer fades when unreadable',
+        !sound?.dialHum,
+        sound?.dialHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Sundial shimmer never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Hollow Spire's cold drone engages through the real
     // sound.update path while it holds its signal — a derived contract, never
     // a stored hold tone. Broken coordinates must fail the check, not throw.
@@ -2719,6 +2773,92 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
       // Teleport back off the road so the pristine-reset assertion is unaffected.
       controls.teleport(new THREE.Vector3(outside.cairn.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.cairn.x + 34, outside.cairn.z) : outside.cairn.y, outside.cairn.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
+    // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
+    // ────────────────────────────────────────────────────────────────────────
+    // The Sundial is the third instrument on the Signal Ridge: a flared dial
+    // face carrying a gnomon that tracks the sun live. The gnomon and shadow
+    // wedge are driven by the live sky, so the dial sweeps with the sun every
+    // day — assert the tracking contract and the sun itself, then restore it.
+    if (outside?.dial) {
+      record('World: Sundial is dark before logging', !outside.dial.ring?.visible, '');
+
+      const sunBefore = ctx.settings?.sun ?? 0.3;
+      const yawBefore = outside.dial.gnomon.rotation.y;
+      // Deep noon — a very different azimuth and a full-intensity light — and
+      // require the gnomon to track it and the shadow to stay sharp.
+      ctx.settings.sun = 0.92;
+      if (outside.setSun) outside.setSun(0.92);
+      for (let i = 0; i < 60; i++) simStep(0.05);
+      const yawAfter = outside.dial.gnomon.rotation.y;
+      const shadowOpacity = outside.dial.shadow?.material?.opacity ?? 0;
+      record(
+        'World: Sundial gnomon tracks the sun',
+        Math.abs(yawAfter - yawBefore) > 0.15,
+        `Δyaw=${Math.abs(yawAfter - yawBefore).toFixed(2)}`,
+      );
+      record(
+        'World: Sundial shadow is sharp at noon',
+        shadowOpacity > 0.4,
+        `opacity=${shadowOpacity.toFixed(2)}`,
+      );
+      // Restore the sky and let the gnomon settle back onto the real sun.
+      ctx.settings.sun = sunBefore;
+      if (outside.setSun) outside.setSun(sunBefore);
+      for (let i = 0; i < 30; i++) simStep(0.05);
+
+      const standX = outside.dial.x + 4.4;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.dial.z) : outside.dial.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.dial.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('dial', {
+        label: 'Interact: Sundial',
+        expectCue: 'dial',
+        verify: () => codex.milestones.has('dial') || 'Sundial milestone not recorded',
+      });
+      record('World: Sundial rings the log', outside.dial.ring?.visible === true, '');
+
+      // Audio: the steady instrument shimmer engages through the real
+      // sound.update path and fades when the dial is quiet — the same
+      // contract as the other roadside landmarks.
+      try {
+        await ensureAudioRunning();
+        const d = outside.dial;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          dial: { x: d.x, y: d.y + 2.9, z: d.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.dialHum;
+        record(
+          'Audio: Sundial shimmer engages while the dial reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.06),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          dial: { x: d.x, y: d.y + 2.9, z: d.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Sundial shimmer fades when the dial is quiet',
+          !sound?.dialHum,
+          sound?.dialHum ? 'shimmer stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Sundial shimmer never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the dial near — sim one real
+      // frame so the hum plumbing (proximity -> sound.update) runs with the
+      // player standing next to the dial. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the road so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.dial.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.dial.x + 34, outside.dial.z) : outside.dial.y, outside.dial.z), -Math.PI / 2, 0);
       simStep(0.05);
     }
 

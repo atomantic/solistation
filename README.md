@@ -50,7 +50,7 @@ that answers once, then holds its old signal until a fresh expedition disarms
 it — ring the nine basalt stones of the Driftstones on the western plains — a
 wind-worn circle that reads the dust drift — pass through the Dusk Gate — a
 standing-stone waymark on the far western plains that shimmers as you near
-and opens with a warm ring when you cross — rest a moment at the Wayside Shelter, a lean-to roadside rest with a warm lantern on the road to the camp — look down the Dry Well, a stone-lined surveyor's well in the lee of the camp that answers once and never wakes again — read the **Pale Crag**, a leaning pale slab of rock on the eastern shoulder of the road with a thin quartz vein that breathes as you near and rings once when you read — or read the **Amber Cairn**, a leaning stack of flat basalt slabs on the same eastern shoulder with a thin amber seam that breathes as you near and rings once when you read — or simply watch the Ember Comet cross the high sky — a slow ember world with a
+and opens with a warm ring when you cross — rest a moment at the Wayside Shelter, a lean-to roadside rest with a warm lantern on the road to the camp — look down the Dry Well, a stone-lined surveyor's well in the lee of the camp that answers once and never wakes again — read the **Pale Crag**, a leaning pale slab of rock on the eastern shoulder of the road with a thin quartz vein that breathes as you near and rings once when you read — or read the **Amber Cairn**, a leaning stack of flat basalt slabs on the same eastern shoulder with a thin amber seam that breathes as you near and rings once when you read — or log the sun at the **Sundial**, the third instrument on the Signal Ridge — a flared dial face whose gnomon sweeps onto the bearing — or simply watch the Ember Comet cross the high sky — a slow ember world with a
 shedding tail, reading brighter as the dusk deepens — then drive the
 rover down to Mining Camp 04; then fly the Ibis-7 shuttle up through the
 asteroid belt — hunting the drifting Echo Shards along the way and passing the blinking derelict relay **KSO-R4** — recover its black box and dock with the two-deck starship
@@ -63,11 +63,11 @@ glass gong.
 - **A whole world in one page.** A surface with mesas, a road, sage-dotted
   plains and a mining camp — the **Signal Ridge** beacon spire, the rare
   **Choir Spire** crystal formation, the slender **Meridian Lens** survey post
-  and the **Windvane** — a rotating-vane weather instrument — mark the way out to Mining Camp 04
+  and the **Windvane** — a rotating-vane weather instrument —, the **Sundial** — a slim stone dial whose gnomon tracks the sun live — mark the way out to Mining Camp 04
   (the extractor hums while it runs, the beacon holds a lit signal pillar
   after you re-arm it, the spire holds its lit chord after you resonate
   it, the lens holds a survey beam after you align it, the vane reads the wind
-  on its own, and the hidden Piezo
+  on its own, the dial reads the sun on its own, and the hidden Piezo
   Cavity in the crystal field hums in deep twilight, and the hidden
   **Stillwater Lagoon** — a mirror-still pool in the western plains with a
   slow-breathing teal skin — reads the air on its own, the wind-worn **Driftstones** — a ring of nine basalt stones that shimmer as you near and ring their circle on a beat — the stone **Dusk Gate** — a standing-stone waymark that shimmers as you near and rings once when you cross — the lean-to **Wayside Shelter** — a roadside rest with a warm lantern on the road between the beacon and the camp, shimmering as you near and ringing once when you rest — the **Dry Well** — a stone-lined surveyor's well in the lee of the camp, shimmering as you near and ringing once when you look — a leaning pale slab of rock on the eastern shoulder of the road, the **Pale Crag** — with a thin quartz vein that breathes as you near and rings once when you read — a leaning stack of flat basalt slabs on the same eastern shoulder, the **Amber Cairn** — with a thin amber seam that breathes as you near and rings once when you read — and the broken **Hollow Spire** — a derelict survey tower on the western rim, dark and silent until you awaken it — holds its old signal until a fresh expedition disarms it) — an asteroid belt
@@ -86,7 +86,8 @@ glass gong.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
   the open ground — the mining extractor's grind, the beacon's held signal hum,
   the Choir Spire's held chorus, and the Meridian Lens's thin survey hum read
-  across the surface, as does the Windvane's faint high whistle while the ridge is near, the Piezo
+  across the surface, as does the Windvane's faint high whistle and the Sundial's
+  thin steady instrument shimmer while the ridge is near, the Piezo
   Cavity's deep twilight drone while the sun sits low, the Lantern Dwarf's
   faint ember glimmer rising with the dusk, the Frostmere's cold shimmer
   rising with the low eastern sky, the Saltmere's low wide shimmer rising

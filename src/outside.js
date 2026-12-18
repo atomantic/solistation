@@ -458,6 +458,42 @@ function addCairnPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Sundial, fired when the surveyor
+// logs the sun. Layer 1 so the ring rides the same additive pass as the other
+// pulses. A pale gold — the same hue family as the lens's mint and the spire's
+// gold, but warmer and thinner, for a sundial rather than a lit waymark. No
+// held beam: the dial is derived, not armed.
+function addDialPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.45, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.45, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.3;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 4.8);
+        ringMat.opacity = (1 - u) * 0.40;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
 // plus a held signal pillar — a cold counterpart to the beacon's gold and the
 // lens's mint, for a derelict broken tower rather than an engineered waymark.
@@ -574,6 +610,13 @@ const CRAG = { x: 132.0, z: -198.0, r: 2.6 };
 // never stored, never reset. Declared at module scope so the placement loops in
 // buildOutside share one source of truth for it.
 const CAIRN = { x: 150.0, z: -240.0, r: 2.4 };
+// The Sundial: the third instrument on the Signal Ridge — a slim sundial on the
+// roadside ridge between the Meridian Lens and the Windvane, a flared dial face
+// carrying a gnomon that tracks the sun live. A derived, never-armed landmark —
+// the instrument breathes warm as the player nears and the survey logs the sun
+// once, never stored, never reset. Declared at module scope so the placement
+// loops in buildOutside share one source of truth for it.
+const DIAL = { x: 44.0, z: -114.0, r: 2.4 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -794,6 +837,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearWell = (x, z, margin) => Math.hypot(x - WELL.x, z - WELL.z) < margin;
   const clearCrag = (x, z, margin) => Math.hypot(x - CRAG.x, z - CRAG.z) < margin;
   const clearCairn = (x, z, margin) => Math.hypot(x - CAIRN.x, z - CAIRN.z) < margin;
+  const clearDial = (x, z, margin) => Math.hypot(x - DIAL.x, z - DIAL.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -817,6 +861,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearWell(x, z, 20)) return; // keep the dry well clear
     if (clearCrag(x, z, 20)) return; // keep the pale crag clear
     if (clearCairn(x, z, 20)) return; // keep the amber cairn clear
+    if (clearDial(x, z, 20)) return; // keep the sundial clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -1237,6 +1282,132 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
   const pulseWindvane = () => { snapT = SNAP_DUR; windPulse.pulse(); };
+
+  // --- The Sundial: the third instrument on the Signal Ridge, on the roadside
+  // ridge between the Meridian Lens and the Windvane. A flared dial face on a
+  // granite plinth carrying a gnomon that tracks the sun live — the only
+  // landmark that reads the sky itself. Derived from the sun, never armed:
+  // the instrument breathes warm as the player nears and the survey logs the
+  // sun once. Distinct from the lens (a survey post), the vane (a weather
+  // instrument) and every waymark: a clock, not a beacon — a dial that turns
+  // the day into a line. Not scan-able — it has its own interactable (it logs
+  // the sun). Declared at module scope (DIAL) for the placement loops.
+  const dialY = groundHeight(DIAL.x, DIAL.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the dial sits on the plains rather
+  // than floating on top of the terrain.
+  pb.cyl(2.9, 3.35, 0.42, 22, mats.base, DIAL.x, dialY + 0.21, DIAL.z, { angle: 60 });
+  // Tapered granite plinth and a collar band at its foot — the instrument's
+  // mount, not a building.
+  pb.cyl(0.66, 1.02, 2.35, 12, mats.frame, DIAL.x, dialY + 0.42 + 1.175, DIAL.z, { angle: 40 });
+  pb.cyl(0.80, 0.92, 0.40, 12, mats.wall2, DIAL.x, dialY + 0.42 + 0.20, DIAL.z, { angle: 40 });
+  // The dial group: face, tick marks, gnomon and shadow wedge, kept in one
+  // group so the landmark reads as a single instrument.
+  const dialGroup = new THREE.Group();
+  dialGroup.position.set(DIAL.x, dialY, DIAL.z);
+  const dialFaceMat = mats.base.clone();
+  dialFaceMat.color.setHex(0xece0c4);
+  const dialFace = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.52, 0.16, 28), dialFaceMat);
+  dialFace.position.y = 0.42 + 2.35 + 0.08;
+  const dialInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const dialInk = new THREE.LineSegments(new THREE.EdgesGeometry(dialFace.geometry, 24), dialInkMat);
+  dialInk.layers.set(1);
+  dialFace.add(dialInk);
+  dialGroup.add(dialFace);
+  // Twelve hour ticks around the rim — a real dial, not a blank disc. Each
+  // tick is a slim box standing on the face, raked radially.
+  const dialTicks = [];
+  const tickMat = mats.dark.clone();
+  for (let i = 0; i < 12; i++) {
+    const az = (i / 12) * Math.PI * 2;
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.26), tickMat);
+    tick.position.set(Math.sin(az) * 1.28, dialFace.position.y + 0.13, Math.cos(az) * 1.28);
+    tick.rotation.y = az;
+    dialGroup.add(tick);
+    dialTicks.push(tick);
+  }
+  // The warm collar band at the foot of the dial face — a thin glass line
+  // that brightens with the proximity shimmer, the dial's own light.
+  const dialBandMat = new THREE.MeshBasicMaterial({ color: 0xffca6a, transparent: true, opacity: 0.28 });
+  const dialBand = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.055, 6, 40), dialBandMat);
+  dialBand.rotation.x = Math.PI / 2;
+  dialBand.position.y = 0.42 + 2.35 + 0.10;
+  dialGroup.add(dialBand);
+  // A thin warm rim-veil at the dais edge, brightening as the dial shimmers.
+  const dialRimMat = mats.light.clone();
+  dialRimMat.transparent = true;
+  dialRimMat.opacity = 0.12;
+  dialRimMat.color.setHex(0xffe2a8);
+  const dialRim = new THREE.Mesh(new THREE.TorusGeometry(3.12, 0.06, 6, 46), dialRimMat);
+  dialRim.rotation.x = Math.PI / 2;
+  dialRim.position.y = 0.46;
+  dialGroup.add(dialRim);
+  // The gnomon: a slim post with a light arm and a small tip, parked at the
+  // dial's centre. It tracks the sun — a real gnomon, not a painted line — so
+  // the dial visibly reads the sky as it sweeps across it.
+  const gnomonGroup = new THREE.Group();
+  gnomonGroup.position.set(0, dialFace.position.y + 0.10, 0);
+  const gnomonPost = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.10, 0.60, 8), mats.frame);
+  gnomonPost.position.y = 0.30;
+  const gnomonArmGeo = new THREE.BoxGeometry(1.34, 0.075, 0.13);
+  gnomonArmGeo.translate(0.36, 0, 0); // spans from -0.31 to +1.03
+  const gnomonArm = new THREE.Mesh(gnomonArmGeo, mats.frame);
+  gnomonArm.position.y = 0.62;
+  const gnomonArmInk = new THREE.LineSegments(new THREE.EdgesGeometry(gnomonArmGeo, 24), dialInkMat);
+  gnomonArmInk.layers.set(1);
+  gnomonArm.add(gnomonArmInk);
+  const gnomonNoseGeo = new THREE.ConeGeometry(0.11, 0.32, 6);
+  gnomonNoseGeo.rotateZ(-Math.PI / 2);
+  gnomonNoseGeo.translate(1.14, 0, 0);
+  const gnomonNose = new THREE.Mesh(gnomonNoseGeo, mats.lightWarm);
+  gnomonNose.position.y = 0.62;
+  gnomonGroup.add(gnomonPost, gnomonArm, gnomonNose);
+  // The shadow: a thin dark wedge lying on the face, falling opposite the arm
+  // (the gnomon's shadow, not a painted mark). It lengthens at low sun and
+  // fades out in the dark. A child of the gnomon group, so it sweeps with the
+  // arm exactly as a real dial's shadow would.
+  const dialShadowMat = new THREE.MeshBasicMaterial({ color: 0x241c2e, transparent: true, opacity: 0, depthWrite: false });
+  const shadowGeo = new THREE.BoxGeometry(1.34, 0.018, 0.20);
+  shadowGeo.translate(-0.535, 0, 0); // spans from -1.12 to +0.05
+  const dialShadow = new THREE.Mesh(shadowGeo, dialShadowMat);
+  dialShadow.position.y = -0.015;
+  gnomonGroup.add(dialShadow);
+  dialGroup.add(gnomonGroup);
+  dialGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  dialInk.layers.set(1); gnomonArmInk.layers.set(1);
+  group.add(dialGroup);
+  const dialPulse = addDialPulse(group, DIAL.x, dialY, DIAL.z);
+  // Keep the gnomon clear of the player's approach — the dial is a quiet
+  // place to read the sun, not a walkable corridor.
+  blockers.push({ x: DIAL.x, z: DIAL.z, r: 1.9 });
+
+  // The dial reads the sun: the gnomon sweeps onto the bearing, the shadow
+  // wedge lengthens and fades with the light, and the rim veil and sun band
+  // breathe with proximity. Derived, never stored.
+  let dialGlow = 0;
+  const updateDial = (dt, shimmer = 0, sun = 0.3) => {
+    dialPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    dialGlow = damp(dialGlow, target, 2.2, dt);
+    // The gnomon sweeps onto the sun's azimuth — the dial turns with the sky.
+    const sunYaw = Math.atan2(-dir.z, dir.x);
+    gnomonGroup.rotation.y += (sunYaw - gnomonGroup.rotation.y) * Math.min(1, dt * 2.4);
+    // The shadow lengthens at low sun and fades in the dark.
+    const daylight = clamp((sun - 0.08) / 0.30, 0, 1);
+    dialShadowMat.opacity = daylight * 0.55;
+    dialShadow.scale.x = 0.45 + (1 - clamp(sun, 0, 1)) * 0.60;
+    dialRimMat.opacity = 0.12 + dialGlow * 0.40;
+    dialBandMat.opacity = 0.28 + dialGlow * 0.52;
+  };
+  const pulseDial = () => { dialPulse.pulse(); };
+  const resetDial = () => {
+    dialPulse.reset?.();
+    dialGlow = 0;
+    dialRimMat.opacity = 0.12;
+    dialBandMat.opacity = 0.28;
+    dialShadowMat.opacity = 0;
+    dialShadow.scale.x = 0.45 + (1 - 0.3) * 0.60;
+  };
 
   // --- Stillwater Lagoon: a shallow mirror-still pool in the open western
   // plains — a level basin carved into the terrain, a glossy teal-violet
@@ -2024,6 +2195,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
     if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
     if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
+    if (clearDial(x, z, 18)) continue; // keep the sundial clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -2055,6 +2227,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
     if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
     if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
+    if (clearDial(x, z, 18)) continue; // keep the sundial clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -2099,6 +2272,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearWell(x, z, 16)) continue; // keep the dry well clear
     if (clearCrag(x, z, 16)) continue; // keep the pale crag clear
     if (clearCairn(x, z, 16)) continue; // keep the amber cairn clear
+    if (clearDial(x, z, 16)) continue; // keep the sundial clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -2258,6 +2432,23 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       reset: resetWindvane,
       update: updateWindvane,
       snapping() { return snapT > 0; },
+    },
+    dial: {
+      x: DIAL.x, y: dialY, z: DIAL.z,
+      radius: DIAL.r,
+      group: dialGroup,
+      face: dialFace,
+      ticks: dialTicks,
+      gnomon: gnomonGroup,
+      shadow: dialShadow,
+      band: dialBand,
+      bandMat: dialBandMat,
+      rim: dialRim,
+      rimMat: dialRimMat,
+      ring: dialPulse.ring,
+      pulse: pulseDial,
+      reset: resetDial,
+      update: updateDial,
     },
     drift: {
       x: DRIFT.x, y: driftY, z: DRIFT.z,

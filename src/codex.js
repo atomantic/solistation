@@ -143,6 +143,7 @@ export const MILESTONES = {
   well: { title: 'The Dry Well', desc: 'Looked down the stone-lined surveyor\'s well in the lee of Mining Camp 04 — the camp\'s water source, gone dry.' },
   crag: { title: 'The Pale Crag', desc: 'Read the thin quartz vein in the leaning pale slab on the eastern shoulder of the road — the seam catches the light.' },
   cairn: { title: 'The Amber Cairn', desc: 'Read the amber seam climbing the stacked slabs on the eastern shoulder of the road — the cairn catches the last light of the plains.' },
+  dial: { title: 'The Sundial', desc: 'Logged the sun at the ridge sundial — the ridge keeps the time of the day.' },
 };
 
 export class Codex {
