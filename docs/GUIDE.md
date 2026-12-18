@@ -311,7 +311,9 @@ Aim the center reticle at objects across both realms and press **E**:
   leaning pale slab of rock on the eastern shoulder of the road with a thin quartz
   vein that breathes as you near and rings once when you read — read the **Amber Cairn**, a
   leaning stack of flat basalt slabs on the same eastern shoulder with a thin amber
-  seam that breathes as you near and rings once when you read — awaken the
+  seam that breathes as you near and rings once when you read — or log the sun at the
+  **Sundial**, the third instrument on the Signal Ridge — a flared dial face whose
+  gnomon sweeps onto the bearing — awaken the
   **Hollow Spire** — a broken derelict survey tower on the far western rim, dark and
   silent until you ring it, then holding its old signal until a fresh expedition
   disarms it — alongside the road and
@@ -459,7 +461,7 @@ survey post for the whole approach to the camp — and a fresh expedition
 disarms it completely. The **Meridian Lens** milestone is recorded in the
 Codex.
 
-The **Windvane** is the third instrument on the Signal Ridge — a slim collar-
+The **Windvane** is the second instrument on the Signal Ridge — a slim collar-
 daised mast on the roadside ridge, carrying an arrowhead that always points
 into the drift the dust streams across the plains. It is derived from the
 wind itself: the vane head sweeps a slow wobble around the bearing and the
@@ -468,6 +470,19 @@ the player only logs the reading. Aim at it and press **E** to log the reading: 
 onto the bearing for a beat — the snapshot of the wind — with an expanding
 peach ring and a thin silver whistle, and the **Windwatch** milestone is
 recorded in the Codex. At a fresh expedition the vane is plain idle again.
+
+The **Sundial** is the third instrument on the Signal Ridge — a slim granite
+plinth carrying a flared pale dial face with twelve hour ticks around the rim.
+At the centre of the face, a gnomon — a slim post with a light-tipped arm —
+tracks the sun live, so the dial visibly turns with the sky: the arm sweeps
+onto the sun's bearing and a thin dark shadow wedge on the face lengthens at low
+sun and fades in the dark. It is derived from the sun, never armed — the
+instrument breathes warm as you near and the player only logs the sun. Aim at
+the face and press **E** to log the reading: the gnomon settles onto the
+bearing — the snapshot of the sun — with an expanding pale-gold ring and a wood
+tick and a small two-note chime, and the **Sundial** milestone is recorded in
+the Codex. At a fresh expedition the dial is plain idle again, already reading
+the sky.
 
 The **Stillwater Lagoon** is the frontier's own weather: a shallow mirror-still
 pool in the open western plains, carved into a level teal-violet basin ringed
@@ -667,7 +682,10 @@ tap or key press and suspends when the tab is hidden or muted.
   active survey post from the road. The **Windvane** is different still: its whistle is always on, not a stored
 hold — a thin high body and a soft octave anchor through a slow breathing
 filter, distance-attenuated from the mast and faded by altitude, so the ridge
-reads the wind. The **Stillwater Lagoon** is different still: a faint lapping
+reads the wind. The **Sundial** is different still: a thin steady instrument
+shimmer — a low body and a soft triangle anchor through a tight breathing
+lowpass, distance-attenuated from the dial and faded by altitude, so the
+ridge reads as a clock for the whole approach. The **Stillwater Lagoon** is different still: a faint lapping
 shimmer — a quiet low body, a soft fifth anchor and a high lap — through a slow
 breathing filter, distance-attenuated from the pool and faded by altitude, so
 the western plains read as a live wetland from the road. The **Hollow Spire** is different still: a cold,
@@ -738,7 +756,7 @@ of the eastern shoulder reads as a lit landmark for the whole approach. The **Pi
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
   lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
-  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a faint high
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere

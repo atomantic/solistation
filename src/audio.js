@@ -411,6 +411,7 @@ export class Sound {
     this.wellHum = null; // { gain, dist, active } from the last update()
     this.cragHum = null; // { gain, dist, active } from the last update()
     this.cairnHum = null; // { gain, dist, active } from the last update()
+    this.dialHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -1990,6 +1991,56 @@ export class Sound {
     cairnLfo.connect(cairnLfoGain).connect(cairnFilter.frequency);
     cairnLfo.start();
 
+    // --- Sundial hum: a thin, steady instrument shimmer for the dial on the
+    // Signal Ridge — a low body and a soft triangle anchor through a tight
+    // breathing lowpass, like a clock ticking faintly through the air rather
+    // than a drone. Distance-attenuated from the dial and faded by spaceMix,
+    // so the ridge reads as a clock for the whole approach. Always on while
+    // the player is near — derived, never a stored hold.
+    const dialPanner = ctx.createPanner();
+    dialPanner.panningModel = 'HRTF';
+    dialPanner.distanceModel = 'inverse';
+    dialPanner.refDistance = 2.7;
+    dialPanner.maxDistance = 52;
+    dialPanner.rolloffFactor = 1.12;
+    const dialBus = ctx.createGain();
+    dialBus.gain.value = 0;
+    dialBus.connect(dialPanner);
+    dialPanner.connect(master);
+    if (this._reverbSend) dialBus.connect(this._reverbSend);
+
+    const dialFilter = ctx.createBiquadFilter();
+    dialFilter.type = 'lowpass';
+    dialFilter.frequency.value = 560;
+    dialFilter.Q.value = 0.85;
+    dialFilter.connect(dialBus);
+
+    const dialBody = ctx.createOscillator();
+    dialBody.type = 'sine';
+    dialBody.frequency.value = 196.0; // G3
+    const dialBodyGain = ctx.createGain();
+    dialBodyGain.gain.value = 0.30;
+    dialBody.connect(dialBodyGain).connect(dialFilter);
+    dialBody.start();
+
+    const dialMid = ctx.createOscillator();
+    dialMid.type = 'triangle';
+    dialMid.frequency.value = 293.66; // D4
+    dialMid.detune.value = 4;
+    const dialMidGain = ctx.createGain();
+    dialMidGain.gain.value = 0.11;
+    dialMid.connect(dialMidGain).connect(dialFilter);
+    dialMid.start();
+
+    // Slow LFO on the filter so the dial breathes rather than holds a tone.
+    const dialLfo = ctx.createOscillator();
+    dialLfo.type = 'sine';
+    dialLfo.frequency.value = 0.13;
+    const dialLfoGain = ctx.createGain();
+    dialLfoGain.gain.value = 90;
+    dialLfo.connect(dialLfoGain).connect(dialFilter.frequency);
+    dialLfo.start();
+
     // --- Piezo Cavity hum: a deep breathing drone for the twilight landmark —
     // three voices (a low body, a mid anchor, a triangle sub) through a slow
     // filter breathing, like a tuning fork struck by the dusk. Engages only
@@ -2156,6 +2207,7 @@ export class Sound {
       wellPanner, wellBus, wellFilter, wellBody, wellMid,
       cragPanner, cragBus, cragFilter, cragBody, cragMid,
       cairnPanner, cairnBus, cairnFilter, cairnBody, cairnMid,
+      dialPanner, dialBus, dialFilter, dialBody, dialMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -2232,7 +2284,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, umbral = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, umbral = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2776,6 +2828,25 @@ export class Sound {
       }
       n.cairnBus.gain.setTargetAtTime(target, now, 0.12);
       this.cairnHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Sundial hum: a thin, steady instrument shimmer for the dial on the
+    // Signal Ridge. Distance-attenuated from the dial and faded by spaceMix, so
+    // the ridge reads as a clock for the whole approach. Always on while the
+    // player is near — derived, never stored.
+    if (n.dialBus) {
+      const dialActive = dial?.active === true && !this.disabled;
+      const d = Number.isFinite(dial?.dist) ? dial.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = dialActive ? closeness * 0.052 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.dialPanner, dial?.x ?? 0, dial?.y ?? 0, dial?.z ?? 0, now);
+        n.dialBody.frequency.setTargetAtTime(196.0 + closeness * 24, now, 0.3);
+        n.dialMid.frequency.setTargetAtTime(293.66 + closeness * 36, now, 0.3);
+        n.dialFilter.frequency.setTargetAtTime(560 + closeness * 260, now, 0.3);
+      }
+      n.dialBus.gain.setTargetAtTime(target, now, 0.12);
+      this.dialHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -4826,6 +4897,60 @@ export class Sound {
       connectOut(swellEnv);
       swell.start(now + 0.18);
       swell.stop(now + 0.75);
+      nodes.push(swell, swellEnv);
+    } else if (name === 'dial') {
+      // Sundial log: a wood tick (the gnomon settling onto the bearing) with a
+      // small glass chime and a faint swell beneath — the sound of the dial
+      // reading the sun, distinct from the well's dry thud, the vane's whistle
+      // and the cairn's amber cascade.
+      const nodes = [];
+      // The tick: a short, low knock.
+      const knock = ctx.createOscillator();
+      knock.type = 'triangle';
+      knock.frequency.setValueAtTime(392.0 * pitch, now);
+      knock.frequency.exponentialRampToValueAtTime(196.0 * pitch, now + 0.09);
+      const knockEnv = ctx.createGain();
+      knockEnv.gain.setValueAtTime(0.0006, now);
+      knockEnv.gain.linearRampToValueAtTime(0.22 * vol, now + 0.008);
+      knockEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.12);
+      knock.connect(knockEnv);
+      connectOut(knockEnv);
+      knock.start(now);
+      knock.stop(now + 0.14);
+      nodes.push(knock, knockEnv);
+
+      // A small glass chime — a two-note rise, like the dial settling in.
+      const notes = [659.25, 987.77]; // E5 B5
+      notes.forEach((hz, i) => {
+        const st = now + 0.10 + i * 0.12;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime(i * 4, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.16 * vol, st + 0.02);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.72);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.76);
+        nodes.push(osc, env);
+        if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint warm swell beneath — the ridge reading the sky.
+      const swell = ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(293.66 * pitch, now + 0.20);
+      const swellEnv = ctx.createGain();
+      swellEnv.gain.setValueAtTime(0.0005, now + 0.20);
+      swellEnv.gain.linearRampToValueAtTime(0.08 * vol, now + 0.26);
+      swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.68);
+      swell.connect(swellEnv);
+      connectOut(swellEnv);
+      swell.start(now + 0.20);
+      swell.stop(now + 0.70);
       nodes.push(swell, swellEnv);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
