@@ -142,6 +142,7 @@ export const MILESTONES = {
   shelter: { title: 'The Wayside Shelter', desc: 'Rested at the lean-to roadside rest between the beacon and the camp — the lantern answers the road.' },
   well: { title: 'The Dry Well', desc: 'Looked down the stone-lined surveyor\'s well in the lee of Mining Camp 04 — the camp\'s water source, gone dry.' },
   crag: { title: 'The Pale Crag', desc: 'Read the thin quartz vein in the leaning pale slab on the eastern shoulder of the road — the seam catches the light.' },
+  cairn: { title: 'The Amber Cairn', desc: 'Read the amber seam climbing the stacked slabs on the eastern shoulder of the road — the cairn catches the last light of the plains.' },
 };
 
 export class Codex {

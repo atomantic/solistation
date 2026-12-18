@@ -977,6 +977,58 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Pale Crag shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Amber Cairn is a leaning stack of flat basalt slabs on the eastern
+    // shoulder of the road — a derived, never-armed landmark. A regression would
+    // be caught by a human walking the road — assert the wiring instead.
+    const cairn = outside?.cairn;
+    if (!cairn) {
+      record('World: Amber Cairn hangs on the eastern shoulder', false, 'amber cairn missing');
+    } else {
+      record(
+        'World: Amber Cairn hangs on the eastern shoulder',
+        Boolean(cairn.group?.visible && cairn.group.parent === outside.group)
+          && Boolean(cairn.ring && cairn.ring.parent === outside.group && !cairn.ring.visible)
+          && cairn.radius >= 2.4,
+        `group@(${cairn.x.toFixed(0)}, ${cairn.y.toFixed(1)}, ${cairn.z.toFixed(0)}) r=${cairn.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Amber Cairn's warm glassy shimmer engages through the real
+    // sound.update path while the player is near the cairn and fades when the
+    // cairn is quiet — the same contract as the crag, a warmer voice.
+    const cairnAudio = outside?.cairn;
+    if (!cairnAudio) {
+      record('Audio: Amber Cairn chime shimmer engages', false, 'amber cairn missing');
+      record('Audio: Amber Cairn chime shimmer never throws', false, 'amber cairn missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        cairn: { x: cairnAudio.x, y: cairnAudio.y + 2.2, z: cairnAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.cairnHum;
+      record(
+        'Audio: Amber Cairn chime shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.07),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        cairn: { x: cairnAudio.x, y: cairnAudio.y + 2.2, z: cairnAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Amber Cairn chime shimmer fades when unreadable',
+        !sound?.cairnHum,
+        sound?.cairnHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Amber Cairn chime shimmer never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Hollow Spire's cold drone engages through the real
     // sound.update path while it holds its signal — a derived contract, never
     // a stored hold tone. Broken coordinates must fail the check, not throw.
@@ -2506,6 +2558,68 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ════════════════════════════════════════════════════════════════════════=
+    // A2. AMBER CAIRN — derived roadside landmark, read-once, never armed
+    // ════════════════════════════════════════════════════════════════════════=
+    // The Amber Cairn is a leaning stack of flat basalt slabs on the eastern
+    // shoulder of the road, distinct from the Shelter (a warm lamp) and the
+    // Dry Well (a cold shaft): a dark cairn with a single amber light. A derived
+    // landmark — the seam breathes with proximity, never a stored hold — and a
+    // fresh expedition only drops the one-shot ring, the seam glow and the veil.
+    if (outside?.cairn) {
+      record('World: Amber Cairn is dark before reading', !outside.cairn.ring?.visible, '');
+      const standX = outside.cairn.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.cairn.z) : outside.cairn.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.cairn.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('cairn', {
+        label: 'Interact: Amber Cairn',
+        expectCue: 'cairn',
+        verify: () => codex.milestones.has('cairn') || 'Amber Cairn milestone not recorded',
+      });
+      record('World: Amber Cairn rings the read', outside.cairn.ring?.visible === true, '');
+
+      // Audio: the amber shimmer engages through the real sound.update path and
+      // fades when the cairn is quiet — the same contract as the crag, a
+      // warmer voice.
+      try {
+        await ensureAudioRunning();
+        const c = outside.cairn;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          cairn: { x: c.x, y: c.y + 2.2, z: c.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.cairnHum;
+        record(
+          'Audio: Amber Cairn chime shimmer engages while the cairn reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.07),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          cairn: { x: c.x, y: c.y + 2.2, z: c.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Amber Cairn chime shimmer fades when the cairn is quiet',
+          !sound?.cairnHum,
+          sound?.cairnHum ? 'shimmer stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Amber Cairn chime shimmer never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the cairn near — sim one real
+      // frame so the hum plumbing (proximity -> sound.update) runs with the
+      // player standing next to the cairn. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the road so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.cairn.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.cairn.x + 34, outside.cairn.z) : outside.cairn.y, outside.cairn.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ════════════════════════════════════════════════════════════════════════=
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
     // =========================================================================
     goTo('podPad');
@@ -3367,6 +3481,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Dry Well is a derived world state — a fresh expedition must leave
         // the well dark and quiet.
         well: outside?.well ? (!outside.well.ring?.visible) : true,
+        // The Amber Cairn is a derived world state — a fresh expedition must
+        // leave the cairn dark and quiet.
+        cairn: outside?.cairn ? (!outside.cairn.ring?.visible) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

@@ -309,7 +309,9 @@ Aim the center reticle at objects across both realms and press **E**:
   down the **Dry Well**, a cold stone-lined surveyor's well in the lee of the camp
   that shimmers as you near and rings once when you look — read the **Pale Crag**, a
   leaning pale slab of rock on the eastern shoulder of the road with a thin quartz
-  vein that breathes as you near and rings once when you read — awaken the
+  vein that breathes as you near and rings once when you read — read the **Amber Cairn**, a
+  leaning stack of flat basalt slabs on the same eastern shoulder with a thin amber
+  seam that breathes as you near and rings once when you read — awaken the
   **Hollow Spire** — a broken derelict survey tower on the far western rim, dark and
   silent until you ring it, then holding its old signal until a fresh expedition
   disarms it — alongside the road and
@@ -537,6 +539,16 @@ Aim at the seam and press **E** to read: a soft glassy chime with a low anchor
 and a faint dusk breath — the crag answers with a one-shot pale-rose ring and the
 **Pale Crag** milestone is recorded in the Codex.
 
+The **Amber Cairn** is the road's own landmark — a leaning stack of flat basalt
+slabs on the same eastern shoulder of the road, just past the **Pale Crag** and
+before Mining Camp 04, with a thin amber glass seam climbing the spine of the
+stack. It is a derived landmark, like the **Wayside Shelter**, the **Dry Well**
+and the **Pale Crag**: the seam and the dais veil breathe with proximity — a
+warm glassy chime shimmer through the dais edge — never a stored hold, never
+reset by the player. Aim at the seam and press **E** to read: a small amber
+cascade of rising glass tones with a faint slow swell beneath — the cairn answers
+with a one-shot amber ring and the **Amber Cairn** milestone is recorded in the Codex.
+
 The **Signal Bell** in the Hangar Bay (Deck 02) is a glass signal bell you can
 strike by aiming at it and pressing **E**. Each strike rings the next unrung
 Serath crystal species as a deep glass gong — a slowly attacking fundamental, a
@@ -672,7 +684,11 @@ breathing lowpass, distance-attenuated from the well and faded by altitude, so
 the camp's own forgotten well reads as a cold place for the whole approach. The **Pale Crag** adds a seventh voice on the road: a soft glassy rose
 shimmer — a bright body with a soft fifth anchor through a slow breathing
 lowpass, distance-attenuated from the slab and faded by altitude, so the
-eastern shoulder reads as a geology for the whole approach. The **Piezo Cavity** is different: its
+eastern shoulder reads as a geology for the whole approach.
+The **Amber Cairn** adds an eighth voice on the road: a warm glassy chime
+shimmer — a bright body with a soft anchor through a slow breathing lowpass,
+distance-attenuated from the cairn and faded by altitude, so the last stretch
+of the eastern shoulder reads as a lit landmark for the whole approach. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -716,7 +732,7 @@ eastern shoulder reads as a geology for the whole approach. The **Piezo Cavity**
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
   lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
-  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a faint high
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere
