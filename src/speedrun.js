@@ -649,6 +649,54 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Riftmere ember shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Tidemere hangs in the same camera-following sky rig — a wide, calm
+    // teal tide world in the far eastern sky, distinct in size and hue from the
+    // twin moon, the Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere,
+    // the Dunemere and the Riftmere. A regression here would only be caught by a
+    // human staring at the sky — assert the wiring instead.
+    const tide = life?.cosmicSky?.tidemere;
+    record(
+      'World: Tidemere hangs in the sky rig',
+      Boolean(tide)
+        && tide.group.visible
+        && tide.group.parent === outside.skyRig
+        && Boolean(tide.mesh && tide.mesh.visible && tide.mesh.parent === tide.group)
+        && tide.radius < 40,
+      tide ? `group@(${tide.group.position.x.toFixed(0)}, ${tide.group.position.y.toFixed(1)}, ${tide.group.position.z.toFixed(0)}) r=${tide.radius.toFixed(0)}` : 'missing',
+    );
+
+    // Audio: the Tidemere's lapping shimmer engages through the real
+    // sound.update path at dusk and fades as the sun climbs back — a derived
+    // state from the sun, like the Riftmere's shimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        tide: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.tideHum;
+      record(
+        'Audio: Tidemere lapping shimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        tide: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Tidemere lapping shimmer fades as the sun climbs',
+        !sound?.tideHum,
+        sound?.tideHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Tidemere lapping shimmer never throws', false, String(err?.message || err));
+    }
+
     // The Ember Comet is a slow-burning ember world crossing the high sky —
     // not the 1.1-second shooting star, not a milestone, not catchable. A
     // regression here would only be caught by a human staring at the sky, so
