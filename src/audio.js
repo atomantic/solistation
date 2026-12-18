@@ -401,6 +401,7 @@ export class Sound {
     this.duneHum = null; // { gain, fade, active } from the last update()
     this.riftHum = null; // { gain, fade, active } from the last update()
     this.tideHum = null; // { gain, fade, active } from the last update()
+    this.umbralHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
@@ -1517,6 +1518,57 @@ export class Sound {
     tideLfo.connect(tideLfoGain).connect(tideFilter.frequency);
     tideLfo.start();
 
+    // --- Umbral Moon shimmer: a thin, warm-lit rim glow of the dark moonlet
+    // orbiting the Indigo Giant — a low root body with a soft fifth anchor and
+    // a triangle sub through a slow breathing lowpass, derived from the sun,
+    // like the Tidemere's shimmer, but a silhouette rather than a pan: quiet,
+    // thin and close to the ground. No panner — a sky landmark, no distance,
+    // no proximity gate.
+    const umbralBus = ctx.createGain();
+    umbralBus.gain.value = 0;
+    umbralBus.connect(master);
+    if (this._reverbSend) umbralBus.connect(this._reverbSend);
+
+    const umbralFilter = ctx.createBiquadFilter();
+    umbralFilter.type = 'lowpass';
+    umbralFilter.frequency.value = 300;
+    umbralFilter.Q.value = 0.9;
+    umbralFilter.connect(umbralBus);
+
+    const umbralBody = ctx.createOscillator();
+    umbralBody.type = 'sine';
+    umbralBody.frequency.value = 110.0;
+    const umbralBodyGain = ctx.createGain();
+    umbralBodyGain.gain.value = 0.20;
+    umbralBody.connect(umbralBodyGain).connect(umbralFilter);
+    umbralBody.start();
+
+    const umbralMid = ctx.createOscillator();
+    umbralMid.type = 'sine';
+    umbralMid.frequency.value = 164.81;
+    umbralMid.detune.value = 6;
+    const umbralMidGain = ctx.createGain();
+    umbralMidGain.gain.value = 0.12;
+    umbralMid.connect(umbralMidGain).connect(umbralFilter);
+    umbralMid.start();
+
+    const umbralSub = ctx.createOscillator();
+    umbralSub.type = 'triangle';
+    umbralSub.frequency.value = 55.0;
+    const umbralSubGain = ctx.createGain();
+    umbralSubGain.gain.value = 0.11;
+    umbralSub.connect(umbralSubGain).connect(umbralFilter);
+    umbralSub.start();
+
+    // Slow LFO on the filter so the rim glow breathes rather than holds a steady line.
+    const umbralLfo = ctx.createOscillator();
+    umbralLfo.type = 'sine';
+    umbralLfo.frequency.value = 0.075;
+    const umbralLfoGain = ctx.createGain();
+    umbralLfoGain.gain.value = 85;
+    umbralLfo.connect(umbralLfoGain).connect(umbralFilter.frequency);
+    umbralLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -2094,6 +2146,7 @@ export class Sound {
       duneBus, duneFilter, duneBody, duneMid, duneSub,
       riftBus, riftFilter, riftBody, riftMid, riftSub,
       tideBus, tideFilter, tideBody, tideMid, tideSub,
+      umbralBus, umbralFilter, umbralBody, umbralMid, umbralSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -2179,7 +2232,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, umbral = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2535,6 +2588,24 @@ export class Sound {
       }
       n.tideBus.gain.setTargetAtTime(target, now, 0.22);
       this.tideHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Umbral Moon shimmer: a thin, warm-lit rim glow of the dark moonlet
+    // orbiting the Indigo Giant, rising with the dusk and fading as the sun
+    // climbs back — a derived state from the sun, like the Tidemere's shimmer,
+    // but a silhouette rather than a pan: quiet and thin. Not distance-attenuated:
+    // a sky landmark, no proximity gate, high above the whole frontier.
+    if (n.umbralBus) {
+      const umbralActive = umbral?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(umbral?.fade) ? umbral.fade : 0, 0, 1);
+      const target = umbralActive ? fade * 0.020 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.umbralFilter.frequency.setTargetAtTime(300 + fade * 100, now, 0.4);
+        n.umbralBody.frequency.setTargetAtTime(110.0 + fade * 4, now, 0.4);
+        n.umbralMid.frequency.setTargetAtTime(164.81 + fade * 7, now, 0.4);
+      }
+      n.umbralBus.gain.setTargetAtTime(target, now, 0.22);
+      this.umbralHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high

@@ -679,6 +679,66 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(tideGroup);
   const tideBaseY = tideGroup.position.y;
 
+  // The Umbral Moon: a small dark moonlet orbiting the Indigo Giant (Varrel) —
+  // a dark umber body with a thin warm rim where the light grazes it, distinct
+  // in size from every landmark in the sky (the Giant at 118 r, the Lantern
+  // Dwarf at 30, the Frostmere at 24, the Saltmere/Dunemere/Riftmere/Tidemere
+  // at 30–36): smaller than all of them and the only body that actually orbits.
+  // It sweeps a slow circle high above the Giant's crest, so it reads
+  // as a companion of Varrel, never as a fixed pan. Parenting the group to the
+  // Giant's own group means it follows the Giant's drift and breathing without
+  // its own copy of the math. Layer 1 and depth-writing like the rest so it
+  // depth-sorts cleanly against the Giant. Its shimmer is derived from the sun,
+  // never a stored hold.
+  const umbralUniforms = { uTime: { value: 0 } };
+  const umbralMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: umbralUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cUmber = vec3(0.14, 0.09, 0.10);
+      const vec3 cDusk = vec3(0.36, 0.21, 0.27);
+      const vec3 cRim = vec3(0.96, 0.72, 0.50);
+      const vec3 cNight = vec3(0.05, 0.04, 0.10);
+      // A single dusky band wobbling slowly — the maria, not a painted stripe.
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.075 + y * 5.5));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cUmber;
+        col = mix(col, cDusk, band(y, -0.28, 0.34, 0.07));
+        // The thin rim: bright only at the grazing silhouette, so the moonlet
+        // reads as light-lit around its edge rather than flatly bright.
+        float rim = 1.0 - smoothstep(0.0, 0.20, abs(ndl));
+        col = mix(col, cRim, rim * (0.72 + 0.22 * sin(uTime * 0.23)));
+        col = mix(cNight, col * 1.05, lit);
+        gl_FragColor = vec4(col, mix(0.34, 0.88, lit));
+      }`,
+  });
+  const umbralMesh = new THREE.Mesh(new THREE.SphereGeometry(16, 28, 20), umbralMat);
+  umbralMesh.layers.set(1);
+  umbralMesh.frustumCulled = false;
+  umbralMesh.renderOrder = -2;
+  const umbralGroup = new THREE.Group();
+  umbralGroup.add(umbralMesh);
+  giantGroup.add(umbralGroup);
+  const umbralRadius = 16;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -897,6 +957,10 @@ export function buildCosmicSky(skyRig, r) {
     // hanging low in the far eastern sky, slow drift, very slow self-rotation and
     // a thin bright tideline seam breathing through the pan.
     tidemere: { group: tideGroup, mesh: tideMesh, radius: 33 },
+    // The Umbral Moon is a slow-orbiting sky landmark: a small dark moonlet
+    // orbiting the Indigo Giant on a slow circle above its crest — the only
+    // body in the sky that actually orbits.
+    moonlet: { group: umbralGroup, mesh: umbralMesh, radius: umbralRadius },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -934,6 +998,17 @@ export function buildCosmicSky(skyRig, r) {
       tideUniforms.uTime.value = t;
       tideGroup.position.y = tideBaseY + Math.sin(t * 0.076) * 3.5;
       tideMesh.rotation.y = t * 0.007;
+      // The Umbral Moon orbits the Giant on a slow circle high over its crest
+      // — sweeping across the giant's shoulder and vanishing behind its silhouette
+      // — and self-rotates very slowly like the rest of the sky landmarks.
+      umbralUniforms.uTime.value = t;
+      const umbralAngle = t * 0.042 + 2.3;
+      umbralGroup.position.set(
+        Math.cos(umbralAngle) * 170,
+        135,
+        Math.sin(umbralAngle) * 170,
+      );
+      umbralMesh.rotation.y = t * 0.02;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);

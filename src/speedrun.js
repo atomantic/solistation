@@ -697,6 +697,61 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Tidemere lapping shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Umbral Moon is a small dark moonlet orbiting the Indigo Giant —
+    // smaller than every landmark in the sky and the only body that actually
+    // orbits the Giant. A regression here would only be caught by a human
+    // staring at the sky — assert the wiring, the orbit and the animation.
+    const moonlet = life?.cosmicSky?.moonlet;
+    if (!moonlet) {
+      record('World: Umbral Moon orbits the Indigo Giant', false, 'moonlet missing');
+    } else {
+      const giant = life?.cosmicSky?.giant;
+      const orbitA = moonlet.group.position.clone();
+      simStep(0.2); // live frame advances the orbit
+      const orbitB = moonlet.group.position.clone();
+      record(
+        'World: Umbral Moon orbits the Indigo Giant',
+        Boolean(moonlet.group?.visible)
+          && moonlet.group.parent === giant?.group
+          && Boolean(moonlet.mesh && moonlet.mesh.visible && moonlet.mesh.parent === moonlet.group)
+          && moonlet.radius < 24
+          && orbitB.distanceTo(orbitA) > 0.5,
+        `group@(${moonlet.group.position.x.toFixed(1)}, ${moonlet.group.position.y.toFixed(1)}, ${moonlet.group.position.z.toFixed(1)}) r=${moonlet.radius.toFixed(0)} Δ=${orbitB.distanceTo(orbitA).toFixed(2)}`,
+      );
+    }
+
+    // Audio: the Umbral Moon's rim glimmer engages through the real
+    // sound.update path at dusk and fades as the sun climbs back — a derived
+    // state from the sun, like the Tidemere's shimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        umbral: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.umbralHum;
+      record(
+        'Audio: Umbral Moon rim glimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'glimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        umbral: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Umbral Moon rim glimmer fades as the sun climbs',
+        !sound?.umbralHum,
+        sound?.umbralHum ? 'glimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Umbral Moon rim glimmer never throws', false, String(err?.message || err));
+    }
+
     // The Ember Comet is a slow-burning ember world crossing the high sky —
     // not the 1.1-second shooting star, not a milestone, not catchable. A
     // regression here would only be caught by a human staring at the sky, so
