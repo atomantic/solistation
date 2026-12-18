@@ -23,9 +23,19 @@ copy of every file so the game works offline and can be installed as an app.
 
 ```bash
 npm run check        # syntax check of every module
-npm test             # full playthrough in headless Chrome
-npm run test:headed  # the same run in a visible window
+npm test             # unit tests (Node) + full playthrough in headless Chrome
+npm run test:headed  # the playthrough in a visible window
 ```
+
+`npm test` is two layers. The pure-Node unit tests — `test/util.mjs`,
+`test/codex.mjs`, `test/missions.mjs` and `test/flight.mjs` —
+run first and need no browser: they cover the seeded-noise primitives, the
+Field Survey Codex (including persistence round-trips and milestone rules),
+the campaign engine (chapters, contextual notes, ranks, MissionManager
+notifications) and the fixed-step Sky Run simulation. The headless-Chrome
+playthrough — `test/speedrun.mjs` driving `src/speedrun.js` — is last and
+needs a local Chrome or Chromium; set `CHROME_PATH` if it is somewhere
+unusual.
 
 Test runs are muted. Add `--audio` to hear one, for example
 `node test/speedrun.mjs --headed --audio`.
@@ -114,6 +124,7 @@ src/gamepad.js    controller input, mapped onto the keyboard bindings
 src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
 src/missions.js   Operation Harmonic Dawn campaign chapters and ranks
 src/toys.js       grav-orbs, rover circuit, crystal synth, aurora finale
+src/circuitMedal.js  Rover Circuit medal thresholds and lookup (pure, shared by codex/HUD/toys)
 src/speedrun.js   in-page automated playthrough used by the test runner
 src/util.js       seeded RNG and value noise
 sw.js             network-first service worker for offline play

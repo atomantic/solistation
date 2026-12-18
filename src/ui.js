@@ -1,5 +1,6 @@
 import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES, ZONE_TITLES } from './codex.js';
-import { SYNTH_CHANNELS, CIRCUIT_MEDALS } from './toys.js';
+import { SYNTH_CHANNELS } from './toys.js';
+import { CIRCUIT_MEDALS } from './circuitMedal.js';
 import { getContextualNote } from './missions.js';
 
 export const DEFAULTS = {
