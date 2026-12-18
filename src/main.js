@@ -2578,6 +2578,16 @@ function loop(now) {
       const fade = clamp((0.36 - settings.sun) / 0.26, 0, 1);
       saltHum = { active: true, fade };
     }
+    // The Dunemere — a wide ochre pan hanging low in the center sky over the
+    // mesas, reading warmer and brighter as the dusk deepens, so the low sky
+    // over the road answers the low sun. A derived state from the sun, like the
+    // Saltmere — no stored hold, and no proximity gate: a sky landmark. Not
+    // heard while aboard.
+    let duneHum = null;
+    if (!aboard && life?.cosmicSky?.dunemere && settings.sun < 0.38) {
+      const fade = clamp((0.38 - settings.sun) / 0.28, 0, 1);
+      duneHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2680,6 +2690,7 @@ function loop(now) {
       comet: cometHum,
       frost: frostHum,
       salt: saltHum,
+      dune: duneHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,

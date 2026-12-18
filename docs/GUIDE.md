@@ -327,6 +327,9 @@ Aim the center reticle at objects across both realms and press **E**:
   outpost side of the frontier — wide pale bands with a thin dark vein
   drifting through the pan, slow drift and very slow self-rotation, no ring
   and no stored hold),
+  the **Dunemere** (a wide, flat arid world hanging low in the sky over the
+  mesas — wide ochre bands with a thin bright playa seam drifting through the
+  pan, slow drift and very slow self-rotation, no ring and no stored hold),
   the **Ember Comet** (a slow-burning
   ember world crossing the high sky on an irregular sweep — an ember-lit head with a
   shedding tail, nothing like the 1.1-second shooting star, brighter as the dusk
@@ -716,7 +719,9 @@ eastern shoulder reads as a geology for the whole approach. The **Piezo Cavity**
   that rises with the low eastern sky (never a stored hold, never heard
   while aboard), a low wide pale shimmer for the Saltmere
   that rises with the low sky over the outpost side of the frontier (never a stored hold,
-  never heard while aboard), a faint ember breath for the Ember Comet that
+  never heard while aboard), a low warm dry shimmer for the Dunemere
+  that rises with the low sky over the mesas (never a stored hold, never heard
+  while aboard), a faint ember breath for the Ember Comet that
   drifts over the high sky as the comet crosses (never a stored hold, never
   heard while aboard), a faint lapping shimmer for the Stillwater Lagoon
   that breathes under the wind while the player is near the western plains

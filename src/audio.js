@@ -398,6 +398,7 @@ export class Sound {
     this.lanternHum = null; // { gain, fade, active } from the last update()
     this.frostHum = null; // { gain, fade, active } from the last update()
     this.saltHum = null; // { gain, fade, active } from the last update()
+    this.duneHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
@@ -1362,6 +1363,56 @@ export class Sound {
     saltLfo.connect(saltLfoGain).connect(saltFilter.frequency);
     saltLfo.start();
 
+    // --- Dunemere shimmer: a low, warm dry breath of the arid pan in the low
+    // center sky — a root body with a soft fifth anchor and a triangle sub
+    // through a slow breathing lowpass. Derived from the sun, like the Saltmere's
+    // shimmer, but warmer and drier: a desert pan, not a salt pan. No panner —
+    // a sky landmark, ahead of the frontier.
+    const duneBus = ctx.createGain();
+    duneBus.gain.value = 0;
+    duneBus.connect(master);
+    if (this._reverbSend) duneBus.connect(this._reverbSend);
+
+    const duneFilter = ctx.createBiquadFilter();
+    duneFilter.type = 'lowpass';
+    duneFilter.frequency.value = 420;
+    duneFilter.Q.value = 0.9;
+    duneFilter.connect(duneBus);
+
+    const duneBody = ctx.createOscillator();
+    duneBody.type = 'sine';
+    duneBody.frequency.value = 146.83;
+    const duneBodyGain = ctx.createGain();
+    duneBodyGain.gain.value = 0.20;
+    duneBody.connect(duneBodyGain).connect(duneFilter);
+    duneBody.start();
+
+    const duneMid = ctx.createOscillator();
+    duneMid.type = 'sine';
+    duneMid.frequency.value = 220.0;
+    duneMid.detune.value = 4;
+    const duneMidGain = ctx.createGain();
+    duneMidGain.gain.value = 0.12;
+    duneMid.connect(duneMidGain).connect(duneFilter);
+    duneMid.start();
+
+    const duneSub = ctx.createOscillator();
+    duneSub.type = 'triangle';
+    duneSub.frequency.value = 73.41;
+    const duneSubGain = ctx.createGain();
+    duneSubGain.gain.value = 0.11;
+    duneSub.connect(duneSubGain).connect(duneFilter);
+    duneSub.start();
+
+    // Slow LFO on the filter so the pan breathes rather than holding a steady line.
+    const duneLfo = ctx.createOscillator();
+    duneLfo.type = 'sine';
+    duneLfo.frequency.value = 0.057;
+    const duneLfoGain = ctx.createGain();
+    duneLfoGain.gain.value = 78;
+    duneLfo.connect(duneLfoGain).connect(duneFilter.frequency);
+    duneLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -1887,6 +1938,7 @@ export class Sound {
       lanternBus, lanternFilter, lanternBody, lanternMid, lanternSub,
       frostBus, frostFilter, frostBody, frostMid, frostSub,
       saltBus, saltFilter, saltBody, saltMid, saltSub,
+      duneBus, duneFilter, duneBody, duneMid, duneSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -1971,7 +2023,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2272,6 +2324,24 @@ export class Sound {
       }
       n.saltBus.gain.setTargetAtTime(target, now, 0.22);
       this.saltHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Dunemere shimmer: a low, warm dry breath of the arid pan in the low
+    // center sky, rising with the dusk and fading as the sun climbs back — a
+    // derived state from the sun, like the Saltmere's shimmer, but warmer and
+    // drier: a desert pan, not a salt pan. Not distance-attenuated: a sky
+    // landmark, no proximity gate, ahead of the frontier.
+    if (n.duneBus) {
+      const duneActive = dune?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(dune?.fade) ? dune.fade : 0, 0, 1);
+      const target = duneActive ? fade * 0.024 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.duneFilter.frequency.setTargetAtTime(420 + fade * 110, now, 0.4);
+        n.duneBody.frequency.setTargetAtTime(146.83 + fade * 4, now, 0.4);
+        n.duneMid.frequency.setTargetAtTime(220.0 + fade * 6, now, 0.4);
+      }
+      n.duneBus.gain.setTargetAtTime(target, now, 0.22);
+      this.duneHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high

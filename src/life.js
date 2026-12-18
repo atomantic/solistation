@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -480,6 +480,68 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(saltGroup);
   const saltBaseY = saltGroup.position.y;
 
+  // The Dunemere: a wide, flat arid world hanging low in the center sky over
+  // the mesas — a vast ochre pan lit from the horizon, not a crested ice face
+  // (the Frostmere), a pale salt pan (the Saltmere) or a warm ember dwarf
+  // (the Lantern Dwarf). Wide ochre bands with a thin bright playa seam
+  // drifting through the pan, a slow-drifting body with a very slow self-rotation.
+  // A long-lived sky landmark like the rest, riding the same camera-following
+  // sky rig, never doubling as surfaceVista. Layer 1 like the rest so it rides
+  // the additive pass. Its shimmer is derived from the sun (a low heat-rise
+  // breath that breathes as the dusk deepens), never a stored hold.
+  const duneUniforms = { uTime: { value: 0 } };
+  const duneMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: duneUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cOchre = vec3(0.78, 0.52, 0.28);
+      const vec3 cSienna = vec3(0.58, 0.34, 0.22);
+      const vec3 cPale = vec3(0.90, 0.74, 0.46);
+      const vec3 cNight = vec3(0.08, 0.05, 0.12);
+      const vec3 cSeam = vec3(0.98, 0.88, 0.62);
+      // Wide ochre bands with a slow wobble — a desert pan, not a painted stripe.
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.085 + y * 5.2));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cSienna;
+        col = mix(col, cOchre, band(y, 0.34, 0.24, 0.08));
+        col = mix(col, cPale, band(y, -0.36, 0.20, 0.06));
+        // The playa seam: a thin bright line at one latitude, wobbling so the
+        // seam reads as a drifting pan edge, not a painted stripe.
+        float seam = 1.0 - smoothstep(0.0, 0.05, abs(y - 0.02 + 0.05 * sin(uTime * 0.055 + y * 3.8)));
+        col = mix(col, cSeam, seam * (0.50 + 0.30 * sin(uTime * 0.21)));
+        col = mix(cNight, col * 1.05, lit);
+        gl_FragColor = vec4(col, mix(0.30, 0.82, lit));
+      }`,
+  });
+  const duneMesh = new THREE.Mesh(new THREE.SphereGeometry(31, 30, 22), duneMat);
+  duneMesh.scale.set(1.5, 0.82, 1.0);
+  duneMesh.layers.set(1);
+  duneMesh.frustumCulled = false;
+  duneMesh.renderOrder = -2;
+  const duneGroup = new THREE.Group();
+  duneGroup.add(duneMesh);
+  duneGroup.position.set(10, 84, -668);
+  skyRig.add(duneGroup);
+  const duneBaseY = duneGroup.position.y;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -686,6 +748,10 @@ export function buildCosmicSky(skyRig, r) {
     // The Saltmere is a long-lived sky landmark: slow drift, very slow
     // self-rotation and a wide rim with a thin vein wobbling through the pale.
     saltmere: { group: saltGroup, mesh: saltMesh, radius: 30 },
+    // The Dunemere is a long-lived sky landmark: a wide ochre pan hanging low
+    // in the center sky, slow drift, very slow self-rotation and a bright
+    // playa seam wobbling through the bands.
+    dunemere: { group: duneGroup, mesh: duneMesh, radius: 31 },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -714,6 +780,9 @@ export function buildCosmicSky(skyRig, r) {
       saltUniforms.uTime.value = t;
       saltGroup.position.y = saltBaseY + Math.sin(t * 0.075) * 3.2;
       saltMesh.rotation.y = t * 0.010;
+      duneUniforms.uTime.value = t;
+      duneGroup.position.y = duneBaseY + Math.sin(t * 0.078) * 3.5;
+      duneMesh.rotation.y = t * 0.009;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
