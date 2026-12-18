@@ -697,6 +697,55 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Tidemere lapping shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Shardmere hangs in the same camera-following sky rig — a faceted
+    // crystal world in the northwestern sky with a bright meridian seam,
+    // distinct in size, hue and faceting from the twin moon, the Indigo Giant,
+    // the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere
+    // and the Tidemere. A regression here would only be caught by a human
+    // staring at the sky — assert the wiring instead.
+    const shard = life?.cosmicSky?.shardmere;
+    record(
+      'World: Shardmere hangs in the sky rig',
+      Boolean(shard)
+        && shard.group.visible
+        && shard.group.parent === outside.skyRig
+        && Boolean(shard.mesh && shard.mesh.visible && shard.mesh.parent === shard.group)
+        && shard.radius < 40,
+      shard ? `group@(${shard.group.position.x.toFixed(0)}, ${shard.group.position.y.toFixed(1)}, ${shard.group.position.z.toFixed(0)}) r=${shard.radius.toFixed(0)}` : 'missing',
+    );
+
+    // Audio: the Shardmere's cool glass shimmer engages through the real
+    // sound.update path at dusk and fades as the sun climbs back — a derived
+    // state from the sun, like the Tidemere's shimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        shard: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.shardHum;
+      record(
+        'Audio: Shardmere glass shimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.035),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        shard: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Shardmere glass shimmer fades as the sun climbs',
+        !sound?.shardHum,
+        sound?.shardHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Shardmere glass shimmer never throws', false, String(err?.message || err));
+    }
+
     // The Umbral Moon is a small dark moonlet orbiting the Indigo Giant —
     // smaller than every landmark in the sky and the only body that actually
     // orbits the Giant. A regression here would only be caught by a human

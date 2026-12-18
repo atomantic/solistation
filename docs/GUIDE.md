@@ -341,7 +341,7 @@ Aim the center reticle at objects across both realms and press **E**:
   teal tide world hanging low in the far eastern sky beneath the Giant — a
   vast tide pan with a thin bright tideline seam wobbling through the
   teal, slow drift and very slow self-rotation, no ring and no stored hold),
-  the **Umbral Moon** (a small, dark umber moonlet orbiting the Giant — a
+  the **Shardmere** (a faceted crystal world hanging low in the northwestern sky above the western plains — a polyhedral glass body with a quiet per-facet shade shift and a thin bright meridian seam breathing through the facets, slow drift and very slow self-rotation, no ring and no stored hold), the **Umbral Moon** (a small, dark umber moonlet orbiting the Giant — a
   thin warm rim of light catching its edge as it sweeps a slow circle above
   the Giant's crest, the only body in the sky that actually orbits,
   no ring and no stored hold), the **Ember Comet** (a slow-burning
@@ -769,7 +769,9 @@ of the eastern shoulder reads as a lit landmark for the whole approach. The **Pi
   that rises with the low eastern sky (never a stored hold, never heard while
   aboard), a slow lapping shimmer for the Tidemere
   that rises with the low eastern sky (never a stored hold, never heard while
-  aboard), a thin warm-rim glimmer for the Umbral Moon
+  aboard), a cool glass shimmer for the Shardmere
+  that rises with the low western sky (never a stored hold, never heard
+  while aboard), a thin warm-rim glimmer for the Umbral Moon
   that rises with the dusk as it sweeps a slow circle above the Giant's crest (never a stored hold, never heard
   while aboard), a faint ember breath for the Ember Comet that
   drifts over the high sky as the comet crosses (never a stored hold, never

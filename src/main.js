@@ -2676,6 +2676,16 @@ function loop(now) {
       const fade = clamp((0.42 - settings.sun) / 0.30, 0, 1);
       tideHum = { active: true, fade };
     }
+    // The Shardmere — a faceted crystal world hanging in the northwestern sky
+    // above the western plains, reading brighter as the dusk deepens, so the
+    // western sky answers the low sun. A derived state from the sun, like the
+    // Tidemere — no stored hold, and no proximity gate: a sky landmark. Not
+    // heard while aboard.
+    let shardHum = null;
+    if (!aboard && life?.cosmicSky?.shardmere && settings.sun < 0.40) {
+      const fade = clamp((0.40 - settings.sun) / 0.28, 0, 1);
+      shardHum = { active: true, fade };
+    }
     // The Umbral Moon — a small dark moonlet orbiting the Indigo Giant, reading
     // brighter as the rim catches the light as the dusk deepens, so the orbit
     // reads as lit from beyond the horizon. A derived state from the sun, like
@@ -2811,6 +2821,7 @@ function loop(now) {
       dune: duneHum,
       rift: riftHum,
       tide: tideHum,
+      shard: shardHum,
       umbral: umbralHum,
       hollow: hollowHum,
       drift: driftHum,

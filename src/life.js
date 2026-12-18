@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -679,6 +679,79 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(tideGroup);
   const tideBaseY = tideGroup.position.y;
 
+  // The Shardmere: a faceted crystal world hanging in the northwestern sky above
+  // the western plains — a polyhedral glass body, not a squashed pan or an ice
+  // face (the Frostmere), a pale salt pan (the Saltmere), an ochre pan (the
+  // Dunemere), a dark rift husk (the Riftmere) or a teal sea (the Tidemere).
+  // A slow-drifting body with a very slow self-rotation and a thin bright
+  // meridian seam breathing through the facets, each facet tinted a quiet shade
+  // off its neighbour so the crystal reads as crystal, not as a sphere. Riding
+  // the same camera-following sky rig, layer 1 so it rides the additive pass,
+  // never doubling as surfaceVista (which fades in orbit). Its shimmer is
+  // derived from the sun (a cool glass breath that rises as the dusk deepens),
+  // never a stored hold.
+  const shardUniforms = { uTime: { value: 0 } };
+  const shardMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: shardUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cFacet = vec3(0.10, 0.08, 0.24);
+      const vec3 cRim   = vec3(0.34, 0.27, 0.52);
+      const vec3 cDawn  = vec3(0.50, 0.64, 0.92);
+      const vec3 cSeam  = vec3(0.78, 0.92, 1.00);
+      const vec3 cNight = vec3(0.04, 0.03, 0.10);
+      float facetHash(vec3 p) {
+        return fract(sin(dot(p, vec3(12.9898, 78.233, 54.534))) * 43758.5453);
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        // A quiet shade shift per facet — vLocal is flat per facet, so the
+        // crystal reads as crystal, not as a smooth sphere.
+        float h = facetHash(vLocal);
+        vec3 col = mix(cFacet, cRim, h * 0.58);
+        // A soft cool dawn tint on the upper lit facets.
+        col = mix(col, cDawn, smoothstep(0.0, 0.45, vLocal.y) * 0.30 * lit);
+        // The meridian seam: a thin bright line running pole to pole down one
+        // vertical axis, wobbling slowly so it reads as a living seam rather
+        // than a painted stripe.
+        float seamDist = abs(vLocal.x - 0.02 + 0.05 * sin(uTime * 0.11 + vLocal.y * 2.6));
+        float seam = 1.0 - smoothstep(0.0, 0.052, seamDist);
+        float halo = exp(-seamDist * 5.5) * 0.30;
+        float breath = 0.50 + 0.42 * sin(uTime * 0.19 + vLocal.y * 1.9);
+        col = mix(col, cSeam, (seam * 0.85 + halo) * breath);
+        col = mix(cNight, col * 1.07, lit);
+        gl_FragColor = vec4(col, mix(0.34, 0.86, lit));
+      }`,
+  });
+  // PolyhedronGeometry builds triangles non-indexed, so a single flat
+  // computeVertexNormals pass is what turns the facets into hard ones.
+  const shardGeo = new THREE.IcosahedronGeometry(26, 1);
+  shardGeo.computeVertexNormals();
+  const shardMesh = new THREE.Mesh(shardGeo, shardMat);
+  shardMesh.scale.set(1.32, 0.9, 1.0);
+  shardMesh.layers.set(1);
+  shardMesh.frustumCulled = false;
+  shardMesh.renderOrder = -2;
+  const shardGroup = new THREE.Group();
+  shardGroup.add(shardMesh);
+  shardGroup.position.set(-380, 116, -672);
+  skyRig.add(shardGroup);
+  const shardBaseY = shardGroup.position.y;
+
   // The Umbral Moon: a small dark moonlet orbiting the Indigo Giant (Varrel) —
   // a dark umber body with a thin warm rim where the light grazes it, distinct
   // in size from every landmark in the sky (the Giant at 118 r, the Lantern
@@ -957,6 +1030,10 @@ export function buildCosmicSky(skyRig, r) {
     // hanging low in the far eastern sky, slow drift, very slow self-rotation and
     // a thin bright tideline seam breathing through the pan.
     tidemere: { group: tideGroup, mesh: tideMesh, radius: 33 },
+    // The Shardmere is a long-lived sky landmark: a faceted crystal world
+    // hanging in the northwestern sky, slow drift, very slow self-rotation and a
+    // bright meridian seam breathing through the facets.
+    shardmere: { group: shardGroup, mesh: shardMesh, radius: 26 },
     // The Umbral Moon is a slow-orbiting sky landmark: a small dark moonlet
     // orbiting the Indigo Giant on a slow circle above its crest — the only
     // body in the sky that actually orbits.
@@ -998,6 +1075,9 @@ export function buildCosmicSky(skyRig, r) {
       tideUniforms.uTime.value = t;
       tideGroup.position.y = tideBaseY + Math.sin(t * 0.076) * 3.5;
       tideMesh.rotation.y = t * 0.007;
+      shardUniforms.uTime.value = t;
+      shardGroup.position.y = shardBaseY + Math.sin(t * 0.074) * 3.3;
+      shardMesh.rotation.y = t * 0.009;
       // The Umbral Moon orbits the Giant on a slow circle high over its crest
       // — sweeping across the giant's shoulder and vanishing behind its silhouette
       // — and self-rotates very slowly like the rest of the sky landmarks.
