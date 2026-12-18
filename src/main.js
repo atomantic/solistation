@@ -2588,6 +2588,16 @@ function loop(now) {
       const fade = clamp((0.38 - settings.sun) / 0.28, 0, 1);
       duneHum = { active: true, fade };
     }
+    // The Riftmere — a wide, dark rift world hanging low in the eastern low
+    // sky over the mesas, reading deeper and brighter as the dusk deepens, so
+    // the eastern sky answers the low sun. A derived state from the sun, like
+    // the Dunemere — no stored hold, and no proximity gate: a sky landmark. Not
+    // heard while aboard.
+    let riftHum = null;
+    if (!aboard && life?.cosmicSky?.riftmere && settings.sun < 0.40) {
+      const fade = clamp((0.40 - settings.sun) / 0.30, 0, 1);
+      riftHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2691,6 +2701,7 @@ function loop(now) {
       frost: frostHum,
       salt: saltHum,
       dune: duneHum,
+      rift: riftHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,
