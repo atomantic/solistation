@@ -553,6 +553,54 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Saltmere wide shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Dunemere hangs in the same camera-following sky rig — a wide, ochre
+    // pan in the low center sky, distinct in size and hue from the twin moon,
+    // the Indigo Giant, the Lantern Dwarf, the Frostmere and the Saltmere. A
+    // regression here would only be caught by a human staring at the sky —
+    // assert the wiring instead.
+    const dune = life?.cosmicSky?.dunemere;
+    record(
+      'World: Dunemere hangs in the sky rig',
+      Boolean(dune)
+        && dune.group.visible
+        && dune.group.parent === outside.skyRig
+        && Boolean(dune.mesh && dune.mesh.visible && dune.mesh.parent === dune.group)
+        && dune.radius < 40,
+      dune ? `group@(${dune.group.position.x.toFixed(0)}, ${dune.group.position.y.toFixed(1)}, ${dune.group.position.z.toFixed(0)}) r=${dune.radius.toFixed(0)}` : 'missing',
+    );
+
+    // Audio: the Dunemere's warm dry shimmer engages through the real
+    // sound.update path at dusk and fades as the sun climbs back — a derived
+    // state from the sun, like the Saltmere's shimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        dune: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.duneHum;
+      record(
+        'Audio: Dunemere warm shimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        dune: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Dunemere warm shimmer fades as the sun climbs',
+        !sound?.duneHum,
+        sound?.duneHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Dunemere warm shimmer never throws', false, String(err?.message || err));
+    }
+
     // The Ember Comet is a slow-burning ember world crossing the high sky —
     // not the 1.1-second shooting star, not a milestone, not catchable. A
     // regression here would only be caught by a human staring at the sky, so
