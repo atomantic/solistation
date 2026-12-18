@@ -1,6 +1,6 @@
 // Field Survey Codex, original world lore, discovery persistence, and waypoint tracker.
 
-import { circuitMedal } from './toys.js';
+import { circuitMedal } from './circuitMedal.js';
 
 const CODEX_KEY = 'solistation-codex-v1';
 

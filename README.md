@@ -158,14 +158,16 @@ world are in the **[player guide](docs/GUIDE.md)**.
 ```bash
 npm run dev     # serve on http://localhost:5173
 npm run check   # syntax check every module
-npm test        # play the whole game through in headless Chrome
+npm test        # unit tests (Node) + the whole game played through in headless Chrome
 ```
 
-`npm test` drives a real playthrough with real movement and collisions: every
+`npm test` runs the fast unit tests first — the seeded-noise primitives, the
+Field Survey Codex and the Operation Harmonic Dawn campaign engine — then
+drives a real playthrough with real movement and collisions: every
 zone, every interactable, the rover, the flight to orbit and docking, the
-spacewalk and the finale. It needs a local Chrome or Chromium (set
-`CHROME_PATH` if it is somewhere unusual). CI runs the same checks on every
-pull request.
+spacewalk and the finale. It needs a local Chrome or Chromium for the
+playthrough (set `CHROME_PATH` if it is somewhere unusual). CI runs the same
+checks on every pull request.
 
 See **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** for debug URL parameters,
 test tuning, the project layout and conventions.
