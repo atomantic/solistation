@@ -79,7 +79,8 @@ glass gong.
   pan with a thin bright playa seam in the low sky over the mesas — the wide
   **Riftmere** — a dark rift world with a thin ember fissure breathing through
   its husk — the wide **Tidemere** — a calm teal tide world with a thin bright
-  tideline seam breathing through the pan — the **Umbral Moon** — a small dark moonlet orbiting the
+  tideline seam breathing through the pan — the faceted **Shardmere** — a
+  glassy crystal world with a bright meridian seam breathing through its facets — the **Umbral Moon** — a small dark moonlet orbiting the
   Indigo Giant, its thin warm rim catching the light as it sweeps a slow circle above the Giant's crest — and the
   Ember Comet crossing the high sky as a slow
   ember world with a shedding tail, and a 20-zone starship across two decks.
@@ -94,7 +95,8 @@ glass gong.
   with the low sky over the outpost side of the frontier, the Dunemere's low
   warm dry shimmer rising with the low sky over the mesas, the Riftmere's slow
   deep ember shimmer rising with the low eastern sky, the Tidemere's slow
-  lapping shimmer rising with the low eastern sky, the Umbral Moon's thin warm-rim glimmer rising with the dusk as it sweeps the Giant, the Ember Comet's ember breath
+  lapping shimmer rising with the low eastern sky, the Shardmere's cool glass
+  shimmer rising with the low western sky, the Umbral Moon's thin warm-rim glimmer rising with the dusk as it sweeps the Giant, the Ember Comet's ember breath
   drifting over the high sky as it crosses, the Stillwater Lagoon's faint
   lapping shimmer while the player is near the western plains, the Driftstones' soft
   chime shimmer while the circle is near, the Dusk Gate's low warm triad

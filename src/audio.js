@@ -401,6 +401,7 @@ export class Sound {
     this.duneHum = null; // { gain, fade, active } from the last update()
     this.riftHum = null; // { gain, fade, active } from the last update()
     this.tideHum = null; // { gain, fade, active } from the last update()
+    this.shardHum = null; // { gain, fade, active } from the last update()
     this.umbralHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
@@ -1519,6 +1520,56 @@ export class Sound {
     tideLfo.connect(tideLfoGain).connect(tideFilter.frequency);
     tideLfo.start();
 
+    // --- Shardmere shimmer: a thin, cool glass breath of the faceted crystal world
+    // in the northwestern sky — a bright body with a soft high anchor through a slow
+    // breathing lowpass, derived from the sun like the Riftmere's, but a glass
+    // rather than a husk: crisper, higher, a little more alive. No panner — a sky
+    // landmark, no distance, no proximity gate.
+    const shardBus = ctx.createGain();
+    shardBus.gain.value = 0;
+    shardBus.connect(master);
+    if (this._reverbSend) shardBus.connect(this._reverbSend);
+
+    const shardFilter = ctx.createBiquadFilter();
+    shardFilter.type = 'lowpass';
+    shardFilter.frequency.value = 960;
+    shardFilter.Q.value = 0.85;
+    shardFilter.connect(shardBus);
+
+    const shardBody = ctx.createOscillator();
+    shardBody.type = 'sine';
+    shardBody.frequency.value = 392.0;
+    const shardBodyGain = ctx.createGain();
+    shardBodyGain.gain.value = 0.20;
+    shardBody.connect(shardBodyGain).connect(shardFilter);
+    shardBody.start();
+
+    const shardMid = ctx.createOscillator();
+    shardMid.type = 'triangle';
+    shardMid.frequency.value = 587.33;
+    shardMid.detune.value = 5;
+    const shardMidGain = ctx.createGain();
+    shardMidGain.gain.value = 0.11;
+    shardMid.connect(shardMidGain).connect(shardFilter);
+    shardMid.start();
+
+    const shardSub = ctx.createOscillator();
+    shardSub.type = 'sine';
+    shardSub.frequency.value = 196.0;
+    const shardSubGain = ctx.createGain();
+    shardSubGain.gain.value = 0.09;
+    shardSub.connect(shardSubGain).connect(shardFilter);
+    shardSub.start();
+
+    // Slow LFO on the filter so the glass breathes rather than holds a line.
+    const shardLfo = ctx.createOscillator();
+    shardLfo.type = 'sine';
+    shardLfo.frequency.value = 0.11;
+    const shardLfoGain = ctx.createGain();
+    shardLfoGain.gain.value = 80;
+    shardLfo.connect(shardLfoGain).connect(shardFilter.frequency);
+    shardLfo.start();
+
     // --- Umbral Moon shimmer: a thin, warm-lit rim glow of the dark moonlet
     // orbiting the Indigo Giant — a low root body with a soft fifth anchor and
     // a triangle sub through a slow breathing lowpass, derived from the sun,
@@ -2197,6 +2248,7 @@ export class Sound {
       duneBus, duneFilter, duneBody, duneMid, duneSub,
       riftBus, riftFilter, riftBody, riftMid, riftSub,
       tideBus, tideFilter, tideBody, tideMid, tideSub,
+      shardBus, shardFilter, shardBody, shardMid, shardSub,
       umbralBus, umbralFilter, umbralBody, umbralMid, umbralSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
@@ -2284,7 +2336,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, umbral = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2640,6 +2692,24 @@ export class Sound {
       }
       n.tideBus.gain.setTargetAtTime(target, now, 0.22);
       this.tideHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Shardmere shimmer: a thin, cool glass breath of the faceted crystal
+    // world in the northwestern sky, rising with the dusk and fading as the sun
+    // climbs back — a derived state from the sun, like the Riftmere's, but a
+    // glass glint rather than a hollow husk. Not distance-attenuated: a sky
+    // landmark, no proximity gate, above the whole western approach.
+    if (n.shardBus) {
+      const shardActive = shard?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(shard?.fade) ? shard.fade : 0, 0, 1);
+      const target = shardActive ? fade * 0.028 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.shardFilter.frequency.setTargetAtTime(960 + fade * 260, now, 0.4);
+        n.shardBody.frequency.setTargetAtTime(392.0 + fade * 36, now, 0.4);
+        n.shardMid.frequency.setTargetAtTime(587.33 + fade * 52, now, 0.4);
+      }
+      n.shardBus.gain.setTargetAtTime(target, now, 0.22);
+      this.shardHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Umbral Moon shimmer: a thin, warm-lit rim glow of the dark moonlet
