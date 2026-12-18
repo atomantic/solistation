@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -542,6 +542,76 @@ export function buildCosmicSky(skyRig, r) {
   skyRig.add(duneGroup);
   const duneBaseY = duneGroup.position.y;
 
+  // The Riftmere: a wide, dark rift world hanging low in the eastern low sky
+  // over the mesas — a mostly-dark husk with a thin ember fissure crossing it
+  // diagonally, breathing slowly through the dusk. Nothing like the Indigo
+  // Giant (banded and bright), the Lantern Dwarf (a small amber ember dwarf),
+  // the Frostmere (a small ice face), the Saltmere (a pale salt pan) or the
+  // Dunemere (an ochre desert pan): a hollow husk lit from within. A slow
+  // drifting body with a very slow self-rotation and a slow breathing seam,
+  // riding the same camera-following sky rig, layer 1 so it rides the additive
+  // pass. Its shimmer is derived from the sun (a deep hot breath that pulses
+  // as the dusk deepens), never a stored hold.
+  const riftUniforms = { uTime: { value: 0 } };
+  const riftMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: riftUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cHusk = vec3(0.09, 0.06, 0.14);
+      const vec3 cRim = vec3(0.33, 0.22, 0.38);
+      const vec3 cDawn = vec3(0.46, 0.30, 0.42);
+      const vec3 cGlow = vec3(0.62, 0.26, 0.34);
+      const vec3 cRift = vec3(1.00, 0.60, 0.22);
+      const vec3 cNight = vec3(0.06, 0.04, 0.11);
+      // A broad dusky rim with a slowly wobbling band — the husk, not a painted surface.
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.075 + y * 5.0));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        vec3 col = cHusk;
+        col = mix(col, cRim, band(y, 0.30, 0.30, 0.07));
+        col = mix(col, cDawn, band(y, -0.38, 0.22, 0.06) * 0.55);
+        // The rift: a bright fissure running diagonally across the face,
+        // wobbling so it reads as a living line, not a painted stripe.
+        float seamDist = abs(vLocal.x * 0.62 + vLocal.y * 0.78 - 0.16 + 0.07 * sin(uTime * 0.062 + y * 3.6));
+        float rift = 1.0 - smoothstep(0.0, 0.062, seamDist);
+        // A soft halo around the seam — the husk breathes around the line, not just along it.
+        float halo = exp(-seamDist * 5.5) * 0.34;
+        // A slow breath pulses through the fissure — the husk is more than a static disc.
+        float breath = 0.55 + 0.40 * sin(uTime * 0.21);
+        col = mix(col, cGlow, (rift * 0.58 + halo) * breath);
+        col = mix(col, cRift, rift * breath);
+        col = mix(cNight, col * 1.06, lit);
+        gl_FragColor = vec4(col, mix(0.30, 0.82, lit));
+      }`,
+  });
+  const riftMesh = new THREE.Mesh(new THREE.SphereGeometry(36, 30, 22), riftMat);
+  riftMesh.scale.set(1.5, 0.84, 1.0);
+  riftMesh.layers.set(1);
+  riftMesh.frustumCulled = false;
+  riftMesh.renderOrder = -2;
+  const riftGroup = new THREE.Group();
+  riftGroup.add(riftMesh);
+  riftGroup.position.set(180, 96, -660);
+  skyRig.add(riftGroup);
+  const riftBaseY = riftGroup.position.y;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -752,6 +822,10 @@ export function buildCosmicSky(skyRig, r) {
     // in the center sky, slow drift, very slow self-rotation and a bright
     // playa seam wobbling through the bands.
     dunemere: { group: duneGroup, mesh: duneMesh, radius: 31 },
+    // The Riftmere is a long-lived sky landmark: a wide, dark rift world
+    // hanging low in the eastern sky, slow drift, slow self-rotation and a
+    // thin ember fissure breathing slowly through the husk.
+    riftmere: { group: riftGroup, mesh: riftMesh, radius: 36 },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -783,6 +857,9 @@ export function buildCosmicSky(skyRig, r) {
       duneUniforms.uTime.value = t;
       duneGroup.position.y = duneBaseY + Math.sin(t * 0.078) * 3.5;
       duneMesh.rotation.y = t * 0.009;
+      riftUniforms.uTime.value = t;
+      riftGroup.position.y = riftBaseY + Math.sin(t * 0.082) * 3.4;
+      riftMesh.rotation.y = t * 0.008;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);

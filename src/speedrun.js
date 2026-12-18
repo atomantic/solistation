@@ -601,6 +601,54 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Dunemere warm shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Riftmere hangs in the same camera-following sky rig — a wide, dark
+    // rift world in the eastern low sky, distinct in size and hue from the twin
+    // moon, the Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere
+    // and the Dunemere. A regression here would only be caught by a human
+    // staring at the sky — assert the wiring instead.
+    const rift = life?.cosmicSky?.riftmere;
+    record(
+      'World: Riftmere hangs in the sky rig',
+      Boolean(rift)
+        && rift.group.visible
+        && rift.group.parent === outside.skyRig
+        && Boolean(rift.mesh && rift.mesh.visible && rift.mesh.parent === rift.group)
+        && rift.radius < 40,
+      rift ? `group@(${rift.group.position.x.toFixed(0)}, ${rift.group.position.y.toFixed(1)}, ${rift.group.position.z.toFixed(0)}) r=${rift.radius.toFixed(0)}` : 'missing',
+    );
+
+    // Audio: the Riftmere's deep ember shimmer engages through the real
+    // sound.update path at dusk and fades as the sun climbs back — a derived
+    // state from the sun, like the Dunemere's shimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        rift: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.riftHum;
+      record(
+        'Audio: Riftmere ember shimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        rift: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Riftmere ember shimmer fades as the sun climbs',
+        !sound?.riftHum,
+        sound?.riftHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Riftmere ember shimmer never throws', false, String(err?.message || err));
+    }
+
     // The Ember Comet is a slow-burning ember world crossing the high sky —
     // not the 1.1-second shooting star, not a milestone, not catchable. A
     // regression here would only be caught by a human staring at the sky, so
