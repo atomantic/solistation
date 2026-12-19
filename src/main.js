@@ -739,6 +739,10 @@ function resetExpedition() {
   // its one-shot ring, the ember glow and the stoke burst. The fire bowl
   // still holds its shape.
   outside?.hearth?.reset?.();
+  // The Sunstalk is derived, not persistent — a fresh expedition only
+  // drops its one-shot ring, the rim veil and the pollen burst. The bloom
+  // still holds its shape.
+  outside?.sunstalk?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1373,6 +1377,29 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Hearth catches — the fire holds the warmth of the frontier.'
         : 'The Hearth holds the same warmth.');
+    },
+  });
+
+  // 5k3c. The Sunstalk — a living bloom on the open western plains, the one
+  // landmark the frontier never had: nothing alive. A leaning stalk with a
+  // seven-petal bloom that opens as you near and a one-shot pollen burst
+  // when you pinch it. Derived, never stored: the bloom opens with
+  // proximity on its own clock and a fresh expedition drops only the ring,
+  // the veil and the burst. Distinct from the hearth (a fire), the lagoon
+  // (water), the horn (wind) and the driftstones (stones reading the
+  // circle): a plant, never a waymark, a shaft or a signal.
+  interactables.add({
+    id: 'sunstalk',
+    pos: new THREE.Vector3(outside.sunstalk.x, outside.sunstalk.y + 2.15, outside.sunstalk.z),
+    radius: 2.6, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'PINCH THE SUNSTALK', action: 'PINCH',
+    onInteract: () => {
+      sound.play('sunstalk', { gain: 0.9 });
+      outside.sunstalk.pulse();
+      const isNew = codex.unlockMilestone('sunstalk');
+      ui.flash(isNew
+        ? 'The Sunstalk opens — the pollen rises off the frontier.'
+        : 'The Sunstalk opens the same way.');
     },
   });
 
@@ -2663,6 +2690,15 @@ function stepSimulation(dt, fadeDt, t) {
     hearthShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.hearth?.update?.(dt, hearthShimmer);
+  // The Sunstalk shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset. The bloom opens
+  // with the proximity, the pollen rises only on a pinch.
+  let sunstalkShimmer = 0;
+  if (outside?.sunstalk && controls?.pos) {
+    const d = Math.hypot(outside.sunstalk.x - controls.pos.x, outside.sunstalk.z - controls.pos.z);
+    sunstalkShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.sunstalk?.update?.(dt, sunstalkShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -3053,6 +3089,16 @@ function loop(now) {
         hearthHum = { x: outside.hearth.x, y: outside.hearth.y + 1.05, z: outside.hearth.z, active: true, dist: d };
       }
     }
+    // The Sunstalk hums while the player is near the open western plains —
+    // a soft high shimmer that breathes with the bloom, so the plant reads
+    // as a living warmth held in the air. No hum over an orbiting flight.
+    let sunstalkHum = null;
+    if (!aboard && outside?.sunstalk) {
+      const d = Math.hypot(outside.sunstalk.x - controls.pos.x, outside.sunstalk.z - controls.pos.z);
+      if (d <= 52) {
+        sunstalkHum = { x: outside.sunstalk.x, y: outside.sunstalk.y + 2.1, z: outside.sunstalk.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -3094,6 +3140,7 @@ function loop(now) {
       harp: harpHum,
       bell: bellHum,
       hearth: hearthHum,
+      sunstalk: sunstalkHum,
     });
 
     renderer.info.reset();
