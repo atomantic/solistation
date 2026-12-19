@@ -4,7 +4,7 @@
 // also exercise the campaign/codex contract end to end.
 import assert from 'node:assert/strict';
 import { Codex } from '../src/codex.js';
-import { CHAPTERS, getContextualNote, computeRank, MissionManager } from '../src/missions.js';
+import { CHAPTERS, FRONTIER_MILESTONES, getContextualNote, computeRank, MissionManager } from '../src/missions.js';
 
 // Run Codex against an in-memory storage shim — no real persistence, no
 // Node-native localStorage warnings. Each block starts from a fresh shim.
@@ -226,7 +226,8 @@ function completeChapterSix(c) {
   assert.equal(ch6.tasks.length, 1, 'one task');
   const t = ch6.tasks[0];
   assert.equal(t.id, 't_survey', 'survey task id');
-  assert.equal(t.label, 'Log 5 of the 21 frontier landmarks');
+  assert.ok(FRONTIER_MILESTONES.includes('hourglass'), 'hourglass is in the frontier pool');
+  assert.equal(t.label, 'Log 5 of the 22 frontier landmarks');
   assert.equal(t.progress, '0/5', 'starts at 0/5');
 
   for (const k of ['ridge', 'spire', 'cavity']) c.unlockMilestone(k);

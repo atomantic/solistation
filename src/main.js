@@ -751,6 +751,10 @@ function resetExpedition() {
   // its one-shot ring, the prism shimmer, the halo and the look burst. The
   // well still holds its shape.
   outside?.starwell?.reset?.();
+  // The Hourglass is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the halo, the sand shimmer and the read burst. The
+  // instrument still holds its shape.
+  outside?.hourglass?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1455,6 +1459,31 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Starwell answers — the night sky holds still for the survey.'
         : 'The Starwell answers the same way.');
+    },
+  });
+
+  // 5k3c4. The Hourglass — a tall glass measuring instrument on the open
+  // western plains. The one landmark the frontier never had: a measure of the
+  // hours, not of the sun. A flared double-bulb glass column on a dark basalt
+  // dais, a dark bronze cap and base and a slim amber stream of sand draining
+  // between the two chambers. Derived, never stored: the sand brightens with
+  // proximity, the stream ticks on the frame clock, the read fires once and
+  // the survey logs it once. Distinct from the Sundial on the Signal Ridge (a
+  // dial face that reads the sun's bearing), the beacon (a signal spire), the
+  // driftstones (stones reading the dust drift) and the Dry Well (a shaft to
+  // a dry source): a clock, never a waymark or a named hold.
+  interactables.add({
+    id: 'hourglass',
+    pos: new THREE.Vector3(outside.hourglass.x, outside.hourglass.y + 1.55, outside.hourglass.z),
+    radius: 2.2, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'READ THE HOURGLASS', action: 'READ',
+    onInteract: () => {
+      sound.play('hourglass', { gain: 0.85 });
+      outside.hourglass.pulse();
+      const isNew = codex.unlockMilestone('hourglass');
+      ui.flash(isNew
+        ? 'The Hourglass answers — the hour rolls over for the survey.'
+        : 'The Hourglass answers the same way.');
     },
   });
 
@@ -2773,6 +2802,15 @@ function stepSimulation(dt, fadeDt, t) {
     starwellShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.starwell?.update?.(dt, starwellShimmer);
+  // The Hourglass shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset. The sand brightens,
+  // the stream ticks on a slow clock, and the read is a transient.
+  let hourglassShimmer = 0;
+  if (outside?.hourglass && controls?.pos) {
+    const d = Math.hypot(outside.hourglass.x - controls.pos.x, outside.hourglass.z - controls.pos.z);
+    hourglassShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.hourglass?.update?.(dt, hourglassShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -3193,6 +3231,16 @@ function loop(now) {
         starwellHum = { x: outside.starwell.x, y: outside.starwell.y + 0.85, z: outside.starwell.z, active: true, dist: d };
       }
     }
+    // The Hourglass hums while the player is near the open western plains —
+    // a warm low instrument shimmer, so the glass reads as an instrument
+    // reading the hours. No hum over an orbiting flight.
+    let hourglassHum = null;
+    if (!aboard && outside?.hourglass) {
+      const d = Math.hypot(outside.hourglass.x - controls.pos.x, outside.hourglass.z - controls.pos.z);
+      if (d <= 52) {
+        hourglassHum = { x: outside.hourglass.x, y: outside.hourglass.y + 1.55, z: outside.hourglass.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -3237,6 +3285,7 @@ function loop(now) {
       sunstalk: sunstalkHum,
       kite: kiteHum,
       starwell: starwellHum,
+      hourglass: hourglassHum,
     });
 
     renderer.info.reset();

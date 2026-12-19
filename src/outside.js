@@ -719,6 +719,43 @@ function addStarwellPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Hourglass, fired when the surveyor
+// reads the sand. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A warm sand-amber — distinct from the hearth's ember gold,
+// the shelter's honey, the beacon's pale gold and the bell's dusty gold — for
+// a measuring instrument rather than a held signal. The ring is narrow and
+// warm, a read not a click. No held beam: the hourglass is derived, not armed.
+function addHourPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffa860, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.28, 1.82, 56), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.24, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.6;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.4);
+        ringMat.opacity = (1 - u) * 0.32;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -988,6 +1025,20 @@ const KITE = { x: -84.0, z: -118.0, r: 2.4 };
 // source of truth for it.
 const STARWELL = { x: -130.0, z: -180.0, r: 2.4 };
 
+// The Hourglass: a tall glass instrument on the open western plains, set apart
+// from the Sundial (the dial face on the Signal Ridge — the sun's bearing),
+// the beacon (the signal spire), the driftstones (a circle reading the dust
+// drift) and the Dry Well (a shaft to a dry source) — the one landmark on
+// the plains that measures the passing of the hours. A flared double-bulb
+// glass column on a dark basalt dais, a dark bronze cap and base, a thin
+// amber stream of sand between the two chambers and a soft amber halo,
+// the frontier's own measure of the day. A derived, never-armed landmark:
+// the sand brightens with the proximity shimmer, a tick rolls across the
+// stream on the frame clock and the survey logs the read once, never reset.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const HOURGLASS = { x: -24.0, z: -150.0, r: 2.6 };
+
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
   const mask = smoothstep(46, 84, d);
@@ -1215,6 +1266,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearSunstalk = (x, z, margin) => Math.hypot(x - SUNSTALK.x, z - SUNSTALK.z) < margin;
   const clearKite = (x, z, margin) => Math.hypot(x - KITE.x, z - KITE.z) < margin;
   const clearStarwell = (x, z, margin) => Math.hypot(x - STARWELL.x, z - STARWELL.z) < margin;
+  const clearHourglass = (x, z, margin) => Math.hypot(x - HOURGLASS.x, z - HOURGLASS.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -1245,6 +1297,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHearth(x, z, 22)) return; // keep the hearth clear
     if (clearSunstalk(x, z, 22)) return; // keep the sunstalk clear
     if (clearStarwell(x, z, 22)) return; // keep the starwell clear
+    if (clearHourglass(x, z, 24)) return; // keep the hourglass clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -3777,6 +3830,200 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Hourglass: a tall glass measuring instrument on the open western
+  // plains, the one landmark the frontier never had — a measure of the hours,
+  // not of the sun. Set apart from the Sundial on the Signal Ridge (the dial
+  // face that reads the sun's bearing), the beacon (the signal spire), the
+  // driftstones (stones reading the dust drift) and the Dry Well (a shaft to
+  // a dry source): a flared double-bulb glass column on a dark basalt dais, a
+  // slim amber stream of sand draining between the two chambers, a dark bronze
+  // cap and base and a soft amber halo — the frontier's own clock on the open
+  // ground. A derived, never-armed landmark: the sand brightens with the
+  // proximity shimmer, the stream ticks on the frame clock, the one-shot ring
+  // ripples across the dais and the motes rise on a read — never stored, never
+  // reset except for the transient ring and burst.
+  const hourglassY = groundHeight(HOURGLASS.x, HOURGLASS.z);
+  // Dais plate (merged static props so it shares one draw call) — a thin dark
+  // stone disc at ground level, so the instrument stands on the plains rather
+  // than floating on top of them.
+  pb.cyl(2.6, 3.0, 0.22, 26, mats.dark, HOURGLASS.x, hourglassY + 0.06, HOURGLASS.z, { angle: 60 });
+  // The bronze shells — a flared pedestal below the glass and a finial cap
+  // above it, both dark bronze inked like every rooted prop, merged into one
+  // draw call with the plaza so the whole instrument rides a single static mesh.
+  const hourShellMat = mats.base.clone();
+  hourShellMat.color.setHex(0x8a6a4a);
+  hourShellMat.emissive.setHex(0x2c1d16).multiplyScalar(0.30);
+  pb.cyl(0.80, 1.02, 0.30, 16, hourShellMat, HOURGLASS.x, hourglassY + 0.27, HOURGLASS.z, { angle: 40 });
+  pb.cyl(1.02, 0.80, 0.30, 16, hourShellMat, HOURGLASS.x, hourglassY + 2.78, HOURGLASS.z, { angle: 40 });
+  const hourGroup = new THREE.Group();
+  hourGroup.position.set(HOURGLASS.x, hourglassY + 0.42, HOURGLASS.z);
+  // The glass column — a slim double bulb with a narrow waist, the one
+  // silhouette the whole instrument hangs on. Frosted pale glass, readable
+  // from standing distance like the lens.
+  const hourGlassMat = new THREE.MeshBasicMaterial({ color: 0xdfe9f5, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const hourLowerBulb = new THREE.Mesh(new THREE.SphereGeometry(0.70, 22, 16), hourGlassMat);
+  hourLowerBulb.scale.set(1, 0.86, 1);
+  hourLowerBulb.position.y = 0.50;
+  hourGroup.add(hourLowerBulb);
+  const hourUpperBulb = new THREE.Mesh(new THREE.SphereGeometry(0.70, 22, 16), hourGlassMat);
+  hourUpperBulb.scale.set(1, 0.86, 1);
+  hourUpperBulb.position.y = 1.86;
+  hourGroup.add(hourUpperBulb);
+  const hourWaist = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.40, 12), hourGlassMat);
+  hourWaist.position.y = 1.27;
+  hourGroup.add(hourWaist);
+  // The bronze waist collar — a slim metal band at the narrowest point, the
+  // instrument's one proud edge.
+  const hourCollarMat = mats.base.clone();
+  hourCollarMat.color.setHex(0x8a6a4a);
+  hourCollarMat.emissive.setHex(0x2c1d16).multiplyScalar(0.34);
+  const hourCollar = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.06, 8, 18), hourCollarMat);
+  hourCollar.rotation.x = Math.PI / 2;
+  hourCollar.position.y = 1.27;
+  hourGroup.add(hourCollar);
+  const hourInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const hourCollarInk = new THREE.LineSegments(new THREE.EdgesGeometry(hourCollar.geometry, 18), hourInkMat);
+  hourCollarInk.layers.set(1);
+  hourCollar.add(hourCollarInk);
+  // The lower sand pile — a flattened amber mound in the bottom chamber.
+  const hourSandLowerMat = mats.base.clone();
+  hourSandLowerMat.color.setHex(0xe8a94e);
+  hourSandLowerMat.emissive.setHex(0xe8a94e).multiplyScalar(0.34);
+  const hourSandLower = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.34, 16), hourSandLowerMat);
+  hourSandLower.geometry.translate(0, 0.17, 0);
+  hourSandLower.position.y = 0.10;
+  hourGroup.add(hourSandLower);
+  // The upper sand disc — the full chamber that drains through the waist.
+  const hourSandUpperMat = mats.base.clone();
+  hourSandUpperMat.color.setHex(0xf2c265);
+  hourSandUpperMat.emissive.setHex(0xf2c265).multiplyScalar(0.34);
+  const hourSandUpper = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.44, 0.30, 18), hourSandUpperMat);
+  hourSandUpper.position.y = 1.56;
+  hourGroup.add(hourSandUpper);
+  // The stream — a slim amber filament threading the waist, the one readable
+  // sign the hour is passing. It tics on a slow clock.
+  const hourStreamMat = mats.base.clone();
+  hourStreamMat.color.setHex(0xffd27e);
+  hourStreamMat.emissive.setHex(0xffd27e).multiplyScalar(0.55);
+  const hourStream = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.44, 8), hourStreamMat);
+  hourStream.position.y = 1.30;
+  hourGroup.add(hourStream);
+  // A soft additive halo around the glass — warm amber, swelling with the
+  // proximity glow like the kite's halo, never a held signal.
+  const hourTex = moteTexture();
+  const hourHaloMat = new THREE.SpriteMaterial({ map: hourTex, color: 0xffb86e, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const hourHalo = new THREE.Sprite(hourHaloMat);
+  hourHalo.layers.set(1);
+  hourHalo.position.set(0, 1.28, 0);
+  hourHalo.scale.set(2.2, 2.2, 1);
+  hourGroup.add(hourHalo);
+  // A faint rim-veil hugging the dais edge, brightening as the instrument
+  // breathes.
+  const hourRimMat = mats.light.clone();
+  hourRimMat.transparent = true;
+  hourRimMat.opacity = 0.12;
+  hourRimMat.color.setHex(0xffd28a);
+  const hourRim = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.06, 6, 64), hourRimMat);
+  hourRim.rotation.x = Math.PI / 2;
+  hourRim.position.y = -0.17;
+  hourGroup.add(hourRim);
+  // The read burst: a pool of fine amber motes that rise off the bulb the
+  // moment the surveyor reads the instrument — a transient of light, never a
+  // stored hold, animated on the frame clock and hidden once they settle.
+  const hourMotes = [];
+  for (let i = 0; i < 10; i++) {
+    const moteMat = new THREE.SpriteMaterial({ map: hourTex, color: 0xffd27e, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mote = new THREE.Sprite(moteMat);
+    mote.layers.set(1);
+    mote.visible = false;
+    const seed = i * 3.71;
+    mote.userData = {
+      age: 99,
+      dur: 1.45 + (i % 4) * 0.26,
+      vel: new THREE.Vector3(Math.cos(seed) * 0.72 + Math.sin(seed * 1.9) * 0.42, 1.42 + (i % 3) * 0.44, Math.sin(seed * 1.37) * 0.72 + Math.cos(seed * 0.77) * 0.42),
+      spin: (i % 2 === 0 ? 1 : -1) * (1.8 + (i % 3) * 0.55),
+    };
+    hourGroup.add(mote);
+    hourMotes.push(mote);
+  }
+  hourGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const mote of hourMotes) mote.layers.set(1);
+  hourHalo.layers.set(1);
+  group.add(hourGroup);
+  const hourPulse = addHourPulse(group, HOURGLASS.x, hourglassY, HOURGLASS.z);
+  // Keep the instrument clear of the player's approach — the hourglass is a
+  // quiet thing to read, not a walkable corridor.
+  blockers.push({ x: HOURGLASS.x, z: HOURGLASS.z, r: 1.60 });
+
+  // The hourglass reads the air: the sand brightens with the proximity
+  // shimmer, the stream ticks on the frame clock, the one-shot ring ripples
+  // across the dais and the motes rise on a read — derived, never stored.
+  let hourGlow = 0;
+  let hourTime = 0;
+  const updateHourglass = (dt, shimmer = 0) => {
+    hourPulse.update(dt);
+    hourTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    hourGlow = damp(hourGlow, target, 2.2, dt);
+    // The hour rolls: a slow drain across the chambers, the upper sand thinning
+    // as the lower mound grows, so the instrument reads as a thing in motion.
+    const drain = 0.5 + 0.5 * Math.sin(hourTime * 0.32);
+    hourSandUpper.scale.y = 0.55 + drain * 0.75;
+    hourSandLower.scale.y = 1.30 - drain * 0.45;
+    hourRimMat.opacity = 0.12 + hourGlow * 0.40;
+    hourCollarMat.emissive.setHex(0x2c1d16).multiplyScalar(0.34 + hourGlow * 0.44);
+    hourHaloMat.opacity = 0.10 + hourGlow * 0.28 + 0.05 * Math.sin(hourTime * 6.4);
+    const haloScale = 2.2 + hourGlow * 0.55;
+    hourHalo.scale.set(haloScale, haloScale, 1);
+    hourSandLowerMat.emissive.setHex(0xe8a94e).multiplyScalar(0.34 + hourGlow * 0.70 + 0.10 * Math.sin(hourTime * 3.1));
+    hourSandUpperMat.emissive.setHex(0xf2c265).multiplyScalar(0.34 + hourGlow * 0.70 + 0.10 * Math.sin(hourTime * 3.1 + 1.4));
+    // The stream: a slim filament brightening on a slow tick-beat.
+    const beat = Math.pow(Math.max(0, Math.sin(hourTime * 2.3)), 7);
+    hourStreamMat.emissive.setHex(0xffd27e).multiplyScalar(0.55 + hourGlow * 0.45 + beat * 0.55);
+    for (const mote of hourMotes) {
+      const u = mote.userData;
+      if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
+      u.age += dt;
+      const t01 = Math.min(1, u.age / u.dur);
+      mote.position.set(u.vel.x * u.age, 0.75 + u.vel.y * u.age - 0.45 * u.age * u.age, u.vel.z * u.age);
+      const sc = 1.10 + t01 * 2.6;
+      mote.scale.set(sc, sc, 1);
+      mote.material.opacity = (1 - t01) * 0.30 * (0.5 + 0.5 * Math.sin(hourTime * 8.6 + u.spin));
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x) + t01 * u.spin;
+      if (t01 >= 1) { mote.visible = false; mote.material.opacity = 0; }
+    }
+  };
+  const pulseHourglass = () => {
+    hourPulse.pulse();
+    for (const mote of hourMotes) {
+      const u = mote.userData;
+      u.age = 0;
+      mote.visible = true;
+      mote.position.set(0, 0.75, 0);
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
+      mote.material.opacity = 0.30;
+    }
+  };
+  const resetHourglass = () => {
+    hourPulse.reset?.();
+    hourGlow = 0;
+    hourTime = 0;
+    hourSandUpper.scale.y = 1.0;
+    hourSandLower.scale.y = 1.0;
+    hourRimMat.opacity = 0.12;
+    hourCollarMat.emissive.setHex(0x2c1d16).multiplyScalar(0.34);
+    hourHaloMat.opacity = 0.10;
+    hourHalo.scale.set(2.2, 2.2, 1);
+    hourSandLowerMat.emissive.setHex(0xe8a94e).multiplyScalar(0.34);
+    hourSandUpperMat.emissive.setHex(0xf2c265).multiplyScalar(0.34);
+    hourStreamMat.emissive.setHex(0xffd27e).multiplyScalar(0.55);
+    for (const mote of hourMotes) {
+      mote.userData.age = 99;
+      mote.visible = false;
+      mote.material.opacity = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -3804,6 +4051,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
     if (clearKite(x, z, 19)) continue; // keep the survey kite clear
     if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
+    if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -3843,6 +4091,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
     if (clearKite(x, z, 19)) continue; // keep the survey kite clear
     if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
+    if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -3895,6 +4144,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearSunstalk(x, z, 17)) continue; // keep the sunstalk clear
     if (clearKite(x, z, 17)) continue; // keep the survey kite clear
     if (clearStarwell(x, z, 17)) continue; // keep the starwell clear
+    if (clearHourglass(x, z, 17)) continue; // keep the hourglass clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -4276,6 +4526,31 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseStarwell,
       reset: resetStarwell,
       update: updateStarwell,
+    },
+    hourglass: {
+      x: HOURGLASS.x, y: hourglassY, z: HOURGLASS.z,
+      radius: HOURGLASS.r,
+      group: hourGroup,
+      lowerBulb: hourLowerBulb,
+      upperBulb: hourUpperBulb,
+      waist: hourWaist,
+      collar: hourCollar,
+      collarMat: hourCollarMat,
+      sandLower: hourSandLower,
+      sandLowerMat: hourSandLowerMat,
+      sandUpper: hourSandUpper,
+      sandUpperMat: hourSandUpperMat,
+      stream: hourStream,
+      streamMat: hourStreamMat,
+      halo: hourHalo,
+      haloMat: hourHaloMat,
+      rimVeil: hourRim,
+      rimVeilMat: hourRimMat,
+      motes: hourMotes,
+      ring: hourPulse.ring,
+      pulse: pulseHourglass,
+      reset: resetHourglass,
+      update: updateHourglass,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

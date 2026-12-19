@@ -152,6 +152,7 @@ export const MILESTONES = {
   sunstalk: { title: 'The Sunstalk', desc: 'Pinched the Sunstalk on the open western plains — the bloom opens and the pollen rises off the frontier.' },
   kite: { title: 'The Survey Kite', desc: 'Hoisted the Survey Kite on the open western plains — the canopy lifts and the streamer tail streams.' },
   starwell: { title: 'The Starwell', desc: 'Looked into the Starwell on the open western plains — the well holds the night sky and answers with a ripple of stars.' },
+  hourglass: { title: 'The Hourglass', desc: 'Read the Hourglass on the open western plains — the amber sand jumps and the instrument answers with a warm chime.' },
 };
 
 export class Codex {

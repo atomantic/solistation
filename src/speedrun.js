@@ -1764,6 +1764,70 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
+    // The Hourglass is the frontier's own measure of the hours — a derived,
+    // never-armed instrument. The double glass bulbs, the bronze collar, the
+    // sand chambers, the stream, the halo and the rim veil must exist and
+    // behave as built; a regression here would only be caught by a human
+    // looking at the glass — assert the wiring instead.
+    const hourglass = outside?.hourglass;
+    if (!hourglass) {
+      record('World: Hourglass hangs on the western plains', false, 'hourglass missing');
+    } else {
+      record(
+        'World: Hourglass hangs on the western plains',
+        Boolean(hourglass.group?.visible && hourglass.group.parent === outside.group)
+          && Boolean(hourglass.ring && hourglass.ring.parent === outside.group && !hourglass.ring.visible)
+          && hourglass.radius >= 2.2
+          && Boolean(hourglass.lowerBulb && hourglass.lowerBulb.parent === hourglass.group)
+          && Boolean(hourglass.upperBulb && hourglass.upperBulb.parent === hourglass.group)
+          && Boolean(hourglass.waist && hourglass.waist.parent === hourglass.group)
+          && Boolean(hourglass.collar && hourglass.collar.parent === hourglass.group)
+          && Boolean(hourglass.sandLower && hourglass.sandLower.parent === hourglass.group)
+          && Boolean(hourglass.sandUpper && hourglass.sandUpper.parent === hourglass.group)
+          && Boolean(hourglass.stream && hourglass.stream.parent === hourglass.group)
+          && Boolean(hourglass.halo && hourglass.halo.parent === hourglass.group)
+          && Boolean(hourglass.rimVeil && hourglass.rimVeil.parent === hourglass.group)
+          && Array.isArray(hourglass.motes) && hourglass.motes.length === 10,
+        `group@(${hourglass.x.toFixed(0)}, ${hourglass.y.toFixed(1)}, ${hourglass.z.toFixed(0)}) r=${hourglass.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Hourglass's warm instrument shimmer engages through the
+    // real sound.update path while the player is near the instrument and
+    // fades when it is quiet — the same contract as the kite and the dial.
+    const hourglassAudio = outside?.hourglass;
+    if (!hourglassAudio) {
+      record('Audio: Hourglass shimmer engages', false, 'hourglass missing');
+      record('Audio: Hourglass shimmer never throws', false, 'hourglass missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        hourglass: { x: hourglassAudio.x, y: hourglassAudio.y + 1.55, z: hourglassAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.hourglassHum;
+      record(
+        'Audio: Hourglass shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.058),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        hourglass: { x: hourglassAudio.x, y: hourglassAudio.y + 1.55, z: hourglassAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Hourglass shimmer fades when quiet',
+        !sound?.hourglassHum,
+        sound?.hourglassHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Hourglass shimmer never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Starwell's soft high shimmer engages through the real
     // sound.update path while the player is near the well and fades when it
     // is quiet — the same contract as the kite and the dial.
@@ -3947,6 +4011,90 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2i. THE HOURGLASS — derived measuring instrument, read-once, ticks-on
+    // ────────────────────────────────────────────────────────────────────────
+    // The Hourglass is a derived, never-armed instrument: the sand brightens
+    // with proximity, the stream ticks on the frame clock, and the read fires
+    // once. A regression here would only be caught by a human looking at the
+    // glass — assert the wiring, the real gaze-path interact trigger, the
+    // burst, the settle and the reset.
+    if (outside?.hourglass) {
+      record('World: Hourglass is at rest before the read', !outside.hourglass.ring?.visible, '');
+      const standX = outside.hourglass.x + 4.8;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.hourglass.z) : outside.hourglass.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.hourglass.z), 0, 0);
+      simStep(0.05);
+      await interactWith('hourglass', {
+        label: 'Interact: Hourglass',
+        expectCue: 'hourglass',
+        verify: () => codex.milestones.has('hourglass') || 'Hourglass milestone not recorded',
+      });
+      record('World: Hourglass rings the glass', outside.hourglass.ring?.visible === true, '');
+      record(
+        'World: Hourglass bursts the sand',
+        outside.hourglass.motes?.some((m) => m.visible) === true,
+        `motes=${outside.hourglass.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      // The read must settle on its own clock — the ring drops and the motes
+      // settle without any reset call, so the pristine-reset assertion sees
+      // the instrument at rest.
+      let tries = 0;
+      while ((outside.hourglass.ring?.visible || outside.hourglass.motes?.some((m) => m.visible)) && tries < 260) {
+        simStep(1 / 60); tries++;
+      }
+      record(
+        'World: Hourglass read settles',
+        !outside.hourglass.ring?.visible && !outside.hourglass.motes?.some((m) => m.visible),
+        `tries=${tries}`,
+      );
+      // The reset must tear the instrument back down — force a live burst,
+      // then reset and require the ring, the motes and the halo to all be
+      // back at rest.
+      outside.hourglass.pulse();
+      simStep(0.03);
+      record(
+        'World: Hourglass burst is live before the reset',
+        outside.hourglass.motes?.some((m) => m.visible) === true,
+        `motes=${outside.hourglass.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      outside.hourglass.reset();
+      record(
+        'World: Hourglass resets dark and quiet',
+        !outside.hourglass.ring?.visible
+          && !outside.hourglass.motes?.some((m) => m.visible)
+          && (outside.hourglass.rimVeilMat?.opacity ?? 0.12) === 0.12
+          && Math.abs((outside.hourglass.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+        'instrument not back at rest after reset',
+      );
+      // Audio: the shimmer engages through the real sound.update path with
+      // the player standing next to the instrument.
+      try {
+        await ensureAudioRunning();
+        const h = outside.hourglass;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          hourglass: { x: h.x, y: h.y + 1.55, z: h.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.hourglassHum;
+        record(
+          'Audio: Hourglass shimmer engages while the instrument reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.058),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        );
+      } catch (err) {
+        record('Audio: Hourglass shimmer never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the instrument near — sim
+      // one real frame so the hum plumbing and the read animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.hourglass.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.hourglass.x + 34, outside.hourglass.z) : outside.hourglass.y, outside.hourglass.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4932,6 +5080,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Starwell is a derived world state — a fresh expedition must
         // leave the ring dark, the halo dim and the look burst settled.
         starwell: outside?.starwell ? (!outside.starwell.ring?.visible && (outside.starwell.haloMat?.opacity ?? 0.10) === 0.10 && !outside.starwell.motes?.some((m) => m.visible)) : true,
+        // The Hourglass is a derived world state — a fresh expedition must
+        // leave the ring dark, the halo dim and the read burst settled.
+        hourglass: outside?.hourglass ? (!outside.hourglass.ring?.visible && (outside.hourglass.haloMat?.opacity ?? 0.10) === 0.10 && !outside.hourglass.motes?.some((m) => m.visible)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
