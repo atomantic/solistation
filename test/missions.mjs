@@ -21,8 +21,8 @@ function freshCodex() {
 
 // --- chapter definitions -----------------------------------------------------
 {
-  assert.equal(CHAPTERS.length, 6, 'six chapters');
-  assert.deepEqual(CHAPTERS.map((c) => c.num), [1, 2, 3, 4, 5, 6], 'chapters numbered in order');
+  assert.equal(CHAPTERS.length, 7, 'seven chapters');
+  assert.deepEqual(CHAPTERS.map((c) => c.num), [1, 2, 3, 4, 5, 6, 7], 'chapters numbered in order');
   assert.equal(new Set(CHAPTERS.map((c) => c.id)).size, CHAPTERS.length, 'chapter ids unique');
   for (const ch of CHAPTERS) {
     assert.ok(ch.title && ch.subtitle && ch.hint, `${ch.id} has title/subtitle/hint`);
@@ -34,7 +34,7 @@ function freshCodex() {
   }
   const taskIds = CHAPTERS.flatMap((c) => c.tasks.map((t) => t.id));
   assert.equal(new Set(taskIds).size, taskIds.length, 'task ids unique across chapters');
-  assert.equal(taskIds.length, 17, '17 tasks total');
+  assert.equal(taskIds.length, 18, '18 tasks total');
 }
 
 // --- contextual notes ---------------------------------------------------------
@@ -115,6 +115,9 @@ function completeChapterFour(c) {
 function completeChapterFive(c) {
   c.markFlag('synthCalibrated');
 }
+function completeChapterSix(c) {
+  for (const k of ['ridge', 'spire', 'cavity', 'lens', 'windwatch']) c.unlockMilestone(k);
+}
 
 {
   const c = freshCodex();
@@ -124,7 +127,7 @@ function completeChapterFive(c) {
   assert.equal(state0.active.id, 'ch1', 'first chapter is active');
   assert.equal(state0.finaleReady, false, 'finale not ready at start');
   assert.equal(state0.allDone, false);
-  assert.equal(state0.chapters.length, 6);
+  assert.equal(state0.chapters.length, 7);
 
   // checkProgress fires no chapters yet — the manager bootstrapped off empty state.
   let chapterFires = 0;
@@ -156,13 +159,19 @@ function completeChapterFive(c) {
   completeChapterFive(c);
   const before = m.checkProgress();
   assert.equal(chapterFires, 5, 'chapter 5 completion fires');
-  assert.equal(before.finaleReady, true, 'finale ready after chapters 1-5');
+  assert.equal(before.finaleReady, false, 'finale not ready until the field survey is logged');
+  assert.equal(finaleFires, 0, 'finale not ready yet');
+
+  completeChapterSix(c);
+  const beforeFinale = m.checkProgress();
+  assert.equal(chapterFires, 6, 'chapter 6 completion fires');
+  assert.equal(beforeFinale.finaleReady, true, 'finale ready after chapters 1-6');
   assert.equal(finaleFires, 1, 'finale ready fires once');
 
   // Re-checking does not re-notify.
   m.checkProgress();
   m.checkProgress();
-  assert.equal(chapterFires, 5);
+  assert.equal(chapterFires, 6);
   assert.equal(finaleFires, 1);
 
   // reset() re-arms the notifications for a fresh expedition: completed chapters
@@ -171,16 +180,16 @@ function completeChapterFive(c) {
   const finaleBefore = finaleFires;
   m.reset();
   m.checkProgress();
-  assert.equal(chapterFires, firesBefore + 5, 'reset re-arms chapter notifications');
+  assert.equal(chapterFires, firesBefore + 6, 'reset re-arms chapter notifications');
   assert.equal(finaleFires, finaleBefore + 1, 'finale-ready notification re-arms after reset');
 
-  // Firing the finale completes chapter 6 and disables finaleReady.
-  const beforeFinale = chapterFires;
+  // Firing the finale completes chapter 7 and disables finaleReady.
+  const firesBeforeFinale = chapterFires;
   c.markFlag('finaleCompleted');
   const after = m.checkProgress();
   assert.equal(after.finaleReady, false, 'finaleReady inverts once the finale is done');
   assert.equal(after.allDone, true, 'all chapters done');
-  assert.equal(chapterFires, beforeFinale + 1, 'chapter 6 completion fires once');
+  assert.equal(chapterFires, firesBeforeFinale + 1, 'chapter 7 completion fires once');
 }
 
 // --- chapter progress reporting ----------------------------------------------
@@ -205,6 +214,31 @@ function completeChapterFive(c) {
   c.calibrateHullNode('node-1', 'Hull Node 1', 5);
   const tHull = m.evaluate().chapters.find((ch) => ch.id === 'ch4').tasks.find((t) => t.id === 't_eva');
   assert.equal(tHull.progress, '1/5');
+}
+
+// --- Frontier Survey chapter (chapter 6) ----------------------------------------
+{
+  const c = freshCodex();
+  const m = new MissionManager(c);
+  const ch6 = m.evaluate().chapters.find((ch) => ch.id === 'ch6');
+  assert.ok(ch6, 'frontier survey chapter exists');
+  assert.equal(ch6.num, 6, 'frontier survey is chapter 6');
+  assert.equal(ch6.tasks.length, 1, 'one task');
+  const t = ch6.tasks[0];
+  assert.equal(t.id, 't_survey', 'survey task id');
+  assert.equal(t.label, 'Log 5 of the 21 frontier landmarks');
+  assert.equal(t.progress, '0/5', 'starts at 0/5');
+
+  for (const k of ['ridge', 'spire', 'cavity']) c.unlockMilestone(k);
+  const mid = m.evaluate().chapters.find((ch) => ch.id === 'ch6');
+  assert.equal(mid.tasks[0].progress, '3/5');
+  assert.equal(mid.done, false, 'not done at 3 landmarks');
+
+  c.unlockMilestone('lens');
+  c.unlockMilestone('windwatch');
+  const full = m.evaluate().chapters.find((ch) => ch.id === 'ch6');
+  assert.equal(full.tasks[0].progress, '5/5');
+  assert.equal(full.done, true, 'five landmark logs complete the chapter');
 }
 
 console.log('missions OK');

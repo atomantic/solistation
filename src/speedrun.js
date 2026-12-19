@@ -4738,9 +4738,19 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // 4. GRAND FINALE: OPERATION HARMONIC DAWN + UI MODALS CHECK
     // =========================================================================
     if (missions) {
+      // Campaign: the Frontier Survey chapter is the pre-finale objective —
+      // the surveyor logs five of the twenty-one frontier landmark milestones,
+      // so the task must be satisfied before the finale is ready.
+      const ch6 = missions?.evaluate()?.chapters.find((c) => c.id === 'ch6');
+      const surveyTask = ch6?.tasks.find((t) => t.id === 't_survey');
+      record(
+        'Campaign: Chapter 6 Frontier Survey objective satisfied',
+        Boolean(surveyTask?.done),
+        surveyTask ? `${ch6.doneCount}/${ch6.totalCount} tasks · ${surveyTask.label} (${surveyTask.progress})` : 'chapter missing',
+      );
       const preState = missions.checkProgress();
       record(
-        'Campaign: Chapters 1–5 complete & Finale unlocked',
+        'Campaign: Chapters 1–6 complete & Finale unlocked',
         preState.finaleReady,
         `${preState.completedCount}/${preState.totalChapters} chapters · finaleReady=${preState.finaleReady}`,
       );
@@ -4753,7 +4763,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       });
       const postState = missions.evaluate();
       record(
-        'Campaign: 6/6 Chapters Complete & Aurora Active',
+        'Campaign: 7/7 Chapters Complete & Aurora Active',
         postState.allDone && finale?.active,
         `rank=${postState.rank.tier} (${postState.rank.title})`,
       );
@@ -4797,7 +4807,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // Verify Mission Help modal also renders post-completion state cleanly
     ui.toggleHelp(true);
     await nextFrame();
-    record('UI: Mission Help post-campaign state renders cleanly', !ui.helpModal.hidden && ui.helpBody.innerHTML.includes('All 6 Campaign Chapters Finished'), 'post-campaign hints');
+    record('UI: Mission Help post-campaign state renders cleanly', !ui.helpModal.hidden && ui.helpBody.innerHTML.includes('All 7 Campaign Chapters Finished'), 'post-campaign hints');
     ui.toggleHelp(false);
 
     // Verify zero HUD overlap outdoors (with Compass active!)

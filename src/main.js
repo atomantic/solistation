@@ -1551,7 +1551,7 @@ function registerWorldInteractables() {
     },
   });
 
-  // 9. Shearwater Bridge Astrogation Table (also triggers Grand Finale once Chapters 1–5 are complete!)
+  // 9. Shearwater Bridge Astrogation Table (also triggers Grand Finale once Chapters 1–6 are complete!)
   interactables.add({
     id: 'astrogation',
     pos: new THREE.Vector3(ORBIT.x + 24.0, ORBIT.y + 1.25, ORBIT.z),
