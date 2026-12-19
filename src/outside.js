@@ -3133,10 +3133,12 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   stalk.add(stalkInk);
   sunstalkGroup.add(stalk);
   // The bloom head — a pivot at the stalk's crown carrying the heart and seven
-  // petals around it. The pivot nods with the wind on its own clock so the
-  // flower reads as alive, never as a static prop.
+  // petals around it. The stalk leans off plumb by 0.06 rad, so its crown sits
+  // at x = -sin(0.06) * 2.35 ~= -0.14 — the pivot hangs on the crown's true
+  // tip, not on the plumb axis. The pivot nods with the wind on its own clock
+  // so the flower reads as alive, never as a static prop.
   const bloom = new THREE.Group();
-  bloom.position.set(0.14, 2.42, 0);
+  bloom.position.set(-0.14, 2.44, 0);
   sunstalkGroup.add(bloom);
   // The heart — a warm amber core that dims as you leave and brightens as you
   // near, the one light the bloom holds. It sits at the bloom's crown, above
@@ -3174,7 +3176,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const bloomHaloMat = new THREE.SpriteMaterial({ map: sunstalkTex, color: 0xd7f0a2, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
   const bloomHalo = new THREE.Sprite(bloomHaloMat);
   bloomHalo.layers.set(1);
-  bloomHalo.position.set(0.14, 2.55, 0);
+  bloomHalo.position.set(-0.14, 2.56, 0);
   bloomHalo.scale.set(2.4, 2.4, 1);
   sunstalkGroup.add(bloomHalo);
   // A faint rim-veil hugging the dais edge, brightening as the bloom breathes.
@@ -3243,7 +3245,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
       u.age += dt;
       const t01 = Math.min(1, u.age / u.dur);
-      mote.position.set(u.vel.x * u.age, 2.45 + u.vel.y * u.age - 0.55 * u.age * u.age, u.vel.z * u.age);
+      mote.position.set(-0.14 + u.vel.x * u.age, 2.48 + u.vel.y * u.age - 0.55 * u.age * u.age, u.vel.z * u.age);
       const sc = 1.15 + t01 * 3.2;
       mote.scale.set(sc, sc, 1);
       mote.material.opacity = (1 - t01) * 0.30 * (0.5 + 0.5 * Math.sin(sunstalkTime * 9.0 + u.spin));
@@ -3257,7 +3259,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       const u = mote.userData;
       u.age = 0;
       mote.visible = true;
-      mote.position.set(0.14, 2.45, 0);
+      mote.position.set(-0.14, 2.48, 0);
       mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
       mote.material.opacity = 0.30;
     }
