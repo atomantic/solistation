@@ -728,6 +728,9 @@ function resetExpedition() {
   // a fresh expedition cancels any in-flight swell outright.
   life?.swellWind?.(0);
   outside?.horn?.reset?.();
+  // The Windharp is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the rim veil and the reed glow. The reeds still hang.
+  outside?.harp?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1292,7 +1295,30 @@ function registerWorldInteractables() {
     },
   });
 
-  // 5k3. The Sundial — the third instrument on the Signal Ridge. A flared
+  // 5k3. The Windharp — a stand of tuned reeds on the far northwest rim. Like
+  // the Gale Horn, a derived landmark, never a stored hold: the reeds breathe
+  // with proximity, bow with the gale and the survey logs the play once.
+  // Distinct from the horn (which blows the wind), the driftstones (nine
+  // stones reading the circle) and the vane (a ridge weather instrument):
+  // the one landmark the wind itself plays — a lyre of reeds that sings back
+  // the gale across the rim. The reeds keep singing with the wind after the
+  // ring, so the harp is the horn's answer, not its echo.
+  interactables.add({
+    id: 'harp',
+    pos: new THREE.Vector3(outside.harp.x, outside.harp.y + 4.6, outside.harp.z),
+    radius: 2.8, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'PLAY THE WINDHARP', action: 'PLAY',
+    onInteract: () => {
+      sound.play('harp', { gain: 0.85 });
+      outside.harp.pulse();
+      const isNew = codex.unlockMilestone('harp');
+      ui.flash(isNew
+        ? 'The Windharp sings — the reeds answer the gale.'
+        : 'The Windharp sings the same way.');
+    },
+  });
+
+  // 5k4. The Sundial — the third instrument on the Signal Ridge. A flared
   // dial face carrying a gnomon that tracks the sun live — the only landmark
   // that reads the sky itself. Derived, never armed: the instrument breathes
   // warm as the player nears, the survey logs the sun once, never a stored
@@ -2552,6 +2578,16 @@ function stepSimulation(dt, fadeDt, t) {
     hornShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.horn?.update?.(dt, hornShimmer);
+  // The Windharp shimmers with proximity, and bows and brightens with the
+  // Gale Horn's gust — the reeds are played by the wind itself, not only by
+  // the player. The same derived contract as the other roadside landmarks:
+  // never stored, never reset.
+  let harpShimmer = 0;
+  if (outside?.harp && controls?.pos) {
+    const d = Math.hypot(outside.harp.x - controls.pos.x, outside.harp.z - controls.pos.z);
+    harpShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.harp?.update?.(dt, harpShimmer, life?.windSwellT ?? 0);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2909,6 +2945,17 @@ function loop(now) {
         hornHum = { x: outside.horn.x, y: outside.horn.y + 2.4, z: outside.horn.z, active: true, dist: d };
       }
     }
+    // The Windharp hums while the player is near the far northwest rim — a
+    // soft stacked-reed drone that swells as the Gale Horn's gust sweeps the
+    // plains, so the reeds sing with the wind itself. No hum over an orbiting
+    // flight.
+    let harpHum = null;
+    if (!aboard && outside?.harp) {
+      const d = Math.hypot(outside.harp.x - controls.pos.x, outside.harp.z - controls.pos.z);
+      if (d <= 52) {
+        harpHum = { x: outside.harp.x, y: outside.harp.y + 2.4, z: outside.harp.z, active: true, dist: d, swell: life?.windSwellT ?? 0 };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2947,6 +2994,7 @@ function loop(now) {
       cairn: cairnHum,
       dial: dialHum,
       horn: hornHum,
+      harp: harpHum,
     });
 
     renderer.info.reset();

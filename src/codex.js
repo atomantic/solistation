@@ -146,6 +146,7 @@ export const MILESTONES = {
   dial: { title: 'The Sundial', desc: 'Logged the sun at the ridge sundial — the ridge keeps the time of the day.' },
   lagoon: { title: 'The Stillwater Lagoon', desc: 'Sipped the Stillwater Lagoon — the mirror holds the sky and the frontier drinks it in.' },
   horn: { title: 'The Gale Horn', desc: 'Rang the Gale Horn on the western plains — the frontier answers the surveyor with a swell of wind.' },
+  harp: { title: 'The Windharp', desc: 'Played the Windharp on the far northwest rim — the reeds sing back the gale.' },
 };
 
 export class Codex {

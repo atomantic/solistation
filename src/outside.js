@@ -495,6 +495,44 @@ function addHornPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Windharp, fired when the surveyor
+// plays the reeds. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A pale sky-blue — distinct from the horn's mint-teal, the
+// cairn's amber, the dial's pale gold and the lagoon's blue-teal — like the
+// reeds catching the sky instead of a held signal. The ring is wide and slow,
+// like the gale itself: a swell of reeds, not a click. No held beam: the
+// harp is derived, not armed.
+function addHarpPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xc9e3ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.85, 64), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.28, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 3.3;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 6.4);
+        ringMat.opacity = (1 - u) * 0.40;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -699,6 +737,16 @@ const DIAL = { x: 44.0, z: -114.0, r: 2.4 };
 // Declared at module scope so the placement loops in buildOutside share one
 // source of truth for it.
 const HORN = { x: -166.0, z: -104.0, r: 2.6 };
+// The Windharp: a stand of tuned reeds on the far northwest rim of the plains,
+// set apart from the horn (which blows the gale), the driftstones and the
+// hollow spire (which holds the ruin), the gate (which waymarks the way) and
+// the lagoon (which holds water) — the one landmark the wind itself plays. A
+// leaning basalt lyre carrying six slim emissive reeds that bow and sing back
+// as the drift sweeps over the rim. A derived, never-armed landmark: the
+// reeds breathe with proximity, bow with the gale and the survey logs the
+// play once, never stored, never reset. Declared at module scope so the
+// placement loops in buildOutside share one source of truth for it.
+const HARP = { x: -196.0, z: -30.0, r: 2.8 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -921,6 +969,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearCairn = (x, z, margin) => Math.hypot(x - CAIRN.x, z - CAIRN.z) < margin;
   const clearDial = (x, z, margin) => Math.hypot(x - DIAL.x, z - DIAL.z) < margin;
   const clearHorn = (x, z, margin) => Math.hypot(x - HORN.x, z - HORN.z) < margin;
+  const clearHarp = (x, z, margin) => Math.hypot(x - HARP.x, z - HARP.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -946,6 +995,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCairn(x, z, 20)) return; // keep the amber cairn clear
     if (clearDial(x, z, 20)) return; // keep the sundial clear
     if (clearHorn(x, z, 20)) return; // keep the gale horn clear
+    if (clearHarp(x, z, 20)) return; // keep the windharp clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -2449,6 +2499,125 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   };
 
 
+  // --- The Windharp: a stand of tuned reeds on the far northwest rim, the one
+  // landmark the wind itself plays. Two leaning basalt arms carry a wide
+  // crossbar, and six slim emissive reeds hang from it — a soft six-note scale
+  // of light that breathes with proximity, bows with the gale and rings once
+  // when the surveyor plays it. Derived, never stored: the one-shot pulse is a
+  // swell of sky-blue reeds, the bow is driven by the wind drift itself and a
+  // fresh expedition drops only the pulse, the veil and the glow. Distinct from
+  // the Gale Horn (which blows the wind), the Driftstones (nine stones reading
+  // the circle) and the Windvane (a ridge weather instrument): a lyre of reeds
+  // that the gale strikes — the frontier's own music, summoned by the wind.
+  const harpY = groundHeight(HARP.x, HARP.z);
+  // The wind blows toward the dust drift's own line — (+x, -z), from the
+  // western rim toward the camp — so the lyre faces down-wind, like the horn
+  // bell aimed at the same bearing: the reeds bow toward the camp and the
+  // player standing in the approach.
+  const harpYaw = Math.atan2(0.68, -0.73);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the harp sits on the plains rather
+  // than floating on top of the terrain.
+  pb.cyl(2.9, 3.3, 0.22, 24, mats.base, HARP.x, harpY + 0.06, HARP.z, { angle: 60 });
+  const harpGroup = new THREE.Group();
+  harpGroup.position.set(HARP.x, harpY + 0.15, HARP.z);
+  harpGroup.rotation.y = harpYaw;
+  const harpInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The two arms — slim weathered basalt shafts standing proud of the dais,
+  // leaning a touch outward like two shoulders carrying the crossbar.
+  const harpArms = [];
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 5.0, 10), mats.frame);
+    arm.position.set(side * 2.15, 2.5, 0);
+    arm.rotation.z = side * -0.055;
+    const armInk = new THREE.LineSegments(new THREE.EdgesGeometry(arm.geometry, 18), harpInkMat);
+    armInk.layers.set(1);
+    arm.add(armInk);
+    harpArms.push(arm);
+    harpGroup.add(arm);
+  }
+  // The crossbar — a slim slender shaft spanning the arms, the lyre's spine.
+  const harpCross = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 4.9, 8), mats.base);
+  harpCross.rotation.z = Math.PI / 2;
+  harpCross.position.set(0, 4.92, 0);
+  const harpCrossInk = new THREE.LineSegments(new THREE.EdgesGeometry(harpCross.geometry, 18), harpInkMat);
+  harpCrossInk.layers.set(1);
+  harpCross.add(harpCrossInk);
+  harpGroup.add(harpCross);
+  // The six reeds — slim emissive vertical strips hanging from the crossbar.
+  // Their geometry is translated so the origin is the attachment point: each
+  // reed hangs from the crossbar and bows forward in the wind like a banner
+  // on a halyard. Distinct from the lip ring (a held sunlit circle) and the
+  // seam (a single amber glass line): a stack of six tuned tins of light.
+  const reedColors = [0x7fe3c8, 0xffc46e, 0xff9fcf, 0xb8a9ff, 0x9fd4ff, 0xffe9a3];
+  const reeds = [];
+  for (let i = 0; i < 6; i++) {
+    const reedMat = mats.base.clone();
+    reedMat.color.setHex(reedColors[i]);
+    reedMat.emissive.setHex(reedColors[i]).multiplyScalar(0.22);
+    const reedGeo = new THREE.BoxGeometry(0.24, 4.3, 0.05);
+    reedGeo.translate(0, -2.15, 0);
+    const reed = new THREE.Mesh(reedGeo, reedMat);
+    const reedX = -1.72 + i * 0.688;
+    reed.position.set(reedX, 4.88, 0);
+    reed.rotation.x = -0.05;
+    harpGroup.add(reed);
+    reeds.push({ mesh: reed, mat: reedMat, color: reedColors[i], phase: i * 1.13 });
+  }
+  // A thin pale-violet rim-veil at the dais edge, brightening as the harp
+  // shimmers and swells.
+  const harpRimMat = mats.light.clone();
+  harpRimMat.transparent = true;
+  harpRimMat.opacity = 0.12;
+  harpRimMat.color.setHex(0xcabdf3);
+  const harpRim = new THREE.Mesh(new THREE.TorusGeometry(3.3, 0.06, 6, 52), harpRimMat);
+  harpRim.rotation.x = Math.PI / 2;
+  harpRim.position.y = 0.08;
+  harpGroup.add(harpRim);
+  harpGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(harpGroup);
+  const harpPulse = addHarpPulse(group, HARP.x, harpY, HARP.z);
+  // Keep the arms and the crossbar clear of the player's approach — the harp
+  // is a quiet place to greet the wind, not a walkable corridor.
+  blockers.push({ x: HARP.x, z: HARP.z, r: 2.3 });
+
+  // The harp reads the wind: a soft glow creeps through the reeds and the rim
+  // veil as the player nears, and the reeds bow and brighten with the Gale
+  // Horn's gust — derived, never stored — with the one-shot ring sweeping
+  // the rim on a play.
+  let harpGlow = 0;
+  let harpTime = 0;
+  const updateHarp = (dt, shimmer = 0, windSwell = 0) => {
+    harpPulse.update(dt);
+    harpTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    harpGlow = damp(harpGlow, target, 2.2, dt);
+    const swell = clamp(windSwell, 0, 1.5);
+    const bow = 0.05 + harpGlow * 0.09 + Math.min(swell, 1) * 0.22;
+    const veil = 0.12 + harpGlow * 0.40 + Math.min(swell, 1) * 0.22;
+    harpRimMat.opacity = veil;
+    for (const reed of reeds) {
+      // The bow sits on the wind, the side-sway on the frame clock, and the
+      // brightness rides the glow and the gust — the reeds sing whichever
+      // way the wind blows.
+      reed.mesh.rotation.x = -(bow + Math.sin(harpTime * 1.7 + reed.phase) * 0.028);
+      reed.mesh.rotation.z = Math.sin(harpTime * 1.3 + reed.phase * 1.7) * (0.05 + Math.min(swell, 1) * 0.06);
+      reed.mat.emissive.setHex(reed.color).multiplyScalar(0.22 + harpGlow * 0.45 + Math.min(swell, 1) * 0.85);
+    }
+  };
+  const pulseHarp = () => { harpPulse.pulse(); };
+  const resetHarp = () => {
+    harpPulse.reset?.();
+    harpGlow = 0;
+    harpTime = 0;
+    harpRimMat.opacity = 0.12;
+    for (const reed of reeds) {
+      reed.mesh.rotation.x = -0.05;
+      reed.mesh.rotation.z = 0;
+      reed.mat.emissive.setHex(reed.color).multiplyScalar(0.22);
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -2470,6 +2639,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
     if (clearDial(x, z, 18)) continue; // keep the sundial clear
     if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
+    if (clearHarp(x, z, 18)) continue; // keep the windharp clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -2503,6 +2673,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
     if (clearDial(x, z, 18)) continue; // keep the sundial clear
     if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
+    if (clearHarp(x, z, 18)) continue; // keep the windharp clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -2549,6 +2720,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCairn(x, z, 16)) continue; // keep the amber cairn clear
     if (clearDial(x, z, 16)) continue; // keep the sundial clear
     if (clearHorn(x, z, 16)) continue; // keep the gale horn clear
+    if (clearHarp(x, z, 16)) continue; // keep the windharp clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -2829,6 +3001,20 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseHorn,
       reset: resetHorn,
       update: updateHorn,
+    },
+    harp: {
+      x: HARP.x, y: harpY, z: HARP.z,
+      radius: HARP.r,
+      group: harpGroup,
+      arms: harpArms,
+      cross: harpCross,
+      reeds: reeds,
+      rim: harpRim,
+      rimMat: harpRimMat,
+      ring: harpPulse.ring,
+      pulse: pulseHarp,
+      reset: resetHarp,
+      update: updateHarp,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
