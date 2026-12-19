@@ -863,6 +863,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Vigil beacon pulse never throws', false, String(err?.message || err));
     }
 
+    // The Aurora is a living veil of teal light draped across the high sky —
+    // the one sky landmark that is not a body: a wide plane carrying a
+    // slow-drifting fbm shader, brightest deep in the dusk, never stored,
+    // never interactive. A regression here would only be caught by a human
+    // staring at the sky — assert the wiring, the live clock and the dusk-derived opacity.
+    const aurora = life?.cosmicSky?.aurora;
+    if (!aurora) {
+      record('World: Aurora veils the high sky', false, 'aurora missing');
+    } else {
+      const u0 = aurora.uniforms?.uTime?.value ?? 0;
+      const o0 = aurora.uniforms?.uOpacity?.value ?? 0;
+      const y0 = aurora.mesh?.position?.y ?? 0;
+      simStep(0.5); // live frame advances the clock and the drift
+      const u1 = aurora.uniforms?.uTime?.value ?? 0;
+      const o1 = aurora.uniforms?.uOpacity?.value ?? 0;
+      const y1 = aurora.mesh?.position?.y ?? 0;
+      record(
+        'World: Aurora veils the high sky',
+        Boolean(aurora.mesh?.visible)
+          && aurora.group?.parent === outside.skyRig
+          && aurora.mesh?.parent === aurora.group
+          && u1 > u0
+          && o0 > 0 && o1 > 0
+          && y1 !== y0,
+        `group@(${aurora.mesh.position.x.toFixed(0)}, ${aurora.mesh.position.y.toFixed(1)}, ${aurora.mesh.position.z.toFixed(0)}) clock=${(u1 - u0).toFixed(2)}s veil=${o1.toFixed(2)} Δy=${(y1 - y0).toFixed(2)}`,
+      );
+    }
+
+    // Audio: the Aurora's veil shimmer engages through the real sound.update
+    // path at dusk and fades as the sun climbs back — a derived state from
+    // the sun, like the Vigil's heartbeat, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        aurora: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.auroraHum;
+      record(
+        'Audio: Aurora veil shimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'veil shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        aurora: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Aurora veil shimmer fades as the sun climbs',
+        !sound?.auroraHum,
+        sound?.auroraHum ? 'veil shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Aurora veil shimmer never throws', false, String(err?.message || err));
+    }
+
     // The Ringmere hangs in the same camera-following sky rig — a small,
     // bright ringed pearl world hanging low in the far western sky beyond the
     // Lantern Dwarf, the one body in the sky with a broad flat ring band.

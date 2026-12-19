@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Umbral Moon orbiting it, the Ringmere, the Vigil, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Umbral Moon orbiting it, the Ringmere, the Vigil, the Aurora, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -145,7 +145,7 @@ export function buildInteractiveHolo(podHoloGroup, r) {
 const AX_X = new THREE.Vector3(1, 0, 0);
 
 // Build cosmic sky vistas added directly to skyRig (Serath planetary ring, twin crescent moon, the Indigo Giant,
-// drifting toon cloud wisps, and occasional shooting stars).
+// the Aurora, drifting toon cloud wisps, and occasional shooting stars).
 export function buildCosmicSky(skyRig, r) {
   const surfaceVista = new THREE.Group();
 
@@ -993,6 +993,96 @@ export function buildCosmicSky(skyRig, r) {
   const vigilBaseY = vigilGroup.position.y;
   const vigilRadius = 22;
 
+  // The Aurora: a living curtain of pale teal light draped across the high
+  // sky, high above the pans and the mesas — the one sky feature that is not a
+  // body. A wide plane carrying a slow-drifting fbm shader: a rolling ceiling
+  // of teal threads that hangs down over the sky like a curtain, breathing and
+  // sliding sideways on a slow clock, never a stored hold, never interactive.
+  // Derived from the sun — brightest deep in the dusk, the way the Ember Comet
+  // and the Vigil read the same rule — so the whole high sky answers the low
+  // sun like the pans do, but as a curtain rather than a pan. Layer 1 and a
+  // normal-alpha veil like the comet's tail and the cloud wisps, depth-writing
+  // off so the bloom pass reads cleanly. The plane is camera-facing through
+  // the skyRig (which follows the player), so it reads as a curtain over the
+  // horizon, never as a flat slab.
+  const auroraUniforms = { uTime: { value: 0 }, uOpacity: { value: 0 } };
+  const auroraMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+    uniforms: auroraUniforms,
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec2 vUv;
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+      }
+      float fbm(vec2 p) {
+        float sum = 0.0;
+        float amp = 0.5;
+        for (int i = 0; i < 4; i++) {
+          sum += amp * vnoise(p);
+          p = p * 2.03 + vec2(17.3, 9.1);
+          amp *= 0.5;
+        }
+        return sum;
+      }
+      void main() {
+        vec2 uv = vUv;
+        float t = uTime * 0.12;
+        // A rolling ceiling: a slow-breathing shelf whose height undulates
+        // across the sky, so the curtain never reads as a painted stripe.
+        float ceiling = 0.62 + 0.24 * fbm(vec2(uv.x * 2.4 + t * 0.55, 0.0))
+                             + 0.07 * fbm(vec2(uv.x * 6.5 - t * 0.34, 11.0));
+        // Curtain veil: dense just below the ceiling, thinning downward.
+        float drop = 0.58;
+        float fade = smoothstep(ceiling - drop, ceiling, uv.y);
+        // Vertical threads: a tighter weave of light hanging down from the lip.
+        float col = fbm(vec2(uv.x * 22.0 + t * 0.95, uv.y * 1.9 - t * 0.24));
+        float threads = smoothstep(0.34, 0.64, col);
+        // Fine ripple along each thread so the curtain shimmers, not holds.
+        float ripple = 0.86 + 0.14 * sin(uv.x * 130.0 + t * 4.0 + col * 6.0);
+        float alpha = fade * threads * ripple * uOpacity * 1.15;
+        // Fade the far edges of the curtain horizontally, so it reads as a
+        // veil, not a hard-edged banner.
+        alpha *= smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.90, 1.0, uv.x));
+        // A bright shelf just beneath the ceiling — the curtain's lip.
+        alpha *= 0.55 + 0.45 * smoothstep(ceiling - 0.22, ceiling, uv.y);
+        vec3 mint = vec3(0.56, 0.98, 0.74);
+        vec3 violet = vec3(0.50, 0.38, 0.84);
+        vec3 col2 = mix(violet, mint, smoothstep(0.22, 0.78, col));
+        gl_FragColor = vec4(col2, alpha);
+      }`,
+  });
+  const auroraMesh = new THREE.Mesh(new THREE.PlaneGeometry(1750, 330), auroraMat);
+  // Camera-facing through the sky rig: look at the player's origin so the
+  // curtain hangs across the sky rather than tilting away.
+  auroraMesh.position.set(0, 355, -620);
+  auroraMesh.lookAt(0, 0, 0);
+  auroraMesh.layers.set(1);
+  auroraMesh.frustumCulled = false;
+  auroraMesh.renderOrder = -1;
+  const auroraGroup = new THREE.Group();
+  auroraGroup.add(auroraMesh);
+  auroraGroup.frustumCulled = false;
+  skyRig.add(auroraGroup);
+  const auroraBaseY = auroraMesh.position.y;
+
   // The Ember Comet: a slow-burning ember world crossing the high sky over an
   // irregular sweep — an ember-lit head, a soft core and a long shedding tail,
   // nothing like the 1.1-second shooting star. A derived state, never a stored
@@ -1227,6 +1317,10 @@ export function buildCosmicSky(skyRig, r) {
     // hanging high in the eastern sky with a warm light sweeping slowly around
     // the body — the one active, moving light in the sky.
     vigil: { group: vigilGroup, mesh: vigilMesh, halo: vigilHalo, haloMat: vigilHaloMat, radius: vigilRadius },
+    // The Aurora is a slow-drifting sky feature: a living veil of teal light
+    // draped across the high sky above the pans — the one sky landmark that is
+    // not a body, never interactive, never stored.
+    aurora: { group: auroraGroup, mesh: auroraMesh, uniforms: auroraUniforms, radius: 0 },
     // The Ember Comet is a slow-burning sky event: an ember-lit head with a
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
@@ -1302,6 +1396,14 @@ export function buildCosmicSky(skyRig, r) {
       vigilHaloMat.opacity = (0.24 + 0.38 * vigilPulse) * lerp(0.38, 1.0, vigilDusk);
       const vigilHaloAngle = t * 0.42 + Math.PI / 2 + t * 0.012;
       vigilHalo.position.set(Math.sin(vigilHaloAngle) * 22.6, 0, Math.cos(vigilHaloAngle) * 22.6);
+      // The Aurora: slow clock and a dusk-derived veil — the curtain breathes
+      // and drifts across the high sky, never a stored hold, brightest deep in
+      // the dusk like the Ember Comet and the Vigil. A slow vertical drift
+      // keeps the curtain rising and settling so it never reads as a painted
+      // band; the whole sky reads it, not just the west horizon.
+      auroraUniforms.uTime.value = t;
+      auroraMesh.position.y = auroraBaseY + Math.sin(t * 0.065) * 9.0;
+      auroraUniforms.uOpacity.value = clamp((0.50 - sunHeight) / 0.32, 0, 1) * 0.85;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
