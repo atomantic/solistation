@@ -97,7 +97,7 @@ src/textures.js   procedural canvas textures: speckle, decals, emblem, motes, cl
 src/screens.js    throttled live canvas displays, nameplates & deck directories
 src/codex.js      Field Survey Codex, original lore, milestones & persistence
 src/interact.js   analytical gaze targeting, 3D radar pulse & scan beams
-src/life.js       autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode holo, mining rig, cosmic sky (ring, moon, Indigo Giant, the Umbral Moon orbiting it, Lantern Dwarf, Frostmere, Saltmere, Dunemere, Riftmere, Tidemere, the Shardmere, the Ringmere, the Vigil sweeping its beacon light, the Aurora veiling the high sky, Ember Comet, clouds, meteors), gates, Serath wind drift
+src/life.js       autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode holo, mining rig, cosmic sky (ring, moon, Indigo Giant, the Umbral Moon orbiting it, Lantern Dwarf, Frostmere, Saltmere, Dunemere, Riftmere, Tidemere, the Shardmere, the Ringmere, the Vigil sweeping its beacon light, the Aurora veiling the high sky, Ember Comet, clouds, meteors), gates, Serath wind drift (steady wash + the Gale Horn's swell)
 src/greebles.js   wall dressing generator: plates, screens, pipes, vents, pads
 src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubbers
 src/room.js       observation bay, mood lighting, hallway door, airlock & ramp
@@ -106,13 +106,13 @@ src/annex.js      round observation pod: wraparound windows, holo table, pad
 src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
 src/rover.js      six-wheel surface rover with spinning wheels & headlights
 src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
-src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Stillwater Lagoon shore cup, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Hollow Spire, twilight sky rig
+src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Stillwater Lagoon shore cup, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Hollow Spire, twilight sky rig
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
-src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, the Saltmere shimmer, the Frostmere shimmer, the Dunemere shimmer, the Riftmere shimmer, the Tidemere shimmer, the Shardmere glass shimmer, the Umbral Moon rim glimmer, the Ringmere bell shimmer, the Vigil beacon pulse, the Aurora veil shimmer, the Stillwater Lagoon lapping shimmer and sip cue, the Driftstones chime shimmer, the Dusk Gate warm triad, the Wayside Shelter lamp glow, the Dry Well hollow drone, the Pale Crag rose shimmer, the Amber Cairn chime shimmer, the Sundial instrument shimmer, the Hollow Spire drone, synth pad
+src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, the Saltmere shimmer, the Frostmere shimmer, the Dunemere shimmer, the Riftmere shimmer, the Tidemere shimmer, the Shardmere glass shimmer, the Umbral Moon rim glimmer, the Ringmere bell shimmer, the Vigil beacon pulse, the Aurora veil shimmer, the Stillwater Lagoon lapping shimmer and sip cue, the Driftstones chime shimmer, the Dusk Gate warm triad, the Wayside Shelter lamp glow, the Dry Well hollow drone, the Pale Crag rose shimmer, the Amber Cairn chime shimmer, the Gale Horn airy swell and ring cue, the Sundial instrument shimmer, the Hollow Spire drone, synth pad
 src/menu.js       title screen and pause menu
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation

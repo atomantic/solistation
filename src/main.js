@@ -723,6 +723,11 @@ function resetExpedition() {
   // its one-shot ring and the proximity glow. The gnomon re-derives itself
   // from the sun.
   outside?.dial?.reset?.();
+  // The Gale Horn is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring and the lip glow. The gust settles on its own clock, so
+  // a fresh expedition cancels any in-flight swell outright.
+  life?.swellWind?.(0);
+  outside?.horn?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1258,6 +1263,32 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Amber Cairn answers — the amber seam catches the light.'
         : 'The Amber Cairn answers the same way.');
+    },
+  });
+
+  // 5k2. The Gale Horn — a weather-worn standing horn on the far western
+  // plains, between the Driftstones and the Hollow Spire. A derived landmark,
+  // like the Dry Well and the Pale Crag: the lip breathes with proximity,
+  // never a stored hold — and the survey log records the ring once. Distinct
+  // from the Windvane (a ridge weather instrument that reads the drift), the
+  // Driftstones (a ring of nine stones) and the Dusk Gate (a standing-stone
+  // waymark): a single standing horn that sends the gale out across the
+  // plains — the frontier's own weather, summoned by the surveyor. Ringing
+  // it sweeps the dust drift for a beat — the one landmark that blows the
+  // wind itself.
+  interactables.add({
+    id: 'horn',
+    pos: new THREE.Vector3(outside.horn.x, outside.horn.y + 6.85, outside.horn.z),
+    radius: 2.6, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'RING THE GALE HORN', action: 'RING',
+    onInteract: () => {
+      sound.play('horn', { gain: 0.85 });
+      outside.horn.pulse();
+      life?.swellWind?.(3.5);
+      const isNew = codex.unlockMilestone('horn');
+      ui.flash(isNew
+        ? 'The Gale Horn sounds — the frontier answers with a swell of wind.'
+        : 'The Gale Horn sounds the same way.');
     },
   });
 
@@ -2513,6 +2544,14 @@ function stepSimulation(dt, fadeDt, t) {
     dialShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.dial?.update?.(dt, dialShimmer, settings.sun);
+  // The Gale Horn shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset.
+  let hornShimmer = 0;
+  if (outside?.horn && controls?.pos) {
+    const d = Math.hypot(outside.horn.x - controls.pos.x, outside.horn.z - controls.pos.z);
+    hornShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.horn?.update?.(dt, hornShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2860,6 +2899,16 @@ function loop(now) {
         dialHum = { x: outside.dial.x, y: outside.dial.y + 2.9, z: outside.dial.z, active: true, dist: d };
       }
     }
+    // The Gale Horn hums while the player is near the western plains — a wide
+    // airy swell that fades as you walk off, so the plains read as a wind for
+    // the whole approach. No hum over an orbiting flight.
+    let hornHum = null;
+    if (!aboard && outside?.horn) {
+      const d = Math.hypot(outside.horn.x - controls.pos.x, outside.horn.z - controls.pos.z);
+      if (d <= 52) {
+        hornHum = { x: outside.horn.x, y: outside.horn.y + 2.4, z: outside.horn.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2897,6 +2946,7 @@ function loop(now) {
       crag: cragHum,
       cairn: cairnHum,
       dial: dialHum,
+      horn: hornHum,
     });
 
     renderer.info.reset();
