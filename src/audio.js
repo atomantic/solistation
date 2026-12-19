@@ -423,6 +423,7 @@ export class Sound {
     this.sunstalkHum = null; // { gain, dist, active } from the last update()
     this.kiteHum = null; // { gain, dist, active, swell } from the last update()
     this.starwellHum = null; // { gain, dist, active } from the last update()
+    this.hourglassHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2456,6 +2457,56 @@ export class Sound {
     starwellLfo.connect(starwellLfoGain).connect(starwellFilter.frequency);
     starwellLfo.start();
 
+    // --- Hourglass hum: a warm low instrument shimmer for the measuring
+    // instrument on the open western plains — a slim warm body with a soft
+    // woody anchor through a slow breathing lowpass, distance-attenuated like
+    // the kite whistle but warmer and lower, an instrument reading the dusk
+    // rather than a held signal. Always on while the player is near — derived,
+    // never a stored hold.
+    const hourPanner = ctx.createPanner();
+    hourPanner.panningModel = 'HRTF';
+    hourPanner.distanceModel = 'inverse';
+    hourPanner.refDistance = 2.8;
+    hourPanner.maxDistance = 52;
+    hourPanner.rolloffFactor = 1.15;
+    const hourBus = ctx.createGain();
+    hourBus.gain.value = 0;
+    hourBus.connect(hourPanner);
+    hourPanner.connect(master);
+    if (this._reverbSend) hourBus.connect(this._reverbSend);
+
+    const hourFilter = ctx.createBiquadFilter();
+    hourFilter.type = 'lowpass';
+    hourFilter.frequency.value = 720;
+    hourFilter.Q.value = 0.9;
+    hourFilter.connect(hourBus);
+
+    const hourBody = ctx.createOscillator();
+    hourBody.type = 'sine';
+    hourBody.frequency.value = 659.25; // E5
+    const hourBodyGain = ctx.createGain();
+    hourBodyGain.gain.value = 0.19;
+    hourBody.connect(hourBodyGain).connect(hourFilter);
+    hourBody.start();
+
+    const hourMid = ctx.createOscillator();
+    hourMid.type = 'triangle';
+    hourMid.frequency.value = 987.77; // B5
+    hourMid.detune.value = 3;
+    const hourMidGain = ctx.createGain();
+    hourMidGain.gain.value = 0.085;
+    hourMid.connect(hourMidGain).connect(hourFilter);
+    hourMid.start();
+
+    // A slow LFO breathes the lowpass so the instrument glide rather than holds.
+    const hourLfo = ctx.createOscillator();
+    hourLfo.type = 'sine';
+    hourLfo.frequency.value = 0.13;
+    const hourLfoGain = ctx.createGain();
+    hourLfoGain.gain.value = 110;
+    hourLfo.connect(hourLfoGain).connect(hourFilter.frequency);
+    hourLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2781,6 +2832,7 @@ export class Sound {
       sunstalkPanner, sunstalkBus, sunstalkFilter, sunstalkBody, sunstalkMid,
       kitePanner, kiteBus, kiteFilter, kiteBody, kiteMid,
       starwellPanner, starwellBus, starwellFilter, starwellBody, starwellMid,
+      hourPanner, hourBus, hourFilter, hourBody, hourMid,
       bellPanner, bellBus, bellFilter, bellBody, bellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
@@ -2858,7 +2910,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null, starwell = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null, starwell = null, hourglass = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3635,6 +3687,26 @@ export class Sound {
       }
       n.starwellBus.gain.setTargetAtTime(target, now, 0.12);
       this.starwellHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Hourglass hum: a warm low instrument shimmer for the measuring
+    // instrument on the open western plains. Distance-attenuated from the
+    // instrument (like the kite) and faded by spaceMix, so the glass never
+    // intrudes over an orbiting flight. Always on while the player is near —
+    // derived, never stored.
+    if (n.hourBus) {
+      const hourActive = hourglass?.active === true && !this.disabled;
+      const d = Number.isFinite(hourglass?.dist) ? hourglass.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = hourActive ? closeness * 0.058 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.hourPanner, hourglass?.x ?? 0, hourglass?.y ?? 0, hourglass?.z ?? 0, now);
+        n.hourBody.frequency.setTargetAtTime(659.25 + closeness * 52, now, 0.30);
+        n.hourMid.frequency.setTargetAtTime(987.77 + closeness * 62, now, 0.30);
+        n.hourFilter.frequency.setTargetAtTime(720 + closeness * 380, now, 0.30);
+      }
+      n.hourBus.gain.setTargetAtTime(target, now, 0.12);
+      this.hourglassHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5885,6 +5957,63 @@ export class Sound {
       swell.start(now + 0.34);
       swell.stop(now + 1.0);
       nodes.push(swell, swellEnv);
+
+    } else if (name === 'hourglass') {
+      // Hourglass read: a warm woody chime as the sand jumps, a fine glassy
+      // cascade rising through the glass and a low slow breath beneath — a
+      // deliberate "the instrument answers" cue, distinct from the kite's
+      // papery whistle, the starwell's starlight shimmer and the well's dry
+      // rope-creak.
+      const nodes = [];
+      const now2 = now;
+      // A warm woody chime — a slim bronze mallet tapping the waist.
+      const bronze = ctx.createOscillator();
+      bronze.type = 'triangle';
+      bronze.frequency.setValueAtTime(392 * pitch, now2); // G4
+      bronze.frequency.exponentialRampToValueAtTime(196 * pitch, now2 + 0.20);
+      const bronzeEnv = ctx.createGain();
+      bronzeEnv.gain.setValueAtTime(0.001, now2);
+      bronzeEnv.gain.linearRampToValueAtTime(0.22 * vol, now2 + 0.04);
+      bronzeEnv.gain.exponentialRampToValueAtTime(0.0006, now2 + 0.55);
+      bronze.connect(bronzeEnv);
+      connectOut(bronzeEnv);
+      bronze.start(now2);
+      bronze.stop(now2 + 0.60);
+      nodes.push(bronze, bronzeEnv);
+
+      // A fine glassy tick cascade — the sand jumping chamber to chamber.
+      const ticks = [1318.5, 1568.0, 1975.5]; // E6 G6 B6
+      ticks.forEach((hz, i) => {
+        const st = now2 + 0.10 + i * 0.09;
+        const tick = ctx.createOscillator();
+        tick.type = 'sine';
+        tick.frequency.setValueAtTime(hz * pitch, st);
+        tick.frequency.exponentialRampToValueAtTime(hz * 1.4 * pitch, st + 0.20);
+        const tickEnv = ctx.createGain();
+        tickEnv.gain.setValueAtTime(0.0006, st);
+        tickEnv.gain.linearRampToValueAtTime(0.13 * vol / Math.sqrt(ticks.length), st + 0.05);
+        tickEnv.gain.exponentialRampToValueAtTime(0.0006, st + 0.48 + i * 0.06);
+        tick.connect(tickEnv);
+        connectOut(tickEnv);
+        tick.start(st);
+        tick.stop(st + 0.60);
+        nodes.push(tick, tickEnv);
+        if (i === ticks.length - 1) tick.onended = () => cleanup(nodes);
+      });
+
+      // A low slow breath beneath the last tick — the hour rolling on.
+      const breath = ctx.createOscillator();
+      breath.type = 'sine';
+      breath.frequency.setValueAtTime(261.63 * pitch, now2 + 0.30); // C4
+      const breathEnv = ctx.createGain();
+      breathEnv.gain.setValueAtTime(0.0005, now2 + 0.30);
+      breathEnv.gain.linearRampToValueAtTime(0.055 * vol, now2 + 0.42);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0005, now2 + 0.94);
+      breath.connect(breathEnv);
+      connectOut(breathEnv);
+      breath.start(now2 + 0.30);
+      breath.stop(now2 + 0.98);
+      nodes.push(breath, breathEnv);
 
     } else if (name === 'dustbell') {
       // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
