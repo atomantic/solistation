@@ -731,6 +731,10 @@ function resetExpedition() {
   // The Windharp is derived, not persistent — a fresh expedition only drops
   // its one-shot ring, the rim veil and the reed glow. The reeds still hang.
   outside?.harp?.reset?.();
+  // The Dust Bell is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the rim veil, the tap-stone glow and the exhale motes.
+  // The basin still holds its shape.
+  outside?.bell?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1315,6 +1319,31 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Windharp sings — the reeds answer the gale.'
         : 'The Windharp sings the same way.');
+    },
+  });
+
+  // 5k3a. The Dust Bell — a shallow deflation basin on the open western
+  // plains, the one landmark the wind gathers. A sunken bowl of dark fine
+  // sand ringed by small stones, with a single flat-topped tap stone at its
+  // centre; a tap of the bore exhales the fine dust back out across the
+  // plains. Derived, never stored: the rim and tap stone breathe with
+  // proximity, the exhale is a transient of motes, and a fresh expedition
+  // drops only the ring, the glow and the puff. Distinct from the horn (which
+  // blows the wind), the harp (whose reeds the wind plays), the driftstones
+  // (nine stones reading the circle) and the hollow (the broken tower): the
+  // frontier's own breath, summoned by the surveyor.
+  interactables.add({
+    id: 'bell',
+    pos: new THREE.Vector3(outside.bell.x, outside.bell.y + 1.3, outside.bell.z),
+    radius: 2.9, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'TAP THE DUST BELL', action: 'TAP',
+    onInteract: () => {
+      sound.play('dustbell', { gain: 0.9 });
+      outside.bell.pulse();
+      const isNew = codex.unlockMilestone('dustbell');
+      ui.flash(isNew
+        ? 'The Dust Bell exhales — the basin clears its breath.'
+        : 'The Dust Bell exhales the same way.');
     },
   });
 
@@ -2588,6 +2617,14 @@ function stepSimulation(dt, fadeDt, t) {
     harpShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.harp?.update?.(dt, harpShimmer, life?.windSwellT ?? 0);
+  // The Dust Bell shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset.
+  let bellShimmer = 0;
+  if (outside?.bell && controls?.pos) {
+    const d = Math.hypot(outside.bell.x - controls.pos.x, outside.bell.z - controls.pos.z);
+    bellShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.bell?.update?.(dt, bellShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -2956,6 +2993,17 @@ function loop(now) {
         harpHum = { x: outside.harp.x, y: outside.harp.y + 2.4, z: outside.harp.z, active: true, dist: d, swell: life?.windSwellT ?? 0 };
       }
     }
+    // The Dust Bell hums while the player is near the open western plains —
+    // a low dusty drone that breathes with the rim and tap stone, so the
+    // basin reads as a breath held in the air. No hum over an orbiting
+    // flight.
+    let bellHum = null;
+    if (!aboard && outside?.bell) {
+      const d = Math.hypot(outside.bell.x - controls.pos.x, outside.bell.z - controls.pos.z);
+      if (d <= 52) {
+        bellHum = { x: outside.bell.x, y: outside.bell.y + 1.3, z: outside.bell.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -2995,6 +3043,7 @@ function loop(now) {
       dial: dialHum,
       horn: hornHum,
       harp: harpHum,
+      bell: bellHum,
     });
 
     renderer.info.reset();

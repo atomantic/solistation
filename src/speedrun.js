@@ -1506,6 +1506,62 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Windharp hum never throws', false, String(err?.message || err));
     }
 
+    // The Dust Bell is the western plains' own breath — a derived, never-armed
+    // landmark. The rim, the tap stone and the exhale motes must exist and
+    // behave as built; a regression here would only be caught by a human
+    // standing at the basin — assert the wiring and the exhale instead.
+    const dustBell = outside?.bell;
+    if (!dustBell) {
+      record('World: Dust Bell hangs on the western plains', false, 'dust bell missing');
+    } else {
+      record(
+        'World: Dust Bell hangs on the western plains',
+        Boolean(dustBell.group?.visible && dustBell.group.parent === outside.group)
+          && Boolean(dustBell.ring && dustBell.ring.parent === outside.group && !dustBell.ring.visible)
+          && dustBell.radius >= 4.0
+          && Boolean(dustBell.tap && dustBell.tap.parent === dustBell.group)
+          && Array.isArray(dustBell.motes) && dustBell.motes.length === 14
+          && dustBell.motes.every((m) => m && m.visible === false && m.material),
+        `group@(${dustBell.x.toFixed(0)}, ${dustBell.y.toFixed(1)}, ${dustBell.z.toFixed(0)}) r=${dustBell.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Dust Bell's low dusty drone engages through the real
+    // sound.update path while the player is near the basin and fades when it
+    // is quiet — the same contract as the well and the crag.
+    const dustBellAudio = outside?.bell;
+    if (!dustBellAudio) {
+      record('Audio: Dust Bell hum engages', false, 'dust bell missing');
+      record('Audio: Dust Bell hum never throws', false, 'dust bell missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        bell: { x: dustBellAudio.x, y: dustBellAudio.y + 1.3, z: dustBellAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.bellHum;
+      record(
+        'Audio: Dust Bell hum engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.06),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        bell: { x: dustBellAudio.x, y: dustBellAudio.y + 1.3, z: dustBellAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Dust Bell hum fades when quiet',
+        !sound?.bellHum,
+        sound?.bellHum ? 'hum stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Dust Bell hum never throws', false, String(err?.message || err));
+    }
+
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -3328,6 +3384,67 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2d. THE DUST BELL — derived landmark that exhales, tap-once
+    // ────────────────────────────────────────────────────────────────────────
+    // The Dust Bell is a shallow deflation basin on the open western plains:
+    // a sunken bowl of dark fine sand ringed by small stones, with a single
+    // flat-topped tap stone at its centre. The one landmark the wind gathers —
+    // a tap of the bore exhales the fine dust back out across the plains. A
+    // derived landmark — the rim and tap stone breathe with proximity, never
+    // a stored hold — and a fresh expedition only drops the ring, the glow
+    // and the puff.
+    if (outside?.bell) {
+      record('World: Dust Bell is dark before tapping', !outside.bell.ring?.visible && !outside.bell.motes?.some((m) => m.visible), '');
+      const standX = outside.bell.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.bell.z) : outside.bell.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.bell.z), 0, 0);
+      simStep(0.05);
+      await interactWith('bell', {
+        label: 'Interact: Dust Bell',
+        expectCue: 'dustbell',
+        verify: () => codex.milestones.has('dustbell') || 'Dust Bell milestone not recorded',
+      });
+      record('World: Dust Bell rings on a tap', outside.bell.ring?.visible === true, '');
+      record(
+        'World: Dust Bell exhales the fine dust',
+        outside.bell.motes?.some((m) => m.visible) ?? false,
+        `visible=${outside.bell.motes?.filter((m) => m.visible).length ?? 0}/${outside.bell.motes?.length ?? 0}`,
+      );
+      // The exhale must settle on its own clock — the motes rise, drift and
+      // settle without any reset call, so the pristine-reset assertion sees
+      // the basin quiet without anyone calling reset early.
+      let tries = 0;
+      while (outside.bell.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
+      record('World: Dust Bell exhale settles', !outside.bell.motes?.some((m) => m.visible), `tries=${tries}`);
+      // Audio: the low dusty drone engages through the real sound.update path
+      // with the player standing next to the basin.
+      try {
+        await ensureAudioRunning();
+        const d = outside.bell;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          bell: { x: d.x, y: d.y + 1.3, z: d.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.bellHum;
+        record(
+          'Audio: Dust Bell hum engages while the basin reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.06),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+      } catch (err) {
+        record('Audio: Dust Bell hum never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the basin near — sim one
+      // real frame so the hum plumbing and the mote animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.bell.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.bell.x + 34, outside.bell.z) : outside.bell.y, outside.bell.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4288,6 +4405,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Windharp is a derived world state — a fresh expedition must
         // leave the reeds at rest: ring dark, veil dim, glow gone.
         harp: outside?.harp ? (!outside.harp.ring?.visible && (outside.harp.rimMat?.opacity ?? 0.12) === 0.12) : true,
+        // The Dust Bell is a derived world state — a fresh expedition must
+        // leave the ring dark, the rim veil dim and the exhale settled.
+        dustBell: outside?.bell ? (!outside.bell.ring?.visible && (outside.bell.rimMat?.opacity ?? 0.12) === 0.12 && !outside.bell.motes?.some((m) => m.visible)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
