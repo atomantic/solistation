@@ -6,7 +6,7 @@
 // Bump CACHE whenever offline-served files change: the offline fallback serves
 // the first copy it cached, so a stale entry would otherwise outlive the deploy
 // it was written for. The activate handler deletes every other cache.
-const CACHE = 'solistation-v108';
+const CACHE = 'solistation-v109';
 
 self.addEventListener('install', () => self.skipWaiting());
 

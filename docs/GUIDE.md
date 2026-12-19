@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, PLAY, REST, LOOK, SIP) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, PLAY, REST, LOOK, SIP, TAP) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -307,7 +307,7 @@ Aim the center reticle at objects across both realms and press **E**:
   the far western plains whose lintel spans two tapered pillars, shimmering as
   you near and ringing once when you cross — ring the **Gale Horn**, a
   weather-worn standing horn on the far western rim whose lip breathes as you
-  near and whose gust sweeps the dust drift for a beat — play the **Windharp**, a lyre of six tuned reeds on the far northwest rim whose reeds breathe as you near, bow and brighten with the gale and ring once when you play them — rest a moment at the **Wayside Shelter**, a lean-to
+  near and whose gust sweeps the dust drift for a beat — play the **Windharp**, a lyre of six tuned reeds on the far northwest rim whose reeds breathe as you near, bow and brighten with the gale and ring once when you play them — tap the **Dust Bell**, a shallow deflation basin on the open western plains whose rim and tap stone breathe as you near and whose motes exhale the fine dust when you tap the bore — rest a moment at the **Wayside Shelter**, a lean-to
   roadside rest with a warm lantern on the road between the beacon and the camp — look
   down the **Dry Well**, a cold stone-lined surveyor's well in the lee of the camp
   that shimmers as you near and rings once when you look — read the **Pale Crag**, a
@@ -569,6 +569,21 @@ cascade rising off the scale and a faint slow swell beneath — the harp answers
 with a one-shot sky-blue ring — the **Windharp** milestone is recorded in the
 Codex.
 
+The **Dust Bell** is the frontier's own breath — a shallow deflation basin on
+the open western plains, out west of the road between the **Signal Ridge** beacon
+and the **Driftstones**: a flat sunken bowl of dark fine sand ringed by small
+basalt stones and a single flat-topped tap stone at its centre. It is the one
+landmark the wind gathers — a bowl that fills with the fine dust and exhales
+it, distinct from the **Gale Horn** (which blows the gale), the **Windharp**
+(whose reeds the wind plays), the **Driftstones** (nine stones reading the
+circle) and the **Hollow Spire** (a broken tower). The rim veil and the tap
+stone breathe with proximity — a soft warm shimmer through the dais edge —
+never a stored hold, never reset by the player. Aim at the bore and press
+**E** to tap it: a low woody thud as the stone rings, a wide descending dust
+whoosh rolling out off the basin and a faint dry low resonance beneath — the
+basin answers with a one-shot dusty-gold ring while the motes exhale across the
+plains — the **Dust Bell** milestone is recorded in the Codex.
+
 The **Wayside Shelter** is the road's own little rest — a lean-to on the eastern
 shoulder of the road between the **Signal Ridge** beacon and the **Choir Spire**,
 a canvas roof on timber posts over a stone basin, a stack of surveyor's crates
@@ -767,7 +782,13 @@ it swells louder as the Gale Horn's gust sweeps the rim, since the reeds are
 played by the wind itself — the one landmark whose hum rises with the weather.
 The play itself is a cue: a low woody strike with a glassy six-note cascade
 rising off the scale and a faint slow swell beneath, so the harp reads as a
-musical answer, not a tone. The **Piezo Cavity** is different: its
+musical answer, not a tone. The **Dust Bell** adds an eleventh voice to the
+western plains: a low dusty drone — a low body and a soft triangle anchor
+through a slow breathing lowpass, distance-attenuated from the basin and
+faded by altitude, so the basin reads as a held breath for the whole approach —
+and the tap itself is a cue: a low woody thud as the stone rings, a wide
+descending dust whoosh rolling out off the basin and a faint dry low
+resonance beneath, so the basin reads as a breath rather than a tone. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -811,7 +832,7 @@ musical answer, not a tone. The **Piezo Cavity** is different: its
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
   lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
-  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a low warm brass breath rising through a bandpass, a soft mid-glass bell and a rolling low rumble for the Gale Horn's ring (followed by a one-shot mint ring and a swell of the Serath wind drift, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a low woody strike with a glassy six-note cascade and a faint slow swell for the Windharp's play (followed by a one-shot sky-blue ring, never a stored hold), a faint high
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a low warm brass breath rising through a bandpass, a soft mid-glass bell and a rolling low rumble for the Gale Horn's ring (followed by a one-shot mint ring and a swell of the Serath wind drift, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a low woody strike with a glassy six-note cascade and a faint slow swell for the Windharp's play (followed by a one-shot sky-blue ring, never a stored hold), a low woody thud with a wide descending dust whoosh and a faint dry low resonance for the Dust Bell's tap (followed by a one-shot dusty-gold ring and an exhale of fine motes, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere

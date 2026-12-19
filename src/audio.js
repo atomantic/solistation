@@ -418,6 +418,7 @@ export class Sound {
     this.dialHum = null; // { gain, dist, active } from the last update()
     this.hornHum = null; // { gain, dist, active } from the last update()
     this.harpHum = null; // { gain, dist, active } from the last update()
+    this.bellHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2202,6 +2203,55 @@ export class Sound {
     harpLfo.connect(harpLfoGain).connect(harpFilter.frequency);
     harpLfo.start();
 
+    // --- Dust Bell hum: a low dusty drone for the basin on the open western
+    // plains — a low body and a soft triangle anchor through a slow breathing
+    // lowpass, distance-attenuated like the well but warmer and dustier: a
+    // breath held in the air rather than a cold shaft. Always on while the
+    // player is near — derived, never a stored hold.
+    const bellPanner = ctx.createPanner();
+    bellPanner.panningModel = 'HRTF';
+    bellPanner.distanceModel = 'inverse';
+    bellPanner.refDistance = 2.8;
+    bellPanner.maxDistance = 52;
+    bellPanner.rolloffFactor = 1.12;
+    const bellBus = ctx.createGain();
+    bellBus.gain.value = 0;
+    bellBus.connect(bellPanner);
+    bellPanner.connect(master);
+    if (this._reverbSend) bellBus.connect(this._reverbSend);
+
+    const bellFilter = ctx.createBiquadFilter();
+    bellFilter.type = 'lowpass';
+    bellFilter.frequency.value = 420;
+    bellFilter.Q.value = 0.95;
+    bellFilter.connect(bellBus);
+
+    const bellBody = ctx.createOscillator();
+    bellBody.type = 'sine';
+    bellBody.frequency.value = 98.0; // G2
+    const bellBodyGain = ctx.createGain();
+    bellBodyGain.gain.value = 0.30;
+    bellBody.connect(bellBodyGain).connect(bellFilter);
+    bellBody.start();
+
+    const bellMid = ctx.createOscillator();
+    bellMid.type = 'triangle';
+    bellMid.frequency.value = 164.81; // E3
+    bellMid.detune.value = 4;
+    const bellMidGain = ctx.createGain();
+    bellMidGain.gain.value = 0.12;
+    bellMid.connect(bellMidGain).connect(bellFilter);
+    bellMid.start();
+
+    // Slow LFO on the filter so the basin breathes rather than holds a tone.
+    const bellLfo = ctx.createOscillator();
+    bellLfo.type = 'sine';
+    bellLfo.frequency.value = 0.07;
+    const bellLfoGain = ctx.createGain();
+    bellLfoGain.gain.value = 70;
+    bellLfo.connect(bellLfoGain).connect(bellFilter.frequency);
+    bellLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2523,6 +2573,7 @@ export class Sound {
       dialPanner, dialBus, dialFilter, dialBody, dialMid,
       hornPanner, hornBus, hornFilter, hornBody, hornMid,
       harpPanner, harpBus, harpFilter, harpBody, harpMid,
+      bellPanner, bellBus, bellFilter, bellBody, bellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -2599,7 +2650,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3276,6 +3327,25 @@ export class Sound {
       }
       n.harpBus.gain.setTargetAtTime(target, now, 0.12);
       this.harpHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Dust Bell hum: a low dusty drone for the basin on the open western
+    // plains. Distance-attenuated from the basin (like the well and the crag)
+    // and faded by spaceMix, so the basin never intrudes over an orbiting
+    // flight. Always on while the player is near — derived, never stored.
+    if (n.bellBus) {
+      const bellActive = bell?.active === true && !this.disabled;
+      const d = Number.isFinite(bell?.dist) ? bell.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = bellActive ? closeness * 0.052 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.bellPanner, bell?.x ?? 0, bell?.y ?? 0, bell?.z ?? 0, now);
+        n.bellBody.frequency.setTargetAtTime(98.0 + closeness * 22, now, 0.3);
+        n.bellMid.frequency.setTargetAtTime(164.81 + closeness * 46, now, 0.3);
+        n.bellFilter.frequency.setTargetAtTime(420 + closeness * 190, now, 0.3);
+      }
+      n.bellBus.gain.setTargetAtTime(target, now, 0.12);
+      this.bellHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5406,6 +5476,61 @@ export class Sound {
       swell.start(now + 0.30);
       swell.stop(now + 1.10);
       nodes.push(swell, swellEnv);
+
+    } else if (name === 'dustbell') {
+      // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
+      // whoosh rolling out off the basin and a faint dry low resonance — a
+      // deliberate "the basin exhales" cue, distinct from the horn's brass
+      // breath, the harp's six-note cascade and the well's rope-creak.
+      const nodes = [];
+      const thud = ctx.createOscillator();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(128 * pitch, now);
+      thud.frequency.exponentialRampToValueAtTime(58 * pitch, now + 0.20);
+      const thudEnv = ctx.createGain();
+      thudEnv.gain.setValueAtTime(0.001, now);
+      thudEnv.gain.linearRampToValueAtTime(0.30 * vol, now + 0.014);
+      thudEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.30);
+      thud.connect(thudEnv);
+      connectOut(thudEnv);
+      thud.start(now);
+      thud.stop(now + 0.32);
+      nodes.push(thud, thudEnv);
+
+      // A wide descending dust whoosh — the fine dust rolling outward off the
+      // basin, the one cue in the world that exhales.
+      const whooshSrc = ctx.createBufferSource();
+      whooshSrc.buffer = this._noise.pink;
+      const whooshFilter = ctx.createBiquadFilter();
+      whooshFilter.type = 'bandpass';
+      whooshFilter.Q.value = 1.1;
+      whooshFilter.frequency.setValueAtTime(880 * pitch, now);
+      whooshFilter.frequency.exponentialRampToValueAtTime(240 * pitch, now + 0.75);
+      const whooshEnv = ctx.createGain();
+      whooshEnv.gain.setValueAtTime(0.001, now);
+      whooshEnv.gain.linearRampToValueAtTime(0.26 * vol, now + 0.12);
+      whooshEnv.gain.exponentialRampToValueAtTime(0.0007, now + 1.05);
+      whooshSrc.connect(whooshFilter).connect(whooshEnv);
+      connectOut(whooshEnv);
+      whooshSrc.start(now, Math.random(), 1.1);
+      nodes.push(whooshSrc, whooshFilter, whooshEnv);
+
+      // A faint dry low resonance — the basin itself ringing once, dull and
+      // dusty, beneath the whoosh.
+      const ring = ctx.createOscillator();
+      ring.type = 'sine';
+      ring.frequency.setValueAtTime(98.0 * pitch, now);
+      const ringEnv = ctx.createGain();
+      ringEnv.gain.setValueAtTime(0.0006, now);
+      ringEnv.gain.linearRampToValueAtTime(0.16 * vol, now + 0.05);
+      ringEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.95);
+      ring.connect(ringEnv);
+      connectOut(ringEnv);
+      ring.start(now);
+      ring.stop(now + 1.0);
+      nodes.push(ring, ringEnv);
+
+      whooshSrc.onended = () => cleanup(nodes);
 
     } else if (name === 'cairn') {
       // Amber Cairn read: a small amber cascade as the seam catches the light —

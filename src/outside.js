@@ -533,6 +533,43 @@ function addHarpPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Dust Bell, fired when the surveyor
+// taps the basin. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A dusty warm gold — distinct from the horn's mint-teal, the
+// cairn's amber and the dial's pale gold — for a bowl of fine dust rather
+// than a held signal. The ring is wide and slow, a breath of dust, not a click.
+// No held beam: the bell is derived, not armed.
+function addBellPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd8a8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.95, 64), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.30, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 3.0;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 6.0);
+        ringMat.opacity = (1 - u) * 0.38;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -747,6 +784,16 @@ const HORN = { x: -166.0, z: -104.0, r: 2.6 };
 // play once, never stored, never reset. Declared at module scope so the
 // placement loops in buildOutside share one source of truth for it.
 const HARP = { x: -196.0, z: -30.0, r: 2.8 };
+// The Dust Bell: a deflation basin on the open western plains, set apart from
+// the lagoon (which holds water), the driftstones (a ring of stones reading
+// the circle), the gate (a standing-stone waymark), the horn (blows the gale),
+// the harp (the reeds the gale plays) and the hollow spire (the broken tower) —
+// a flat sunken bowl of dark fine sand ringed by small stones, with a single
+// flat-topped tap stone at its centre. It is the one landmark the wind
+// gathers: a tap of the bore exhales the fine dust back out across the plains.
+// A derived, never-armed landmark: the rim breathes with proximity, the motes
+// ride the exhale and the survey logs the tap once, never stored, never reset.
+const BELL = { x: -56.0, z: -90.0, r: 4.6 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -970,6 +1017,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearDial = (x, z, margin) => Math.hypot(x - DIAL.x, z - DIAL.z) < margin;
   const clearHorn = (x, z, margin) => Math.hypot(x - HORN.x, z - HORN.z) < margin;
   const clearHarp = (x, z, margin) => Math.hypot(x - HARP.x, z - HARP.z) < margin;
+  const clearBell = (x, z, margin) => Math.hypot(x - BELL.x, z - BELL.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -996,6 +1044,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearDial(x, z, 20)) return; // keep the sundial clear
     if (clearHorn(x, z, 20)) return; // keep the gale horn clear
     if (clearHarp(x, z, 20)) return; // keep the windharp clear
+    if (clearBell(x, z, 22)) return; // keep the dust bell clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -2618,6 +2667,140 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Dust Bell: a shallow deflation basin on the open western plains,
+  // west of the road between the Signal Ridge beacon and the Driftstones — a
+  // flat sunken bowl of dark fine sand ringed by small stones, with a single
+  // flat-topped tap stone at its centre. It is the one landmark the wind
+  // gathers: the surveyor taps the bore, the basin exhales the fine dust back
+  // out across the plains, and the survey logs the tap once. Derived, never
+  // stored: the rim breathes with proximity, the exhale is a transient of
+  // motes, and a fresh expedition drops only the ring, the glow and the puff.
+  // Distinct from the lagoon (a still pool), the driftstones (nine stones
+  // reading the circle), the gate (a waymark), the horn (blows the gale), the
+  // harp (the reeds the gale plays) and the hollow (the broken tower): a bowl
+  // that holds the dust and exhales it — the frontier's own breath.
+  const bellY = groundHeight(BELL.x, BELL.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin wide disc at ground level, dark like the hollow a lens takes: the
+  // hollow the dust gathers in. Kept as one merged plate so the basin sits on
+  // the plains rather than floating on top of the terrain.
+  pb.cyl(5.0, 5.7, 0.22, 36, mats.dark, BELL.x, bellY + 0.06, BELL.z, { angle: 60 });
+  // A ring of small basalt stones hugging the rim — deterministic angles so
+  // the shore reads the same every load, and kept clear of the tap stone.
+  for (let i = 0; i < 5; i++) {
+    const az = (i / 5) * Math.PI * 2 + 0.35;
+    const sr = 4.55 + (i % 2) * 0.55;
+    const sx = BELL.x + Math.sin(az) * sr;
+    const sz = BELL.z + Math.cos(az) * sr;
+    const sy = groundHeight(sx, sz);
+    const rw = 0.55 + (i % 3) * 0.22;
+    let rockG = new THREE.IcosahedronGeometry(rw, 1);
+    if (rockG.index) rockG = rockG.toNonIndexed();
+    rockG.rotateY(az * 2.1);
+    rockG.translate(sx, sy + rw * 0.32, sz);
+    pb.add(rockG, mats.rock, { angle: 50 });
+  }
+  const bellGroup = new THREE.Group();
+  bellGroup.position.set(BELL.x, bellY + 0.15, BELL.z);
+  const bellInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The tap stone — a short, flat-topped basalt slab at the bowl's centre,
+  // the one surface the surveyor taps. A pale amber lip at its crown keeps
+  // the stone readable in the dusk, like the lip ring on the horn.
+  const bellTap = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.55, 0.42, 20), mats.base.clone());
+  bellTap.material.color.setHex(0x54455e);
+  bellTap.material.emissive.setHex(0xffb968).multiplyScalar(0.30);
+  bellTap.position.y = 0.40;
+  const bellTapInk = new THREE.LineSegments(new THREE.EdgesGeometry(bellTap.geometry, 18), bellInkMat);
+  bellTapInk.layers.set(1);
+  bellTap.add(bellTapInk);
+  bellGroup.add(bellTap);
+  // A thin warm rim-veil hugging the dais edge, brightening as the basin
+  // breathes as you near — the one light the dust bell holds.
+  const bellRimMat = mats.light.clone();
+  bellRimMat.transparent = true;
+  bellRimMat.opacity = 0.12;
+  bellRimMat.color.setHex(0xffd8a8);
+  const bellRim = new THREE.Mesh(new THREE.TorusGeometry(5.0, 0.07, 6, 64), bellRimMat);
+  bellRim.rotation.x = Math.PI / 2;
+  bellRim.position.y = 0.08;
+  bellGroup.add(bellRim);
+  // The exhale: a pool of fine dust motes that rise and drift outward off
+  // the basin the moment the surveyor taps it — a transient burst, never a
+  // stored hold, animated on the frame clock and hidden once they settle.
+  const bellMotes = [];
+  const puffTex = moteTexture();
+  for (let i = 0; i < 14; i++) {
+    const moteMat = new THREE.SpriteMaterial({ map: puffTex, color: 0xe8d2b0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mote = new THREE.Sprite(moteMat);
+    mote.layers.set(1);
+    mote.visible = false;
+    const seed = i * 2.391;
+    mote.userData = {
+      age: 99,
+      dur: 1.35 + (i % 4) * 0.22,
+      vel: new THREE.Vector3(Math.cos(seed) * 1.15 + Math.sin(seed * 1.7) * 0.7, 1.35 + (i % 3) * 0.42, Math.sin(seed * 1.31) * 1.15 + Math.cos(seed * 0.83) * 0.7),
+      spin: (i % 2 === 0 ? 1 : -1) * (1.6 + (i % 3) * 0.5),
+    };
+    bellGroup.add(mote);
+    bellMotes.push(mote);
+  }
+  bellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const mote of bellMotes) mote.layers.set(1);
+  group.add(bellGroup);
+  const bellPulse = addBellPulse(group, BELL.x, bellY, BELL.z);
+  // Keep the tap stone clear of the player's approach — the bell is a quiet
+  // place to greet the wind, not a walkable corridor.
+  blockers.push({ x: BELL.x, z: BELL.z, r: 1.55 });
+
+  // The basin reads the wind: a soft shimmer creeps through the rim veil and
+  // the tap stone as the player nears — derived, never stored — and the
+  // one-shot pulse sweeps across the plains and the exhale rises on a tap.
+  let bellGlow = 0;
+  let bellTime = 0;
+  const updateBell = (dt, shimmer = 0) => {
+    bellPulse.update(dt);
+    bellTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    bellGlow = damp(bellGlow, target, 2.2, dt);
+    bellRimMat.opacity = 0.12 + bellGlow * 0.38;
+    bellTap.material.emissive.setHex(0xffb968).multiplyScalar(0.30 + bellGlow * 0.62);
+    for (const mote of bellMotes) {
+      const u = mote.userData;
+      if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
+      u.age += dt;
+      const t01 = Math.min(1, u.age / u.dur);
+      mote.position.set(u.vel.x * u.age, 0.45 + u.vel.y * u.age - 0.35 * u.age * u.age, u.vel.z * u.age);
+      const sc = 1.5 + t01 * 4.6;
+      mote.scale.set(sc, sc, 1);
+      mote.material.opacity = (1 - t01) * 0.32 * (0.5 + 0.5 * Math.sin(bellTime * 9.0 + u.spin));
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x) + t01 * u.spin;
+      if (t01 >= 1) { mote.visible = false; mote.material.opacity = 0; }
+    }
+  };
+  const pulseBell = () => {
+    bellPulse.pulse();
+    for (const mote of bellMotes) {
+      const u = mote.userData;
+      u.age = 0;
+      mote.visible = true;
+      mote.position.set(0, 0.45, 0);
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
+      mote.material.opacity = 0.32;
+    }
+  };
+  const resetBell = () => {
+    bellPulse.reset?.();
+    bellGlow = 0;
+    bellTime = 0;
+    bellRimMat.opacity = 0.12;
+    bellTap.material.emissive.setHex(0xffb968).multiplyScalar(0.30);
+    for (const mote of bellMotes) {
+      mote.userData.age = 99;
+      mote.visible = false;
+      mote.material.opacity = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -2640,6 +2823,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearDial(x, z, 18)) continue; // keep the sundial clear
     if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
     if (clearHarp(x, z, 18)) continue; // keep the windharp clear
+    if (clearBell(x, z, 19)) continue; // keep the dust bell clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -2674,6 +2858,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearDial(x, z, 18)) continue; // keep the sundial clear
     if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
     if (clearHarp(x, z, 18)) continue; // keep the windharp clear
+    if (clearBell(x, z, 19)) continue; // keep the dust bell clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -2721,6 +2906,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearDial(x, z, 16)) continue; // keep the sundial clear
     if (clearHorn(x, z, 16)) continue; // keep the gale horn clear
     if (clearHarp(x, z, 16)) continue; // keep the windharp clear
+    if (clearBell(x, z, 17)) continue; // keep the dust bell clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -3015,6 +3201,20 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseHarp,
       reset: resetHarp,
       update: updateHarp,
+    },
+    bell: {
+      x: BELL.x, y: bellY, z: BELL.z,
+      radius: BELL.r,
+      group: bellGroup,
+      tap: bellTap,
+      tapMat: bellTap.material,
+      rim: bellRim,
+      rimMat: bellRimMat,
+      ring: bellPulse.ring,
+      motes: bellMotes,
+      pulse: pulseBell,
+      reset: resetBell,
+      update: updateBell,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
