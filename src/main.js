@@ -1491,7 +1491,7 @@ function registerWorldInteractables() {
     },
   });
 
-  // 5k5. The Sage Tree — a lone tall tree on the open western plains, the one
+  // 5k3c5. The Sage Tree — a lone tall tree on the open western plains, the one
   // full living thing in the world. A thick dark trunk, a crown of seven
   // deep-sage foliage blobs, a soft mint halo and a faint mint rim veil.
   // Derived, never stored: the crown breathes with proximity, the stir fires
