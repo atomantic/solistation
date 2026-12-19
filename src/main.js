@@ -723,6 +723,10 @@ function resetExpedition() {
   // its one-shot ring and the proximity glow. The gnomon re-derives itself
   // from the sun.
   outside?.dial?.reset?.();
+  // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
+  // drops its one-shot ripple, the rim veil and the glow. The pool still
+  // holds its own breath.
+  outside?.lagoon?.reset?.();
   // Vehicles must be put back where they parked at boot — a New expedition that
   // leaves the shuttle mid-air (or the rover on the far side of the apron with
   // its headlights on) is worse than a missing reset, not better.
@@ -1275,6 +1279,28 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Sundial settles on the sun — the ridge keeps the time.'
         : 'The Sundial settles on the same sun.');
+    },
+  });
+
+  // 5l. The Stillwater Lagoon — the western plains' own weather: a shallow
+  // mirror-still pool with a shore cup. A derived landmark, like the Dry Well
+  // and the Pale Crag: the rim veil breathes with proximity, never a stored
+  // hold — the survey log records the sip, never an armed state. Distinct
+  // from the Dry Well (a cold shaft) and the Pale Crag (a pale face): a
+  // still body of water with a surveyor's drinking trough, the frontier's
+  // own weather you can sip.
+  interactables.add({
+    id: 'lagoon',
+    pos: new THREE.Vector3(outside.lagoon.cup.x, outside.lagoon.cup.y, outside.lagoon.cup.z),
+    radius: 2.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'SIP THE STILL WATER', action: 'SIP',
+    onInteract: () => {
+      sound.play('lagoon', { gain: 0.85 });
+      outside.lagoon.pulse();
+      const isNew = codex.unlockMilestone('lagoon');
+      ui.flash(isNew
+        ? 'The Stillwater Lagoon answers — the mirror holds the sky and the frontier drinks it in.'
+        : 'The Stillwater Lagoon answers the same way.');
     },
   });
 
@@ -2420,7 +2446,15 @@ function stepSimulation(dt, fadeDt, t) {
   outside.lens?.update?.(dt);
   outside.cavity?.update?.(dt, settings.sun);
   outside.windvane?.update?.(dt);
-  outside.lagoon?.update?.(dt, t);
+  // The Stillwater Lagoon breathes with proximity — the same derived contract
+  // as the other landmarks: never stored, never reset — the rim veil at the
+  // shore cup breathes toward the player.
+  let lagoonShimmer = 0;
+  if (outside?.lagoon?.dais && controls?.pos) {
+    const d = Math.hypot(outside.lagoon.dais.x - controls.pos.x, outside.lagoon.dais.z - controls.pos.z);
+    lagoonShimmer = clamp(1 - d / 34, 0, 1);
+  }
+  outside.lagoon?.update?.(dt, t, lagoonShimmer);
   outside.hollow?.update?.(dt);
   // The Driftstones shimmer with proximity — a derived state from the circle's
   // distance, like the vane and the lagoon: never stored, never reset.

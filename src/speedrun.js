@@ -998,6 +998,17 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && t1 > t0,
         `group@(${lagoon.x.toFixed(0)}, ${lagoon.y.toFixed(1)}, ${lagoon.z.toFixed(0)}) r=${lagoon.radius.toFixed(1)} lap=${(t1 - t0).toFixed(2)}s`,
       );
+      record(
+        'World: Stillwater Lagoon shore cup hangs',
+        Boolean(lagoon.dais)
+          && Boolean(lagoon.daisGroup?.parent === outside.group)
+          && Boolean(lagoon.trough && lagoon.post)
+          && Boolean(lagoon.ring && lagoon.ring.parent === outside.group && !lagoon.ring.visible)
+          && lagoon.dais.r > 0.9 && lagoon.dais.r < 2.2,
+        lagoon.dais
+          ? `dais@(${lagoon.dais.x.toFixed(0)}, ${lagoon.dais.y.toFixed(1)}, ${lagoon.dais.z.toFixed(0)}) r=${lagoon.dais.r.toFixed(1)}`
+          : 'shore cup missing',
+      );
     }
 
     // The Hollow Spire is a broken survey tower on the far western mesa rim —
@@ -2643,6 +2654,35 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // The Stillwater Lagoon — a mirror-still pool on the western plains with a
+    // shore cup, distinct from the Hollow Spire (a broken ruin) and the
+    // Driftstones (a ring of stones): a still body of water with a surveyor's
+    // drinking trough. A derived landmark — the rim veil breathes with
+    // proximity, never a stored hold — and a fresh expedition drops only the
+    // one-shot ripple and the veil.
+    if (outside?.lagoon) {
+      record('World: Stillwater Lagoon is dark before sipping', !outside.lagoon.ring?.visible, '');
+      const cup = outside.lagoon.cup;
+      const standX = cup.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, cup.z) : cup.y;
+      controls.teleport(new THREE.Vector3(standX, standY, cup.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('lagoon', {
+        label: 'Interact: Stillwater Lagoon',
+        expectCue: 'lagoon',
+        verify: () => codex.milestones.has('lagoon') || 'Stillwater Lagoon milestone not recorded',
+      });
+      record('World: Stillwater Lagoon rings the sip', outside.lagoon.ring?.visible === true, '');
+
+      // The real drive loop is still running with the lagoon near — sim one
+      // real frame so the veil plumbing (proximity -> lagoon.update) runs with
+      // the player standing next to the shore cup. A crash here fails the run.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(cup.x + 30, ctx.groundHeight ? ctx.groundHeight(cup.x + 30, cup.z) : cup.y, cup.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
     // The Dusk Gate — a standing-stone gate on the far western plains,
     // distinct from the Hollow Spire (a broken tower) and the Driftstones (a
     // ring of stones): a lone lintel over an open way. A derived landmark — the
@@ -3891,9 +3931,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Dry Well is a derived world state — a fresh expedition must leave
         // the well dark and quiet.
         well: outside?.well ? (!outside.well.ring?.visible) : true,
+        // The Pale Crag is a derived world state — a fresh expedition must leave
+        // the crag dark and quiet.
+        crag: outside?.crag ? (!outside.crag.ring?.visible) : true,
         // The Amber Cairn is a derived world state — a fresh expedition must
         // leave the cairn dark and quiet.
         cairn: outside?.cairn ? (!outside.cairn.ring?.visible) : true,
+        // The Stillwater Lagoon is a derived world state — a fresh expedition
+        // must leave the ripple dark and quiet, the veil dim.
+        lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
         // The Serath Wind Drift must be fully faded and hidden on a fresh
         // expedition — no mote drifting over the world before the player steps out.
         windDrift: life ? (!life.dustFront?.visible && (life.dustFrontOpacity ?? 0) === 0) : true,

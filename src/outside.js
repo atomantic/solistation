@@ -458,6 +458,44 @@ function addCairnPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
+// surveyor sips the still water. Layer 1 so the ring rides the same additive
+// pass as the other pulses. A pale blue-teal — distinct from the well's
+// cool teal and the gate's amber — for a mirror-still pool rather than a
+// lit waymark. The ring sweeps out across the water, so it spans the pool,
+// not just the dais. No held beam: the lagoon is derived, not armed.
+function addLagoonPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xc8f2f8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.35, 64), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.32, z);
+  ring.visible = false;
+  ring.renderOrder = 5; // draw over the water's translucent skin
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.6;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 7.0);
+        ringMat.opacity = (1 - u) * 0.5;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Sundial, fired when the surveyor
 // logs the sun. Layer 1 so the ring rides the same additive pass as the other
 // pulses. A pale gold — the same hue family as the lens's mint and the spire's
@@ -1411,11 +1449,13 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   // --- Stillwater Lagoon: a shallow mirror-still pool in the open western
   // plains — a level basin carved into the terrain, a glossy teal-violet
-  // skin, a ring of stones and leaning teal sedges at the rim. Derived,
-  // never a stored hold: the lagoon is the frontier's own weather, always
-  // on, never changed by the player — like the wind drift and the Lantern
-  // Dwarf, not like the beacon or the cavity. No milestone, no interaction,
-  // nothing to reset: it reads the air, not the expedition.
+  // skin, a ring of stones and leaning teal sedges at the rim, and a shore
+  // cup on a leaning dais facing the water. Derived, never a stored hold: the
+  // lagoon reads the air AND the player — the water holds still and breathing,
+  // the dais rim breathes with proximity, and a fresh expedition drops only
+  // the one-shot ripple, the veil and the glow. Distinct from the Dry Well
+  // (a cold shaft) and the Pale Crag (a pale face): a still body of water
+  // with a surveyor's drinking trough, the frontier's own weather you can sip.
   const lagoonY = groundHeight(LAGOON.x, LAGOON.z);
   // Glossy skin: a custom shader — a teal breath with a slow lap drifting
   // across it, so the water holds still like a mirror while it breathes.
@@ -1488,9 +1528,98 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pb.add(gcone, mats.plant, { angle: 10 });
     }
   }
+  // Keep the player out of the basin — the lagoon is a shallow mirror-still
+  // pool, not a walkable corridor.
   blockers.push({ x: LAGOON.x, z: LAGOON.z, r: 13.0 });
-  const updateLagoon = (dt, t) => {
+  // A shore cup on a basalt outcrop at the approach-side rim of the pool —
+  // a leaning stone post and a slim drinking trough facing the water, the
+  // surveyor's place to sip. A thin teal rim-veil around the outcrop brightens
+  // as the player nears, and the ripple answers across the water on the sip.
+  // The dais sits on the approach-side rim — the road is due east of the pool
+  // (toward the apron and the outpost), so the surveyor walks up from there
+  // and faces the water with the trough at his shoulder.
+  const DAIS_DIR = { x: 0.9987, z: -0.0476 }; // ~ unit vector toward the road
+  const DAIS = { x: LAGOON.x + DAIS_DIR.x * 15.4, z: LAGOON.z + DAIS_DIR.z * 15.4 };
+  const daisAngle = Math.atan2(LAGOON.x - DAIS.x, LAGOON.z - DAIS.z);
+  const daisY = groundHeight(DAIS.x, DAIS.z);
+  // The outcrop — a squat basalt mound the shore cup stands on, so the post
+  // and trough sit on a shelf of ground instead of a floating slab.
+  let moundGeo = new THREE.IcosahedronGeometry(1.12, 1);
+  if (moundGeo.index) moundGeo = moundGeo.toNonIndexed();
+  const moundP = moundGeo.attributes.position;
+  for (let i = 0; i < moundP.count; i++) {
+    const ny = moundP.getY(i);
+    moundP.setY(i, ny * 0.34 + 0.28);
+  }
+  moundGeo.computeVertexNormals();
+  moundGeo.translate(DAIS.x, daisY + 0.18, DAIS.z);
+  pb.add(moundGeo, mats.rock, { angle: 50 });
+  const daisGroup = new THREE.Group();
+  daisGroup.position.set(DAIS.x, daisY + 0.44, DAIS.z);
+  daisGroup.rotation.y = daisAngle;
+  const daisInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The leaning post — a slim basalt upright at the outcrop's crown, leaning
+  // gently toward the water, like a well frame left mid-sip.
+  const daisPostGeo = new THREE.CylinderGeometry(0.13, 0.19, 1.3, 7);
+  daisPostGeo.translate(0, 0.65, 0);
+  const daisPost = new THREE.Mesh(daisPostGeo, mats.rock);
+  daisPost.position.set(0, 0, 0.38);
+  daisPost.rotation.x = 0.085;
+  const daisPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(daisPostGeo, 26), daisInkMat);
+  daisPostInk.layers.set(1);
+  daisPost.add(daisPostInk);
+  daisGroup.add(daisPost);
+  // The drinking trough — a slim dark stone basin at the post's top, open to
+  // the pool, so the cup reads at a glance. A pale inner lip keeps the trough
+  // readable in the dusk.
+  const troughGeo = new THREE.BoxGeometry(0.86, 0.28, 0.58);
+  troughGeo.translate(0, 0.14, 0);
+  const trough = new THREE.Mesh(troughGeo, mats.dark);
+  trough.position.set(0, 1.24, 0.50);
+  trough.rotation.x = 0.085;
+  const troughInk = new THREE.LineSegments(new THREE.EdgesGeometry(troughGeo, 22), daisInkMat);
+  troughInk.layers.set(1);
+  trough.add(troughInk);
+  daisGroup.add(trough);
+  const troughLip = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.05, 0.46), mats.base);
+  troughLip.position.set(0, 1.505, 0.50);
+  troughLip.rotation.x = 0.085;
+  daisGroup.add(troughLip);
+  // A thin teal rim-veil hugging the mound at its foot, brightening as the
+  // lagoon reads.
+  const daisRimMat = mats.light.clone();
+  daisRimMat.transparent = true;
+  daisRimMat.opacity = 0.12;
+  daisRimMat.color.setHex(0x8fd8f0);
+  const daisRim = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.045, 6, 40), daisRimMat);
+  daisRim.rotation.x = Math.PI / 2;
+  daisRim.position.y = -0.42;
+  daisGroup.add(daisRim);
+  daisGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(daisGroup);
+  // The ripple emanates from the near rim — the cup's side of the pool — so the
+  // wake visibly sweeps across the water toward the far shore.
+  const RIM = { x: LAGOON.x + DAIS_DIR.x * 9.9, z: LAGOON.z + DAIS_DIR.z * 9.9 };
+  const lagoonPulse = addLagoonPulse(group, RIM.x, lagoonY, RIM.z);
+  // Keep the outcrop and its post clear of the player's approach — the
+  // shore cup is a place to sip from, not a walkable corridor.
+  blockers.push({ x: DAIS.x, z: DAIS.z, r: 1.35 });
+  // The sip marker — just above the trough rim — is what the player aims at.
+  const cupX = DAIS.x + Math.sin(daisAngle) * 0.50;
+  const cupZ = DAIS.z + Math.cos(daisAngle) * 0.50;
+  let lagoonGlow = 0;
+  const updateLagoon = (dt, t, shimmer = 0) => {
     lagoonUniforms.uTime.value = t ?? (lagoonUniforms.uTime.value + dt);
+    lagoonPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    lagoonGlow = damp(lagoonGlow, target, 2.2, dt);
+    daisRimMat.opacity = 0.12 + lagoonGlow * 0.42;
+  };
+  const pulseLagoon = () => { lagoonPulse.pulse(); };
+  const resetLagoon = () => {
+    lagoonPulse.reset?.();
+    lagoonGlow = 0;
+    daisRimMat.opacity = 0.12;
   };
   const resetWindvane = () => { snapT = 0; windPhase = 0; vaneHead.rotation.y = windYaw; windPulse.reset?.(); };
 
@@ -2545,6 +2674,17 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       group: lagoonWater,
       water: lagoonWater,
       uniforms: lagoonUniforms,
+      dais: { x: DAIS.x, y: daisY, z: DAIS.z, r: 1.3 },
+      cup: { x: cupX, y: daisY + 1.95, z: cupZ },
+      daisGroup,
+      trough: trough,
+      troughLip,
+      post: daisPost,
+      rimVeil: daisRim,
+      rimVeilMat: daisRimMat,
+      ring: lagoonPulse.ring,
+      pulse: pulseLagoon,
+      reset: resetLagoon,
       update: updateLagoon,
     },
     hollow: {

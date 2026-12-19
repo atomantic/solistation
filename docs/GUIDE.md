@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, REST, LOOK) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, REST, LOOK, SIP) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -298,9 +298,10 @@ Aim the center reticle at objects across both realms and press **E**:
   the ridge — a tapered survey mast whose glass head sweeps the plains and
   answers every landmark with a one-shot pulse — or log the wind at the
   **Windvane** on the ridge shoulder — a rotating-vane weather instrument whose
-  arrowhead points into the drift — the hidden **Stillwater Lagoon** in the
+  arrowhead points into the drift — the **Stillwater Lagoon** in the
   western plains — a mirror-still pool of slow-breathing teal water ringed
-  by basalt stones and teal sedges, always on, never a stored hold — the wind-worn
+  by basalt stones and teal sedges, with a leaning shore cup that breathes as
+  you near and rings a ripple once when you sip — the wind-worn
   **Driftstones** — a ring of nine basalt stones that shimmer as you near and ring
   their circle on a beat — open the **Dusk Gate** — a standing-stone waymark on
   the far western plains whose lintel spans two tapered pillars, shimmering as
@@ -487,15 +488,21 @@ tick and a small two-note chime, and the **Sundial** milestone is recorded in
 the Codex. At a fresh expedition the dial is plain idle again, already reading
 the sky.
 
-The **Stillwater Lagoon** is the frontier's own weather: a shallow mirror-still
-pool in the open western plains, carved into a level teal-violet basin ringed
-by basalt stones and leaning teal sedges. It is derived and never a stored
-hold — it does not respond to the player at all — so there is nothing to reset
-and nothing to earn: it reads the air the way the wind drift streams across
-the plains. The water holds a slow
-teal-violet breath through the shader and a faint lapping shimmer under the
-Serath wind while you are near it, so the western plains read as a live
-wetland from the road and never intrude over an orbiting flight.
+The **Stillwater Lagoon** is the frontier's own weather — and it answers the
+surveyor too. A shallow mirror-still pool in the open western plains, carved
+into a level teal-violet basin ringed by basalt stones and leaning teal
+sedges, with a leaning shore cup on a dais at its approach-side rim. It is
+derived and never a stored hold: the water holds still and breathes, the rim
+veil brightens as you near, and the ripple crosses the pool once, on the sip —
+nothing persists and nothing is armed. Aim at the trough and press **E**: the
+cup answers with a rim settle, a glassy glug, a rising lap and a faint drip,
+a teal ring sweeps across the water, and the **Stillwater Lagoon** milestone
+is recorded in the Codex. The water holds a slow teal-violet breath through
+the shader and a faint lapping shimmer under the Serath wind while you are
+near it, so the western plains read as a live wetland from the road and never
+intrude over an orbiting flight. At a fresh expedition the lagoon is plain
+again — the ripple, the veil and the glow all drop out and the pool holds
+its own breath.
 
 The **Hollow Spire** is the far west's own lost survey tower — a broken collar of
 stone and three staggered parapet chunks with a gap like a maw, a snapped shaft
@@ -691,7 +698,10 @@ lowpass, distance-attenuated from the dial and faded by altitude, so the
 ridge reads as a clock for the whole approach. The **Stillwater Lagoon** is different still: a faint lapping
 shimmer — a quiet low body, a soft fifth anchor and a high lap — through a slow
 breathing filter, distance-attenuated from the pool and faded by altitude, so
-the western plains read as a live wetland from the road. The **Hollow Spire** is different still: a cold,
+the western plains read as a live wetland from the road — and the sip itself is
+a cue: a soft rim settle as the cup dips, a low glassy glug, a slow rising lap
+and a faint high drip, so the cup reads as an answer rather than a tone. The
+**Hollow Spire** is different still: a cold,
 low steady drone — a low body, a warped anchor and a triangle sub through a slow breathing
 filter, engaged only while the broken tower holds its signal after the awakening, distance-attenuated from the
 rim and faded by altitude, so the far west reads as a lit ruin from the lagoon. The **Driftstones** add a
@@ -784,7 +794,9 @@ of the eastern shoulder reads as a lit landmark for the whole approach. The **Pi
   drifts over the high sky as the comet crosses (never a stored hold, never
   heard while aboard), a faint lapping shimmer for the Stillwater Lagoon
   that breathes under the wind while the player is near the western plains
-  (never a stored hold, never heard while aboard), and a falling glass-shimmer whoosh for the shooting
+  (never a stored hold, never heard while aboard) and a one-shot cup-dip cue
+  — a rim settle, a glassy glug, a rising lap and a faint drip — when you sip
+  the water (never heard while aboard), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
 - **Music**: a toggleable generative pentatonic synth pad. While the
