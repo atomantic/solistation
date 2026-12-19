@@ -344,10 +344,9 @@ Aim the center reticle at objects across both realms and press **E**:
   the **Shardmere** (a faceted crystal world hanging low in the northwestern sky above the western plains — a polyhedral glass body with a quiet per-facet shade shift and a thin bright meridian seam breathing through the facets, slow drift and very slow self-rotation, no ring and no stored hold), the **Umbral Moon** (a small, dark umber moonlet orbiting the Giant — a
   thin warm rim of light catching its edge as it sweeps a slow circle above
   the Giant's crest, the only body in the sky that actually orbits,
-  no ring and no stored hold), the **Vigil** (a small, dark beacon world
+  no ring and no stored hold), the **Ringmere** (a small, bright ringed pearl world hanging low in the far western sky beyond the Lantern Dwarf — a cream-pearl body with a thin bright seam and a broad flat ring band shimmering and tilting with the drift, the one body in the sky with a broad flat ring, slow drift and very slow self-rotation, no stored hold), the **Vigil** (a small, dark beacon world
   hanging high in the eastern sky — a slow-breathing ash band on a cold slate
-  body with a warm arc sweeping slowly around its silhouette and a crown halo
-  flashing with the sweep, the only moving light in the whole sky, slow drift
+  body with a warm arc sweeping slowly around its silhouette and a beacon flash riding the equator in step with the sweep, the only moving light in the whole sky, slow drift
   and very slow self-rotation, no ring and no stored hold), the **Ember Comet** (a slow-burning
   ember world crossing the high sky on an irregular sweep — an ember-lit head with a
   shedding tail, nothing like the 1.1-second shooting star, brighter as the dusk
@@ -777,6 +776,8 @@ of the eastern shoulder reads as a lit landmark for the whole approach. The **Pi
   that rises with the low western sky (never a stored hold, never heard
   while aboard), a thin warm-rim glimmer for the Umbral Moon
   that rises with the dusk as it sweeps a slow circle above the Giant's crest (never a stored hold, never heard
+  while aboard), a bright bell for the Ringmere
+  that rises with the low western sky as the dusk deepens (never a stored hold, never heard
   while aboard), a slow steady heartbeat pulse for the Vigil
   that rises with the high eastern sky as the beacon light sweeps its body (never a stored hold, never heard
   while aboard), a faint ember breath for the Ember Comet that

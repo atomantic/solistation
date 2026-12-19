@@ -811,8 +811,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('World: Vigil sweeps the high eastern sky', false, 'vigil missing');
     } else {
       const driftA = vigil.group.position.y;
+      const haloA = vigil.halo?.position?.clone?.();
       simStep(0.5); // live frame advances the drift and the shader clock
       const driftB = vigil.group.position.y;
+      const haloB = vigil.halo?.position?.clone?.();
       const haloAfter = vigil.haloMat?.opacity ?? 0;
       record(
         'World: Vigil sweeps the high eastern sky',
@@ -820,10 +822,12 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && vigil.group.parent === outside.skyRig
           && Boolean(vigil.mesh && vigil.mesh.visible && vigil.mesh.parent === vigil.group)
           && Boolean(vigil.halo && vigil.halo.visible && vigil.halo.parent === vigil.group)
+          && Boolean(haloA && haloB && haloB.distanceTo(haloA) > 0.5)
+          && haloB?.y !== undefined && Math.abs(haloB.y) < 0.5
           && haloAfter > 0.05
           && vigil.radius < 26
           && driftB !== driftA,
-        `group@(${vigil.group.position.x.toFixed(0)}, ${vigil.group.position.y.toFixed(1)}, ${vigil.group.position.z.toFixed(0)}) r=${vigil.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)} halo=${haloAfter.toFixed(2)}`,
+        `group@(${vigil.group.position.x.toFixed(0)}, ${vigil.group.position.y.toFixed(1)}, ${vigil.group.position.z.toFixed(0)}) r=${vigil.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)} halo=${haloAfter.toFixed(2)} haloΔ=${haloA && haloB ? haloB.distanceTo(haloA).toFixed(1) : '?'}`,
       );
     }
 
@@ -857,6 +861,62 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     } catch (err) {
       record('Audio: Vigil beacon pulse never throws', false, String(err?.message || err));
+    }
+
+    // The Ringmere hangs in the same camera-following sky rig — a small,
+    // bright ringed pearl world hanging low in the far western sky beyond the
+    // Lantern Dwarf, the one body in the sky with a broad flat ring band.
+    // A regression here would only be caught by a human staring at the sky —
+    // assert the wiring, the live drift and the ring instead.
+    const ringmere = life?.cosmicSky?.ringmere;
+    if (!ringmere) {
+      record('World: Ringmere hangs in the sky rig', false, 'ringmere missing');
+    } else {
+      const driftA = ringmere.group.position.y;
+      simStep(0.2); // live frame advances the drift
+      const driftB = ringmere.group.position.y;
+      record(
+        'World: Ringmere hangs in the sky rig',
+        Boolean(ringmere.group?.visible)
+          && ringmere.group.parent === outside.skyRig
+          && Boolean(ringmere.mesh && ringmere.mesh.visible && ringmere.mesh.parent === ringmere.group)
+          && Boolean(ringmere.ring && ringmere.ring.visible && ringmere.ring.parent === ringmere.group)
+          && ringmere.radius < 24
+          && driftB !== driftA,
+        `group@(${ringmere.group.position.x.toFixed(0)}, ${ringmere.group.position.y.toFixed(1)}, ${ringmere.group.position.z.toFixed(0)}) r=${ringmere.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
+      );
+    }
+
+    // Audio: the Ringmere's bell shimmer engages through the real sound.update
+    // path at dusk and fades as the sun climbs back — a derived state from the
+    // sun, like the Shardmere's shimmer, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        ringmere: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.ringmereHum;
+      record(
+        'Audio: Ringmere bell shimmer engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        ringmere: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Ringmere bell shimmer fades as the sun climbs',
+        !sound?.ringmereHum,
+        sound?.ringmereHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Ringmere bell shimmer never throws', false, String(err?.message || err));
     }
 
     // The Ember Comet is a slow-burning ember world crossing the high sky —

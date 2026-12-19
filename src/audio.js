@@ -403,6 +403,7 @@ export class Sound {
     this.tideHum = null; // { gain, fade, active } from the last update()
     this.shardHum = null; // { gain, fade, active } from the last update()
     this.umbralHum = null; // { gain, fade, active } from the last update()
+    this.ringmereHum = null; // { gain, fade, active } from the last update()
     this.vigilHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
@@ -1622,6 +1623,57 @@ export class Sound {
     umbralLfo.connect(umbralLfoGain).connect(umbralFilter.frequency);
     umbralLfo.start();
 
+    // --- Ringmere bell shimmer: a high, bright bell of the ringed pearl world
+    // in the far western sky — a brisk body with a soft high anchor through a
+    // tight breathing lowpass, derived from the sun, like the Shardmere's
+    // glass, but a bell rather than a pan: brighter, brighter-rimmed and a
+    // little rounder, the ring catching the light. No panner — a sky
+    // landmark, no distance, no proximity gate.
+    const ringmereBus = ctx.createGain();
+    ringmereBus.gain.value = 0;
+    ringmereBus.connect(master);
+    if (this._reverbSend) ringmereBus.connect(this._reverbSend);
+
+    const ringmereFilter = ctx.createBiquadFilter();
+    ringmereFilter.type = 'lowpass';
+    ringmereFilter.frequency.value = 1400;
+    ringmereFilter.Q.value = 0.95;
+    ringmereFilter.connect(ringmereBus);
+
+    const ringmereBody = ctx.createOscillator();
+    ringmereBody.type = 'sine';
+    ringmereBody.frequency.value = 493.88;
+    const ringmereBodyGain = ctx.createGain();
+    ringmereBodyGain.gain.value = 0.19;
+    ringmereBody.connect(ringmereBodyGain).connect(ringmereFilter);
+    ringmereBody.start();
+
+    const ringmereMid = ctx.createOscillator();
+    ringmereMid.type = 'sine';
+    ringmereMid.frequency.value = 739.99;
+    ringmereMid.detune.value = 4;
+    const ringmereMidGain = ctx.createGain();
+    ringmereMidGain.gain.value = 0.12;
+    ringmereMid.connect(ringmereMidGain).connect(ringmereFilter);
+    ringmereMid.start();
+
+    const ringmereSub = ctx.createOscillator();
+    ringmereSub.type = 'triangle';
+    ringmereSub.frequency.value = 246.94;
+    const ringmereSubGain = ctx.createGain();
+    ringmereSubGain.gain.value = 0.10;
+    ringmereSub.connect(ringmereSubGain).connect(ringmereFilter);
+    ringmereSub.start();
+
+    // Slow LFO on the filter so the bell breathes rather than holds a steady line.
+    const ringmereLfo = ctx.createOscillator();
+    ringmereLfo.type = 'sine';
+    ringmereLfo.frequency.value = 0.09;
+    const ringmereLfoGain = ctx.createGain();
+    ringmereLfoGain.gain.value = 120;
+    ringmereLfo.connect(ringmereLfoGain).connect(ringmereFilter.frequency);
+    ringmereLfo.start();
+
     // --- Vigil beacon pulse: a slow, steady heartbeat of the dark beacon
     // world in the high eastern sky — a low root body with a soft fifth anchor
     // and a triangle sub through a slow breathing lowpass, derived from the
@@ -2302,6 +2354,7 @@ export class Sound {
       tideBus, tideFilter, tideBody, tideMid, tideSub,
       shardBus, shardFilter, shardBody, shardMid, shardSub,
       umbralBus, umbralFilter, umbralBody, umbralMid, umbralSub,
+      ringmereBus, ringmereFilter, ringmereBody, ringmereMid, ringmereSub,
       vigilBus, vigilFilter, vigilBody, vigilMid, vigilSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
@@ -2389,7 +2442,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, vigil = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2781,6 +2834,24 @@ export class Sound {
       }
       n.umbralBus.gain.setTargetAtTime(target, now, 0.22);
       this.umbralHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Ringmere bell shimmer: a high, bright bell of the ringed pearl world
+    // in the far western sky, rising with the dusk and fading as the sun climbs
+    // back — a derived state from the sun, like the Shardmere's glass, but a
+    // bell rather than a pan: brighter and rounder. Not distance-attenuated:
+    // a sky landmark, no proximity gate, above the whole western frontier.
+    if (n.ringmereBus) {
+      const ringmereActive = ringmere?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(ringmere?.fade) ? ringmere.fade : 0, 0, 1);
+      const target = ringmereActive ? fade * 0.026 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.ringmereFilter.frequency.setTargetAtTime(1400 + fade * 380, now, 0.4);
+        n.ringmereBody.frequency.setTargetAtTime(493.88 + fade * 8, now, 0.4);
+        n.ringmereMid.frequency.setTargetAtTime(739.99 + fade * 12, now, 0.4);
+      }
+      n.ringmereBus.gain.setTargetAtTime(target, now, 0.22);
+      this.ringmereHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Vigil beacon pulse: a slow, steady heartbeat of the dark beacon

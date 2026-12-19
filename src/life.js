@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Umbral Moon orbiting it, the Vigil, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Umbral Moon orbiting it, the Ringmere, the Vigil, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -812,14 +812,109 @@ export function buildCosmicSky(skyRig, r) {
   giantGroup.add(umbralGroup);
   const umbralRadius = 16;
 
+  // The Ringmere: a small, bright ringed pearl world hanging low in the far
+  // western sky beyond the Lantern Dwarf — the one body in the sky with a
+  // broad flat ring band, distinct in geometry from the Giant's faint tilted
+  // ring (far above, and faint), the twin moon's crescent shader and every
+  // smooth pan. A cream-pearl body with a thin bright seam wobbling through
+  // the middle and a soft radial-gradient ring tilted into the dusk, a slow
+  // drift and a very slow self-rotation. A long-lived sky landmark like the
+  // rest, riding the same camera-following sky rig. Layer 1 and depth-writing
+  // like the pans so it depth-sorts cleanly against them. Its shimmer is
+  // derived from the sun (a high bright bell that rises as the dusk deepens),
+  // never a stored hold.
+  const ringmereUniforms = { uTime: { value: 0 } };
+  const ringmereRingUniforms = { uTime: { value: 0 } };
+  const ringmereMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: ringmereUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cPearl = vec3(0.95, 0.90, 0.79);
+      const vec3 cWarm  = vec3(0.70, 0.52, 0.36);
+      const vec3 cNight = vec3(0.08, 0.06, 0.13);
+      const vec3 cSeam  = vec3(0.99, 0.92, 0.74);
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        // A cream body shading warm at the poles — the pearl drinks the horizon.
+        vec3 col = cWarm;
+        col = mix(col, cPearl, smoothstep(-0.35, 0.55, y));
+        col = mix(col, cWarm, smoothstep(0.55, 1.0, abs(y)) * 0.45);
+        // The seam: a thin bright line at one latitude, wobbling slowly so the
+        // seam reads as a drifting glint, not a painted stripe.
+        float seam = 1.0 - smoothstep(0.0, 0.05, abs(y - 0.05 + 0.05 * sin(uTime * 0.07 + y * 4.4)));
+        col = mix(col, cSeam, seam * (0.48 + 0.28 * sin(uTime * 0.19)));
+        col = mix(cNight, col * 1.06, lit);
+        gl_FragColor = vec4(col, mix(0.30, 0.84, lit));
+      }`,
+    });
+  const ringmereMesh = new THREE.Mesh(new THREE.SphereGeometry(20, 30, 22), ringmereMat);
+  ringmereMesh.layers.set(1);
+  ringmereMesh.frustumCulled = false;
+  ringmereMesh.renderOrder = -2;
+  // The ring: a broad flat band with a soft radial gradient and a thin gap,
+  // tilting slightly so it reads as a ring seen edge-on at a low angle,
+  // not a painted ellipse around the equator.
+  const ringmereRingMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: false,
+    uniforms: ringmereRingUniforms,
+    vertexShader: /* glsl */ `
+      varying float vRad;
+      void main() {
+        vRad = length(position.xy);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying float vRad;
+      void main() {
+        float t = clamp((vRad - 27.0) / 19.0, 0.0, 1.0);
+        float bands = step(0.18, fract(t * 4.0)) * (1.0 - smoothstep(0.82, 1.0, t)) * smoothstep(0.0, 0.10, t);
+        float gap = 1.0 - (smoothstep(0.44, 0.47, t) - smoothstep(0.54, 0.57, t));
+        // A slow shimmer running along the ring so the band reads as animated.
+        float shimmer = 0.72 + 0.28 * sin(t * 16.0 - uTime * 0.9);
+        vec3 col = mix(vec3(0.96, 0.88, 0.70), vec3(0.72, 0.60, 0.44), t);
+        gl_FragColor = vec4(col, bands * gap * shimmer * 0.44);
+      }`,
+  });
+  const ringmereRing = new THREE.Mesh(new THREE.RingGeometry(27, 46, 72), ringmereRingMat);
+  ringmereRing.rotation.set(Math.PI / 2 + 0.36, 0, 0.08);
+  ringmereRing.layers.set(1);
+  ringmereRing.frustumCulled = false;
+  ringmereRing.renderOrder = -1;
+  const ringmereGroup = new THREE.Group();
+  ringmereGroup.add(ringmereMesh, ringmereRing);
+  ringmereGroup.position.set(-640, 110, -650);
+  skyRig.add(ringmereGroup);
+  const ringmereBaseY = ringmereGroup.position.y;
+  const ringmereRadius = 20;
+
   // The Vigil: a small dark beacon world hanging high in the eastern sky,
   // distinct in size and hue from every other body in the sky — the Giant at
   // 118 r, the twin moon at 48, the Lantern Dwarf at 30, the Frostmere at 24,
   // the Saltmere/Dunemere/Riftmere/Tidemere at 30–36 and the Shardmere at 26:
   // smaller than the twin moon, well above the low-sky pans. Unlike every
   // static body in the sky, its warm beacon light sweeps slowly around the
-  // body — the one active, moving light in the whole sky — with a crown halo
-  // that flashes with the sweep. A derived state, never a stored hold: it
+  // body — the one active, moving light in the whole sky — with a warm halo
+  // that flashes and sweeps around the equator with the arc. A derived state,
+  // never a stored hold: it
   // answers the live sky, the same rule the Lantern Dwarf and the Umbral Moon
   // follow. Layer 1 and depth-writing like the rest, so it depth-sorts cleanly
   // against the pans.
@@ -875,16 +970,19 @@ export function buildCosmicSky(skyRig, r) {
   vigilMesh.layers.set(1);
   vigilMesh.frustumCulled = false;
   vigilMesh.renderOrder = -2;
-  // A warm halo at the crown that pulses with the sweep — the beacon flash
-  // that reads from the surface as the world's own lighthouse. Additive and
-  // camera-facing, like the Ember Comet's head, never a stored hold.
+  // A warm halo that pulses with the sweep and rides the equator in step with
+  // the beacon arc — the flash reads where the light actually is, sweeping
+  // around the body as the arc does, never a glow floating above the poles the
+  // arc fades at. Additive and camera-facing, like the Ember Comet's head,
+  // never a stored hold. The first frame sits on the equator at the sweep's
+  // peak, so no crown flash shows before the first update.
   const vigilHaloMat = new THREE.SpriteMaterial({
     map: moteTexture(), color: 0xffc37a, transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   });
   const vigilHalo = new THREE.Sprite(vigilHaloMat);
   vigilHalo.scale.setScalar(30);
-  vigilHalo.position.set(0, 23, 0);
+  vigilHalo.position.set(0, 0, 22.6);
   vigilHalo.layers.set(1);
   vigilHalo.frustumCulled = false;
   vigilHalo.renderOrder = -1;
@@ -1121,6 +1219,10 @@ export function buildCosmicSky(skyRig, r) {
     // orbiting the Indigo Giant on a slow circle above its crest — the only
     // body in the sky that actually orbits.
     moonlet: { group: umbralGroup, mesh: umbralMesh, radius: umbralRadius },
+    // The Ringmere is a slow-drifting sky landmark: a small, bright ringed
+    // pearl world hanging low in the far western sky beyond the Lantern
+    // Dwarf — the one body in the sky with a broad flat ring band.
+    ringmere: { group: ringmereGroup, mesh: ringmereMesh, ring: ringmereRing, radius: ringmereRadius },
     // The Vigil is a slow-drifting sky landmark: a small dark beacon world
     // hanging high in the eastern sky with a warm light sweeping slowly around
     // the body — the one active, moving light in the sky.
@@ -1176,17 +1278,30 @@ export function buildCosmicSky(skyRig, r) {
         Math.sin(umbralAngle) * 170,
       );
       umbralMesh.rotation.y = t * 0.02;
+      // The Ringmere: slow drift and a very slow self-rotation like the rest
+      // of the sky landmarks, the ring's shimmer riding the same clock.
+      ringmereUniforms.uTime.value = t;
+      ringmereRingUniforms.uTime.value = t;
+      ringmereGroup.position.y = ringmereBaseY + Math.sin(t * 0.076) * 3.4;
+      ringmereMesh.rotation.y = t * 0.009;
+      ringmereRing.rotation.z = t * 0.011;
       // The Vigil: slow drift and a very slow self-rotation like the rest of
       // the sky landmarks — the sweeping beacon arc is carried by the shader,
       // not by the mesh rotation.
       vigilUniforms.uTime.value = t;
       vigilGroup.position.y = vigilBaseY + Math.sin(t * 0.077) * 3.6;
       vigilMesh.rotation.y = t * 0.012;
-      // The crown halo breathes with the sweep and reads brighter in the dusk,
-      // the same rule the Ember Comet follows.
+      // The halo breathes with the sweep and reads brighter in the dusk, the
+      // same rule the Ember Comet follows — and it rides the equator in step
+      // with the arc, so the flash reads where the beacon light actually is.
+      // The arc peaks at sin(atan(x, z) − uTime·0.42) with the mesh rotated
+      // by rotation.y = t·0.012, so the world-space peak direction is the
+      // sweep angle plus the self-rotation.
       const vigilPulse = 0.5 + 0.5 * Math.sin(t * 0.42);
       const vigilDusk = clamp((0.55 - sunHeight) / 0.4, 0, 1);
       vigilHaloMat.opacity = (0.24 + 0.38 * vigilPulse) * lerp(0.38, 1.0, vigilDusk);
+      const vigilHaloAngle = t * 0.42 + Math.PI / 2 + t * 0.012;
+      vigilHalo.position.set(Math.sin(vigilHaloAngle) * 22.6, 0, Math.cos(vigilHaloAngle) * 22.6);
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
