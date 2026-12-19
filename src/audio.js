@@ -420,6 +420,7 @@ export class Sound {
     this.harpHum = null; // { gain, dist, active } from the last update()
     this.bellHum = null; // { gain, dist, active } from the last update()
     this.hearthHum = null; // { gain, dist, active } from the last update()
+    this.sunstalkHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2302,6 +2303,55 @@ export class Sound {
     hearthLfo.connect(hearthLfoGain).connect(hearthFilter.frequency);
     hearthLfo.start();
 
+    // --- Sunstalk hum: a soft high shimmer for the bloom on the open western
+    // plains — a light body and a high anchor through a slow breathing
+    // lowpass, distance-attenuated like the bell and the hearth but lighter:
+    // a living warmth held in the air, never a held signal. Always on while
+    // the player is near — derived, never stored.
+    const sunstalkPanner = ctx.createPanner();
+    sunstalkPanner.panningModel = 'HRTF';
+    sunstalkPanner.distanceModel = 'inverse';
+    sunstalkPanner.refDistance = 2.6;
+    sunstalkPanner.maxDistance = 52;
+    sunstalkPanner.rolloffFactor = 1.08;
+    const sunstalkBus = ctx.createGain();
+    sunstalkBus.gain.value = 0;
+    sunstalkBus.connect(sunstalkPanner);
+    sunstalkPanner.connect(master);
+    if (this._reverbSend) sunstalkBus.connect(this._reverbSend);
+
+    const sunstalkFilter = ctx.createBiquadFilter();
+    sunstalkFilter.type = 'lowpass';
+    sunstalkFilter.frequency.value = 780;
+    sunstalkFilter.Q.value = 0.95;
+    sunstalkFilter.connect(sunstalkBus);
+
+    const sunstalkBody = ctx.createOscillator();
+    sunstalkBody.type = 'sine';
+    sunstalkBody.frequency.value = 349.23; // F4
+    const sunstalkBodyGain = ctx.createGain();
+    sunstalkBodyGain.gain.value = 0.22;
+    sunstalkBody.connect(sunstalkBodyGain).connect(sunstalkFilter);
+    sunstalkBody.start();
+
+    const sunstalkMid = ctx.createOscillator();
+    sunstalkMid.type = 'triangle';
+    sunstalkMid.frequency.value = 523.25; // C5
+    sunstalkMid.detune.value = -3;
+    const sunstalkMidGain = ctx.createGain();
+    sunstalkMidGain.gain.value = 0.10;
+    sunstalkMid.connect(sunstalkMidGain).connect(sunstalkFilter);
+    sunstalkMid.start();
+
+    // Slow LFO on the filter so the bloom breathes rather than holds a tone.
+    const sunstalkLfo = ctx.createOscillator();
+    sunstalkLfo.type = 'sine';
+    sunstalkLfo.frequency.value = 0.31;
+    const sunstalkLfoGain = ctx.createGain();
+    sunstalkLfoGain.gain.value = 92;
+    sunstalkLfo.connect(sunstalkLfoGain).connect(sunstalkFilter.frequency);
+    sunstalkLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2624,6 +2674,7 @@ export class Sound {
       hornPanner, hornBus, hornFilter, hornBody, hornMid,
       harpPanner, harpBus, harpFilter, harpBody, harpMid,
       hearthPanner, hearthBus, hearthFilter, hearthBody, hearthMid,
+      sunstalkPanner, sunstalkBus, sunstalkFilter, sunstalkBody, sunstalkMid,
       bellPanner, bellBus, bellFilter, bellBody, bellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
@@ -2701,7 +2752,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3417,6 +3468,26 @@ export class Sound {
       }
       n.hearthBus.gain.setTargetAtTime(target, now, 0.12);
       this.hearthHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Sunstalk hum: a soft high shimmer for the bloom on the open western
+    // plains. Distance-attenuated from the stalk (like the bell and the
+    // hearth) and faded by spaceMix, so the bloom never intrudes over an
+    // orbiting flight. Always on while the player is near — derived, never
+    // stored.
+    if (n.sunstalkBus) {
+      const sunstalkActive = sunstalk?.active === true && !this.disabled;
+      const d = Number.isFinite(sunstalk?.dist) ? sunstalk.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = sunstalkActive ? closeness * 0.055 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.sunstalkPanner, sunstalk?.x ?? 0, sunstalk?.y ?? 0, sunstalk?.z ?? 0, now);
+        n.sunstalkBody.frequency.setTargetAtTime(349.23 + closeness * 24, now, 0.3);
+        n.sunstalkMid.frequency.setTargetAtTime(523.25 + closeness * 40, now, 0.3);
+        n.sunstalkFilter.frequency.setTargetAtTime(780 + closeness * 320, now, 0.3);
+      }
+      n.sunstalkBus.gain.setTargetAtTime(target, now, 0.12);
+      this.sunstalkHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5657,6 +5728,65 @@ export class Sound {
       connectOut(swellEnv);
       swell.start(now + 0.12);
       swell.stop(now + 1.10);
+      nodes.push(swell, swellEnv);
+
+    } else if (name === 'sunstalk') {
+      // Sunstalk pinch: a soft papery sweep as the petals wake, a soft
+      // clustered chime as the bloom opens — three mint tones riding close
+      // together rather than rising, a held warm breath beneath — the sound
+      // of a living flower, distinct from the cairn's amber cascade, the
+      // hearth's crackle and the crag's glass.
+      const nodes = [];
+      // The papery sweep — a broad noise band passing over the bloom as the
+      // petals wake, like a leaf flexing in the wind.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.9;
+      bp.frequency.setValueAtTime(1500 * pitch, now);
+      bp.frequency.exponentialRampToValueAtTime(560 * pitch, now + 0.26);
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0006, now);
+      env.gain.linearRampToValueAtTime(0.20 * vol, now + 0.03);
+      env.gain.exponentialRampToValueAtTime(0.0006, now + 0.30);
+      src.connect(bp).connect(env);
+      connectOut(env);
+      src.start(now, Math.random(), 0.32);
+      nodes.push(src, bp, env);
+
+      // The bloom cascade — three mint tones riding close together, like a
+      // chord rather than a ladder, detuned a breath off each other.
+      const notes = [659.25 * pitch, 783.99 * pitch, 987.77 * pitch]; // E5, G5, B5
+      notes.forEach((freq, i) => {
+        const tone = ctx.createOscillator();
+        tone.type = 'sine';
+        tone.frequency.setValueAtTime(freq, now + 0.03 + i * 0.05);
+        tone.detune.value = (i - 1) * 4;
+        const toneEnv = ctx.createGain();
+        toneEnv.gain.setValueAtTime(0.0005, now + 0.03 + i * 0.05);
+        toneEnv.gain.linearRampToValueAtTime((0.17 - i * 0.03) * vol, now + 0.08 + i * 0.05);
+        toneEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.92);
+        tone.connect(toneEnv);
+        connectOut(toneEnv);
+        tone.start(now + 0.03 + i * 0.05);
+        tone.stop(now + 0.98);
+        nodes.push(tone, toneEnv);
+      });
+
+      // A faint warm breath beneath the chime — the bloom breathing in.
+      const swell = ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(261.63 * pitch, now + 0.08);
+      const swellEnv = ctx.createGain();
+      swellEnv.gain.setValueAtTime(0.0005, now + 0.08);
+      swellEnv.gain.linearRampToValueAtTime(0.075 * vol, now + 0.20);
+      swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 1.05);
+      swell.connect(swellEnv);
+      connectOut(swellEnv);
+      swell.start(now + 0.08);
+      swell.stop(now + 1.10);
+      swell.onended = () => cleanup(nodes);
       nodes.push(swell, swellEnv);
 
     } else if (name === 'cairn') {

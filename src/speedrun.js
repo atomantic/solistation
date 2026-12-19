@@ -1619,6 +1619,65 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Hearth hum never throws', false, String(err?.message || err));
     }
 
+    // The Sunstalk is the frontier's own living thing — a derived, never-armed
+    // landmark. The stalk, the seven petals, the bloom heart and the pinch-burst
+    // pollen must exist and behave as built; a regression here would only be
+    // caught by a human standing at the bloom — assert the wiring instead.
+    const sunstalk = outside?.sunstalk;
+    if (!sunstalk) {
+      record('World: Sunstalk hangs on the western plains', false, 'sunstalk missing');
+    } else {
+      record(
+        'World: Sunstalk hangs on the western plains',
+        Boolean(sunstalk.group?.visible && sunstalk.group.parent === outside.group)
+          && Boolean(sunstalk.ring && sunstalk.ring.parent === outside.group && !sunstalk.ring.visible)
+          && sunstalk.radius >= 2.2
+          && Boolean(sunstalk.stalk && sunstalk.stalk.parent === sunstalk.group)
+          && Boolean(sunstalk.bloom && sunstalk.bloom.parent === sunstalk.group)
+          && Array.isArray(sunstalk.petals) && sunstalk.petals.length === 7
+          && sunstalk.petals.every((p) => p && p.parent)
+          && Array.isArray(sunstalk.motes) && sunstalk.motes.length === 12
+          && sunstalk.motes.every((m) => m && m.visible === false && m.material),
+        `group@(${sunstalk.x.toFixed(0)}, ${sunstalk.y.toFixed(1)}, ${sunstalk.z.toFixed(0)}) r=${sunstalk.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Sunstalk's soft high shimmer engages through the real
+    // sound.update path while the player is near the bloom and fades when it
+    // is quiet — the same contract as the hearth and the bell.
+    const sunstalkAudio = outside?.sunstalk;
+    if (!sunstalkAudio) {
+      record('Audio: Sunstalk hum engages', false, 'sunstalk missing');
+      record('Audio: Sunstalk hum never throws', false, 'sunstalk missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        sunstalk: { x: sunstalkAudio.x, y: sunstalkAudio.y + 2.1, z: sunstalkAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.sunstalkHum;
+      record(
+        'Audio: Sunstalk hum engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.06),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        sunstalk: { x: sunstalkAudio.x, y: sunstalkAudio.y + 2.1, z: sunstalkAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Sunstalk hum fades when quiet',
+        !sound?.sunstalkHum,
+        sound?.sunstalkHum ? 'hum stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Sunstalk hum never throws', false, String(err?.message || err));
+    }
+
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -3562,6 +3621,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2f. THE SUNSTALK — the frontier's only living thing, derived landmark, pinch-once
+    // ────────────────────────────────────────────────────────────────────────
+    // The Sunstalk is a living bloom on the open western plains: a leaning
+    // stalk with a seven-petal bloom that opens as you near and a one-shot
+    // pollen burst when you pinch it. It is the one landmark the frontier
+    // never had — nothing alive. A derived landmark: the bloom opens with
+    // proximity on its own clock, the pollen rises only on a pinch, never
+    // reset by the player.
+    if (outside?.sunstalk) {
+      record('World: Sunstalk is pinched closed before the pinch', !outside.sunstalk.ring?.visible && !outside.sunstalk.motes?.some((m) => m.visible), '');
+      const standX = outside.sunstalk.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.sunstalk.z) : outside.sunstalk.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.sunstalk.z), 0, 0);
+      simStep(0.05);
+      await interactWith('sunstalk', {
+        label: 'Interact: Sunstalk',
+        expectCue: 'sunstalk',
+        verify: () => codex.milestones.has('sunstalk') || 'Sunstalk milestone not recorded',
+      });
+      record('World: Sunstalk rings the bloom', outside.sunstalk.ring?.visible === true, '');
+      record(
+        'World: Sunstalk bursts the pollen',
+        outside.sunstalk.motes?.some((m) => m.visible) ?? false,
+        `visible=${outside.sunstalk.motes?.filter((m) => m.visible).length ?? 0}/${outside.sunstalk.motes?.length ?? 0}`,
+      );
+      // The burst must settle on its own clock — the motes rise, drift and
+      // settle without any reset call, so the pristine-reset assertion sees
+      // the ring quiet without anyone calling reset early.
+      let tries = 0;
+      while (outside.sunstalk.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
+      record('World: Sunstalk pinch settles', !outside.sunstalk.motes?.some((m) => m.visible), `tries=${tries}`);
+      // Audio: the soft high shimmer engages through the real sound.update
+      // path with the player standing next to the bloom.
+      try {
+        await ensureAudioRunning();
+        const st = outside.sunstalk;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          sunstalk: { x: st.x, y: st.y + 2.1, z: st.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.sunstalkHum;
+        record(
+          'Audio: Sunstalk hum engages while the bloom reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.06),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+      } catch (err) {
+        record('Audio: Sunstalk hum never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the bloom near — sim one
+      // real frame so the hum plumbing and the pollen animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.sunstalk.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.sunstalk.x + 34, outside.sunstalk.z) : outside.sunstalk.y, outside.sunstalk.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4528,6 +4647,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Hearth is a derived world state — a fresh expedition must
         // leave the ring dark, the rim veil dim and the stoke burst settled.
         hearth: outside?.hearth ? (!outside.hearth.ring?.visible && (outside.hearth.rimMat?.opacity ?? 0.12) === 0.12 && !outside.hearth.motes?.some((m) => m.visible)) : true,
+        // The Sunstalk is a derived world state — a fresh expedition must
+        // leave the ring dark, the veil dim and the pollen burst settled.
+        sunstalk: outside?.sunstalk ? (!outside.sunstalk.ring?.visible && (outside.sunstalk.rimMat?.opacity ?? 0.12) === 0.12 && !outside.sunstalk.motes?.some((m) => m.visible)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,

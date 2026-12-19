@@ -607,6 +607,43 @@ function addHearthPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Sunstalk, fired when the surveyor
+// pinches the bloom. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A pale chartreuse gold — distinct from the hearth's ember
+// gold, the bell's dusty gold and the lagoon's pale blue — for a living
+// bloom rather than a held signal. The ring is a soft living ring, not a
+// waymark. No held beam: the sunstalk is derived, not armed.
+function addSunstalkPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xd7f0a2, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.1, 56), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.28, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.4;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.5);
+        ringMat.opacity = (1 - u) * 0.30;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -843,6 +880,16 @@ const BELL = { x: -56.0, z: -90.0, r: 4.6 };
 // stored, never reset by the player. Declared at module scope so the
 // placement loops in buildOutside share one source of truth for it.
 const HEARTH = { x: -110.0, z: -150.0, r: 2.6 };
+// The Sunstalk: a living bloom on the open western plains, set apart from the
+// hearth (the fire ring), the dust bell (the deflation basin), the driftstones
+// (the circle of stones), the lagoon (the still pool) and the spire (the ruin) —
+// a tall slender stalk with a seven-petal bloom that leans with the wind and
+// answers to the surveyor's pinch. It is the one landmark the frontier never
+// had: nothing alive. A derived, never-armed landmark: the bloom opens with
+// proximity, the pollen rises on a pinch and the survey logs the pinch once,
+// never stored, never reset by the player. Declared at module scope so the
+// placement loops in buildOutside share one source of truth for it.
+const SUNSTALK = { x: -44.0, z: -162.0, r: 2.6 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -1068,6 +1115,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearHarp = (x, z, margin) => Math.hypot(x - HARP.x, z - HARP.z) < margin;
   const clearBell = (x, z, margin) => Math.hypot(x - BELL.x, z - BELL.z) < margin;
   const clearHearth = (x, z, margin) => Math.hypot(x - HEARTH.x, z - HEARTH.z) < margin;
+  const clearSunstalk = (x, z, margin) => Math.hypot(x - SUNSTALK.x, z - SUNSTALK.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -1096,6 +1144,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHarp(x, z, 20)) return; // keep the windharp clear
     if (clearBell(x, z, 22)) return; // keep the dust bell clear
     if (clearHearth(x, z, 22)) return; // keep the hearth clear
+    if (clearSunstalk(x, z, 22)) return; // keep the sunstalk clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -3036,6 +3085,204 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Sunstalk: a living bloom on the open western plains — the one
+  // landmark the frontier never had: nothing alive. A leaning stalk of toon
+  // green on a dark dais, a bloom head of seven mint petals around a warm
+  // amber heart that opens as you near, and a one-shot pollen burst with the
+  // pinch. Derived, never stored: the bloom opens with proximity on its own
+  // clock, the pollen rises on a pinch and the survey logs the pinch once.
+  // Distinct from the Hearth (a fire — nothing burns, here nothing moves),
+  // the lagoon (water), the horn (wind) and the driftstones (stones reading
+  // the circle): a living thing, never a waymark, a shaft or a signal.
+  const sunstalkY = groundHeight(SUNSTALK.x, SUNSTALK.z);
+  // Dais plate (merged static props) — a thin dark stone disc at ground
+  // level, so the stalk stands on the plains rather than floating above them.
+  pb.cyl(1.9, 2.25, 0.2, 22, mats.dark, SUNSTALK.x, sunstalkY + 0.05, SUNSTALK.z, { angle: 60 });
+  // A leaning teal collar of blades at the foot of the stalk — deterministic
+  // angles so the collar reads the same every load, kept clear of the bloom.
+  for (let i = 0; i < 6; i++) {
+    const az = (i / 6) * Math.PI * 2 + 0.35;
+    const sx = SUNSTALK.x + Math.sin(az) * 1.55;
+    const sz = SUNSTALK.z + Math.cos(az) * 1.55;
+    const sy = groundHeight(sx, sz);
+    const blades = 2 + (i % 2);
+    for (let k = 0; k < blades; k++) {
+      const lean = 0.28 + (k % 3) * 0.13;
+      const len = 0.58 + (k % 2) * 0.32;
+      const gcone = new THREE.ConeGeometry(0.14, len, 5);
+      gcone.translate(0, len / 2, 0);
+      gcone.rotateZ(lean);
+      gcone.rotateY(az + k * 2.1);
+      gcone.translate(sx + (k % 2) * 0.18 - 0.09, sy + 0.05, sz + (k % 2) * 0.18 - 0.09);
+      pb.add(gcone, i % 2 === 0 ? mats.plant : mats.plantLight, { angle: 10 });
+    }
+  }
+  const sunstalkGroup = new THREE.Group();
+  sunstalkGroup.position.set(SUNSTALK.x, sunstalkY + 0.13, SUNSTALK.z);
+  const sunstalkInkMat = new THREE.LineBasicMaterial({ color: 0x1c2b20 });
+  // The stalk — a slim tapered stem leaning gently off-plumb, the spine of
+  // the bloom. Dark toon green inked like the other rooted props.
+  const stalkGeo = new THREE.CylinderGeometry(0.075, 0.20, 2.35, 8);
+  stalkGeo.translate(0, 1.175, 0);
+  const stalkMat = mats.plant.clone();
+  stalkMat.color.setHex(0x2c5e44);
+  const stalk = new THREE.Mesh(stalkGeo, stalkMat);
+  stalk.rotation.z = 0.06;
+  const stalkInk = new THREE.LineSegments(new THREE.EdgesGeometry(stalkGeo, 20), sunstalkInkMat);
+  stalkInk.layers.set(1);
+  stalk.add(stalkInk);
+  sunstalkGroup.add(stalk);
+  // The bloom head — a pivot at the stalk's crown carrying the heart and seven
+  // petals around it. The pivot nods with the wind on its own clock so the
+  // flower reads as alive, never as a static prop.
+  const bloom = new THREE.Group();
+  bloom.position.set(0.14, 2.42, 0);
+  sunstalkGroup.add(bloom);
+  // The heart — a warm amber core that dims as you leave and brightens as you
+  // near, the one light the bloom holds. It sits at the bloom's crown, above
+  // the petals' base.
+  const heartMat = mats.base.clone();
+  heartMat.color.setHex(0x2c1d16);
+  heartMat.emissive.setHex(0xffd88a).multiplyScalar(0.34);
+  const heart = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), heartMat);
+  heart.position.set(0, 0.12, 0);
+  bloom.add(heart);
+  // Seven petals radiating from the heart — each on its own hinge so it can
+  // tilt open as you near, the one readable sign the flower is awake. Mint
+  // green petals with a soft teal emissive, distinct from the plant sage and
+  // the hearth's amber fire.
+  const petals = [];
+  for (let i = 0; i < 7; i++) {
+    const az = (i / 7) * Math.PI * 2 + 0.24;
+    const hinge = new THREE.Group();
+    hinge.rotation.y = az;
+    hinge.position.set(0, 0.06, 0);
+    bloom.add(hinge);
+    const petalGeo = new THREE.BoxGeometry(0.27, 1.02, 0.035);
+    petalGeo.translate(0, 0.51, 0);
+    const petalMat = mats.plant.clone();
+    petalMat.color.setHex(0x6fbf85);
+    petalMat.emissive.setHex(0x2fa87c).multiplyScalar(0.30);
+    const petal = new THREE.Mesh(petalGeo, petalMat);
+    petal.rotation.x = 0.28;
+    hinge.add(petal);
+    petals.push(petal);
+  }
+  // A soft additive halo over the bloom — pale chartreuse, fading with
+  // distance like the hearth's halo but brighter and never a held beam.
+  const sunstalkTex = moteTexture();
+  const bloomHaloMat = new THREE.SpriteMaterial({ map: sunstalkTex, color: 0xd7f0a2, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const bloomHalo = new THREE.Sprite(bloomHaloMat);
+  bloomHalo.layers.set(1);
+  bloomHalo.position.set(0.14, 2.55, 0);
+  bloomHalo.scale.set(2.4, 2.4, 1);
+  sunstalkGroup.add(bloomHalo);
+  // A faint rim-veil hugging the dais edge, brightening as the bloom breathes.
+  const sunstalkRimMat = mats.light.clone();
+  sunstalkRimMat.transparent = true;
+  sunstalkRimMat.opacity = 0.12;
+  sunstalkRimMat.color.setHex(0xd7f0a2);
+  const sunstalkRim = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.06, 6, 64), sunstalkRimMat);
+  sunstalkRim.rotation.x = Math.PI / 2;
+  sunstalkRim.position.y = 0.06;
+  sunstalkGroup.add(sunstalkRim);
+  // The pinch burst: a pool of fine pale pollen motes that rise off the
+  // bloom the moment the surveyor pinches it — a transient of light, never a
+  // stored hold, animated on the frame clock and hidden once they settle.
+  const pollen = [];
+  for (let i = 0; i < 12; i++) {
+    const moteMat = new THREE.SpriteMaterial({ map: sunstalkTex, color: 0xe8f5b0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mote = new THREE.Sprite(moteMat);
+    mote.layers.set(1);
+    mote.visible = false;
+    const seed = i * 2.53;
+    mote.userData = {
+      age: 99,
+      dur: 1.15 + (i % 4) * 0.26,
+      vel: new THREE.Vector3(Math.cos(seed) * 1.05 + Math.sin(seed * 1.9) * 0.62, 1.55 + (i % 3) * 0.52, Math.sin(seed * 1.37) * 1.05 + Math.cos(seed * 0.77) * 0.62),
+      spin: (i % 2 === 0 ? 1 : -1) * (2.1 + (i % 3) * 0.6),
+    };
+    sunstalkGroup.add(mote);
+    pollen.push(mote);
+  }
+  sunstalkGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const mote of pollen) mote.layers.set(1);
+  group.add(sunstalkGroup);
+  const sunstalkPulse = addSunstalkPulse(group, SUNSTALK.x, sunstalkY, SUNSTALK.z);
+  // Keep the stalk and bloom clear of the player's approach — the sunstalk
+  // is a quiet thing to look at, not a walkable corridor.
+  blockers.push({ x: SUNSTALK.x, z: SUNSTALK.z, r: 1.55 });
+
+  // The sunstalk reads the air: a gentle shimmer through the bloom as the
+  // player nears — derived, never stored — and the one-shot ring and the
+  // pollen drift rise on a pinch.
+  let sunstalkGlow = 0;
+  let sunstalkTime = 0;
+  const updateSunstalk = (dt, shimmer = 0) => {
+    sunstalkPulse.update(dt);
+    sunstalkTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    sunstalkGlow = damp(sunstalkGlow, target, 2.2, dt);
+    sunstalkRimMat.opacity = 0.12 + sunstalkGlow * 0.40;
+    heartMat.emissive.setHex(0xffd88a).multiplyScalar(0.34 + sunstalkGlow * 0.72);
+    bloomHaloMat.opacity = 0.10 + sunstalkGlow * 0.22 + 0.05 * Math.sin(sunstalkTime * 8.4);
+    const haloScale = 2.4 + sunstalkGlow * 0.55;
+    bloomHalo.scale.set(haloScale, haloScale, 1);
+    for (let i = 0; i < petals.length; i++) {
+      const petal = petals[i];
+      const phase = sunstalkTime * 4.6 + i * 0.9;
+      const open = 0.28 + sunstalkGlow * 0.86 + 0.06 * Math.sin(phase);
+      petal.rotation.x += (open - petal.rotation.x) * Math.min(1, dt * 3.2);
+      petal.material.emissive.setHex(0x2fa87c).multiplyScalar(0.30 + sunstalkGlow * 0.65 + 0.08 * Math.sin(phase * 1.6));
+    }
+    // The bloom nods with the wind on its own clock, never stored.
+    bloom.rotation.x = 0.06 + 0.07 * Math.sin(sunstalkTime * 1.7);
+    bloom.rotation.z = 0.05 + 0.06 * Math.sin(sunstalkTime * 1.3 + 2.1);
+    for (const mote of pollen) {
+      const u = mote.userData;
+      if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
+      u.age += dt;
+      const t01 = Math.min(1, u.age / u.dur);
+      mote.position.set(u.vel.x * u.age, 2.45 + u.vel.y * u.age - 0.55 * u.age * u.age, u.vel.z * u.age);
+      const sc = 1.15 + t01 * 3.2;
+      mote.scale.set(sc, sc, 1);
+      mote.material.opacity = (1 - t01) * 0.30 * (0.5 + 0.5 * Math.sin(sunstalkTime * 9.0 + u.spin));
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x) + t01 * u.spin;
+      if (t01 >= 1) { mote.visible = false; mote.material.opacity = 0; }
+    }
+  };
+  const pulseSunstalk = () => {
+    sunstalkPulse.pulse();
+    for (const mote of pollen) {
+      const u = mote.userData;
+      u.age = 0;
+      mote.visible = true;
+      mote.position.set(0.14, 2.45, 0);
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
+      mote.material.opacity = 0.30;
+    }
+  };
+  const resetSunstalk = () => {
+    sunstalkPulse.reset?.();
+    sunstalkGlow = 0;
+    sunstalkTime = 0;
+    sunstalkRimMat.opacity = 0.12;
+    heartMat.emissive.setHex(0xffd88a).multiplyScalar(0.34);
+    bloomHaloMat.opacity = 0.10;
+    bloomHalo.scale.set(2.4, 2.4, 1);
+    for (let i = 0; i < petals.length; i++) {
+      petals[i].rotation.x = 0.28;
+      petals[i].material.emissive.setHex(0x2fa87c).multiplyScalar(0.30);
+    }
+    bloom.rotation.x = 0.06;
+    bloom.rotation.z = 0.05;
+    for (const mote of pollen) {
+      mote.userData.age = 99;
+      mote.visible = false;
+      mote.material.opacity = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -3060,6 +3307,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHarp(x, z, 18)) continue; // keep the windharp clear
     if (clearBell(x, z, 19)) continue; // keep the dust bell clear
     if (clearHearth(x, z, 19)) continue; // keep the hearth clear
+    if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -3096,6 +3344,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHarp(x, z, 18)) continue; // keep the windharp clear
     if (clearBell(x, z, 19)) continue; // keep the dust bell clear
     if (clearHearth(x, z, 19)) continue; // keep the hearth clear
+    if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -3145,6 +3394,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHarp(x, z, 16)) continue; // keep the windharp clear
     if (clearBell(x, z, 17)) continue; // keep the dust bell clear
     if (clearHearth(x, z, 17)) continue; // keep the hearth clear
+    if (clearSunstalk(x, z, 17)) continue; // keep the sunstalk clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -3469,6 +3719,23 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseHearth,
       reset: resetHearth,
       update: updateHearth,
+    },
+    sunstalk: {
+      x: SUNSTALK.x, y: sunstalkY, z: SUNSTALK.z,
+      radius: SUNSTALK.r,
+      group: sunstalkGroup,
+      stalk: stalk,
+      bloom: bloom,
+      heart: heart,
+      heartMat: heartMat,
+      petals: petals,
+      rim: sunstalkRim,
+      rimMat: sunstalkRimMat,
+      ring: sunstalkPulse.ring,
+      motes: pollen,
+      pulse: pulseSunstalk,
+      reset: resetSunstalk,
+      update: updateSunstalk,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
