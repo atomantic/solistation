@@ -305,7 +305,9 @@ Aim the center reticle at objects across both realms and press **E**:
   **Driftstones** — a ring of nine basalt stones that shimmer as you near and ring
   their circle on a beat — open the **Dusk Gate** — a standing-stone waymark on
   the far western plains whose lintel spans two tapered pillars, shimmering as
-  you near and ringing once when you cross — rest a moment at the **Wayside Shelter**, a lean-to
+  you near and ringing once when you cross — ring the **Gale Horn**, a
+  weather-worn standing horn on the far western rim whose lip breathes as you
+  near and whose gust sweeps the dust drift for a beat — rest a moment at the **Wayside Shelter**, a lean-to
   roadside rest with a warm lantern on the road between the beacon and the camp — look
   down the **Dry Well**, a cold stone-lined surveyor's well in the lee of the camp
   that shimmers as you near and rings once when you look — read the **Pale Crag**, a
@@ -540,6 +542,20 @@ the lintel and press **E** to open it: a low warm notch, a two-note ladder and a
 faint breath shimmer — the way answers with a one-shot amber ring and the
 **Dusk Gate** milestone is recorded in the Codex.
 
+The **Gale Horn** is the far west's own voice — a weather-worn standing horn
+on the far western rim between the **Driftstones** and the **Hollow Spire**, a
+slender weathered post carrying an open flared bell aimed down-wind, like a
+trumpet strung into the drift itself, with a slim proud collar, a pale amber
+lip ring and a mint rim-veil at the dais edge. It is the one landmark that
+blows the wind: not a waymark, not a ruin, not an instrument of care — a horn
+fired at the drift's own bearing. The lip breathes warm as you near — a soft
+wide swell through the dusk — never a stored hold, never reset by the player.
+Aim at the bell and press **E** to ring it: a low warm brass breath rising
+through a bandpass, a soft mid-glass bell at the lip and a rolling low
+rumble — the horn answers with a one-shot mint ring, and the Serath wind
+drift swells for a beat off the lip — the **Gale Horn** milestone is recorded
+in the Codex.
+
 The **Wayside Shelter** is the road's own little rest — a lean-to on the eastern
 shoulder of the road between the **Signal Ridge** beacon and the **Choir Spire**,
 a canvas roof on timber posts over a stone basin, a stack of surveyor's crates
@@ -725,7 +741,12 @@ eastern shoulder reads as a geology for the whole approach.
 The **Amber Cairn** adds an eighth voice on the road: a warm glassy chime
 shimmer — a bright body with a soft anchor through a slow breathing lowpass,
 distance-attenuated from the cairn and faded by altitude, so the last stretch
-of the eastern shoulder reads as a lit landmark for the whole approach. The **Piezo Cavity** is different: its
+of the eastern shoulder reads as a lit landmark for the whole approach. The **Gale Horn** adds a ninth voice to the far west: a wide airy swell — a low warm
+body, a soft mid anchor and a slow breathing lowpass, distance-attenuated
+from the horn and faded by altitude, so the western plains read as a wind for
+the whole approach — and the ring itself is a cue: a low warm brass breath
+rising through a bandpass, a soft mid-glass bell at the lip and a rolling low
+rumble, so the horn reads as a voice, not a tone. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -769,7 +790,7 @@ of the eastern shoulder reads as a lit landmark for the whole approach. The **Pi
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
   lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
-  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a faint high
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a low warm brass breath rising through a bandpass, a soft mid-glass bell and a rolling low rumble for the Gale Horn's ring (followed by a one-shot mint ring and a swell of the Serath wind drift, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere

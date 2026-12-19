@@ -416,6 +416,7 @@ export class Sound {
     this.cragHum = null; // { gain, dist, active } from the last update()
     this.cairnHum = null; // { gain, dist, active } from the last update()
     this.dialHum = null; // { gain, dist, active } from the last update()
+    this.hornHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2100,6 +2101,55 @@ export class Sound {
     wellLfo.connect(wellLfoGain).connect(wellFilter.frequency);
     wellLfo.start();
 
+    // --- Gale Horn hum: a wide airy swell for the standing horn on the
+    // western rim — a low warm body, a soft wide mid and a slow breathing
+    // lowpass, distance-attenuated like the vane but rounder and dustier, the
+    // same rule the shelter lamp follows. Always on while the player is near —
+    // derived, never a stored hold.
+    const hornPanner = ctx.createPanner();
+    hornPanner.panningModel = 'HRTF';
+    hornPanner.distanceModel = 'inverse';
+    hornPanner.refDistance = 2.6;
+    hornPanner.maxDistance = 52;
+    hornPanner.rolloffFactor = 1.1;
+    const hornBus = ctx.createGain();
+    hornBus.gain.value = 0;
+    hornBus.connect(hornPanner);
+    hornPanner.connect(master);
+    if (this._reverbSend) hornBus.connect(this._reverbSend);
+
+    const hornFilter = ctx.createBiquadFilter();
+    hornFilter.type = 'lowpass';
+    hornFilter.frequency.value = 520;
+    hornFilter.Q.value = 1.05;
+    hornFilter.connect(hornBus);
+
+    const hornBody = ctx.createOscillator();
+    hornBody.type = 'sine';
+    hornBody.frequency.value = 131.0; // C3
+    const hornBodyGain = ctx.createGain();
+    hornBodyGain.gain.value = 0.30;
+    hornBody.connect(hornBodyGain).connect(hornFilter);
+    hornBody.start();
+
+    const hornMid = ctx.createOscillator();
+    hornMid.type = 'sine';
+    hornMid.frequency.value = 196.0; // G3
+    hornMid.detune.value = 5;
+    const hornMidGain = ctx.createGain();
+    hornMidGain.gain.value = 0.13;
+    hornMid.connect(hornMidGain).connect(hornFilter);
+    hornMid.start();
+
+    // Slow LFO on the filter so the horn breathes rather than holds a tone.
+    const hornLfo = ctx.createOscillator();
+    hornLfo.type = 'sine';
+    hornLfo.frequency.value = 0.11;
+    const hornLfoGain = ctx.createGain();
+    hornLfoGain.gain.value = 60;
+    hornLfo.connect(hornLfoGain).connect(hornFilter.frequency);
+    hornLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2419,6 +2469,7 @@ export class Sound {
       cragPanner, cragBus, cragFilter, cragBody, cragMid,
       cairnPanner, cairnBus, cairnFilter, cairnBody, cairnMid,
       dialPanner, dialBus, dialFilter, dialBody, dialMid,
+      hornPanner, hornBus, hornFilter, hornBody, hornMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -2495,7 +2546,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3131,6 +3182,25 @@ export class Sound {
       }
       n.dialBus.gain.setTargetAtTime(target, now, 0.12);
       this.dialHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Gale Horn hum: a wide airy swell for the standing horn on the far
+    // western plains. Distance-attenuated from the horn (like the vane and the
+    // dial) and faded by spaceMix, so the horn never intrudes over an orbiting
+    // flight. Always on while the player is near — derived, never stored.
+    if (n.hornBus) {
+      const hornActive = horn?.active === true && !this.disabled;
+      const d = Number.isFinite(horn?.dist) ? horn.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = hornActive ? closeness * 0.075 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.hornPanner, horn?.x ?? 0, horn?.y ?? 0, horn?.z ?? 0, now);
+        n.hornBody.frequency.setTargetAtTime(131.0 + closeness * 18, now, 0.3);
+        n.hornMid.frequency.setTargetAtTime(196.0 + closeness * 24, now, 0.3);
+        n.hornFilter.frequency.setTargetAtTime(520 + closeness * 220, now, 0.3);
+      }
+      n.hornBus.gain.setTargetAtTime(target, now, 0.12);
+      this.hornHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5144,6 +5214,69 @@ export class Sound {
       breath.start(now + 0.16);
       breath.stop(now + 0.58);
       nodes.push(breath, breathEnv);
+    } else if (name === 'horn') {
+      // Gale Horn ring: a low warm brass breath rising through a bandpass, a
+      // soft mid-glass bell at the lip and a low rolling rumble — a deliberate
+      // "the horn sounds" cue, distinct from the beacon's clunk/sweep/ping,
+      // the spire's chorus, the lens's settle chime, the well's dry thud and
+      // the hollow's cold ratchet.
+      const nodes = [];
+      const breath = ctx.createOscillator();
+      breath.type = 'triangle';
+      breath.frequency.setValueAtTime(130.81 * pitch, now);
+      breath.frequency.exponentialRampToValueAtTime(196.0 * pitch, now + 0.34);
+      const breathEnv = ctx.createGain();
+      breathEnv.gain.setValueAtTime(0.001, now);
+      breathEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.05);
+      breathEnv.gain.exponentialRampToValueAtTime(0.0007, now + 1.05);
+      breath.connect(breathEnv);
+      connectOut(breathEnv);
+      breath.start(now);
+      breath.stop(now + 1.08);
+      nodes.push(breath, breathEnv);
+
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.Q.value = 1.9;
+      filt.frequency.setValueAtTime(300 * pitch, now);
+      filt.frequency.exponentialRampToValueAtTime(840 * pitch, now + 0.38);
+      const nEnv = ctx.createGain();
+      nEnv.gain.setValueAtTime(0.0006, now);
+      nEnv.gain.linearRampToValueAtTime(0.10 * vol, now + 0.09);
+      nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.62);
+      src.connect(filt).connect(nEnv);
+      connectOut(nEnv);
+      src.start(now, Math.random() * 2, 0.66);
+      nodes.push(src, filt, nEnv);
+
+      const bell = ctx.createOscillator();
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(659.25 * pitch, now + 0.12); // E5
+      const bellEnv = ctx.createGain();
+      bellEnv.gain.setValueAtTime(0.0005, now + 0.12);
+      bellEnv.gain.linearRampToValueAtTime(0.14 * vol, now + 0.16);
+      bellEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.24);
+      bell.connect(bellEnv);
+      connectOut(bellEnv);
+      bell.start(now + 0.12);
+      bell.stop(now + 1.26);
+      nodes.push(bell, bellEnv);
+
+      const rumble = ctx.createOscillator();
+      rumble.type = 'sine';
+      rumble.frequency.setValueAtTime(65.41 * pitch, now); // C2
+      const rumbleEnv = ctx.createGain();
+      rumbleEnv.gain.setValueAtTime(0.001, now);
+      rumbleEnv.gain.linearRampToValueAtTime(0.10 * vol, now + 0.06);
+      rumbleEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.78);
+      rumble.connect(rumbleEnv);
+      connectOut(rumbleEnv);
+      rumble.start(now);
+      rumble.stop(now + 0.82);
+      nodes.push(rumble, rumbleEnv);
+      bell.onended = () => cleanup(nodes);
     } else if (name === 'cairn') {
       // Amber Cairn read: a small amber cascade as the seam catches the light —
       // three rising struck glass tones like a reed comb, with a faint slow swell

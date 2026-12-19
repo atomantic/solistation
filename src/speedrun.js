@@ -1370,6 +1370,59 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Amber Cairn chime shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Gale Horn is a weather-worn standing horn on the far western
+    // plains — a derived, never-armed landmark. A regression would only be
+    // caught by a human walking the plains — assert the wiring instead.
+    const horn = outside?.horn;
+    if (!horn) {
+      record('World: Gale Horn hangs on the western plains', false, 'gale horn missing');
+    } else {
+      record(
+        'World: Gale Horn hangs on the western plains',
+        Boolean(horn.group?.visible && horn.group.parent === outside.group)
+          && Boolean(horn.ring && horn.ring.parent === outside.group && !horn.ring.visible)
+          && horn.radius >= 2.4
+          && Boolean(horn.lip),
+        `group@(${horn.x.toFixed(0)}, ${horn.y.toFixed(1)}, ${horn.z.toFixed(0)}) r=${horn.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Gale Horn's wide airy swell engages through the real
+    // sound.update path while the player is near the horn and fades when the
+    // horn is quiet — the same contract as the dial, a low warmer voice.
+    const hornAudio = outside?.horn;
+    if (!hornAudio) {
+      record('Audio: Gale Horn swell engages', false, 'gale horn missing');
+      record('Audio: Gale Horn swell never throws', false, 'gale horn missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        horn: { x: hornAudio.x, y: hornAudio.y + 2.4, z: hornAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.hornHum;
+      record(
+        'Audio: Gale Horn swell engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.09),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'swell did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        horn: { x: hornAudio.x, y: hornAudio.y + 2.4, z: hornAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Gale Horn swell fades when quiet',
+        !sound?.hornHum,
+        sound?.hornHum ? 'swell stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Gale Horn swell never throws', false, String(err?.message || err));
+    }
+
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -3044,6 +3097,84 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2b. THE GALE HORN — derived landmark that blows the wind, ring-once
+    // ────────────────────────────────────────────────────────────────────────
+    // The Gale Horn is a weather-worn standing horn on the far western plains,
+    // distinct from the Driftstones (a ring of nine stones), the Dusk Gate
+    // (a standing-stone waymark) and the Hollow Spire (a derelict tower): one
+    // horn that sends the gale out across the plains — the one landmark that
+    // blows the wind itself. A derived landmark — the lip breathes with
+    // proximity, never a stored hold — and a fresh expedition only drops the
+    // one-shot ring and the lip glow, the gust settles on its own clock.
+    if (outside?.horn) {
+      record('World: Gale Horn is dark before ringing', !outside.horn.ring?.visible, '');
+      const standX = outside.horn.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.horn.z) : outside.horn.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.horn.z), -Math.PI / 2, 0);
+      simStep(0.05);
+      await interactWith('horn', {
+        label: 'Interact: Gale Horn',
+        expectCue: 'horn',
+        verify: () => codex.milestones.has('horn') || 'Gale Horn milestone not recorded',
+      });
+      record('World: Gale Horn rings the gale', outside.horn.ring?.visible === true, '');
+      // The gust: the dust drift swells for a beat off the lip — the one
+      // landmark that blows the wind itself. A held-down gust through the
+      // real life.update path is the behavioral contract.
+      record('World: Gale Horn swells the wind drift', (life?.windSwellT ?? 0) > 0, life?.windSwellT ? `swell=${life.windSwellT.toFixed(1)}s` : 'no swell');
+
+      // Audio: the airy swell engages through the real sound.update path and
+      // fades when the horn is quiet — the same contract as the dial, a low
+      // warmer voice.
+      try {
+        await ensureAudioRunning();
+        const h = outside.horn;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          horn: { x: h.x, y: h.y + 2.4, z: h.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.hornHum;
+        record(
+          'Audio: Gale Horn swell engages while the horn reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.09),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'swell did not engage',
+        );
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          horn: { x: h.x, y: h.y + 2.4, z: h.z, active: false, dist: 8 },
+          spaceMix: 0,
+        });
+        record(
+          'Audio: Gale Horn swell fades when the horn is quiet',
+          !sound?.hornHum,
+          sound?.hornHum ? 'swell stayed engaged' : 'faded out',
+        );
+      } catch (err) {
+        record('Audio: Gale Horn swell never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the horn near — sim one real
+      // frame so the hum plumbing (proximity -> sound.update) and the wind
+      // swell (the gust) run in the same loop. A crash here fails the run.
+      simStep(0.05);
+      // The gust must settle on its own clock — a fresh expedition cancels
+      // any in-flight swell, but the swell itself is transient and self-
+      // expiring. Await the settle so the pristine-reset assertion sees the
+      // drift quiet without anyone calling reset early.
+      const settleFrom = life?.windSwellT ?? 0;
+      if (settleFrom > 0) {
+        let tries = 0;
+        while ((life?.windSwellT ?? 0) > 0.001 && tries < 240) { simStep(1 / 60); tries++; }
+        record('World: Gale Horn gust settles', (life?.windSwellT ?? 0) <= 0.001, `tries=${tries}`);
+      }
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.horn.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.horn.x + 34, outside.horn.z) : outside.horn.y, outside.horn.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -3997,6 +4128,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Amber Cairn is a derived world state — a fresh expedition must
         // leave the cairn dark and quiet.
         cairn: outside?.cairn ? (!outside.cairn.ring?.visible) : true,
+        // The Gale Horn is a derived world state — a fresh expedition must
+        // leave the horn dark and quiet, the lip dim, and any in-flight gust
+        // cancelled.
+        horn: outside?.horn ? (!outside.horn.ring?.visible && (outside.horn.rimMat?.opacity ?? 0.12) === 0.12) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,

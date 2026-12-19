@@ -1675,6 +1675,10 @@ export class LivingWorld {
     this.dustFront.visible = false;
     this.surfaceGroup.add(this.dustFront);
     this.dustFrontOpacity = 0; // 0..1 ramp, driven in update()
+    // The Serath Wind Drift swell: the Gale Horn summons one gust. A transient
+    // multiplier, never a stored hold — the drift swells and settles on its own
+    // clock, and a fresh expedition (via reset()) drops it.
+    this.windSwellT = 0; // seconds of swell left, 0 = idle
 
     // 9. Wardroom Steaming Coffee Mug (appears when player brews Serath Roast!)
     this.coffeeMug = new THREE.Group();
@@ -1772,6 +1776,14 @@ export class LivingWorld {
     this.cosmicSky.resetComet?.();
     this.dustFrontOpacity = 0;
     this.dustFront.visible = false;
+    this.windSwellT = 0;
+  }
+
+  // The Gale Horn blows a single gust out across the plains: the dust drift
+  // speeds and brightens for the swell, then settles back to its steady wash.
+  swellWind(seconds = 3.5) {
+    if (seconds <= 0) { this.windSwellT = 0; return; }
+    this.windSwellT = Math.max(this.windSwellT, seconds);
   }
 
   spawnCoffee() {
@@ -1945,16 +1957,19 @@ export class LivingWorld {
     // player. The drift is a slow steady wash (not a one-shot), so it reads as
     // weather, not a particle burst. Faded out aboard or as the surface fades.
     const wantDust = surface && spaceMix < 0.2 && playerPos !== null;
-    this.dustFrontOpacity = damp(this.dustFrontOpacity, wantDust ? 0.34 : 0, 1.4, dt);
+    if (this.windSwellT > 0) this.windSwellT = Math.max(0, this.windSwellT - dt);
+    const swell = clamp(this.windSwellT / 2.2, 0, 1);
+    this.dustFrontOpacity = damp(this.dustFrontOpacity, wantDust ? 0.34 * (1 + swell * 0.75) : 0, 1.4, dt);
     this.dustFront.visible = this.dustFrontOpacity > 0.01;
     if (this.dustFront.visible) {
       this.dustFront.position.set(playerPos.x, groundY, playerPos.z);
       this.dustFront.material.opacity = this.dustFrontOpacity;
       const pos = this.dustFront.geometry.attributes.position;
+      const windMul = 1 + swell * 1.15;
       for (let i = 0; i < this._dustFrontMotes.length; i++) {
         const m = this._dustFrontMotes[i];
-        m.x += 0.68 * m.speed * dt;
-        m.z -= 0.73 * m.speed * dt;
+        m.x += 0.68 * m.speed * windMul * dt;
+        m.z -= 0.73 * m.speed * windMul * dt;
         if (m.x > 46) m.x -= 92;
         if (m.z > 46) m.z -= 92;
         if (m.z < -46) m.z += 92;

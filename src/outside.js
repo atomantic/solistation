@@ -458,6 +458,43 @@ function addCairnPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Gale Horn, fired when the surveyor
+// rings the horn. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A bright pale mint-teal — distinct from the beacon's gold,
+// the spire's cool-cyan and the well's teal — so the gale reads as wind, not
+// a held signal. The ring is wider and slower than the small landmark pulses:
+// a gust, not a click. No held beam: the horn is derived, not armed.
+function addHornPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xa9e8d0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.65, 64), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.26, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.8;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 6.6);
+        ringMat.opacity = (1 - u) * 0.44;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -655,6 +692,13 @@ const CAIRN = { x: 150.0, z: -240.0, r: 2.4 };
 // once, never stored, never reset. Declared at module scope so the placement
 // loops in buildOutside share one source of truth for it.
 const DIAL = { x: 44.0, z: -114.0, r: 2.4 };
+// The Gale Horn: a weather-worn standing horn on the far western plains,
+// between the Driftstones and the Hollow Spire — the one landmark that blows
+// the wind itself. A derived, never-armed landmark: the lip breathes with
+// proximity and the survey logs the ring once, never stored, never reset.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const HORN = { x: -166.0, z: -104.0, r: 2.6 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -876,6 +920,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearCrag = (x, z, margin) => Math.hypot(x - CRAG.x, z - CRAG.z) < margin;
   const clearCairn = (x, z, margin) => Math.hypot(x - CAIRN.x, z - CAIRN.z) < margin;
   const clearDial = (x, z, margin) => Math.hypot(x - DIAL.x, z - DIAL.z) < margin;
+  const clearHorn = (x, z, margin) => Math.hypot(x - HORN.x, z - HORN.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -900,6 +945,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCrag(x, z, 20)) return; // keep the pale crag clear
     if (clearCairn(x, z, 20)) return; // keep the amber cairn clear
     if (clearDial(x, z, 20)) return; // keep the sundial clear
+    if (clearHorn(x, z, 20)) return; // keep the gale horn clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -2304,6 +2350,104 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     cairnSeamMat.emissive.setHex(0xffa040).multiplyScalar(0.24);
   };
 
+  // --- The Gale Horn: a weather-worn standing horn on the far western plains,
+  // between the Driftstones and the Hollow Spire — the one landmark that
+  // blows the wind itself. A slender post carries a flared trumpet bell aimed
+  // down-wind (the same drift the vane reads); the lip breathes warm as the
+  // player nears and the survey logs the ring once. Derived, never stored:
+  // the one-shot pulse is a gust, the swell rides the Serath wind drift for a
+  // beat, and a fresh expedition drops only the pulse and the glow. Distinct
+  // from the vane (a ridge instrument that reads the wind), the driftstones
+  // (nine stones reading the circle) and the gate (a waymark): a single
+  // standing horn that sends the gale out across the plains — the frontier's
+  // own weather, summoned by the surveyor.
+  const hornY = groundHeight(HORN.x, HORN.z);
+  // The gale blows toward the dust drift's own line — (+x, -z), from the
+  // western rim toward the camp — so the bell aims down-wind, like a horn
+  // fired at the drift's own bearing rather than at the player.
+  const hornYaw = Math.atan2(0.68, -0.73);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin basalt disc at ground level, so the horn sits on the plains rather
+  // than floating on top of the terrain.
+  pb.cyl(2.7, 3.1, 0.22, 24, mats.base, HORN.x, hornY + 0.06, HORN.z, { angle: 60 });
+  const hornGroup = new THREE.Group();
+  hornGroup.position.set(HORN.x, hornY + 0.15, HORN.z);
+  hornGroup.rotation.y = hornYaw;
+  const hornInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The post — a slender weathered shaft leaning a touch off true, the
+  // horn's own weathered core, not a pillar.
+  const hornPost = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.48, 6.4, 10), mats.frame);
+  hornPost.position.set(0, 3.2, 0);
+  hornPost.rotation.z = 0.045;
+  hornPost.rotation.x = 0.02;
+  const hornPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(hornPost.geometry, 18), hornInkMat);
+  hornPostInk.layers.set(1);
+  hornPost.add(hornPostInk);
+  hornGroup.add(hornPost);
+  // The collar — a slim proud ring where the post meets the bell, dark like
+  // every other landmark collar, not a lit band.
+  const hornCollar = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.10, 6, 18), mats.base);
+  hornCollar.rotation.x = Math.PI / 2;
+  hornCollar.position.set(0, 6.45, 0);
+  hornGroup.add(hornCollar);
+  // The bell — an open flared trumpet thrust out of the post's top, aimed
+  // down-wind. The apex (mouthpiece) sits close to the post; the wide mouth
+  // faces downstream and the lip ring catches the dusk.
+  const hornBell = new THREE.Mesh(new THREE.ConeGeometry(2.0, 2.6, 20, 1, true), mats.base.clone());
+  hornBell.material.color.setHex(0x6a5c7e);
+  hornBell.material.side = THREE.DoubleSide;
+  hornBell.rotation.x = -Math.PI / 2;
+  hornBell.position.set(0, 6.7, 1.45);
+  hornGroup.add(hornBell);
+  const hornBellInk = new THREE.LineSegments(new THREE.EdgesGeometry(hornBell.geometry, 18), hornInkMat);
+  hornBellInk.layers.set(1);
+  hornBell.add(hornBellInk);
+  // The lip — a slim emissive ring at the bell's wide mouth, the one light
+  // the horn holds: a pale amber that brightens as the surveyor nears and
+  // flares the moment the horn rings. Distinct from the quartz (a rose seam),
+  // the seam (an amber glass line) and the lantern (a warm honey): a held,
+  // sunlit lip.
+  const hornLipMat = mats.base.clone();
+  hornLipMat.color.setHex(0xffd9a0);
+  hornLipMat.emissive.setHex(0xffc46e).multiplyScalar(0.32);
+  const hornLip = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.14, 8, 32), hornLipMat);
+  hornLip.position.set(0, 6.7, 2.75);
+  hornGroup.add(hornLip);
+  // A thin mint rim-veil at the dais edge, brightening as the horn shimmers.
+  const hornRimMat = mats.light.clone();
+  hornRimMat.transparent = true;
+  hornRimMat.opacity = 0.12;
+  hornRimMat.color.setHex(0xa9e8d0);
+  const hornRim = new THREE.Mesh(new THREE.TorusGeometry(3.05, 0.06, 6, 52), hornRimMat);
+  hornRim.rotation.x = Math.PI / 2;
+  hornRim.position.y = 0.08;
+  hornGroup.add(hornRim);
+  hornGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  group.add(hornGroup);
+  const hornPulse = addHornPulse(group, HORN.x, hornY, HORN.z);
+  // Keep the post and the bell clear of the player's approach — the horn is
+  // a quiet place to greet the wind, not a walkable corridor.
+  blockers.push({ x: HORN.x, z: HORN.z, r: 1.9 });
+
+  // The horn reads the wind: a soft shimmer creeps through the lip and the
+  // rim veil as the player nears — derived, never stored — and the one-shot
+  // ring sweeps across the plains on a ring.
+  let hornGlow = 0;
+  const updateHorn = (dt, shimmer = 0) => {
+    hornPulse.update(dt);
+    const target = clamp(shimmer, 0, 1);
+    hornGlow = damp(hornGlow, target, 2.2, dt);
+    hornRimMat.opacity = 0.12 + hornGlow * 0.40;
+    hornLipMat.emissive.setHex(0xffc46e).multiplyScalar(0.32 + hornGlow * 0.72);
+  };
+  const pulseHorn = () => { hornPulse.pulse(); };
+  const resetHorn = () => {
+    hornPulse.reset?.();
+    hornGlow = 0;
+    hornRimMat.opacity = 0.12;
+    hornLipMat.emissive.setHex(0xffc46e).multiplyScalar(0.32);
+  };
+
 
   // --- crystal fields and boulders
   const crystals = [];
@@ -2325,6 +2469,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
     if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
     if (clearDial(x, z, 18)) continue; // keep the sundial clear
+    if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -2357,6 +2502,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
     if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
     if (clearDial(x, z, 18)) continue; // keep the sundial clear
+    if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -2402,6 +2548,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCrag(x, z, 16)) continue; // keep the pale crag clear
     if (clearCairn(x, z, 16)) continue; // keep the amber cairn clear
     if (clearDial(x, z, 16)) continue; // keep the sundial clear
+    if (clearHorn(x, z, 16)) continue; // keep the gale horn clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -2667,6 +2814,21 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseCairn,
       reset: resetCairn,
       update: updateCairn,
+    },
+    horn: {
+      x: HORN.x, y: hornY, z: HORN.z,
+      radius: HORN.r,
+      group: hornGroup,
+      post: hornPost,
+      bell: hornBell,
+      lip: hornLip,
+      lipMat: hornLipMat,
+      rim: hornRim,
+      rimMat: hornRimMat,
+      ring: hornPulse.ring,
+      pulse: pulseHorn,
+      reset: resetHorn,
+      update: updateHorn,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
