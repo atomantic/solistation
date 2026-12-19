@@ -5165,6 +5165,74 @@ export class Sound {
       swell.start(now + 0.20);
       swell.stop(now + 0.70);
       nodes.push(swell, swellEnv);
+    } else if (name === 'lagoon') {
+      // Sip the Stillwater Lagoon: a soft stone-rim settle as the cup dips, a
+      // low glassy glug, a slow rising lap shimmer and a faint high drip — a
+      // deliberate "the mirror answers" cue, distinct from the well's dry thud,
+      // the dial's knock and the cairn's amber cascade.
+      const nodes = [];
+      // The rim settle: a low soft thud as the cup meets the still water.
+      const thud = ctx.createOscillator();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(112 * pitch, now);
+      thud.frequency.exponentialRampToValueAtTime(62 * pitch, now + 0.14);
+      const thudEnv = ctx.createGain();
+      thudEnv.gain.setValueAtTime(0.001, now);
+      thudEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.010);
+      thudEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.22);
+      thud.connect(thudEnv);
+      connectOut(thudEnv);
+      thud.start(now);
+      thud.stop(now + 0.24);
+      nodes.push(thud, thudEnv);
+
+      // The glug: a soft low sine sliding half a step, like the cup tipping.
+      const glug = ctx.createOscillator();
+      glug.type = 'sine';
+      glug.frequency.setValueAtTime(352 * pitch, now + 0.12);
+      glug.frequency.exponentialRampToValueAtTime(268 * pitch, now + 0.34);
+      const glugEnv = ctx.createGain();
+      glugEnv.gain.setValueAtTime(0.0006, now + 0.12);
+      glugEnv.gain.linearRampToValueAtTime(0.22 * vol, now + 0.17);
+      glugEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.44);
+      glug.connect(glugEnv);
+      connectOut(glugEnv);
+      glug.start(now + 0.12);
+      glug.stop(now + 0.46);
+      nodes.push(glug, glugEnv);
+
+      // The rising lap: a slow glass-ish harmonic climbing over the cup — the
+      // water answering.
+      const lap = ctx.createOscillator();
+      lap.type = 'sine';
+      lap.frequency.setValueAtTime(660 * pitch, now + 0.22);
+      lap.frequency.exponentialRampToValueAtTime(990 * pitch, now + 0.78);
+      const lapEnv = ctx.createGain();
+      lapEnv.gain.setValueAtTime(0.0005, now + 0.22);
+      lapEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.42);
+      lapEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.98);
+      lap.connect(lapEnv);
+      connectOut(lapEnv);
+      lap.start(now + 0.22);
+      lap.stop(now + 1.02);
+      nodes.push(lap, lapEnv);
+
+      // A faint high drip: one bright droplet echoing off the trough.
+      const drip = ctx.createOscillator();
+      drip.type = 'sine';
+      drip.frequency.setValueAtTime(1560 * pitch, now + 0.46);
+      drip.frequency.exponentialRampToValueAtTime(1182 * pitch, now + 0.58);
+      const dripEnv = ctx.createGain();
+      dripEnv.gain.setValueAtTime(0.0005, now + 0.46);
+      dripEnv.gain.linearRampToValueAtTime(0.05 * vol, now + 0.48);
+      dripEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.68);
+      drip.connect(dripEnv);
+      connectOut(dripEnv);
+      drip.start(now + 0.46);
+      drip.stop(now + 0.70);
+      nodes.push(drip, dripEnv);
+
+      drip.onended = () => cleanup(nodes);
     } else if (name === 'orbBounce') {
       const osc = ctx.createOscillator();
       osc.type = 'sine';
