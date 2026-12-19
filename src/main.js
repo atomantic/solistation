@@ -2749,6 +2749,16 @@ function loop(now) {
       const fade = clamp((0.46 - settings.sun) / 0.34, 0, 1);
       vigilHum = { active: true, fade };
     }
+    // The Aurora — a living veil of teal light draped across the high sky,
+    // reading brighter as the dusk deepens, so the whole high sky answers the
+    // low sun like the pans but wider. A derived state from the sun, like the
+    // Vigil — no stored hold, and no proximity gate: a sky landmark ahead of
+    // the whole frontier. Not heard while aboard.
+    let auroraHum = null;
+    if (!aboard && life?.cosmicSky?.aurora && settings.sun < 0.50) {
+      const fade = clamp((0.50 - settings.sun) / 0.32, 0, 1);
+      auroraHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -2878,6 +2888,7 @@ function loop(now) {
       umbral: umbralHum,
       ringmere: ringmereHum,
       vigil: vigilHum,
+      aurora: auroraHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,

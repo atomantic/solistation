@@ -405,6 +405,7 @@ export class Sound {
     this.umbralHum = null; // { gain, fade, active } from the last update()
     this.ringmereHum = null; // { gain, fade, active } from the last update()
     this.vigilHum = null; // { gain, fade, active } from the last update()
+    this.auroraHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
@@ -1725,6 +1726,57 @@ export class Sound {
     vigilLfo.connect(vigilLfoGain).connect(vigilFilter.frequency);
     vigilLfo.start();
 
+    // --- Aurora veil shimmer: a high, airy wash of teal light breathing across
+    // the high sky — a brisk body with a soft high anchor and a triangle sub
+    // through a slow breathing lowpass, derived from the sun, like the
+    // Shardmere's glass but wide and soft: the whole high sky reads the
+    // curtain, not just one horizon. No panner — a sky landmark, no distance,
+    // no proximity gate.
+    const auroraBus = ctx.createGain();
+    auroraBus.gain.value = 0;
+    auroraBus.connect(master);
+    if (this._reverbSend) auroraBus.connect(this._reverbSend);
+
+    const auroraFilter = ctx.createBiquadFilter();
+    auroraFilter.type = 'lowpass';
+    auroraFilter.frequency.value = 1750;
+    auroraFilter.Q.value = 0.88;
+    auroraFilter.connect(auroraBus);
+
+    const auroraBody = ctx.createOscillator();
+    auroraBody.type = 'sine';
+    auroraBody.frequency.value = 466.16;
+    const auroraBodyGain = ctx.createGain();
+    auroraBodyGain.gain.value = 0.16;
+    auroraBody.connect(auroraBodyGain).connect(auroraFilter);
+    auroraBody.start();
+
+    const auroraMid = ctx.createOscillator();
+    auroraMid.type = 'sine';
+    auroraMid.frequency.value = 698.46;
+    auroraMid.detune.value = 4;
+    const auroraMidGain = ctx.createGain();
+    auroraMidGain.gain.value = 0.10;
+    auroraMid.connect(auroraMidGain).connect(auroraFilter);
+    auroraMid.start();
+
+    const auroraSub = ctx.createOscillator();
+    auroraSub.type = 'triangle';
+    auroraSub.frequency.value = 233.08;
+    const auroraSubGain = ctx.createGain();
+    auroraSubGain.gain.value = 0.09;
+    auroraSub.connect(auroraSubGain).connect(auroraFilter);
+    auroraSub.start();
+
+    // Slow LFO on the filter so the veil breathes rather than holds a steady line.
+    const auroraLfo = ctx.createOscillator();
+    auroraLfo.type = 'sine';
+    auroraLfo.frequency.value = 0.085;
+    const auroraLfoGain = ctx.createGain();
+    auroraLfoGain.gain.value = 130;
+    auroraLfo.connect(auroraLfoGain).connect(auroraFilter.frequency);
+    auroraLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -2356,6 +2408,7 @@ export class Sound {
       umbralBus, umbralFilter, umbralBody, umbralMid, umbralSub,
       ringmereBus, ringmereFilter, ringmereBody, ringmereMid, ringmereSub,
       vigilBus, vigilFilter, vigilBody, vigilMid, vigilSub,
+      auroraBus, auroraFilter, auroraBody, auroraMid, auroraSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -2442,7 +2495,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -2871,6 +2924,24 @@ export class Sound {
       }
       n.vigilBus.gain.setTargetAtTime(target, now, 0.22);
       this.vigilHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Aurora veil shimmer: a high, airy wash of teal light breathing across
+    // the high sky, rising with the dusk and fading as the sun climbs back — a
+    // derived state from the sun, like the Shardmere's glass, but a veil rather
+    // than a pan: softer, wider, slower. Not distance-attenuated: a sky
+    // landmark, no proximity gate, above the whole frontier.
+    if (n.auroraBus) {
+      const auroraActive = aurora?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(aurora?.fade) ? aurora.fade : 0, 0, 1);
+      const target = auroraActive ? fade * 0.024 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.auroraFilter.frequency.setTargetAtTime(1750 + fade * 320, now, 0.4);
+        n.auroraBody.frequency.setTargetAtTime(466.16 + fade * 14, now, 0.4);
+        n.auroraMid.frequency.setTargetAtTime(698.46 + fade * 22, now, 0.4);
+      }
+      n.auroraBus.gain.setTargetAtTime(target, now, 0.22);
+      this.auroraHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high
