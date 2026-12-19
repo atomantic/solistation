@@ -2890,13 +2890,14 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // the bowl readable in the dusk, like the well's rim.
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 1.95, 0.42, 26, 1, true), mats.rock.clone());
   bowl.material.color.setHex(0x241c2e);
+  bowl.position.y = 0.24;
   const bowlInk = new THREE.LineSegments(new THREE.EdgesGeometry(bowl.geometry, 22), hearthInkMat);
   bowlInk.layers.set(1);
   bowl.add(bowlInk);
   hearthGroup.add(bowl);
   const bowlRim = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.14, 6, 34), mats.dark);
   bowlRim.rotation.x = Math.PI / 2;
-  bowlRim.position.y = 0.42;
+  bowlRim.position.y = 0.45;
   hearthGroup.add(bowlRim);
   // The ember bed — a low disc of dark warm clay with a warm ember emissive,
   // the one light the ring holds. It breathes with the proximity shimmer.
@@ -2905,7 +2906,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   emberMat.emissive.setHex(0xff7a3d).multiplyScalar(0.34);
   const ember = new THREE.Mesh(new THREE.CircleGeometry(1.92, 26), emberMat);
   ember.rotation.x = -Math.PI / 2;
-  ember.position.y = 0.16;
+  ember.position.y = 0.22;
   hearthGroup.add(ember);
   // The flame tongues — three slim emissive cones with their origin at the
   // base, so they flicker like banners on a halyard. Thin and low, a campfire
@@ -2920,7 +2921,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     mat.emissive.setHex(0xffb968).multiplyScalar(0.90);
     const tongue = new THREE.Mesh(new THREE.ConeGeometry(0.44 - i * 0.05, 1.18 + i * 0.24, 8), mat);
     tongue.geometry.translate(0, (1.18 + i * 0.24) / 2, 0);
-    tongue.position.set(tx, 0.28, tz);
+    tongue.position.set(tx, 0.30, tz);
     tongue.rotation.y = i * 1.05;
     hearthGroup.add(tongue);
     tongues.push(tongue);
@@ -2930,7 +2931,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const haloMat = new THREE.SpriteMaterial({ map: emberTex, color: 0xffa14d, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
   const fireHalo = new THREE.Sprite(haloMat);
   fireHalo.layers.set(1);
-  fireHalo.position.set(0, 0.85, 0);
+  fireHalo.position.set(0, 0.95, 0);
   fireHalo.scale.set(2.6, 2.6, 1);
   hearthGroup.add(fireHalo);
   // A warm rim-veil hugging the dais edge, brightening as the hearth breathes.
@@ -2997,7 +2998,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
       u.age += dt;
       const t01 = Math.min(1, u.age / u.dur);
-      mote.position.set(u.vel.x * u.age, 0.40 + u.vel.y * u.age - 0.42 * u.age * u.age, u.vel.z * u.age);
+      mote.position.set(u.vel.x * u.age, 0.45 + u.vel.y * u.age - 0.42 * u.age * u.age, u.vel.z * u.age);
       const sc = 1.35 + t01 * 3.9;
       mote.scale.set(sc, sc, 1);
       mote.material.opacity = (1 - t01) * 0.34 * (0.5 + 0.5 * Math.sin(hearthTime * 10.0 + u.spin));
@@ -3011,7 +3012,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       const u = mote.userData;
       u.age = 0;
       mote.visible = true;
-      mote.position.set(0, 0.40, 0);
+      mote.position.set(0, 0.45, 0);
       mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
       mote.material.opacity = 0.34;
     }
