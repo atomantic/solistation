@@ -681,6 +681,44 @@ function addKitePulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Starwell, fired when the surveyor
+// looks into the well. Layer 1 so the ring rides the same additive pass as
+// the other pulses. A pale periwinkle — distinct from the well's cool teal,
+// the lagoon's pale blue and the kite's sky-cyan — for a basin that holds the
+// sky rather than a pool of water. The ring sweeps out across the dais as
+// the stars quiver, not a held signal. No held beam: the starwell is derived,
+// not armed.
+function addStarwellPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xc9b8ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.05, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.26, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.4;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.6);
+        ringMat.opacity = (1 - u) * 0.30;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -939,6 +977,17 @@ const SUNSTALK = { x: -44.0, z: -162.0, r: 2.6 };
 // truth for it.
 const KITE = { x: -84.0, z: -118.0, r: 2.4 };
 
+// The Starwell: a shallow stone basin on the open western plains, set apart
+// from the Dry Well (a cold, dry water source), the Stillwater Lagoon (a
+// still pool) and the Piezo Cavity (a deep crater that hums) — the one
+// landmark the frontier never had: a well that holds the night sky, a glassy
+// pool of frozen dusk ringed with seven quartz prisms and a dais that
+// breathes as you near. Derived, never armed: the survey logs the look once,
+// the sky pool shimmers, nothing is stored, never reset by the player.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const STARWELL = { x: -130.0, z: -180.0, r: 2.4 };
+
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
   const mask = smoothstep(46, 84, d);
@@ -1165,6 +1214,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearHearth = (x, z, margin) => Math.hypot(x - HEARTH.x, z - HEARTH.z) < margin;
   const clearSunstalk = (x, z, margin) => Math.hypot(x - SUNSTALK.x, z - SUNSTALK.z) < margin;
   const clearKite = (x, z, margin) => Math.hypot(x - KITE.x, z - KITE.z) < margin;
+  const clearStarwell = (x, z, margin) => Math.hypot(x - STARWELL.x, z - STARWELL.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -1194,6 +1244,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearBell(x, z, 22)) return; // keep the dust bell clear
     if (clearHearth(x, z, 22)) return; // keep the hearth clear
     if (clearSunstalk(x, z, 22)) return; // keep the sunstalk clear
+    if (clearStarwell(x, z, 22)) return; // keep the starwell clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -3524,6 +3575,208 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Starwell: a shallow stone basin on the open western plains, out
+  // west of the road between the Hearth and the Hollow Spire — the one
+  // landmark the frontier never had: a well that holds the night sky. A dark
+  // basalt basin, a sky-glass pool of frozen dusk ringed with seven quartz
+  // prisms and a faint periwinkle rim veil. Derived, never stored: the
+  // prisms and the pool breathe with proximity on their own clock, the motes
+  // rise on the look and the survey logs the look once. Distinct from the
+  // Dry Well (a cold, dry water source), the Stillwater Lagoon (a still
+  // pool) and the Piezo Cavity (a deep crater): a basin that holds the sky,
+  // never a waymark, a ruin or a held signal.
+  const starwellY = groundHeight(STARWELL.x, STARWELL.z);
+  // Dais plate (merged static props) — a thin dark stone disc at ground level,
+  // so the basin stands on the plains rather than floating on top of them.
+  pb.cyl(3.6, 4.0, 0.22, 26, mats.dark, STARWELL.x, starwellY + 0.06, STARWELL.z, { angle: 60 });
+  const starwellGroup = new THREE.Group();
+  starwellGroup.position.set(STARWELL.x, starwellY + 0.15, STARWELL.z);
+  const starwellInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The basin hull — a slim dark stone band open at the top, the one layer
+  // the player cannot reach — just the hold the sky sits in. A wide,
+  // shallow ring rather than a tall shaft, so the pool reads from standing
+  // distance, like the lagoon's still water.
+  const starwellShaftGeo = new THREE.CylinderGeometry(1.48, 1.66, 0.55, 18, 1, true);
+  starwellShaftGeo.translate(0, 0.275, 0);
+  const shaftMat = mats.dark.clone();
+  shaftMat.color.setHex(0x3a3145);
+  const starwellShaft = new THREE.Mesh(starwellShaftGeo, shaftMat);
+  const starwellShaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(starwellShaftGeo, 24), starwellInkMat);
+  starwellShaftInk.layers.set(1);
+  starwellShaft.add(starwellShaftInk);
+  starwellGroup.add(starwellShaft);
+  // The sky pool — a deep indigo disc filling the basin, the well holding the
+  // night sky instead of a pool of water. A slow-breathing pale pool of
+  // frozen dusk, like a living constellation held in glass.
+  const starwellSkyMat = new THREE.MeshBasicMaterial({ color: 0x5b68a8, side: THREE.DoubleSide });
+  const starwellSky = new THREE.Mesh(new THREE.CircleGeometry(1.50, 32), starwellSkyMat);
+  starwellSky.rotation.x = -Math.PI / 2;
+  starwellSky.position.y = 0.40;
+  starwellGroup.add(starwellSky);
+  // A small pool of star motes on the sky pool — pale sparks twinkling on
+  // the glass, the one light the well gives back. Additive, layer 1.
+  const starwellStars = [];
+  for (let i = 0; i < 26; i++) {
+    const az = (i / 26) * Math.PI * 2 + (i % 3) * 0.19;
+    const rr = 0.20 + (i % 5) * 0.26;
+    const starMat = new THREE.SpriteMaterial({ map: moteTexture(), color: 0xe8ecff, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+    const star = new THREE.Sprite(starMat);
+    star.layers.set(1);
+    star.position.set(Math.sin(az) * rr, 0.46, Math.cos(az) * rr);
+    star.scale.set(0.14 + (i % 3) * 0.05, 0.14 + (i % 3) * 0.05, 1);
+    starwellGroup.add(star);
+    starwellStars.push({ sprite: star, mat: starMat, phase: i * 1.27 });
+  }
+  // The rim — a proud torus at the basin's lip, the well's one proud edge,
+  // with a faint periwinkle glint like the kite's cap ring but colder and
+  // glassier.
+  const starwellRimMat = mats.base.clone();
+  starwellRimMat.color.setHex(0x8a90b8);
+  starwellRimMat.emissive.setHex(0xa9c8ff).multiplyScalar(0.28);
+  const starwellRim = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.12, 6, 30), starwellRimMat);
+  starwellRim.rotation.x = Math.PI / 2;
+  starwellRim.position.y = 0.58;
+  const starwellRimInk = new THREE.LineSegments(new THREE.EdgesGeometry(starwellRim.geometry, 18), starwellInkMat);
+  starwellRimInk.layers.set(1);
+  starwellRim.add(starwellRimInk);
+  starwellGroup.add(starwellRim);
+  // Seven quartz prisms around the rim — the one signature this landmark
+  // carries: a slim collar of pale quartz that reads the dusk, like the
+  // crystal fields but carved, never grown. A soft periwinkle emissive that
+  // swells as the well breathes.
+  const starwellPrisms = [];
+  const prismGeo = new THREE.OctahedronGeometry(0.30, 0);
+  for (let i = 0; i < 7; i++) {
+    const az = (i / 7) * Math.PI * 2 + 0.24;
+    const prismMat = mats.base.clone();
+    prismMat.color.setHex(0x4a5578);
+    prismMat.emissive.setHex(0xa8c8ff).multiplyScalar(0.40);
+    const prism = new THREE.Mesh(prismGeo, prismMat);
+    prism.scale.set(0.55, 1.85, 0.55);
+    prism.position.set(Math.sin(az) * 1.58, 0.72, Math.cos(az) * 1.58);
+    prism.rotation.y = az;
+    const prismInk = new THREE.LineSegments(new THREE.EdgesGeometry(prismGeo, 12), starwellInkMat);
+    prismInk.layers.set(1);
+    prism.add(prismInk);
+    starwellGroup.add(prism);
+    starwellPrisms.push({ mesh: prism, mat: prismMat, phase: i * 1.17 });
+  }
+  // A soft additive halo over the mouth — pale periwinkle, swelling with the
+  // proximity glow like the kite's halo, never a held signal.
+  const starwellHaloMat = new THREE.SpriteMaterial({ map: moteTexture(), color: 0x9fc4ff, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const starwellHalo = new THREE.Sprite(starwellHaloMat);
+  starwellHalo.layers.set(1);
+  starwellHalo.position.set(0, 0.72, 0);
+  starwellHalo.scale.set(2.0, 2.0, 1);
+  starwellGroup.add(starwellHalo);
+  // A faint periwinkle rim-veil hugging the dais edge, brightening as the
+  // well breathes.
+  const starwellRimVeilMat = mats.light.clone();
+  starwellRimVeilMat.transparent = true;
+  starwellRimVeilMat.opacity = 0.12;
+  starwellRimVeilMat.color.setHex(0xc9b8ff);
+  const starwellRimVeil = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.06, 6, 52), starwellRimVeilMat);
+  starwellRimVeil.rotation.x = Math.PI / 2;
+  starwellRimVeil.position.y = 0.06;
+  starwellGroup.add(starwellRimVeil);
+  // The look burst: a pool of pale star motes that rise out of the pool the
+  // moment the surveyor looks in — a transient of light, never a stored hold,
+  // animated on the frame clock and hidden once they settle.
+  const starwellMotes = [];
+  for (let i = 0; i < 10; i++) {
+    const moteMat = new THREE.SpriteMaterial({ map: moteTexture(), color: 0xdfe6ff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mote = new THREE.Sprite(moteMat);
+    mote.layers.set(1);
+    mote.visible = false;
+    const seed = i * 3.71;
+    mote.userData = {
+      age: 99,
+      dur: 1.45 + (i % 4) * 0.26,
+      vel: new THREE.Vector3(Math.cos(seed) * 0.72 + Math.sin(seed * 1.9) * 0.42, 1.42 + (i % 3) * 0.44, Math.sin(seed * 1.37) * 0.72 + Math.cos(seed * 0.77) * 0.42),
+      spin: (i % 2 === 0 ? 1 : -1) * (1.8 + (i % 3) * 0.55),
+    };
+    starwellGroup.add(mote);
+    starwellMotes.push(mote);
+  }
+  starwellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const star of starwellStars) star.sprite.layers.set(1);
+  for (const mote of starwellMotes) mote.layers.set(1);
+  starwellHalo.layers.set(1);
+  group.add(starwellGroup);
+  const starwellPulse = addStarwellPulse(group, STARWELL.x, starwellY, STARWELL.z);
+  // Keep the basin and quartz prisms clear of the player's approach — the
+  // starwell is a quiet thing to look into, not a walkable corridor.
+  blockers.push({ x: STARWELL.x, z: STARWELL.z, r: 1.72 });
+
+  // The starwell reads the air: the quartz prisms and the sky pool shimmer
+  // as the player nears — derived, never stored — and the one-shot ring and
+  // the star burst rise on the look, never held.
+  let starwellGlow = 0;
+  let starwellTime = 0;
+  const updateStarwell = (dt, shimmer = 0) => {
+    starwellPulse.update(dt);
+    starwellTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    starwellGlow = damp(starwellGlow, target, 2.2, dt);
+    starwellRimVeilMat.opacity = 0.12 + starwellGlow * 0.40;
+    starwellRimMat.emissive.setHex(0xa9c8ff).multiplyScalar(0.28 + starwellGlow * 0.58);
+    starwellHaloMat.opacity = 0.10 + starwellGlow * 0.22 + 0.045 * Math.sin(starwellTime * 7.3);
+    const haloScale = 2.0 + starwellGlow * 0.55;
+    starwellHalo.scale.set(haloScale, haloScale, 1);
+    for (let i = 0; i < starwellStars.length; i++) {
+      const star = starwellStars[i];
+      star.mat.opacity = (0.62 + 0.38 * Math.sin(starwellTime * 5.8 + star.phase)) * (0.70 + starwellGlow * 0.30);
+    }
+    for (let i = 0; i < starwellPrisms.length; i++) {
+      const prism = starwellPrisms[i];
+      const phase = starwellTime * 4.4 + prism.phase;
+      prism.mat.emissive.setHex(0xa8c8ff).multiplyScalar(0.40 + starwellGlow * 0.62 + 0.08 * Math.sin(phase));
+    }
+    for (const mote of starwellMotes) {
+      const u = mote.userData;
+      if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
+      u.age += dt;
+      const t01 = Math.min(1, u.age / u.dur);
+      mote.position.set(u.vel.x * u.age, 0.62 + u.vel.y * u.age - 0.45 * u.age * u.age, u.vel.z * u.age);
+      const sc = 1.05 + t01 * 2.6;
+      mote.scale.set(sc, sc, 1);
+      mote.material.opacity = (1 - t01) * 0.30 * (0.5 + 0.5 * Math.sin(starwellTime * 8.6 + u.spin));
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x) + t01 * u.spin;
+      if (t01 >= 1) { mote.visible = false; mote.material.opacity = 0; }
+    }
+  };
+  const pulseStarwell = () => {
+    starwellPulse.pulse();
+    for (const mote of starwellMotes) {
+      const u = mote.userData;
+      u.age = 0;
+      mote.visible = true;
+      mote.position.set(0, 0.62, 0);
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
+      mote.material.opacity = 0.30;
+    }
+  };
+  const resetStarwell = () => {
+    starwellPulse.reset?.();
+    starwellGlow = 0;
+    starwellTime = 0;
+    starwellRimVeilMat.opacity = 0.12;
+    starwellRimMat.emissive.setHex(0xa9c8ff).multiplyScalar(0.28);
+    starwellHaloMat.opacity = 0.10;
+    starwellHalo.scale.set(2.0, 2.0, 1);
+    for (let i = 0; i < starwellStars.length; i++) {
+      starwellStars[i].mat.opacity = 0.85;
+    }
+    for (let i = 0; i < starwellPrisms.length; i++) {
+      starwellPrisms[i].mat.emissive.setHex(0xa8c8ff).multiplyScalar(0.40);
+    }
+    for (const mote of starwellMotes) {
+      mote.userData.age = 99;
+      mote.visible = false;
+      mote.material.opacity = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -3550,6 +3803,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHearth(x, z, 19)) continue; // keep the hearth clear
     if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
     if (clearKite(x, z, 19)) continue; // keep the survey kite clear
+    if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -3588,6 +3842,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHearth(x, z, 19)) continue; // keep the hearth clear
     if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
     if (clearKite(x, z, 19)) continue; // keep the survey kite clear
+    if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -3639,6 +3894,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHearth(x, z, 17)) continue; // keep the hearth clear
     if (clearSunstalk(x, z, 17)) continue; // keep the sunstalk clear
     if (clearKite(x, z, 17)) continue; // keep the survey kite clear
+    if (clearStarwell(x, z, 17)) continue; // keep the starwell clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -4000,6 +4256,26 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseKite,
       reset: resetKite,
       update: updateKite,
+    },
+    starwell: {
+      x: STARWELL.x, y: starwellY, z: STARWELL.z,
+      radius: STARWELL.r,
+      group: starwellGroup,
+      shaft: starwellShaft,
+      sky: starwellSky,
+      stars: starwellStars,
+      rim: starwellRim,
+      rimMat: starwellRimMat,
+      rimVeil: starwellRimVeil,
+      rimVeilMat: starwellRimVeilMat,
+      halo: starwellHalo,
+      haloMat: starwellHaloMat,
+      prisms: starwellPrisms,
+      motes: starwellMotes,
+      ring: starwellPulse.ring,
+      pulse: pulseStarwell,
+      reset: resetStarwell,
+      update: updateStarwell,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
