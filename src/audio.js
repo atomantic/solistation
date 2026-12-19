@@ -417,6 +417,7 @@ export class Sound {
     this.cairnHum = null; // { gain, dist, active } from the last update()
     this.dialHum = null; // { gain, dist, active } from the last update()
     this.hornHum = null; // { gain, dist, active } from the last update()
+    this.harpHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2150,6 +2151,57 @@ export class Sound {
     hornLfo.connect(hornLfoGain).connect(hornFilter.frequency);
     hornLfo.start();
 
+    // --- Windharp hum: a soft stacked-reed drone for the lyre on the far
+    // northwest rim — a triangular body and a sine mid through a slow
+    // breathing bandpass, distance-attenuated like the horn but cooler and
+    // less dusty. The reeds bow and hum louder as the gale sweeps the rim, so
+    // the hum swells with the wind itself — the one landmark that is played
+    // by the gale, not just by the player. Always on while the player is near
+    // — derived, never a stored hold.
+    const harpPanner = ctx.createPanner();
+    harpPanner.panningModel = 'HRTF';
+    harpPanner.distanceModel = 'inverse';
+    harpPanner.refDistance = 2.6;
+    harpPanner.maxDistance = 52;
+    harpPanner.rolloffFactor = 1.1;
+    const harpBus = ctx.createGain();
+    harpBus.gain.value = 0;
+    harpBus.connect(harpPanner);
+    harpPanner.connect(master);
+    if (this._reverbSend) harpBus.connect(this._reverbSend);
+
+    const harpFilter = ctx.createBiquadFilter();
+    harpFilter.type = 'bandpass';
+    harpFilter.frequency.value = 1180;
+    harpFilter.Q.value = 1.15;
+    harpFilter.connect(harpBus);
+
+    const harpBody = ctx.createOscillator();
+    harpBody.type = 'triangle';
+    harpBody.frequency.value = 261.63; // C4
+    const harpBodyGain = ctx.createGain();
+    harpBodyGain.gain.value = 0.28;
+    harpBody.connect(harpBodyGain).connect(harpFilter);
+    harpBody.start();
+
+    const harpMid = ctx.createOscillator();
+    harpMid.type = 'sine';
+    harpMid.frequency.value = 329.63; // E4
+    harpMid.detune.value = 5;
+    const harpMidGain = ctx.createGain();
+    harpMidGain.gain.value = 0.13;
+    harpMid.connect(harpMidGain).connect(harpFilter);
+    harpMid.start();
+
+    // Slow LFO on the filter so the reeds breathe rather than hold a tone.
+    const harpLfo = ctx.createOscillator();
+    harpLfo.type = 'sine';
+    harpLfo.frequency.value = 0.09;
+    const harpLfoGain = ctx.createGain();
+    harpLfoGain.gain.value = 140;
+    harpLfo.connect(harpLfoGain).connect(harpFilter.frequency);
+    harpLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2470,6 +2522,7 @@ export class Sound {
       cairnPanner, cairnBus, cairnFilter, cairnBody, cairnMid,
       dialPanner, dialBus, dialFilter, dialBody, dialMid,
       hornPanner, hornBus, hornFilter, hornBody, hornMid,
+      harpPanner, harpBus, harpFilter, harpBody, harpMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
       musicBus, musicFilter, padVoices,
@@ -2546,7 +2599,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3201,6 +3254,28 @@ export class Sound {
       }
       n.hornBus.gain.setTargetAtTime(target, now, 0.12);
       this.hornHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Windharp hum: a soft stacked-reed drone for the lyre on the far
+    // northwest rim. Distance-attenuated from the harp (like the horn) and
+    // faded by spaceMix, so the harp never intrudes over an orbiting flight.
+    // The reeds bow and sing louder as the Gale Horn's gust sweeps the rim, so
+    // the hum swells with the wind itself — the one landmark that is played
+    // by the gale. Always on while the player is near — derived, never stored.
+    if (n.harpBus) {
+      const harpActive = harp?.active === true && !this.disabled;
+      const d = Number.isFinite(harp?.dist) ? harp.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const swell = clamp(harp?.swell ?? 0, 0, 1.5);
+      const target = harpActive ? closeness * 0.06 * (1 - clamp(spaceMix, 0, 1)) * (1 + Math.min(swell, 1) * 0.85) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.harpPanner, harp?.x ?? 0, harp?.y ?? 0, harp?.z ?? 0, now);
+        n.harpBody.frequency.setTargetAtTime(261.63 + closeness * 26 + Math.min(swell, 1) * 38, now, 0.3);
+        n.harpMid.frequency.setTargetAtTime(329.63 + closeness * 40 + Math.min(swell, 1) * 54, now, 0.3);
+        n.harpFilter.frequency.setTargetAtTime(1180 + closeness * 420 + Math.min(swell, 1) * 380, now, 0.3);
+      }
+      n.harpBus.gain.setTargetAtTime(target, now, 0.12);
+      this.harpHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5277,6 +5352,61 @@ export class Sound {
       rumble.stop(now + 0.82);
       nodes.push(rumble, rumbleEnv);
       bell.onended = () => cleanup(nodes);
+    } else if (name === 'harp') {
+      // Windharp play: a glassy cascade of six rising reed tones — the
+      // six-note scale of the harp — with a low woody strike anchoring the
+      // bottom and a faint slow swell beneath, distinct from the cairn's
+      // three-note cascade, the dial's wood tick and the horn's brass breath.
+      const nodes = [];
+      const notes = [329.63, 392.0, 493.88, 659.25, 783.99, 987.77]; // E4 G4 B4 E5 G5 B5
+      notes.forEach((hz, i) => {
+        const st = now + i * 0.07;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.detune.setValueAtTime((i - 2.5) * 3.5, st);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.20 * vol / Math.sqrt(notes.length), st + 0.03);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 1.25 + i * 0.12);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 1.5);
+        nodes.push(osc, env);
+        if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A low woody strike anchoring the bottom of the scale — the harp being
+      // struck, not a bell tolling.
+      const anchor = ctx.createOscillator();
+      anchor.type = 'triangle';
+      anchor.frequency.setValueAtTime(196.0 * pitch, now); // G3
+      anchor.frequency.exponentialRampToValueAtTime(98.0 * pitch, now + 0.16);
+      const anchorEnv = ctx.createGain();
+      anchorEnv.gain.setValueAtTime(0.0006, now);
+      anchorEnv.gain.linearRampToValueAtTime(0.22 * vol, now + 0.015);
+      anchorEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.42);
+      anchor.connect(anchorEnv);
+      connectOut(anchorEnv);
+      anchor.start(now);
+      anchor.stop(now + 0.45);
+      nodes.push(anchor, anchorEnv);
+
+      // A faint slow swell beneath the last note — the reeds breathing in.
+      const swell = ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(329.63 * pitch, now + 0.30);
+      const swellEnv = ctx.createGain();
+      swellEnv.gain.setValueAtTime(0.0005, now + 0.30);
+      swellEnv.gain.linearRampToValueAtTime(0.08 * vol, now + 0.38);
+      swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 1.05);
+      swell.connect(swellEnv);
+      connectOut(swellEnv);
+      swell.start(now + 0.30);
+      swell.stop(now + 1.10);
+      nodes.push(swell, swellEnv);
+
     } else if (name === 'cairn') {
       // Amber Cairn read: a small amber cascade as the seam catches the light —
       // three rising struck glass tones like a reed comb, with a faint slow swell

@@ -1423,6 +1423,89 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Gale Horn swell never throws', false, String(err?.message || err));
     }
 
+    // The Windharp is the far rim's own instrument — a derived, never-armed
+    // landmark. The reeds must bow and glow as the player nears and as the
+    // gale sweeps the rim; a regression here would only be caught by a human
+    // standing at the rim — assert the wiring and the swell through the real
+    // update paths instead.
+    const harp = outside?.harp;
+    if (!harp) {
+      record('World: Windharp hangs on the far northwest rim', false, 'windharp missing');
+    } else {
+      record(
+        'World: Windharp hangs on the far northwest rim',
+        Boolean(harp.group?.visible && harp.group.parent === outside.group)
+          && Boolean(harp.ring && harp.ring.parent === outside.group && !harp.ring.visible)
+          && harp.radius >= 2.4
+          && Array.isArray(harp.reeds) && harp.reeds.length === 6
+          && harp.reeds.every((r) => r && r.mesh && r.mat && r.mat.emissive),
+        `group@(${harp.x.toFixed(0)}, ${harp.y.toFixed(1)}, ${harp.z.toFixed(0)}) r=${harp.radius.toFixed(1)}`,
+      );
+      record(
+        'World: Windharp reeds hold a cool six-note scale',
+        harp.reeds.every((r) => Number.isInteger(r.color) && r.color !== 0x000000),
+        harp.reeds.map((r) => `#${r.color.toString(16).padStart(6, '0')}`).join(' '),
+      );
+    }
+
+    // Audio: the Windharp's stacked-reed drone engages through the real
+    // sound.update path while the player is near the harp, fades when the
+    // harp is quiet, and — the one landmark the wind plays — swells louder
+    // when the Gale Horn's gust sweeps the rim.
+    const harpAudio = outside?.harp;
+    if (!harpAudio) {
+      record('Audio: Windharp hum engages', false, 'windharp missing');
+      record('Audio: Windharp hum never throws', false, 'windharp missing');
+      record('Audio: Windharp swells with the gale', false, 'windharp missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        harp: { x: harpAudio.x, y: harpAudio.y + 2.4, z: harpAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.harpHum;
+      record(
+        'Audio: Windharp hum engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.10),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        harp: { x: harpAudio.x, y: harpAudio.y + 2.4, z: harpAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Windharp hum fades when quiet',
+        !sound?.harpHum,
+        sound?.harpHum ? 'hum stayed engaged' : 'faded out',
+      );
+      // The gale's own swell: the reeds sing louder as the gust sweeps the rim.
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        harp: { x: harpAudio.x, y: harpAudio.y + 2.4, z: harpAudio.z, active: true, dist: 8, swell: 1.5 },
+        spaceMix: 0,
+      });
+      const swelled = sound?.harpHum;
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        harp: { x: harpAudio.x, y: harpAudio.y + 2.4, z: harpAudio.z, active: true, dist: 8, swell: 0 },
+        spaceMix: 0,
+      });
+      const calm = sound?.harpHum;
+      record(
+        'Audio: Windharp swells with the gale',
+        Boolean(swelled && calm && swelled.gain > calm.gain * 1.3),
+        swelled && calm ? `swelled=${swelled.gain.toFixed(3)} · calm=${calm.gain.toFixed(3)}` : 'no swell gain',
+      );
+    } catch (err) {
+      record('Audio: Windharp hum never throws', false, String(err?.message || err));
+    }
+
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -3175,6 +3258,76 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2c. THE WINDHARP — the landmark the wind plays, play-once
+    // ────────────────────────────────────────────────────────────────────────
+    // The Windharp is a stand of tuned reeds on the far northwest rim: two
+    // leaning basalt arms carrying a crossbar, and six slim emissive reeds that
+    // bow and hum as the gale sweeps past — the one landmark the wind itself
+    // plays, distinct from the Gale Horn (which blows the wind), the Driftstones
+    // (nine stones reading the circle) and the Windvane (a ridge weather
+    // instrument). A derived landmark — the reeds breathe with proximity and
+    // bow with the gale, never stored, never reset by the player.
+    if (outside?.harp) {
+      record('World: Windharp is dark before playing', !outside.harp.ring?.visible, '');
+      const standX = outside.harp.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.harp.z) : outside.harp.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.harp.z), 0, 0);
+      simStep(0.05);
+      await interactWith('harp', {
+        label: 'Interact: Windharp',
+        expectCue: 'harp',
+        verify: () => codex.milestones.has('harp') || 'Windharp milestone not recorded',
+      });
+      record('World: Windharp rings the reeds', outside.harp.ring?.visible === true, '');
+      // The reeds sing: a fresh gust must bow and brighten them through the
+      // real update path — the one landmark the wind plays itself.
+      const beforeBow = outside.harp.reeds?.[0]?.mesh?.rotation.x ?? 0;
+      life?.swellWind?.(3.5);
+      simStep(1 / 60);
+      for (let i = 0; i < 30; i++) { simStep(1 / 60); }
+      const bowed = outside.harp.reeds?.[0]?.mesh?.rotation.x ?? 0;
+      const veilOn = outside.harp.rimMat?.opacity ?? 0;
+      record(
+        'World: Windharp bows and sings with the gale',
+        Math.abs(bowed) > Math.abs(beforeBow) + 0.1 && veilOn > 0.12,
+        `bow=${bowed.toFixed(3)} veil=${veilOn.toFixed(3)}`,
+      );
+      // Audio: the stacked-reed hum engages with the gale — the one landmark
+      // that sings louder as the wind sweeps the rim.
+      try {
+        await ensureAudioRunning();
+        const h = outside.harp;
+        const swell = life?.windSwellT ?? 0;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          harp: { x: h.x, y: h.y + 2.4, z: h.z, active: true, dist: 8, swell },
+          spaceMix: 0,
+        });
+        const after = sound?.harpHum;
+        record(
+          'Audio: Windharp hum swells with the gale',
+          Boolean(after && after.gain > 0),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+      } catch (err) {
+        record('Audio: Windharp hum never throws', false, String(err?.message || err));
+      }
+      // The gust must settle on its own clock — a fresh expedition cancels any
+      // in-flight swell, but the swell itself is transient and self-expiring.
+      // Await the settle so the pristine-reset assertion sees the rim quiet.
+      const settleFrom = life?.windSwellT ?? 0;
+      if (settleFrom > 0) {
+        let tries = 0;
+        while ((life?.windSwellT ?? 0) > 0.001 && tries < 240) { simStep(1 / 60); tries++; }
+        record('World: Windharp gust settles', (life?.windSwellT ?? 0) <= 0.001, `tries=${tries}`);
+      }
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.harp.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.harp.x + 34, outside.harp.z) : outside.harp.y, outside.harp.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4132,6 +4285,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // leave the horn dark and quiet, the lip dim, and any in-flight gust
         // cancelled.
         horn: outside?.horn ? (!outside.horn.ring?.visible && (outside.horn.rimMat?.opacity ?? 0.12) === 0.12) : true,
+        // The Windharp is a derived world state — a fresh expedition must
+        // leave the reeds at rest: ring dark, veil dim, glow gone.
+        harp: outside?.harp ? (!outside.harp.ring?.visible && (outside.harp.rimMat?.opacity ?? 0.12) === 0.12) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
