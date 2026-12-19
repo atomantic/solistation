@@ -81,7 +81,7 @@ glass gong.
   its husk — the wide **Tidemere** — a calm teal tide world with a thin bright
   tideline seam breathing through the pan — the faceted **Shardmere** — a
   glassy crystal world with a bright meridian seam breathing through its facets — the **Umbral Moon** — a small dark moonlet orbiting the
-  Indigo Giant, its thin warm rim catching the light as it sweeps a slow circle above the Giant's crest — the dark **Vigil** — a beacon world high in the eastern sky whose warm light sweeps slowly around the body with a crown halo flashing with the sweep, the only moving light in the whole sky — and the
+  Indigo Giant, its thin warm rim catching the light as it sweeps a slow circle above the Giant's crest — the **Ringmere** — a small bright ringed pearl world hanging low in the far western sky beyond the Lantern Dwarf, its broad flat ring band shimmering and tilting with the drift — the dark **Vigil** — a beacon world high in the eastern sky whose warm light sweeps slowly around the body with a beacon flash riding the equator in step with the sweep, the only moving light in the whole sky — and the
   Ember Comet crossing the high sky as a slow
   ember world with a shedding tail, and a 20-zone starship across two decks.
 - **A world that hums.** Serath's wind — and the fine dust it streams across
@@ -96,7 +96,7 @@ glass gong.
   warm dry shimmer rising with the low sky over the mesas, the Riftmere's slow
   deep ember shimmer rising with the low eastern sky, the Tidemere's slow
   lapping shimmer rising with the low eastern sky, the Shardmere's cool glass
-  shimmer rising with the low western sky, the Umbral Moon's thin warm-rim glimmer rising with the dusk as it sweeps the Giant, the Vigil's slow steady heartbeat rising with the high eastern sky, the Ember Comet's ember breath
+  shimmer rising with the low western sky, the Umbral Moon's thin warm-rim glimmer rising with the dusk as it sweeps the Giant, a bright bell for the Ringmere rising with the low western sky, the Vigil's slow steady heartbeat rising with the high eastern sky, the Ember Comet's ember breath
   drifting over the high sky as it crosses, the Stillwater Lagoon's faint
   lapping shimmer while the player is near the western plains, the Driftstones' soft
   chime shimmer while the circle is near, the Dusk Gate's low warm triad

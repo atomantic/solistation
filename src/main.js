@@ -2696,6 +2696,16 @@ function loop(now) {
       const fade = clamp((0.44 - settings.sun) / 0.30, 0, 1);
       umbralHum = { active: true, fade };
     }
+    // The Ringmere — a small bright ringed pearl world hanging low in the far
+    // western sky, reading brighter as the dusk deepens, so the west horizon
+    // answers the low sun. A derived state from the sun, like the Shardmere —
+    // no stored hold, and no proximity gate: a sky landmark ahead of the whole
+    // frontier. Not heard while aboard.
+    let ringmereHum = null;
+    if (!aboard && life?.cosmicSky?.ringmere && settings.sun < 0.40) {
+      const fade = clamp((0.40 - settings.sun) / 0.28, 0, 1);
+      ringmereHum = { active: true, fade };
+    }
     // The Vigil — a dark beacon world high in the eastern sky, reading brighter
     // as the dusk deepens, so the eastern high sky answers the low sun. A
     // derived state from the sun, like the Umbral Moon — no stored hold, and no
@@ -2832,6 +2842,7 @@ function loop(now) {
       tide: tideHum,
       shard: shardHum,
       umbral: umbralHum,
+      ringmere: ringmereHum,
       vigil: vigilHum,
       hollow: hollowHum,
       drift: driftHum,
