@@ -422,6 +422,7 @@ export class Sound {
     this.hearthHum = null; // { gain, dist, active } from the last update()
     this.sunstalkHum = null; // { gain, dist, active } from the last update()
     this.kiteHum = null; // { gain, dist, active, swell } from the last update()
+    this.starwellHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2404,6 +2405,57 @@ export class Sound {
     kiteLfo.connect(kiteLfoGain).connect(kiteFilter.frequency);
     kiteLfo.start();
 
+    // --- Starwell hum: a soft high starlight shimmer for the celestial
+    // basin on the open western plains — a slim bright body with a soft glassy
+    // anchor through a slow breathing lowpass, distance-attenuated like the
+    // vane but colder and lighter, a quiet sky held in the open ground rather
+    // than a warm lamp or a brass horn. Swells a touch as the player leans in,
+    // never a held signal. Always on while the player is near — derived, never
+    // a stored hold.
+    const starwellPanner = ctx.createPanner();
+    starwellPanner.panningModel = 'HRTF';
+    starwellPanner.distanceModel = 'inverse';
+    starwellPanner.refDistance = 2.7;
+    starwellPanner.maxDistance = 52;
+    starwellPanner.rolloffFactor = 1.12;
+    const starwellBus = ctx.createGain();
+    starwellBus.gain.value = 0;
+    starwellBus.connect(starwellPanner);
+    starwellPanner.connect(master);
+    if (this._reverbSend) starwellBus.connect(this._reverbSend);
+
+    const starwellFilter = ctx.createBiquadFilter();
+    starwellFilter.type = 'lowpass';
+    starwellFilter.frequency.value = 1080;
+    starwellFilter.Q.value = 0.85;
+    starwellFilter.connect(starwellBus);
+
+    const starwellBody = ctx.createOscillator();
+    starwellBody.type = 'sine';
+    starwellBody.frequency.value = 1318.51; // E6
+    const starwellBodyGain = ctx.createGain();
+    starwellBodyGain.gain.value = 0.17;
+    starwellBody.connect(starwellBodyGain).connect(starwellFilter);
+    starwellBody.start();
+
+    const starwellMid = ctx.createOscillator();
+    starwellMid.type = 'triangle';
+    starwellMid.frequency.value = 1975.5; // A6
+    starwellMid.detune.value = -4;
+    const starwellMidGain = ctx.createGain();
+    starwellMidGain.gain.value = 0.075;
+    starwellMid.connect(starwellMidGain).connect(starwellFilter);
+    starwellMid.start();
+
+    // A slow LFO breathes the lowpass so the shimmer glides rather than holds.
+    const starwellLfo = ctx.createOscillator();
+    starwellLfo.type = 'sine';
+    starwellLfo.frequency.value = 0.11;
+    const starwellLfoGain = ctx.createGain();
+    starwellLfoGain.gain.value = 150;
+    starwellLfo.connect(starwellLfoGain).connect(starwellFilter.frequency);
+    starwellLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2728,6 +2780,7 @@ export class Sound {
       hearthPanner, hearthBus, hearthFilter, hearthBody, hearthMid,
       sunstalkPanner, sunstalkBus, sunstalkFilter, sunstalkBody, sunstalkMid,
       kitePanner, kiteBus, kiteFilter, kiteBody, kiteMid,
+      starwellPanner, starwellBus, starwellFilter, starwellBody, starwellMid,
       bellPanner, bellBus, bellFilter, bellBody, bellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
@@ -2805,7 +2858,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null, starwell = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3562,6 +3615,26 @@ export class Sound {
       }
       n.kiteBus.gain.setTargetAtTime(target, now, 0.12);
       this.kiteHum = target > 0.0005 ? { gain: target, dist: d, active: true, swell: swell } : null;
+    }
+
+    // --- Starwell hum: a soft high starlight shimmer for the celestial
+    // basin on the open western plains. Distance-attenuated from the well
+    // (like the kite) and faded by spaceMix, so the well never intrudes over
+    // an orbiting flight. Always on while the player is near — derived, never
+    // stored.
+    if (n.starwellBus) {
+      const starwellActive = starwell?.active === true && !this.disabled;
+      const d = Number.isFinite(starwell?.dist) ? starwell.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = starwellActive ? closeness * 0.062 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.starwellPanner, starwell?.x ?? 0, starwell?.y ?? 0, starwell?.z ?? 0, now);
+        n.starwellBody.frequency.setTargetAtTime(1318.51 + closeness * 58, now, 0.30);
+        n.starwellMid.frequency.setTargetAtTime(1975.5 + closeness * 74, now, 0.30);
+        n.starwellFilter.frequency.setTargetAtTime(1080 + closeness * 380, now, 0.30);
+      }
+      n.starwellBus.gain.setTargetAtTime(target, now, 0.12);
+      this.starwellHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5753,6 +5826,65 @@ export class Sound {
       settle.start(now + 0.34);
       settle.stop(now + 1.0);
       nodes.push(settle, settleEnv);
+
+    } else if (name === 'starwell') {
+      // Starwell look: a faint airy sweep as the pool shivers, a three-note
+      // shimmer cascade rising past the rim, and a slow quiet swell beneath —
+      // a deliberate "the well answers" cue, distinct from the kite's papery
+      // whistle, the well's dry rope-creak and the lagoon's glug.
+      const nodes = [];
+      // A faint airy sweep — a breath of cold night air rolling out of the mouth.
+      const sweepSrc = ctx.createBufferSource();
+      sweepSrc.buffer = this._noise.pink;
+      const sweepFilter = ctx.createBiquadFilter();
+      sweepFilter.type = 'bandpass';
+      sweepFilter.Q.value = 1.35;
+      sweepFilter.frequency.setValueAtTime(900 * pitch, now);
+      sweepFilter.frequency.exponentialRampToValueAtTime(2100 * pitch, now + 0.30);
+      sweepFilter.frequency.exponentialRampToValueAtTime(820 * pitch, now + 0.72);
+      const sweepEnv = ctx.createGain();
+      sweepEnv.gain.setValueAtTime(0.0005, now);
+      sweepEnv.gain.linearRampToValueAtTime(0.11 * vol, now + 0.14);
+      sweepEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.78);
+      sweepSrc.connect(sweepFilter).connect(sweepEnv);
+      connectOut(sweepEnv);
+      sweepSrc.start(now, Math.random(), 0.85);
+      nodes.push(sweepSrc, sweepFilter, sweepEnv);
+
+      // A three-note shimmer cascade past the rim — E6, G6, B6, glassy fins
+      // riding the last third of the sweep.
+      const notes = [1318.5, 1568.0, 1975.5]; // E6 G6 B6
+      notes.forEach((hz, i) => {
+        const st = now + 0.10 + i * 0.10;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.frequency.exponentialRampToValueAtTime(hz * 1.5 * pitch, st + 0.24);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.17 * vol / Math.sqrt(notes.length), st + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.62 + i * 0.10);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.82);
+        nodes.push(osc, env);
+        if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint slow swell beneath the last note — the sky holding still.
+      const swell = ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(659.25 * pitch, now + 0.34); // E5
+      const swellEnv = ctx.createGain();
+      swellEnv.gain.setValueAtTime(0.0005, now + 0.34);
+      swellEnv.gain.linearRampToValueAtTime(0.055 * vol, now + 0.44);
+      swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.98);
+      swell.connect(swellEnv);
+      connectOut(swellEnv);
+      swell.start(now + 0.34);
+      swell.stop(now + 1.0);
+      nodes.push(swell, swellEnv);
 
     } else if (name === 'dustbell') {
       // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust

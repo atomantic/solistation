@@ -307,7 +307,7 @@ Aim the center reticle at objects across both realms and press **E**:
   the far western plains whose lintel spans two tapered pillars, shimmering as
   you near and ringing once when you cross — ring the **Gale Horn**, a
   weather-worn standing horn on the far western rim whose lip breathes as you
-  near and whose gust sweeps the dust drift for a beat — play the **Windharp**, a lyre of six tuned reeds on the far northwest rim whose reeds breathe as you near, bow and brighten with the gale and ring once when you play them — tap the **Dust Bell**, a shallow deflation basin on the open western plains whose rim and tap stone breathe as you near and whose motes exhale the fine dust when you tap the bore — stoke the **Hearth**, a fire ring on the open western plains with three flickering flame tongues, whose ember bed breathes as you near and whose motes rise off the bed when you stoke it — pinch the **Sunstalk**, a living bloom on the open western plains with a leaning stalk and seven mint petals whose bloom opens as you near and sheds a burst of pale pollen when you pinch it — or hoist the **Survey Kite**, a tall wind-kite on a slim mast on the open western plains with a wide delta canopy and a five-link streamer tail that streams with the gale — rest a moment at the **Wayside Shelter**, a lean-to
+  near and whose gust sweeps the dust drift for a beat — play the **Windharp**, a lyre of six tuned reeds on the far northwest rim whose reeds breathe as you near, bow and brighten with the gale and ring once when you play them — tap the **Dust Bell**, a shallow deflation basin on the open western plains whose rim and tap stone breathe as you near and whose motes exhale the fine dust when you tap the bore — stoke the **Hearth**, a fire ring on the open western plains with three flickering flame tongues, whose ember bed breathes as you near and whose motes rise off the bed when you stoke it — pinch the **Sunstalk**, a living bloom on the open western plains with a leaning stalk and seven mint petals whose bloom opens as you near and sheds a burst of pale pollen when you pinch it — or hoist the **Survey Kite**, a tall wind-kite on a slim mast on the open western plains with a wide delta canopy and a five-link streamer tail that streams with the gale — or look into the **Starwell**, a shallow stone basin on the open western plains whose seven quartz prisms breathe as you near and whose sky pool shimmers as you look in — rest a moment at the **Wayside Shelter**, a lean-to
   roadside rest with a warm lantern on the road between the beacon and the camp — look
   down the **Dry Well**, a cold stone-lined surveyor's well in the lee of the camp
   that shimmers as you near and rings once when you look — read the **Pale Crag**, a
@@ -631,6 +631,21 @@ bright three-note whistle cascade travelling up the tail and a faint slow
 breath beneath — the canopy lifts and the tail streams fat for a beat, then
 settles — the **Survey Kite** milestone is recorded in the Codex.
 
+The **Starwell** is the frontier's own sky, held up — a shallow stone basin on the open western plains, out west of the road between the
+**Hearth** and the **Hollow Spire**: a dark basalt plate, an open-mouthed stone
+basin rimmed with seven quartz prisms, a deep glassy sky pool holding the
+frozen dusk and a faint periwinkle rim veil. It is the one landmark the
+frontier never had — a well that looks up rather than down — distinct from
+the **Dry Well** (a cold, dry water source), the **Stillwater Lagoon** (a
+mirror-still pool) and the **Piezo Cavity** (a deep crater that hums): a
+basin that holds the sky, never a waymark, a ruin or a held signal. The
+quartz prisms and the sky pool breathe with proximity on their own clock,
+never a stored hold, never reset by the player. Aim at the rim and press
+**E** to look into the well: a faint airy sweep, a three-note glassy
+shimmer cascade past the rim and a faint slow breath beneath — the basin
+answers with a one-shot periwinkle ring and the stars rise off the pool
+and settle — the **Starwell** milestone is recorded in the Codex.
+
 The **Wayside Shelter** is the road's own little rest — a lean-to on the eastern
 shoulder of the road between the **Signal Ridge** beacon and the **Choir Spire**,
 a canvas roof on timber posts over a stone basin, a stack of surveyor's crates
@@ -857,7 +872,14 @@ since the kite is carried by the wind itself, not just read by it — and the
 hoist itself is a cue: a papery lift-off whoosh rising through a wide
 bandpass, a bright three-note whistle cascade travelling up the streamer tail
 and a faint slow breath beneath, so the kite reads as a thing the wind takes
-away, not a tone. The
+away, not a tone. The **Starwell** adds a fifteenth voice to the western
+plains: a soft high starlight shimmer — a bright high body and a soft glassy
+anchor through a slow breathing lowpass, distance-attenuated from the basin
+and faded by altitude, so the open plains read as a held quiet sky for the
+whole approach — and the look itself is a cue: a faint airy sweep as the
+pool shivers, a three-note glassy shimmer cascade past the rim and a faint
+slow breath beneath, so the well reads as a sky held in the open ground, not
+a tone. The
 **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
@@ -902,7 +924,7 @@ away, not a tone. The
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
   lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
-  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a low warm brass breath rising through a bandpass, a soft mid-glass bell and a rolling low rumble for the Gale Horn's ring (followed by a one-shot mint ring and a swell of the Serath wind drift, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a low woody strike with a glassy six-note cascade and a faint slow swell for the Windharp's play (followed by a one-shot sky-blue ring, never a stored hold), a low woody thud with a wide descending dust whoosh and a faint dry low resonance for the Dust Bell's tap (followed by a one-shot dusty-gold ring and an exhale of fine motes, never a stored hold), a low warm thud with a stuttering crackle and a faint warm swell for the Hearth's stoke (followed by a one-shot ember-gold ring and a burst of fine embers, never a stored hold), a soft papery sweep with a clustered three-note mint chime and a faint warm breath for the Sunstalk's pinch (followed by a one-shot chartreuse ring and a burst of pale pollen, never a stored hold), a faint high
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a low warm brass breath rising through a bandpass, a soft mid-glass bell and a rolling low rumble for the Gale Horn's ring (followed by a one-shot mint ring and a swell of the Serath wind drift, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a low woody strike with a glassy six-note cascade and a faint slow swell for the Windharp's play (followed by a one-shot sky-blue ring, never a stored hold), a low woody thud with a wide descending dust whoosh and a faint dry low resonance for the Dust Bell's tap (followed by a one-shot dusty-gold ring and an exhale of fine motes, never a stored hold), a low warm thud with a stuttering crackle and a faint warm swell for the Hearth's stoke (followed by a one-shot ember-gold ring and a burst of fine embers, never a stored hold), a soft papery sweep with a clustered three-note mint chime and a faint warm breath for the Sunstalk's pinch (followed by a one-shot chartreuse ring and a burst of pale pollen, never a stored hold), a faint airy sweep with a three-note glassy shimmer cascade and a faint slow breath for the Starwell's look (followed by a one-shot periwinkle ring and a burst of pale star motes, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere

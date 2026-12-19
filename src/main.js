@@ -747,6 +747,10 @@ function resetExpedition() {
   // drops its one-shot ring, the canopy lift, the halo and the tail burst.
   // The kite still holds its shape.
   outside?.kite?.reset?.();
+  // The Starwell is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the prism shimmer, the halo and the look burst. The
+  // well still holds its shape.
+  outside?.starwell?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1428,6 +1432,29 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Survey Kite lifts — the tail streams off the frontier.'
         : 'The Survey Kite lifts the same way.');
+    },
+  });
+
+  // 5k3c3. The Starwell — a shallow stone basin on the open western plains,
+  // out west of the road between the Hearth and the Hollow Spire. The one
+  // landmark the frontier never had: a well that holds the night sky, a
+  // glassy pool of frozen dusk rimmed with seven quartz prisms. Derived,
+  // never stored: the prisms and the sky pool breathe with proximity, the
+  // look fires once and the survey logs it once. Distinct from the Dry Well
+  // (a cold, dry water source), the Lagoon (a mirror-still pool) and the
+  // Piezo Cavity (a deep crater): a basin that holds the sky.
+  interactables.add({
+    id: 'starwell',
+    pos: new THREE.Vector3(outside.starwell.x, outside.starwell.y + 0.95, outside.starwell.z),
+    radius: 2.2, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'LOOK INTO THE STARWELL', action: 'LOOK',
+    onInteract: () => {
+      sound.play('starwell', { gain: 0.85 });
+      outside.starwell.pulse();
+      const isNew = codex.unlockMilestone('starwell');
+      ui.flash(isNew
+        ? 'The Starwell answers — the night sky holds still for the survey.'
+        : 'The Starwell answers the same way.');
     },
   });
 
@@ -2737,6 +2764,15 @@ function stepSimulation(dt, fadeDt, t) {
     kiteShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.kite?.update?.(dt, kiteShimmer, life?.windSwellT ?? 0);
+  // The Starwell shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset. The quartz prisms
+  // breathe, the sky pool shimmers, and the look is a transient.
+  let starwellShimmer = 0;
+  if (outside?.starwell && controls?.pos) {
+    const d = Math.hypot(outside.starwell.x - controls.pos.x, outside.starwell.z - controls.pos.z);
+    starwellShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.starwell?.update?.(dt, starwellShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -3147,6 +3183,16 @@ function loop(now) {
         kiteHum = { x: outside.kite.x, y: outside.kite.y + 4.62, z: outside.kite.z, active: true, dist: d, swell: life?.windSwellT ?? 0 };
       }
     }
+    // The Starwell hums while the player is near the open western plains —
+    // a soft high starlight shimmer, so the well reads as a quiet sky held
+    // in the open ground. No hum over an orbiting flight.
+    let starwellHum = null;
+    if (!aboard && outside?.starwell) {
+      const d = Math.hypot(outside.starwell.x - controls.pos.x, outside.starwell.z - controls.pos.z);
+      if (d <= 52) {
+        starwellHum = { x: outside.starwell.x, y: outside.starwell.y + 0.85, z: outside.starwell.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -3190,6 +3236,7 @@ function loop(now) {
       hearth: hearthHum,
       sunstalk: sunstalkHum,
       kite: kiteHum,
+      starwell: starwellHum,
     });
 
     renderer.info.reset();

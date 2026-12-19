@@ -1737,6 +1737,69 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Survey Kite whistle never throws', false, String(err?.message || err));
     }
 
+    // The Starwell is the frontier's own sky — a derived, never-armed
+    // landmark. The basin hull, the rim, the quartz prisms, the sky pool
+    // and the rim veil must exist and behave as built; a regression here
+    // would only be caught by a human looking into the well — assert the
+    // wiring instead.
+    const starwell = outside?.starwell;
+    if (!starwell) {
+      record('World: Starwell hangs on the western plains', false, 'starwell missing');
+    } else {
+      record(
+        'World: Starwell hangs on the western plains',
+        Boolean(starwell.group?.visible && starwell.group.parent === outside.group)
+          && Boolean(starwell.ring && starwell.ring.parent === outside.group && !starwell.ring.visible)
+          && starwell.radius >= 2.2
+          && Boolean(starwell.shaft && starwell.shaft.parent === starwell.group)
+          && Boolean(starwell.sky && starwell.sky.parent === starwell.group)
+          && Array.isArray(starwell.stars) && starwell.stars.length >= 20
+          && starwell.stars.every((s) => s && s.sprite && s.mat)
+          && Boolean(starwell.rim && starwell.rim.parent === starwell.group)
+          && Boolean(starwell.rimVeil && starwell.rimVeil.parent === starwell.group)
+          && Array.isArray(starwell.prisms) && starwell.prisms.length === 7
+          && starwell.prisms.every((p) => p && p.mesh && p.mat)
+          && Array.isArray(starwell.motes) && starwell.motes.length === 10,
+        `group@(${starwell.x.toFixed(0)}, ${starwell.y.toFixed(1)}, ${starwell.z.toFixed(0)}) r=${starwell.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Starwell's soft high shimmer engages through the real
+    // sound.update path while the player is near the well and fades when it
+    // is quiet — the same contract as the kite and the dial.
+    const starwellAudio = outside?.starwell;
+    if (!starwellAudio) {
+      record('Audio: Starwell shimmer engages', false, 'starwell missing');
+      record('Audio: Starwell shimmer never throws', false, 'starwell missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        starwell: { x: starwellAudio.x, y: starwellAudio.y + 0.85, z: starwellAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.starwellHum;
+      record(
+        'Audio: Starwell shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.07),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        starwell: { x: starwellAudio.x, y: starwellAudio.y + 0.85, z: starwellAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Starwell shimmer fades when quiet',
+        !sound?.starwellHum,
+        sound?.starwellHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Starwell shimmer never throws', false, String(err?.message || err));
+    }
+
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -3801,6 +3864,89 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2h. THE STARWELL — a celestial basin, look-once, stars-settling
+    // ────────────────────────────────────────────────────────────────────────
+    // The Starwell is a derived, never-armed landmark: the quartz prisms and
+    // the sky pool breathe on their own clock, the look fires once and the
+    // burst settles. A regression here would only be caught by a human
+    // looking into the well — assert the wiring, the real gaze-path
+    // interact trigger, the burst, the settle and the reset.
+    if (outside?.starwell) {
+      record('World: Starwell is at rest before the look', !outside.starwell.ring?.visible, '');
+      const standX = outside.starwell.x + 4.8;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.starwell.z) : outside.starwell.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.starwell.z), 0, 0);
+      simStep(0.05);
+      await interactWith('starwell', {
+        label: 'Interact: Starwell',
+        expectCue: 'starwell',
+        verify: () => codex.milestones.has('starwell') || 'Starwell milestone not recorded',
+      });
+      record('World: Starwell rings the basin', outside.starwell.ring?.visible === true, '');
+      record(
+        'World: Starwell bursts the sky',
+        outside.starwell.motes?.some((m) => m.visible) === true,
+        `motes=${outside.starwell.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      // The look must settle on its own clock — the ring drops and the motes
+      // settle without any reset call, so the pristine-reset assertion sees
+      // the well at rest.
+      let tries = 0;
+      while ((outside.starwell.ring?.visible || outside.starwell.motes?.some((m) => m.visible)) && tries < 260) {
+        simStep(1 / 60); tries++;
+      }
+      record(
+        'World: Starwell look settles',
+        !outside.starwell.ring?.visible && !outside.starwell.motes?.some((m) => m.visible),
+        `tries=${tries}`,
+      );
+      // The reset must tear the well back down — force a live burst, then
+      // reset and require the ring, the motes and the veil to all be back at rest.
+      outside.starwell.pulse();
+      simStep(0.03);
+      record(
+        'World: Starwell burst is live before the reset',
+        outside.starwell.motes?.some((m) => m.visible) === true,
+        `motes=${outside.starwell.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      outside.starwell.reset();
+      record(
+        'World: Starwell resets dark and quiet',
+        !outside.starwell.ring?.visible
+          && !outside.starwell.motes?.some((m) => m.visible)
+          && (outside.starwell.rimVeilMat?.opacity ?? 0.12) === 0.12
+          && Math.abs((outside.starwell.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+        'well not back at rest after reset',
+      );
+      // Audio: the shimmer engages through the real sound.update path with
+      // the player standing next to the well.
+      try {
+        await ensureAudioRunning();
+        const w = outside.starwell;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          starwell: { x: w.x, y: w.y + 0.85, z: w.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.starwellHum;
+        record(
+          'Audio: Starwell shimmer engages while the well reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.07),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        );
+      } catch (err) {
+        record('Audio: Starwell shimmer never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the well near — sim one real
+      // frame so the hum plumbing and the burst animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.starwell.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.starwell.x + 34, outside.starwell.z) : outside.starwell.y, outside.starwell.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4773,6 +4919,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Survey Kite is a derived world state — a fresh expedition
         // must leave the ring dark, the halo dim and the lift settled.
         kite: outside?.kite ? (!outside.kite.ring?.visible && (outside.kite.haloMat?.opacity ?? 0.10) === 0.10 && Math.abs((outside.kite.canopyGroup?.position?.y ?? 0) - 4.78) < 0.001) : true,
+        // The Starwell is a derived world state — a fresh expedition must
+        // leave the ring dark, the halo dim and the look burst settled.
+        starwell: outside?.starwell ? (!outside.starwell.ring?.visible && (outside.starwell.haloMat?.opacity ?? 0.10) === 0.10 && !outside.starwell.motes?.some((m) => m.visible)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
