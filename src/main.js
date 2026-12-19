@@ -755,6 +755,10 @@ function resetExpedition() {
   // its one-shot ring, the halo, the sand shimmer and the read burst. The
   // instrument still holds its shape.
   outside?.hourglass?.reset?.();
+  // The Sage Tree is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the halo, the canopy shimmer and the stir burst. The
+  // tree still holds its shape.
+  outside?.sagetree?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1484,6 +1488,29 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Hourglass answers — the hour rolls over for the survey.'
         : 'The Hourglass answers the same way.');
+    },
+  });
+
+  // 5k5. The Sage Tree — a lone tall tree on the open western plains, the one
+  // full living thing in the world. A thick dark trunk, a crown of seven
+  // deep-sage foliage blobs, a soft mint halo and a faint mint rim veil.
+  // Derived, never stored: the crown breathes with proximity, the stir fires
+  // once and the survey logs it once. Distinct from the Sunstalk (a small
+  // bloom), the kite (a thing the wind carries away), the horn and the harp
+  // (sound), and the crystal fields (rooted stone): the one landmark the
+  // frontier does not engineer, only rests against.
+  interactables.add({
+    id: 'sagetree',
+    pos: new THREE.Vector3(outside.sagetree.x, outside.sagetree.y + 2.4, outside.sagetree.z),
+    radius: 2.6, maxDist: 12, realm: 'surface', modes: ['walk'],
+    label: 'STIR THE SAGE TREE', action: 'STIR',
+    onInteract: () => {
+      sound.play('sagetree', { gain: 0.85 });
+      outside.sagetree.pulse();
+      const isNew = codex.unlockMilestone('sagetree');
+      ui.flash(isNew
+        ? 'The Sage Tree answers — the crown breathes and the leaves flutter.'
+        : 'The Sage Tree answers the same way.');
     },
   });
 
@@ -2811,6 +2838,15 @@ function stepSimulation(dt, fadeDt, t) {
     hourglassShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.hourglass?.update?.(dt, hourglassShimmer);
+  // The Sage Tree breathes with proximity — the same derived contract: never
+  // stored, never reset. The crown brightens as you near, sways on its own
+  // clock, and the stir is a transient.
+  let sagetreeShimmer = 0;
+  if (outside?.sagetree && controls?.pos) {
+    const d = Math.hypot(outside.sagetree.x - controls.pos.x, outside.sagetree.z - controls.pos.z);
+    sagetreeShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.sagetree?.update?.(dt, sagetreeShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -3241,6 +3277,16 @@ function loop(now) {
         hourglassHum = { x: outside.hourglass.x, y: outside.hourglass.y + 1.55, z: outside.hourglass.z, active: true, dist: d };
       }
     }
+    // The Sage Tree hums while the player is near the open western plains —
+    // a soft woody shimmer, so the tree reads as a held quiet living thing.
+    // No hum over an orbiting flight.
+    let sagetreeHum = null;
+    if (!aboard && outside?.sagetree) {
+      const d = Math.hypot(outside.sagetree.x - controls.pos.x, outside.sagetree.z - controls.pos.z);
+      if (d <= 52) {
+        sagetreeHum = { x: outside.sagetree.x, y: outside.sagetree.y + 5.4, z: outside.sagetree.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -3286,6 +3332,7 @@ function loop(now) {
       kite: kiteHum,
       starwell: starwellHum,
       hourglass: hourglassHum,
+      sagetree: sagetreeHum,
     });
 
     renderer.info.reset();

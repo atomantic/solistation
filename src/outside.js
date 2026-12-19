@@ -719,6 +719,43 @@ function addStarwellPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Sage Tree, fired when the surveyor
+// stirs the crown. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A soft pale mint — distinct from the kite's cool sky-blue,
+// the sunstalk's chartreuse and the hourglass's amber — for a living crown
+// rather than a signal or a held hold. No held beam: the tree is derived,
+// never armed.
+function addTreePulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x9fe0a8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.5, 56), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.22, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.8;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 4.9);
+        ringMat.opacity = (1 - u) * 0.30;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Hourglass, fired when the surveyor
 // reads the sand. Layer 1 so the ring rides the same additive pass as the
 // other pulses. A warm sand-amber — distinct from the hearth's ember gold,
@@ -1039,6 +1076,18 @@ const STARWELL = { x: -130.0, z: -180.0, r: 2.4 };
 // source of truth for it.
 const HOURGLASS = { x: -24.0, z: -150.0, r: 2.6 };
 
+// The Sage Tree: a lone tall tree on the open western plains, the one full
+// living thing in the world — set apart from the Sunstalk (a small low bloom),
+// the crystal fields (rooted stone) and the beacon (an engineered spire). A
+// thick dark trunk leaning gently, a crown of seven deep-sage foliage blobs,
+// a soft mint halo and a faint mint rim veil, all derived and never stored.
+// The whole crown breathes with the proximity shimmer and sways on its own
+// clock, so the tree reads as a place alive, never a static prop. A derived,
+// never-armed landmark: the survey logs the stir once, never reset by the
+// player. Declared at module scope so the placement loops in buildOutside
+// share one source of truth for it.
+const SAGE_TREE = { x: -16.0, z: -196.0, r: 3.2 };
+
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
   const mask = smoothstep(46, 84, d);
@@ -1267,6 +1316,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearKite = (x, z, margin) => Math.hypot(x - KITE.x, z - KITE.z) < margin;
   const clearStarwell = (x, z, margin) => Math.hypot(x - STARWELL.x, z - STARWELL.z) < margin;
   const clearHourglass = (x, z, margin) => Math.hypot(x - HOURGLASS.x, z - HOURGLASS.z) < margin;
+  const clearSagetree = (x, z, margin) => Math.hypot(x - SAGE_TREE.x, z - SAGE_TREE.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -1298,6 +1348,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearSunstalk(x, z, 22)) return; // keep the sunstalk clear
     if (clearStarwell(x, z, 22)) return; // keep the starwell clear
     if (clearHourglass(x, z, 24)) return; // keep the hourglass clear
+    if (clearSagetree(x, z, 26)) return; // keep the sage tree clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -4024,6 +4075,207 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Sage Tree: a lone tall tree on the open western plains — the one
+  // full living thing in the world, set apart from the Sunstalk (a small low
+  // bloom), the crystal fields (rooted stone) and the beacon (an engineered
+  // spire). A thick dark trunk leaning gently, a crown of seven deep-sage
+  // foliage blobs on a slim bough, a soft mint halo and a faint mint rim veil,
+  // all derived and never stored: the crown breathes with the proximity
+  // shimmer, sways on its own clock, and the stir fires a one-shot mint ring
+  // with a burst of leaf motes rising off the crown. Distinct from the kite
+  // (a thing the wind carries away), the horn (blows the gale) and the harp
+  // (reeds the wind plays): the one landmark the plains hold their breath for.
+  const sageY = groundHeight(SAGE_TREE.x, SAGE_TREE.z);
+  // Root flare (merged static props) — a wide dark disc at ground level so the
+  // trunk sits on the plains rather than floating above them.
+  const rootFlareMat = mats.base.clone();
+  rootFlareMat.color.setHex(0x6d5e7e);
+  rootFlareMat.emissive.setHex(0x1c1524).multiplyScalar(0.22);
+  pb.cyl(1.45, 2.15, 0.24, 22, rootFlareMat, SAGE_TREE.x, sageY + 0.06, SAGE_TREE.z, { angle: 60 });
+  const treeGroup = new THREE.Group();
+  treeGroup.position.set(SAGE_TREE.x, sageY + 0.22, SAGE_TREE.z);
+  const treeInkMat = new THREE.LineBasicMaterial({ color: 0x1c1410 });
+  // The trunk — a thick tapered stem leaning gently off-plumb, the spine of
+  // the crown. Dark toon bark, inked like the other rooted props.
+  const trunkGeo = new THREE.CylinderGeometry(0.40, 0.92, 5.2, 12);
+  trunkGeo.translate(0, 2.6, 0);
+  const trunkMat = mats.base.clone();
+  trunkMat.color.setHex(0x4f3a2c);
+  trunkMat.emissive.setHex(0x120d0a).multiplyScalar(0.28);
+  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+  trunk.rotation.z = 0.085;
+  const trunkInk = new THREE.LineSegments(new THREE.EdgesGeometry(trunkGeo, 24), treeInkMat);
+  trunkInk.layers.set(1);
+  trunk.add(trunkInk);
+  treeGroup.add(trunk);
+  // Three bough stubs angled off the upper trunk — the branches the crown
+  // hangs on, all seated on the trunk's true lean (the crown sits at x =
+  // -sin(0.085) * 5.2 ~= -0.44, not on the plumb axis).
+  const boughDirs = [[0.92, 0.32, 2.35], [-0.74, -0.28, 2.95], [0.18, -0.86, 3.55]];
+  const boughMat = mats.base.clone();
+  boughMat.color.setHex(0x4f3a2c);
+  boughMat.emissive.setHex(0x120d0a).multiplyScalar(0.28);
+  for (const [bx, bz, by] of boughDirs) {
+    const boughGeo = new THREE.CylinderGeometry(0.13, 0.30, 1.7, 7);
+    boughGeo.translate(0, 0.85, 0);
+    const bough = new THREE.Mesh(boughGeo, boughMat);
+    bough.position.set(-0.085 * by, 0.996 * by, 0);
+    const dir = new THREE.Vector3(bx, 1.35, bz).normalize();
+    bough.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    treeGroup.add(bough);
+  }
+  // The bough crowns the trunk — the crown pivot hangs on the trunk's true
+  // tip, not the plumb axis: the trunk leans 0.085 rad, so its crown sits at
+  // x = -sin(0.085) * 5.2 ~= -0.44 and y ~= 5.13. The pivot nods with the wind
+  // on its own clock so the crown reads as alive, swaying with the gale.
+  const treeCanopy = new THREE.Group();
+  treeCanopy.position.set(-0.44, 5.05, 0);
+  treeGroup.add(treeCanopy);
+  // The crown — seven deep-sage foliage blobs packed in a puffy ellipsoid,
+  // one central lobe and six around it. Each blob carries its own mat clone
+  // so the proximity shimmer brightens the outer lobes a touch more.
+  const canopySpots = [
+    { p: [0.0, 1.00, 0.0], s: [2.30, 1.55, 2.10] },
+    { p: [2.55, 0.30, 0.45], s: [1.72, 1.18, 1.55] },
+    { p: [-2.45, 0.50, -0.55], s: [1.68, 1.15, 1.50] },
+    { p: [0.35, 0.16, 2.40], s: [1.55, 1.05, 1.45] },
+    { p: [-0.70, 0.26, -2.30], s: [1.50, 1.02, 1.42] },
+    { p: [1.55, 0.02, -1.80], s: [1.32, 0.92, 1.28] },
+    { p: [-1.75, 0.12, 1.62], s: [1.28, 0.88, 1.24] },
+  ];
+  const canopyBlobs = [];
+  for (let i = 0; i < canopySpots.length; i++) {
+    const spot = canopySpots[i];
+    const blobGeo = new THREE.SphereGeometry(1, 14, 10);
+    blobGeo.scale(spot.s[0], spot.s[1], spot.s[2]);
+    const blobMat = mats.plant.clone();
+    blobMat.color.setHex(i === 0 ? 0x4a8a66 : 0x3d7a5a);
+    blobMat.emissive.setHex(0x1f5a3e).multiplyScalar(0.22);
+    const blob = new THREE.Mesh(blobGeo, blobMat);
+    blob.position.set(spot.p[0], spot.p[1], spot.p[2]);
+    // A faint inked rim makes each lobe read as a separate puff, not a lump.
+    const blobInk = new THREE.LineSegments(new THREE.EdgesGeometry(blobGeo, 38), treeInkMat);
+    blobInk.layers.set(1);
+    blob.add(blobInk);
+    blob.userData.phase = i * 1.7;
+    treeCanopy.add(blob);
+    canopyBlobs.push(blob);
+  }
+  // A soft additive mint halo over the crown — the one light the tree holds,
+  // fading with distance like the kites's halo but deeper and ever-breathing.
+  const treeTex = moteTexture();
+  const treeHaloMat = new THREE.SpriteMaterial({ map: treeTex, color: 0x8fe0a8, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending });
+  const treeHalo = new THREE.Sprite(treeHaloMat);
+  treeHalo.layers.set(1);
+  treeHalo.position.set(-0.44, 6.05, 0);
+  treeHalo.scale.set(5.6, 5.6, 1);
+  treeGroup.add(treeHalo);
+  // A faint mint rim veil hugging the root flare, brightening as the crown
+  // breathes.
+  const treeRimMat = mats.light.clone();
+  treeRimMat.transparent = true;
+  treeRimMat.opacity = 0.12;
+  treeRimMat.color.setHex(0x9fe0a8);
+  const treeRim = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.07, 6, 72), treeRimMat);
+  treeRim.rotation.x = Math.PI / 2;
+  treeRim.position.y = 0.02;
+  treeGroup.add(treeRim);
+  // The stir burst: a pool of fine pale-mint leaf motes that rise off the
+  // crown the moment the surveyor stirs the tree — a transient of light,
+  // never a stored hold, animated on the frame clock and hidden once settled.
+  const leafMotes = [];
+  for (let i = 0; i < 12; i++) {
+    const moteMat = new THREE.SpriteMaterial({ map: treeTex, color: 0xc8f0c0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mote = new THREE.Sprite(moteMat);
+    mote.layers.set(1);
+    mote.visible = false;
+    const seed = i * 2.31;
+    mote.userData = {
+      age: 99,
+      dur: 1.55 + (i % 4) * 0.30,
+      vel: new THREE.Vector3(Math.cos(seed) * 1.15 + Math.sin(seed * 1.9) * 0.72, 1.55 + (i % 3) * 0.46, Math.sin(seed * 1.37) * 1.15 + Math.cos(seed * 0.77) * 0.72),
+      spin: (i % 2 === 0 ? 1 : -1) * (1.9 + (i % 3) * 0.55),
+    };
+    treeGroup.add(mote);
+    leafMotes.push(mote);
+  }
+  treeGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const mote of leafMotes) mote.layers.set(1);
+  treeHalo.layers.set(1);
+  group.add(treeGroup);
+  const treePulse = addTreePulse(group, SAGE_TREE.x, sageY, SAGE_TREE.z);
+  // Keep the trunk and the crown clear of the player's approach — the sage
+  // tree is a living thing to rest against, not a walkable corridor.
+  blockers.push({ x: SAGE_TREE.x, z: SAGE_TREE.z, r: 1.72 });
+
+  // The tree reads the air: a slow breath through the crown as the player
+  // nears — derived, never stored — and the one-shot ring and the leaf burst
+  // rise on a stir.
+  let treeGlow = 0;
+  let treeTime = 0;
+  const updateSageTree = (dt, shimmer = 0) => {
+    treePulse.update(dt);
+    treeTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    treeGlow = damp(treeGlow, target, 2.2, dt);
+    // The crown breathes — a slow scale pulse and a gentle sway on its own
+    // clock, so the tree reads as a living thing, never a static prop.
+    const breath = 0.5 + 0.5 * Math.sin(treeTime * 1.62);
+    const canopyScale = 1 + 0.045 * breath;
+    treeCanopy.scale.set(canopyScale, 1 + 0.055 * breath, canopyScale);
+    treeCanopy.rotation.z = 0.030 * Math.sin(treeTime * 0.82);
+    treeCanopy.rotation.x = 0.024 * Math.sin(treeTime * 0.64 + 1.3);
+    for (const blob of canopyBlobs) {
+      const phase = treeTime * 3.1 + blob.userData.phase;
+      blob.material.emissive.setHex(0x1f5a3e).multiplyScalar(0.22 + treeGlow * 0.85 + 0.10 * Math.sin(phase));
+    }
+    treeHaloMat.opacity = 0.08 + treeGlow * 0.20 + 0.04 * Math.sin(treeTime * 6.6);
+    const haloScale = 5.6 + treeGlow * 0.95;
+    treeHalo.scale.set(haloScale, haloScale, 1);
+    treeRimMat.opacity = 0.12 + treeGlow * 0.38;
+    for (const mote of leafMotes) {
+      const u = mote.userData;
+      if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
+      u.age += dt;
+      const t01 = Math.min(1, u.age / u.dur);
+      mote.position.set(-0.44 + u.vel.x * u.age, 5.55 + u.vel.y * u.age - 0.5 * u.age * u.age, u.vel.z * u.age);
+      const sc = 1.15 + t01 * 2.9;
+      mote.scale.set(sc, sc, 1);
+      mote.material.opacity = (1 - t01) * 0.30 * (0.5 + 0.5 * Math.sin(treeTime * 8.2 + u.spin));
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x) + t01 * u.spin;
+      if (t01 >= 1) { mote.visible = false; mote.material.opacity = 0; }
+    }
+  };
+  const pulseSageTree = () => {
+    treePulse.pulse();
+    for (const mote of leafMotes) {
+      const u = mote.userData;
+      u.age = 0;
+      mote.visible = true;
+      mote.position.set(-0.44, 5.55, 0);
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
+      mote.material.opacity = 0.30;
+    }
+  };
+  const resetSageTree = () => {
+    treePulse.reset?.();
+    treeGlow = 0;
+    treeTime = 0;
+    treeCanopy.scale.set(1, 1, 1);
+    treeCanopy.rotation.set(0, 0, 0);
+    treeHaloMat.opacity = 0.08;
+    treeHalo.scale.set(5.6, 5.6, 1);
+    treeRimMat.opacity = 0.12;
+    for (const blob of canopyBlobs) {
+      blob.material.emissive.setHex(0x1f5a3e).multiplyScalar(0.22);
+    }
+    for (const mote of leafMotes) {
+      mote.userData.age = 99;
+      mote.visible = false;
+      mote.material.opacity = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -4052,6 +4304,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearKite(x, z, 19)) continue; // keep the survey kite clear
     if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
     if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
+    if (clearSagetree(x, z, 21)) continue; // keep the sage tree clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -4092,6 +4345,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearKite(x, z, 19)) continue; // keep the survey kite clear
     if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
     if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
+    if (clearSagetree(x, z, 21)) continue; // keep the sage tree clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -4145,6 +4399,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearKite(x, z, 17)) continue; // keep the survey kite clear
     if (clearStarwell(x, z, 17)) continue; // keep the starwell clear
     if (clearHourglass(x, z, 17)) continue; // keep the hourglass clear
+    if (clearSagetree(x, z, 19)) continue; // keep the sage tree clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -4551,6 +4806,24 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseHourglass,
       reset: resetHourglass,
       update: updateHourglass,
+    },
+    sagetree: {
+      x: SAGE_TREE.x, y: sageY, z: SAGE_TREE.z,
+      radius: SAGE_TREE.r,
+      group: treeGroup,
+      trunk: trunk,
+      trunkMat: trunkMat,
+      canopy: treeCanopy,
+      blobs: canopyBlobs,
+      halo: treeHalo,
+      haloMat: treeHaloMat,
+      rimVeil: treeRim,
+      rimVeilMat: treeRimMat,
+      motes: leafMotes,
+      ring: treePulse.ring,
+      pulse: pulseSageTree,
+      reset: resetSageTree,
+      update: updateSageTree,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

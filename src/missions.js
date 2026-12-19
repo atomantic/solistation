@@ -2,7 +2,7 @@
 // Objectives evaluate dynamically from Codex state so players can explore freely
 // in any order while always having clear, motivating next goals and a grand finale.
 
-// The 22 roadside landmarks that ring the frontier road — the surveyor's
+// The 23 roadside landmarks that ring the frontier road — the surveyor's
 // way of knowing the world. The Frontier Survey chapter asks the player to
 // log five of them before the finale can begin, which is what finally
 // makes the whole frontier a reason to walk.
@@ -10,6 +10,7 @@ export const FRONTIER_MILESTONES = [
   'ridge', 'spire', 'cavity', 'lens', 'windwatch', 'hollow', 'driftstones',
   'duskgate', 'shelter', 'well', 'crag', 'cairn', 'dial', 'lagoon', 'horn',
   'harp', 'dustbell', 'hearth', 'sunstalk', 'kite', 'starwell', 'hourglass',
+  'sagetree',
 ];
 
 export const CHAPTERS = [
@@ -334,17 +335,17 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_survey',
-        label: 'Log 5 of the 22 frontier landmarks',
+        label: 'Log 5 of the 23 frontier landmarks',
         check: (c) => FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length >= 5,
         progress: (c) => {
           const n = FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length;
           return `${Math.min(5, n)}/5`;
         },
         guide: {
-          where: 'Every landmark that rings the road — Signal Ridge to the Hourglass',
+          where: 'Every landmark that rings the road — Signal Ridge to the Sage Tree',
           steps: [
             'Step outside via the north Airlock and walk the road out to Mining Camp 04 — every landmark that rings the way logs once you look.',
-            'Aim at each one until its action appears and press E — the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Stillwater Lagoon, the Starwell and the Hourglass.',
+            'Aim at each one until its action appears and press E — the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Stillwater Lagoon, the Starwell, the Hourglass and the Sage Tree.',
             'Five logged means the finale can begin — head to the Shearwater Bridge Astrogation Table and press E.',
           ],
           actions: [{ label: 'Fast Travel: Camp 04', go: 'camp' }],

@@ -227,7 +227,8 @@ function completeChapterSix(c) {
   const t = ch6.tasks[0];
   assert.equal(t.id, 't_survey', 'survey task id');
   assert.ok(FRONTIER_MILESTONES.includes('hourglass'), 'hourglass is in the frontier pool');
-  assert.equal(t.label, 'Log 5 of the 22 frontier landmarks');
+  assert.ok(FRONTIER_MILESTONES.includes('sagetree'), 'sagetree is in the frontier pool');
+  assert.equal(t.label, 'Log 5 of the 23 frontier landmarks');
   assert.equal(t.progress, '0/5', 'starts at 0/5');
 
   for (const k of ['ridge', 'spire', 'cavity']) c.unlockMilestone(k);

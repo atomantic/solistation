@@ -153,6 +153,7 @@ export const MILESTONES = {
   kite: { title: 'The Survey Kite', desc: 'Hoisted the Survey Kite on the open western plains — the canopy lifts and the streamer tail streams.' },
   starwell: { title: 'The Starwell', desc: 'Looked into the Starwell on the open western plains — the well holds the night sky and answers with a ripple of stars.' },
   hourglass: { title: 'The Hourglass', desc: 'Read the Hourglass on the open western plains — the amber sand jumps and the instrument answers with a warm chime.' },
+  sagetree: { title: 'The Sage Tree', desc: 'Stirred the Sage Tree on the open western plains — the crown breathes, the leaves flutter and the frontier takes its shade.' },
 };
 
 export class Codex {

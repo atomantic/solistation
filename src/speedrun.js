@@ -1828,6 +1828,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Hourglass shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Sage Tree is the frontier's one living thing — a derived, never-armed
+    // landmark. The trunk, the crown blobs, the halo and the rim veil must
+    // exist and behave as built; a regression here would only be caught by a
+    // human looking at the canopy — assert the wiring instead.
+    const sagetree = outside?.sagetree;
+    if (!sagetree) {
+      record('World: Sage Tree hangs on the western plains', false, 'sagetree missing');
+    } else {
+      record(
+        'World: Sage Tree hangs on the western plains',
+        Boolean(sagetree.group?.visible && sagetree.group.parent === outside.group)
+          && Boolean(sagetree.ring && sagetree.ring.parent === outside.group && !sagetree.ring.visible)
+          && sagetree.radius >= 3.0
+          && Boolean(sagetree.trunk && sagetree.trunk.parent === sagetree.group)
+          && Boolean(sagetree.canopy && sagetree.canopy.parent === sagetree.group)
+          && Array.isArray(sagetree.blobs) && sagetree.blobs.length === 7
+          && sagetree.blobs.every((b) => b && b.parent === sagetree.canopy)
+          && Boolean(sagetree.halo && sagetree.halo.parent === sagetree.group)
+          && Boolean(sagetree.rimVeil && sagetree.rimVeil.parent === sagetree.group)
+          && Array.isArray(sagetree.motes) && sagetree.motes.length === 12,
+        `group@(${sagetree.x.toFixed(0)}, ${sagetree.y.toFixed(1)}, ${sagetree.z.toFixed(0)}) r=${sagetree.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Sage Tree's soft woody shimmer engages through the real
+    // sound.update path while the player is near the tree and fades when it
+    // is quiet — the same contract as the sunstalk and the hourglass.
+    const sagetreeAudio = outside?.sagetree;
+    if (!sagetreeAudio) {
+      record('Audio: Sage Tree shimmer engages', false, 'sagetree missing');
+      record('Audio: Sage Tree shimmer never throws', false, 'sagetree missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        sagetree: { x: sagetreeAudio.x, y: sagetreeAudio.y + 5.4, z: sagetreeAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.sagetreeHum;
+      record(
+        'Audio: Sage Tree shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.055),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        sagetree: { x: sagetreeAudio.x, y: sagetreeAudio.y + 5.4, z: sagetreeAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Sage Tree shimmer fades when quiet',
+        !sound?.sagetreeHum,
+        sound?.sagetreeHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Sage Tree shimmer never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Starwell's soft high shimmer engages through the real
     // sound.update path while the player is near the well and fades when it
     // is quiet — the same contract as the kite and the dial.
@@ -4095,6 +4155,90 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2k. THE SAGE TREE — derived living landmark, read-once, sways-on-clock
+    // ────────────────────────────────────────────────────────────────────────
+    // The Sage Tree is a derived, never-armed landmark: the crown breathes
+    // with proximity and sways on its own clock, the stir fires once and the
+    // survey logs it once. A regression here would only be caught by a human
+    // looking at the canopy — assert the wiring, the real gaze-path interact
+    // trigger, the burst, the settle and the reset.
+    if (outside?.sagetree) {
+      record('World: Sage Tree is at rest before the stir', !outside.sagetree.ring?.visible, '');
+      const standX = outside.sagetree.x + 5.4;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.sagetree.z) : outside.sagetree.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.sagetree.z), 0, 0);
+      simStep(0.05);
+      await interactWith('sagetree', {
+        label: 'Interact: Sage Tree',
+        expectCue: 'sagetree',
+        verify: () => codex.milestones.has('sagetree') || 'Sage Tree milestone not recorded',
+      });
+      record('World: Sage Tree rings the crown', outside.sagetree.ring?.visible === true, '');
+      record(
+        'World: Sage Tree bursts the leaves',
+        outside.sagetree.motes?.some((m) => m.visible) === true,
+        `motes=${outside.sagetree.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      // The stir must settle on its own clock — the ring drops and the motes
+      // settle without any reset call, so the pristine-reset assertion sees
+      // the tree at rest.
+      let tries = 0;
+      while ((outside.sagetree.ring?.visible || outside.sagetree.motes?.some((m) => m.visible)) && tries < 260) {
+        simStep(1 / 60); tries++;
+      }
+      record(
+        'World: Sage Tree stir settles',
+        !outside.sagetree.ring?.visible && !outside.sagetree.motes?.some((m) => m.visible),
+        `tries=${tries}`,
+      );
+      // The reset must tear the tree back down — force a live burst,
+      // then reset and require the ring, the motes and the halo to all be
+      // back at rest.
+      outside.sagetree.pulse();
+      simStep(0.03);
+      record(
+        'World: Sage Tree burst is live before the reset',
+        outside.sagetree.motes?.some((m) => m.visible) === true,
+        `motes=${outside.sagetree.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      outside.sagetree.reset();
+      record(
+        'World: Sage Tree resets dark and quiet',
+        !outside.sagetree.ring?.visible
+          && !outside.sagetree.motes?.some((m) => m.visible)
+          && (outside.sagetree.rimVeilMat?.opacity ?? 0.12) === 0.12
+          && Math.abs((outside.sagetree.haloMat?.opacity ?? 0.08) - 0.08) < 0.001,
+        'tree not back at rest after reset',
+      );
+      // Audio: the shimmer engages through the real sound.update path with
+      // the player standing next to the tree.
+      try {
+        await ensureAudioRunning();
+        const h = outside.sagetree;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          sagetree: { x: h.x, y: h.y + 5.4, z: h.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.sagetreeHum;
+        record(
+          'Audio: Sage Tree shimmer engages while the tree reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.055),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        );
+      } catch (err) {
+        record('Audio: Sage Tree shimmer never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the tree near — sim
+      // one real frame so the hum plumbing and the stir animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.sagetree.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.sagetree.x + 34, outside.sagetree.z) : outside.sagetree.y, outside.sagetree.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4887,7 +5031,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // =========================================================================
     if (missions) {
       // Campaign: the Frontier Survey chapter is the pre-finale objective —
-      // the surveyor logs five of the twenty-one frontier landmark milestones,
+      // the surveyor logs five of the twenty-three frontier landmark milestones,
       // so the task must be satisfied before the finale is ready.
       const ch6 = missions?.evaluate()?.chapters.find((c) => c.id === 'ch6');
       const surveyTask = ch6?.tasks.find((t) => t.id === 't_survey');
@@ -5083,6 +5227,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Hourglass is a derived world state — a fresh expedition must
         // leave the ring dark, the halo dim and the read burst settled.
         hourglass: outside?.hourglass ? (!outside.hourglass.ring?.visible && (outside.hourglass.haloMat?.opacity ?? 0.10) === 0.10 && !outside.hourglass.motes?.some((m) => m.visible)) : true,
+        // The Sage Tree is a derived world state — a fresh expedition must
+        // leave the ring dark, the halo dim and the stir burst settled.
+        sagetree: outside?.sagetree ? (!outside.sagetree.ring?.visible && (outside.sagetree.haloMat?.opacity ?? 0.08) === 0.08 && !outside.sagetree.motes?.some((m) => m.visible)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,

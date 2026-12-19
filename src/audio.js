@@ -424,6 +424,7 @@ export class Sound {
     this.kiteHum = null; // { gain, dist, active, swell } from the last update()
     this.starwellHum = null; // { gain, dist, active } from the last update()
     this.hourglassHum = null; // { gain, dist, active } from the last update()
+    this.sagetreeHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2507,6 +2508,55 @@ export class Sound {
     hourLfo.connect(hourLfoGain).connect(hourFilter.frequency);
     hourLfo.start();
 
+    // --- Sage Tree hum: a soft woody shimmer for the lone tall tree on the
+    // open western plains — a low warm bark body with a soft high airy anchor
+    // through a slow breathing lowpass, distance-attenuated like the sunstalk
+    // but deeper and ever-breathing, the frontier's own held quiet. Always on
+    // while the player is near — derived, never a stored hold.
+    const sagePanner = ctx.createPanner();
+    sagePanner.panningModel = 'HRTF';
+    sagePanner.distanceModel = 'inverse';
+    sagePanner.refDistance = 2.8;
+    sagePanner.maxDistance = 52;
+    sagePanner.rolloffFactor = 1.15;
+    const sageBus = ctx.createGain();
+    sageBus.gain.value = 0;
+    sageBus.connect(sagePanner);
+    sagePanner.connect(master);
+    if (this._reverbSend) sageBus.connect(this._reverbSend);
+
+    const sageFilter = ctx.createBiquadFilter();
+    sageFilter.type = 'lowpass';
+    sageFilter.frequency.value = 640;
+    sageFilter.Q.value = 0.9;
+    sageFilter.connect(sageBus);
+
+    const sageBody = ctx.createOscillator();
+    sageBody.type = 'sine';
+    sageBody.frequency.value = 196.0; // G3
+    const sageBodyGain = ctx.createGain();
+    sageBodyGain.gain.value = 0.20;
+    sageBody.connect(sageBodyGain).connect(sageFilter);
+    sageBody.start();
+
+    const sageMid = ctx.createOscillator();
+    sageMid.type = 'triangle';
+    sageMid.frequency.value = 392.0; // G4
+    sageMid.detune.value = 4;
+    const sageMidGain = ctx.createGain();
+    sageMidGain.gain.value = 0.085;
+    sageMid.connect(sageMidGain).connect(sageFilter);
+    sageMid.start();
+
+    // A slow LFO breathes the lowpass so the tree sways rather than holds.
+    const sageLfo = ctx.createOscillator();
+    sageLfo.type = 'sine';
+    sageLfo.frequency.value = 0.09;
+    const sageLfoGain = ctx.createGain();
+    sageLfoGain.gain.value = 90;
+    sageLfo.connect(sageLfoGain).connect(sageFilter.frequency);
+    sageLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2833,6 +2883,7 @@ export class Sound {
       kitePanner, kiteBus, kiteFilter, kiteBody, kiteMid,
       starwellPanner, starwellBus, starwellFilter, starwellBody, starwellMid,
       hourPanner, hourBus, hourFilter, hourBody, hourMid,
+      sagePanner, sageBus, sageFilter, sageBody, sageMid,
       bellPanner, bellBus, bellFilter, bellBody, bellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
@@ -2910,7 +2961,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null, starwell = null, hourglass = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null, starwell = null, hourglass = null, sagetree = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3707,6 +3758,25 @@ export class Sound {
       }
       n.hourBus.gain.setTargetAtTime(target, now, 0.12);
       this.hourglassHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Sage Tree hum: a soft woody shimmer for the lone tall tree on the
+    // open western plains. Distance-attenuated from the crown and faded by
+    // spaceMix, so the tree never intrudes over an orbiting flight. Always on
+    // while the player is near — derived, never stored.
+    if (n.sageBus) {
+      const sageActive = sagetree?.active === true && !this.disabled;
+      const d = Number.isFinite(sagetree?.dist) ? sagetree.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = sageActive ? closeness * 0.055 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.sagePanner, sagetree?.x ?? 0, sagetree?.y ?? 0, sagetree?.z ?? 0, now);
+        n.sageBody.frequency.setTargetAtTime(196.0 + closeness * 38, now, 0.30);
+        n.sageMid.frequency.setTargetAtTime(392.0 + closeness * 52, now, 0.30);
+        n.sageFilter.frequency.setTargetAtTime(640 + closeness * 300, now, 0.30);
+      }
+      n.sageBus.gain.setTargetAtTime(target, now, 0.12);
+      this.sagetreeHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -6014,6 +6084,81 @@ export class Sound {
       breath.start(now2 + 0.30);
       breath.stop(now2 + 0.98);
       nodes.push(breath, breathEnv);
+
+    } else if (name === 'sagetree') {
+      // Sage Tree stir: a soft woody thunk through the bark, a papery leaf
+      // sweep as the crown shivers, a warm three-note wood cascade rising off
+      // the crown and a faint slow breath beneath — the sound of a living tree,
+      // distinct from the sunstalk's mint chime, the kite's papery whoosh and
+      // the starwell's starlight shimmer.
+      const nodes = [];
+      // A soft woody thunk at the base — the bark answering the touch.
+      const thunk = ctx.createOscillator();
+      thunk.type = 'triangle';
+      thunk.frequency.setValueAtTime(140 * pitch, now); // low F
+      thunk.frequency.exponentialRampToValueAtTime(62 * pitch, now + 0.22);
+      const thunkEnv = ctx.createGain();
+      thunkEnv.gain.setValueAtTime(0.001, now);
+      thunkEnv.gain.linearRampToValueAtTime(0.24 * vol, now + 0.02);
+      thunkEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.38);
+      thunk.connect(thunkEnv);
+      connectOut(thunkEnv);
+      thunk.start(now);
+      thunk.stop(now + 0.42);
+      nodes.push(thunk, thunkEnv);
+
+      // A papery leaf sweep as the crown shivers — a broad band passing
+      // over the crown like leaves flexing in the wind.
+      const src = ctx.createBufferSource();
+      src.buffer = this._noise.pink;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 1.6;
+      bp.frequency.setValueAtTime(1350 * pitch, now);
+      bp.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.42);
+      const sweepEnv = ctx.createGain();
+      sweepEnv.gain.setValueAtTime(0.0006, now);
+      sweepEnv.gain.linearRampToValueAtTime(0.16 * vol, now + 0.05);
+      sweepEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.46);
+      src.connect(bp).connect(sweepEnv);
+      connectOut(sweepEnv);
+      src.start(now, Math.random(), 0.48);
+      nodes.push(src, bp, sweepEnv);
+
+      // A warm wood cascade — three rising tones, like branches answering
+      // the stir, detuned a breath off each other.
+      const notes = [392.0, 493.88, 587.33]; // G4 B4 D5
+      notes.forEach((freq, i) => {
+        const st = now + 0.06 + i * 0.09;
+        const tone = ctx.createOscillator();
+        tone.type = 'sine';
+        tone.frequency.setValueAtTime(freq * pitch, st);
+        tone.detune.value = (i - 1) * 5;
+        const toneEnv = ctx.createGain();
+        toneEnv.gain.setValueAtTime(0.0005, st);
+        toneEnv.gain.linearRampToValueAtTime((0.19 - i * 0.03) * vol, st + 0.06);
+        toneEnv.gain.exponentialRampToValueAtTime(0.0005, st + 0.86 + i * 0.08);
+        tone.connect(toneEnv);
+        connectOut(toneEnv);
+        tone.start(st);
+        tone.stop(st + 1.02);
+        nodes.push(tone, toneEnv);
+        if (i === notes.length - 1) tone.onended = () => cleanup(nodes);
+      });
+
+      // A faint slow breath beneath the last note — the crown breathing in.
+      const swell = ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(196.0 * pitch, now + 0.10); // G3
+      const swellEnv = ctx.createGain();
+      swellEnv.gain.setValueAtTime(0.0005, now + 0.10);
+      swellEnv.gain.linearRampToValueAtTime(0.075 * vol, now + 0.26);
+      swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 1.12);
+      swell.connect(swellEnv);
+      connectOut(swellEnv);
+      swell.start(now + 0.10);
+      swell.stop(now + 1.16);
+      nodes.push(swell, swellEnv);
 
     } else if (name === 'dustbell') {
       // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
