@@ -570,6 +570,43 @@ function addBellPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Hearth, fired when the surveyor
+// stokes the fire. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A warm ember gold — distinct from the bell's dusty gold,
+// the well's cool teal and the shelter's honey — for a cold campfire rather
+// than a held signal. The ring is wide and warm, a stoke not a click. No held
+// beam: the hearth is derived, not armed.
+function addHearthPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc98a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 56), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.26, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.4;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.5);
+        ringMat.opacity = (1 - u) * 0.34;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -794,6 +831,18 @@ const HARP = { x: -196.0, z: -30.0, r: 2.8 };
 // A derived, never-armed landmark: the rim breathes with proximity, the motes
 // ride the exhale and the survey logs the tap once, never stored, never reset.
 const BELL = { x: -56.0, z: -90.0, r: 4.6 };
+// The Hearth: a fire ring on the open western plains, set apart from the dust
+// bell (a bowl of fine dust that exhales), the driftstones (a circle of
+// stones reading the drift), the lagoon (a still pool), the cavity (a deep
+// crater that hums) and the spire (a twin-axis crystal formation) — a cold
+// campfire the surveyor lights with a stoke, the frontier's own warmth. An
+// unlit ring of basalt stones around a dark ember bed; nothing in the world
+// burns, so a stoke lights the fire back up and the motes rise off it. A
+// derived, never-armed landmark: the ember bed breathes with proximity, the
+// flame flickers on the frame clock and the survey logs the stoke once, never
+// stored, never reset by the player. Declared at module scope so the
+// placement loops in buildOutside share one source of truth for it.
+const HEARTH = { x: -110.0, z: -150.0, r: 2.6 };
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -1018,6 +1067,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearHorn = (x, z, margin) => Math.hypot(x - HORN.x, z - HORN.z) < margin;
   const clearHarp = (x, z, margin) => Math.hypot(x - HARP.x, z - HARP.z) < margin;
   const clearBell = (x, z, margin) => Math.hypot(x - BELL.x, z - BELL.z) < margin;
+  const clearHearth = (x, z, margin) => Math.hypot(x - HEARTH.x, z - HEARTH.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -1045,6 +1095,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHorn(x, z, 20)) return; // keep the gale horn clear
     if (clearHarp(x, z, 20)) return; // keep the windharp clear
     if (clearBell(x, z, 22)) return; // keep the dust bell clear
+    if (clearHearth(x, z, 22)) return; // keep the hearth clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -2801,6 +2852,190 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Hearth: a cold fire ring on the open western plains, the one
+  // landmark the frontier never had — nothing burns. An unlit ring of dark
+  // basalt stones around a dark ember bed, with slim emissive flame tongues
+  // that flicker on the frame clock as you near and a one-shot ember burst
+  // when you stoke the fire. Derived, never stored: the ember bed breathes
+  // through the proximity shimmer and the ring ripples across the plains on
+  // a stoke. Distinct from the dust bell (a bowl of fine dust that exhales),
+  // the driftstones (nine stones reading the circle), the lagoon (a still
+  // pool), the cavity (a deep crater that hums) and the spire (a twin-axis
+  // crystal formation): a fire, never a waymark or a shaft.
+  const hearthY = groundHeight(HEARTH.x, HEARTH.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin dark basalt disc at ground level, so the ring sits on the plains
+  // rather than floating on top of the terrain.
+  pb.cyl(4.5, 5.1, 0.22, 30, mats.dark, HEARTH.x, hearthY + 0.06, HEARTH.z, { angle: 60 });
+  // A ring of dark basalt stones hugging the bowl's lip — deterministic angles
+  // so the rim reads the same every load, and kept clear of the fire itself.
+  for (let i = 0; i < 8; i++) {
+    const az = (i / 8) * Math.PI * 2 + 0.40;
+    const sr = 3.30 + (i % 2) * 0.55;
+    const sx = HEARTH.x + Math.sin(az) * sr;
+    const sz = HEARTH.z + Math.cos(az) * sr;
+    const sy = groundHeight(sx, sz);
+    const rw = 0.52 + (i % 3) * 0.24;
+    let rockG = new THREE.IcosahedronGeometry(rw, 1);
+    if (rockG.index) rockG = rockG.toNonIndexed();
+    rockG.rotateY(az * 2.3);
+    rockG.translate(sx, sy + rw * 0.34, sz);
+    pb.add(rockG, mats.rock, { angle: 50 });
+  }
+  const hearthGroup = new THREE.Group();
+  hearthGroup.position.set(HEARTH.x, hearthY + 0.15, HEARTH.z);
+  const hearthInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The fire bowl — a low dark ring of stone around the ember bed, the one
+  // proud edge the whole ring hangs on. A slim proud collar at the lip keeps
+  // the bowl readable in the dusk, like the well's rim.
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 1.95, 0.42, 26, 1, true), mats.rock.clone());
+  bowl.material.color.setHex(0x241c2e);
+  bowl.position.y = 0.24;
+  const bowlInk = new THREE.LineSegments(new THREE.EdgesGeometry(bowl.geometry, 22), hearthInkMat);
+  bowlInk.layers.set(1);
+  bowl.add(bowlInk);
+  hearthGroup.add(bowl);
+  const bowlRim = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.14, 6, 34), mats.dark);
+  bowlRim.rotation.x = Math.PI / 2;
+  bowlRim.position.y = 0.45;
+  hearthGroup.add(bowlRim);
+  // The ember bed — a low disc of dark warm clay with a warm ember emissive,
+  // the one light the ring holds. It breathes with the proximity shimmer.
+  const emberMat = mats.dark.clone();
+  emberMat.color.setHex(0x2c1d16);
+  emberMat.emissive.setHex(0xff7a3d).multiplyScalar(0.34);
+  const ember = new THREE.Mesh(new THREE.CircleGeometry(1.92, 26), emberMat);
+  ember.rotation.x = -Math.PI / 2;
+  ember.position.y = 0.22;
+  hearthGroup.add(ember);
+  // The flame tongues — three slim emissive cones with their origin at the
+  // base, so they flicker like banners on a halyard. Thin and low, a campfire
+  // not a torch: their flicker rides the frame clock and fades with distance.
+  const emberTex = moteTexture();
+  const tongues = [];
+  for (let i = 0; i < 3; i++) {
+    const tx = [0, -0.42, 0.44][i];
+    const tz = [0, 0.30, -0.27][i];
+    const mat = mats.base.clone();
+    mat.color.setHex(0xff7a3d);
+    mat.emissive.setHex(0xffb968).multiplyScalar(0.90);
+    const tongue = new THREE.Mesh(new THREE.ConeGeometry(0.44 - i * 0.05, 1.18 + i * 0.24, 8), mat);
+    tongue.geometry.translate(0, (1.18 + i * 0.24) / 2, 0);
+    tongue.position.set(tx, 0.30, tz);
+    tongue.rotation.y = i * 1.05;
+    hearthGroup.add(tongue);
+    tongues.push(tongue);
+  }
+  // A soft additive halo over the fire — warm and low, sized like a held
+  // glow inside the flame, faded with distance like everything else.
+  const haloMat = new THREE.SpriteMaterial({ map: emberTex, color: 0xffa14d, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const fireHalo = new THREE.Sprite(haloMat);
+  fireHalo.layers.set(1);
+  fireHalo.position.set(0, 0.95, 0);
+  fireHalo.scale.set(2.6, 2.6, 1);
+  hearthGroup.add(fireHalo);
+  // A warm rim-veil hugging the dais edge, brightening as the hearth breathes.
+  const hearthRimMat = mats.light.clone();
+  hearthRimMat.transparent = true;
+  hearthRimMat.opacity = 0.12;
+  hearthRimMat.color.setHex(0xffc98a);
+  const hearthRim = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.06, 6, 64), hearthRimMat);
+  hearthRim.rotation.x = Math.PI / 2;
+  hearthRim.position.y = 0.08;
+  hearthGroup.add(hearthRim);
+  // The stoke burst: a pool of fine embers that rise off the bed the moment
+  // the surveyor stokes the fire — a transient of light, never a stored hold,
+  // animated on the frame clock and hidden once they settle.
+  const embers = [];
+  for (let i = 0; i < 12; i++) {
+    const moteMat = new THREE.SpriteMaterial({ map: emberTex, color: 0xffd9a8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mote = new THREE.Sprite(moteMat);
+    mote.layers.set(1);
+    mote.visible = false;
+    const seed = i * 2.53;
+    mote.userData = {
+      age: 99,
+      dur: 1.15 + (i % 4) * 0.26,
+      vel: new THREE.Vector3(Math.cos(seed) * 1.05 + Math.sin(seed * 1.9) * 0.62, 1.55 + (i % 3) * 0.52, Math.sin(seed * 1.37) * 1.05 + Math.cos(seed * 0.77) * 0.62),
+      spin: (i % 2 === 0 ? 1 : -1) * (2.1 + (i % 3) * 0.6),
+    };
+    hearthGroup.add(mote);
+    embers.push(mote);
+  }
+  hearthGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const mote of embers) mote.layers.set(1);
+  group.add(hearthGroup);
+  const hearthPulse = addHearthPulse(group, HEARTH.x, hearthY, HEARTH.z);
+  // Keep the fire bowl clear of the player's approach — the hearth is a
+  // quiet place to warm, not a walkable corridor.
+  blockers.push({ x: HEARTH.x, z: HEARTH.z, r: 1.95 });
+
+  // The hearth reads the air: a quiet shimmer through the ember bed and the
+  // flame as the player nears — derived, never stored — and the one-shot ring
+  // ripples across the plains and the embers rise on a stoke.
+  let hearthGlow = 0;
+  let hearthTime = 0;
+  const updateHearth = (dt, shimmer = 0) => {
+    hearthPulse.update(dt);
+    hearthTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    hearthGlow = damp(hearthGlow, target, 2.2, dt);
+    hearthRimMat.opacity = 0.12 + hearthGlow * 0.40;
+    emberMat.emissive.setHex(0xff7a3d).multiplyScalar(0.34 + hearthGlow * 0.72);
+    haloMat.opacity = 0.10 + hearthGlow * 0.30 + 0.06 * Math.sin(hearthTime * 9.0);
+    const haloScale = 2.6 + hearthGlow * 0.9;
+    fireHalo.scale.set(haloScale, haloScale, 1);
+    for (let i = 0; i < tongues.length; i++) {
+      const tongue = tongues[i];
+      const phase = hearthTime * (5.6 + i * 1.7) + i * 2.4;
+      const flick = 0.82 + 0.28 * Math.sin(phase);
+      const base = 0.22 + hearthGlow * 0.85;
+      tongue.scale.set(0.72 + 0.16 * Math.sin(hearthTime * 7.3 + i * 1.9), Math.max(0.05, base * flick), 0.72 + 0.16 * Math.sin(hearthTime * 6.1 + i * 2.3));
+      tongue.material.emissive.setHex(0xffb968).multiplyScalar(0.32 + hearthGlow * 0.80 + 0.16 * Math.sin(phase * 1.7));
+    }
+    for (const mote of embers) {
+      const u = mote.userData;
+      if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
+      u.age += dt;
+      const t01 = Math.min(1, u.age / u.dur);
+      mote.position.set(u.vel.x * u.age, 0.45 + u.vel.y * u.age - 0.42 * u.age * u.age, u.vel.z * u.age);
+      const sc = 1.35 + t01 * 3.9;
+      mote.scale.set(sc, sc, 1);
+      mote.material.opacity = (1 - t01) * 0.34 * (0.5 + 0.5 * Math.sin(hearthTime * 10.0 + u.spin));
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x) + t01 * u.spin;
+      if (t01 >= 1) { mote.visible = false; mote.material.opacity = 0; }
+    }
+  };
+  const pulseHearth = () => {
+    hearthPulse.pulse();
+    for (const mote of embers) {
+      const u = mote.userData;
+      u.age = 0;
+      mote.visible = true;
+      mote.position.set(0, 0.45, 0);
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
+      mote.material.opacity = 0.34;
+    }
+  };
+  const resetHearth = () => {
+    hearthPulse.reset?.();
+    hearthGlow = 0;
+    hearthTime = 0;
+    hearthRimMat.opacity = 0.12;
+    emberMat.emissive.setHex(0xff7a3d).multiplyScalar(0.34);
+    haloMat.opacity = 0.10;
+    fireHalo.scale.set(2.6, 2.6, 1);
+    for (let i = 0; i < tongues.length; i++) {
+      tongues[i].scale.set(0.72, 0.22, 0.72);
+      tongues[i].material.emissive.setHex(0xffb968).multiplyScalar(0.32);
+    }
+    for (const mote of embers) {
+      mote.userData.age = 99;
+      mote.visible = false;
+      mote.material.opacity = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -2824,6 +3059,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
     if (clearHarp(x, z, 18)) continue; // keep the windharp clear
     if (clearBell(x, z, 19)) continue; // keep the dust bell clear
+    if (clearHearth(x, z, 19)) continue; // keep the hearth clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -2859,6 +3095,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
     if (clearHarp(x, z, 18)) continue; // keep the windharp clear
     if (clearBell(x, z, 19)) continue; // keep the dust bell clear
+    if (clearHearth(x, z, 19)) continue; // keep the hearth clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -2907,6 +3144,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearHorn(x, z, 16)) continue; // keep the gale horn clear
     if (clearHarp(x, z, 16)) continue; // keep the windharp clear
     if (clearBell(x, z, 17)) continue; // keep the dust bell clear
+    if (clearHearth(x, z, 17)) continue; // keep the hearth clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -3215,6 +3453,22 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseBell,
       reset: resetBell,
       update: updateBell,
+    },
+    hearth: {
+      x: HEARTH.x, y: hearthY, z: HEARTH.z,
+      radius: HEARTH.r,
+      group: hearthGroup,
+      bowl: bowl,
+      ember: ember,
+      emberMat: emberMat,
+      tongues: tongues,
+      rim: hearthRim,
+      rimMat: hearthRimMat,
+      ring: hearthPulse.ring,
+      motes: embers,
+      pulse: pulseHearth,
+      reset: resetHearth,
+      update: updateHearth,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

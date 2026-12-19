@@ -148,6 +148,7 @@ export const MILESTONES = {
   horn: { title: 'The Gale Horn', desc: 'Rang the Gale Horn on the western plains — the frontier answers the surveyor with a swell of wind.' },
   harp: { title: 'The Windharp', desc: 'Played the Windharp on the far northwest rim — the reeds sing back the gale.' },
   dustbell: { title: 'The Dust Bell', desc: 'Tapped the Dust Bell on the western plains — the basin exhales the fine dust back out to the frontier.' },
+  hearth: { title: 'The Hearth', desc: 'Stoked the Hearth on the open western plains — the fire holds the warmth of the frontier.' },
 };
 
 export class Codex {

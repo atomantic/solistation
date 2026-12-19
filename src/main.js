@@ -735,6 +735,10 @@ function resetExpedition() {
   // its one-shot ring, the rim veil, the tap-stone glow and the exhale motes.
   // The basin still holds its shape.
   outside?.bell?.reset?.();
+  // The Hearth is derived, not persistent — a fresh expedition only drops
+  // its one-shot ring, the ember glow and the stoke burst. The fire bowl
+  // still holds its shape.
+  outside?.hearth?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1344,6 +1348,31 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Dust Bell exhales — the basin clears its breath.'
         : 'The Dust Bell exhales the same way.');
+    },
+  });
+
+  // 5k3b. The Hearth — a fire ring on the open western plains, the one
+  // landmark the frontier never had: nothing burns. A ring of dark basalt
+  // stones around a dark ember bed, with slim flame tongues that flicker on
+  // the frame clock as you near and a one-shot ember burst when you stoke
+  // the fire. Derived, never stored: the ember bed breathes with proximity,
+  // the flame flickers on its own clock and a fresh expedition drops only the
+  // ring, the glow and the burst. Distinct from the dust bell (a bowl of fine
+  // dust that exhales), the driftstones (nine stones reading the circle), the
+  // lagoon (a still pool) and the cavity (a deep crater that hums): a warm
+  // fire, never a waymark or a shaft.
+  interactables.add({
+    id: 'hearth',
+    pos: new THREE.Vector3(outside.hearth.x, outside.hearth.y + 1.05, outside.hearth.z),
+    radius: 2.6, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'STOKE THE HEARTH', action: 'STOKE',
+    onInteract: () => {
+      sound.play('hearth', { gain: 0.9 });
+      outside.hearth.pulse();
+      const isNew = codex.unlockMilestone('hearth');
+      ui.flash(isNew
+        ? 'The Hearth catches — the fire holds the warmth of the frontier.'
+        : 'The Hearth holds the same warmth.');
     },
   });
 
@@ -2625,6 +2654,15 @@ function stepSimulation(dt, fadeDt, t) {
     bellShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.bell?.update?.(dt, bellShimmer);
+  // The Hearth shimmers with proximity — the same derived contract as the
+  // other roadside landmarks: never stored, never reset. The flame flickers
+  // on its own clock and the motes burst only on a stoke.
+  let hearthShimmer = 0;
+  if (outside?.hearth && controls?.pos) {
+    const d = Math.hypot(outside.hearth.x - controls.pos.x, outside.hearth.z - controls.pos.z);
+    hearthShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.hearth?.update?.(dt, hearthShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -3004,6 +3042,17 @@ function loop(now) {
         bellHum = { x: outside.bell.x, y: outside.bell.y + 1.3, z: outside.bell.z, active: true, dist: d };
       }
     }
+    // The Hearth hums while the player is near the open western plains — a
+    // low warm drone that breathes with the ember bed and the flame, so the
+    // campfire reads as warmth held in the air. No hum over an orbiting
+    // flight.
+    let hearthHum = null;
+    if (!aboard && outside?.hearth) {
+      const d = Math.hypot(outside.hearth.x - controls.pos.x, outside.hearth.z - controls.pos.z);
+      if (d <= 52) {
+        hearthHum = { x: outside.hearth.x, y: outside.hearth.y + 1.05, z: outside.hearth.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -3044,6 +3093,7 @@ function loop(now) {
       horn: hornHum,
       harp: harpHum,
       bell: bellHum,
+      hearth: hearthHum,
     });
 
     renderer.info.reset();

@@ -1562,6 +1562,63 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Dust Bell hum never throws', false, String(err?.message || err));
     }
 
+    // The Hearth is the frontier's own warmth — a derived, never-armed
+    // landmark. The rim, the ember bed, the flame tongues and the stoke-burst
+    // embers must exist and behave as built; a regression here would only be
+    // caught by a human standing at the ring — assert the wiring instead.
+    const hearth = outside?.hearth;
+    if (!hearth) {
+      record('World: Hearth hangs on the western plains', false, 'hearth missing');
+    } else {
+      record(
+        'World: Hearth hangs on the western plains',
+        Boolean(hearth.group?.visible && hearth.group.parent === outside.group)
+          && Boolean(hearth.ring && hearth.ring.parent === outside.group && !hearth.ring.visible)
+          && hearth.radius >= 2.2
+          && Boolean(hearth.bowl && hearth.bowl.parent === hearth.group)
+          && Array.isArray(hearth.tongues) && hearth.tongues.length === 3
+          && Array.isArray(hearth.motes) && hearth.motes.length === 12
+          && hearth.motes.every((m) => m && m.visible === false && m.material),
+        `group@(${hearth.x.toFixed(0)}, ${hearth.y.toFixed(1)}, ${hearth.z.toFixed(0)}) r=${hearth.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Hearth's low warm drone engages through the real sound.update
+    // path while the player is near the ring and fades when it is quiet — the
+    // same contract as the well and the crag.
+    const hearthAudio = outside?.hearth;
+    if (!hearthAudio) {
+      record('Audio: Hearth hum engages', false, 'hearth missing');
+      record('Audio: Hearth hum never throws', false, 'hearth missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        hearth: { x: hearthAudio.x, y: hearthAudio.y + 1.05, z: hearthAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.hearthHum;
+      record(
+        'Audio: Hearth hum engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.06),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        hearth: { x: hearthAudio.x, y: hearthAudio.y + 1.05, z: hearthAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Hearth hum fades when quiet',
+        !sound?.hearthHum,
+        sound?.hearthHum ? 'hum stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Hearth hum never throws', false, String(err?.message || err));
+    }
+
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -3445,6 +3502,66 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2e. THE HEARTH — the frontier's own warmth, derived landmark, stoke-once
+    // ────────────────────────────────────────────────────────────────────────
+    // The Hearth is a cold fire ring on the open western plains: a ring of
+    // dark basalt stones around a dark ember bed, with slim emissive flame
+    // tongues that flicker on the frame clock as you near and a one-shot
+    // ember burst when you stoke the fire. It is the one landmark the
+    // frontier never had — nothing burns. A derived landmark: the bed and the
+    // tongues breathe with proximity, never stored, never reset by the player.
+    if (outside?.hearth) {
+      record('World: Hearth is dark before stoking', !outside.hearth.ring?.visible && !outside.hearth.motes?.some((m) => m.visible), '');
+      const standX = outside.hearth.x + 4.6;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.hearth.z) : outside.hearth.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.hearth.z), 0, 0);
+      simStep(0.05);
+      await interactWith('hearth', {
+        label: 'Interact: Hearth',
+        expectCue: 'hearth',
+        verify: () => codex.milestones.has('hearth') || 'Hearth milestone not recorded',
+      });
+      record('World: Hearth rings the fire', outside.hearth.ring?.visible === true, '');
+      record(
+        'World: Hearth stokes the embers',
+        outside.hearth.motes?.some((m) => m.visible) ?? false,
+        `visible=${outside.hearth.motes?.filter((m) => m.visible).length ?? 0}/${outside.hearth.motes?.length ?? 0}`,
+      );
+      // The burst must settle on its own clock — the embers rise, drift and
+      // settle without any reset call, so the pristine-reset assertion sees
+      // the ring quiet without anyone calling reset early.
+      let tries = 0;
+      while (outside.hearth.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
+      record('World: Hearth stoke settles', !outside.hearth.motes?.some((m) => m.visible), `tries=${tries}`);
+      // Audio: the low warm drone engages through the real sound.update path
+      // with the player standing next to the ring.
+      try {
+        await ensureAudioRunning();
+        const h = outside.hearth;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          hearth: { x: h.x, y: h.y + 1.05, z: h.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.hearthHum;
+        record(
+          'Audio: Hearth hum engages while the ring reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.06),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+        );
+      } catch (err) {
+        record('Audio: Hearth hum never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the ring near — sim one
+      // real frame so the hum plumbing and the ember animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.hearth.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.hearth.x + 34, outside.hearth.z) : outside.hearth.y, outside.hearth.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4408,6 +4525,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Dust Bell is a derived world state — a fresh expedition must
         // leave the ring dark, the rim veil dim and the exhale settled.
         dustBell: outside?.bell ? (!outside.bell.ring?.visible && (outside.bell.rimMat?.opacity ?? 0.12) === 0.12 && !outside.bell.motes?.some((m) => m.visible)) : true,
+        // The Hearth is a derived world state — a fresh expedition must
+        // leave the ring dark, the rim veil dim and the stoke burst settled.
+        hearth: outside?.hearth ? (!outside.hearth.ring?.visible && (outside.hearth.rimMat?.opacity ?? 0.12) === 0.12 && !outside.hearth.motes?.some((m) => m.visible)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
