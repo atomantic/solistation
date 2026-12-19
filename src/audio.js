@@ -419,6 +419,7 @@ export class Sound {
     this.hornHum = null; // { gain, dist, active } from the last update()
     this.harpHum = null; // { gain, dist, active } from the last update()
     this.bellHum = null; // { gain, dist, active } from the last update()
+    this.hearthHum = null; // { gain, dist, active } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2252,6 +2253,55 @@ export class Sound {
     bellLfo.connect(bellLfoGain).connect(bellFilter.frequency);
     bellLfo.start();
 
+    // --- Hearth hum: a low warm drone for the fire ring on the open western
+    // plains — a warm body and a soft fifth-ish mid through a slow breathing
+    // lowpass, distance-attenuated like the bell and the well but warmer: a
+    // campfire held in the air, not a held signal. Always on while the player
+    // is near — derived, never stored.
+    const hearthPanner = ctx.createPanner();
+    hearthPanner.panningModel = 'HRTF';
+    hearthPanner.distanceModel = 'inverse';
+    hearthPanner.refDistance = 2.7;
+    hearthPanner.maxDistance = 52;
+    hearthPanner.rolloffFactor = 1.12;
+    const hearthBus = ctx.createGain();
+    hearthBus.gain.value = 0;
+    hearthBus.connect(hearthPanner);
+    hearthPanner.connect(master);
+    if (this._reverbSend) hearthBus.connect(this._reverbSend);
+
+    const hearthFilter = ctx.createBiquadFilter();
+    hearthFilter.type = 'lowpass';
+    hearthFilter.frequency.value = 460;
+    hearthFilter.Q.value = 1.05;
+    hearthFilter.connect(hearthBus);
+
+    const hearthBody = ctx.createOscillator();
+    hearthBody.type = 'sine';
+    hearthBody.frequency.value = 87.31; // F2
+    const hearthBodyGain = ctx.createGain();
+    hearthBodyGain.gain.value = 0.34;
+    hearthBody.connect(hearthBodyGain).connect(hearthFilter);
+    hearthBody.start();
+
+    const hearthMid = ctx.createOscillator();
+    hearthMid.type = 'triangle';
+    hearthMid.frequency.value = 130.81; // C3
+    hearthMid.detune.value = 4;
+    const hearthMidGain = ctx.createGain();
+    hearthMidGain.gain.value = 0.14;
+    hearthMid.connect(hearthMidGain).connect(hearthFilter);
+    hearthMid.start();
+
+    // Slow LFO on the filter so the fire breathes rather than holds a tone.
+    const hearthLfo = ctx.createOscillator();
+    hearthLfo.type = 'sine';
+    hearthLfo.frequency.value = 0.21;
+    const hearthLfoGain = ctx.createGain();
+    hearthLfoGain.gain.value = 62;
+    hearthLfo.connect(hearthLfoGain).connect(hearthFilter.frequency);
+    hearthLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2573,6 +2623,7 @@ export class Sound {
       dialPanner, dialBus, dialFilter, dialBody, dialMid,
       hornPanner, hornBus, hornFilter, hornBody, hornMid,
       harpPanner, harpBus, harpFilter, harpBody, harpMid,
+      hearthPanner, hearthBus, hearthFilter, hearthBody, hearthMid,
       bellPanner, bellBus, bellFilter, bellBody, bellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
@@ -2650,7 +2701,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3346,6 +3397,26 @@ export class Sound {
       }
       n.bellBus.gain.setTargetAtTime(target, now, 0.12);
       this.bellHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Hearth hum: a low warm drone for the fire ring on the open western
+    // plains. Distance-attenuated from the hearth (like the bell and the
+    // well) and faded by spaceMix, so the fire never intrudes over an
+    // orbiting flight. Always on while the player is near — derived, never
+    // stored.
+    if (n.hearthBus) {
+      const hearthActive = hearth?.active === true && !this.disabled;
+      const d = Number.isFinite(hearth?.dist) ? hearth.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const target = hearthActive ? closeness * 0.055 * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.hearthPanner, hearth?.x ?? 0, hearth?.y ?? 0, hearth?.z ?? 0, now);
+        n.hearthBody.frequency.setTargetAtTime(87.31 + closeness * 20, now, 0.3);
+        n.hearthMid.frequency.setTargetAtTime(130.81 + closeness * 30, now, 0.3);
+        n.hearthFilter.frequency.setTargetAtTime(460 + closeness * 210, now, 0.3);
+      }
+      n.hearthBus.gain.setTargetAtTime(target, now, 0.12);
+      this.hearthHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5531,6 +5602,62 @@ export class Sound {
       nodes.push(ring, ringEnv);
 
       whooshSrc.onended = () => cleanup(nodes);
+
+    } else if (name === 'hearth') {
+      // Hearth stoke: a low warm thud as the log takes the strike, a
+      // stuttering crackle rolling off the fire and a faint warm swell
+      // beneath — the sound of a campfire held, distinct from the dustbell's
+      // wide dust whoosh, the shelter's lamp breath and the lagoon's glug.
+      const nodes = [];
+      const thud = ctx.createOscillator();
+      thud.type = 'triangle';
+      thud.frequency.setValueAtTime(96 * pitch, now);
+      thud.frequency.exponentialRampToValueAtTime(44 * pitch, now + 0.24);
+      const thudEnv = ctx.createGain();
+      thudEnv.gain.setValueAtTime(0.001, now);
+      thudEnv.gain.linearRampToValueAtTime(0.28 * vol, now + 0.018);
+      thudEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.34);
+      thud.connect(thudEnv);
+      connectOut(thudEnv);
+      thud.start(now);
+      thud.stop(now + 0.36);
+      nodes.push(thud, thudEnv);
+
+      // A stuttering crackle — four short noise ticks at irregular intervals,
+      // each one softer than the last, the fire answering in pieces.
+      const tickTimes = [0.02, 0.11, 0.23, 0.37];
+      tickTimes.forEach((dt, i) => {
+        const src = ctx.createBufferSource();
+        src.buffer = this._noise.pink;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.Q.value = 3.2;
+        bp.frequency.setValueAtTime(1150 * pitch, now + dt);
+        bp.frequency.exponentialRampToValueAtTime(520 * pitch, now + dt + 0.09);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, now + dt);
+        env.gain.linearRampToValueAtTime((0.22 - i * 0.04) * vol, now + dt + 0.012);
+        env.gain.exponentialRampToValueAtTime(0.0006, now + dt + 0.11);
+        src.connect(bp).connect(env);
+        connectOut(env);
+        src.start(now + dt, Math.random(), 0.12);
+        nodes.push(src, bp, env);
+        if (i === tickTimes.length - 1) src.onended = () => cleanup(nodes);
+      });
+
+      // A faint warm swell beneath the last tick — the fire breathing in.
+      const swell = ctx.createOscillator();
+      swell.type = 'sine';
+      swell.frequency.setValueAtTime(261.63 * pitch, now + 0.12);
+      const swellEnv = ctx.createGain();
+      swellEnv.gain.setValueAtTime(0.0005, now + 0.12);
+      swellEnv.gain.linearRampToValueAtTime(0.085 * vol, now + 0.22);
+      swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 1.05);
+      swell.connect(swellEnv);
+      connectOut(swellEnv);
+      swell.start(now + 0.12);
+      swell.stop(now + 1.10);
+      nodes.push(swell, swellEnv);
 
     } else if (name === 'cairn') {
       // Amber Cairn read: a small amber cascade as the seam catches the light —
