@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, PLAY, REST, LOOK, SIP, TAP, STOKE) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, PLAY, REST, LOOK, SIP, TAP, STOKE, HOIST, PINCH) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -307,7 +307,7 @@ Aim the center reticle at objects across both realms and press **E**:
   the far western plains whose lintel spans two tapered pillars, shimmering as
   you near and ringing once when you cross — ring the **Gale Horn**, a
   weather-worn standing horn on the far western rim whose lip breathes as you
-  near and whose gust sweeps the dust drift for a beat — play the **Windharp**, a lyre of six tuned reeds on the far northwest rim whose reeds breathe as you near, bow and brighten with the gale and ring once when you play them — tap the **Dust Bell**, a shallow deflation basin on the open western plains whose rim and tap stone breathe as you near and whose motes exhale the fine dust when you tap the bore — stoke the **Hearth**, a fire ring on the open western plains with three flickering flame tongues, whose ember bed breathes as you near and whose motes rise off the bed when you stoke it — pinch the **Sunstalk**, a living bloom on the open western plains with a leaning stalk and seven mint petals whose bloom opens as you near and sheds a burst of pale pollen when you pinch it — rest a moment at the **Wayside Shelter**, a lean-to
+  near and whose gust sweeps the dust drift for a beat — play the **Windharp**, a lyre of six tuned reeds on the far northwest rim whose reeds breathe as you near, bow and brighten with the gale and ring once when you play them — tap the **Dust Bell**, a shallow deflation basin on the open western plains whose rim and tap stone breathe as you near and whose motes exhale the fine dust when you tap the bore — stoke the **Hearth**, a fire ring on the open western plains with three flickering flame tongues, whose ember bed breathes as you near and whose motes rise off the bed when you stoke it — pinch the **Sunstalk**, a living bloom on the open western plains with a leaning stalk and seven mint petals whose bloom opens as you near and sheds a burst of pale pollen when you pinch it — or hoist the **Survey Kite**, a tall wind-kite on a slim mast on the open western plains with a wide delta canopy and a five-link streamer tail that streams with the gale — rest a moment at the **Wayside Shelter**, a lean-to
   roadside rest with a warm lantern on the road between the beacon and the camp — look
   down the **Dry Well**, a cold stone-lined surveyor's well in the lee of the camp
   that shimmers as you near and rings once when you look — read the **Pale Crag**, a
@@ -614,6 +614,23 @@ chime and a faint warm breath — the bloom answers with a one-shot chartreuse
 ring while pale pollen rises off the heart and settles — the **Sunstalk**
 milestone is recorded in the Codex.
 
+The **Survey Kite** is the frontier's own weather, held up — a tall wind-kite
+on a slim lattice mast on the open western plains, out west of the road
+between the **Dust Bell** and the **Hearth**: a dark daisy plate, a slim
+tapered mast with ink edges, a small mint cap ring and a wide delta canopy
+with a shallow ridge down its spine and a five-link fluttering streamer tail
+trailing off the tip. It is the one landmark the frontier never had — a
+flying thing — distinct from the **Gale Horn** (which blows the gale), the
+**Windharp** (reeds the wind plays), the **Windvane** (a ridge weather
+instrument) and the **Hollow Spire** (a broken tower): the one landmark the
+wind carries away, the frontier's own weather carried in the air. The
+canopy streams on its own clock, the halo swells as you near and the streamer
+rivers with the gale — never a stored hold, never reset by the player. Aim
+at the canopy and press **E** to hoist the kite: a papery lift-off whoosh, a
+bright three-note whistle cascade travelling up the tail and a faint slow
+breath beneath — the canopy lifts and the tail streams fat for a beat, then
+settles — the **Survey Kite** milestone is recorded in the Codex.
+
 The **Wayside Shelter** is the road's own little rest — a lean-to on the eastern
 shoulder of the road between the **Signal Ridge** beacon and the **Choir Spire**,
 a canvas roof on timber posts over a stone basin, a stack of surveyor's crates
@@ -831,7 +848,16 @@ lowpass, distance-attenuated from the bloom and faded by altitude, so the
 open plains read as a held living warmth for the whole approach — and the pinch itself is a
 cue: a papery sweep as the petals wake, a clustered three-note mint chime
 riding close together and a faint warm breath beneath, so the bloom reads as a
-living thing, not a tone. The
+living thing, not a tone. The **Survey Kite** adds a fourteenth voice to the
+western plains: a soft rising whistle — a bright high body and an airy third
+through a slow breathing bandpass, distance-attenuated from the mast and
+faded by altitude, so the open plains read as a held breeze for the whole
+approach — and it swells a touch as the Gale Horn's gale sweeps the plains,
+since the kite is carried by the wind itself, not just read by it — and the
+hoist itself is a cue: a papery lift-off whoosh rising through a wide
+bandpass, a bright three-note whistle cascade travelling up the streamer tail
+and a faint slow breath beneath, so the kite reads as a thing the wind takes
+away, not a tone. The
 **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing

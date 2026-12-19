@@ -421,6 +421,7 @@ export class Sound {
     this.bellHum = null; // { gain, dist, active } from the last update()
     this.hearthHum = null; // { gain, dist, active } from the last update()
     this.sunstalkHum = null; // { gain, dist, active } from the last update()
+    this.kiteHum = null; // { gain, dist, active, swell } from the last update()
     this.cometHum = null; // { gain, fade, active } from the last update()
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
@@ -2352,6 +2353,57 @@ export class Sound {
     sunstalkLfo.connect(sunstalkLfoGain).connect(sunstalkFilter.frequency);
     sunstalkLfo.start();
 
+    // --- Survey Kite hum: a soft rising whistle for the kite on the open
+    // western plains — a bright body and a high anchor through a slow
+    // breathing bandpass, distance-attenuated like the vane but brighter
+    // and glassier: a breeze carried up and away, never a held signal.
+    // Swells a touch as the wind drift rises, like the harp reeds — the one
+    // landmark that is carried by the gale, not just read by it. Always on
+    // while the player is near — derived, never a stored hold.
+    const kitePanner = ctx.createPanner();
+    kitePanner.panningModel = 'HRTF';
+    kitePanner.distanceModel = 'inverse';
+    kitePanner.refDistance = 2.7;
+    kitePanner.maxDistance = 52;
+    kitePanner.rolloffFactor = 1.12;
+    const kiteBus = ctx.createGain();
+    kiteBus.gain.value = 0;
+    kiteBus.connect(kitePanner);
+    kitePanner.connect(master);
+    if (this._reverbSend) kiteBus.connect(this._reverbSend);
+
+    const kiteFilter = ctx.createBiquadFilter();
+    kiteFilter.type = 'bandpass';
+    kiteFilter.frequency.value = 1560;
+    kiteFilter.Q.value = 1.05;
+    kiteFilter.connect(kiteBus);
+
+    const kiteBody = ctx.createOscillator();
+    kiteBody.type = 'sine';
+    kiteBody.frequency.value = 1174.66; // D6
+    const kiteBodyGain = ctx.createGain();
+    kiteBodyGain.gain.value = 0.20;
+    kiteBody.connect(kiteBodyGain).connect(kiteFilter);
+    kiteBody.start();
+
+    const kiteMid = ctx.createOscillator();
+    kiteMid.type = 'triangle';
+    kiteMid.frequency.value = 1568.0; // G6
+    kiteMid.detune.value = -4;
+    const kiteMidGain = ctx.createGain();
+    kiteMidGain.gain.value = 0.085;
+    kiteMid.connect(kiteMidGain).connect(kiteFilter);
+    kiteMid.start();
+
+    // A slow LFO breathes the bandpass so the whistle glides rather than holds.
+    const kiteLfo = ctx.createOscillator();
+    kiteLfo.type = 'sine';
+    kiteLfo.frequency.value = 0.34;
+    const kiteLfoGain = ctx.createGain();
+    kiteLfoGain.gain.value = 180;
+    kiteLfo.connect(kiteLfoGain).connect(kiteFilter.frequency);
+    kiteLfo.start();
+
     // --- Pale Crag hum: a soft glassy rose shimmer for the slab on the eastern
     // shoulder of the road — a thin bright body with a soft high anchor through
     // a slow breathing lowpass, distance-attenuated like the shelter lamp and
@@ -2675,6 +2727,7 @@ export class Sound {
       harpPanner, harpBus, harpFilter, harpBody, harpMid,
       hearthPanner, hearthBus, hearthFilter, hearthBody, hearthMid,
       sunstalkPanner, sunstalkBus, sunstalkFilter, sunstalkBody, sunstalkMid,
+      kitePanner, kiteBus, kiteFilter, kiteBody, kiteMid,
       bellPanner, bellBus, bellFilter, bellBody, bellMid,
       lensPanner, lensBus, lensFilter, lensBody, lensMid, lensSub,
       orbitBus,
@@ -2752,7 +2805,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3488,6 +3541,27 @@ export class Sound {
       }
       n.sunstalkBus.gain.setTargetAtTime(target, now, 0.12);
       this.sunstalkHum = target > 0.0005 ? { gain: target, dist: d, active: true } : null;
+    }
+
+    // --- Survey Kite hum: a soft rising whistle for the kite on the open
+    // western plains. Distance-attenuated from the mast (like the vane) and
+    // faded by spaceMix, so the kite never intrudes over an orbiting flight.
+    // Swells a touch as the wind drift rises, so the whistle lifts with the
+    // gale. Always on while the player is near — derived, never stored.
+    if (n.kiteBus) {
+      const kiteActive = kite?.active === true && !this.disabled;
+      const d = Number.isFinite(kite?.dist) ? kite.dist : Infinity;
+      const closeness = clamp(1 - d / 52, 0, 1);
+      const swell = clamp(kite?.swell ?? 0, 0, 1.5);
+      const target = kiteActive ? closeness * (0.042 + Math.min(swell, 1) * 0.028) * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        setNodePos(n.kitePanner, kite?.x ?? 0, kite?.y ?? 0, kite?.z ?? 0, now);
+        n.kiteBody.frequency.setTargetAtTime(1174.66 + closeness * 60 + Math.min(swell, 1) * 90, now, 0.30);
+        n.kiteMid.frequency.setTargetAtTime(1568.0 + closeness * 72, now, 0.30);
+        n.kiteFilter.frequency.setTargetAtTime(1560 + closeness * 520 + Math.min(swell, 1) * 380, now, 0.30);
+      }
+      n.kiteBus.gain.setTargetAtTime(target, now, 0.12);
+      this.kiteHum = target > 0.0005 ? { gain: target, dist: d, active: true, swell: swell } : null;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -5618,6 +5692,67 @@ export class Sound {
       swell.start(now + 0.30);
       swell.stop(now + 1.10);
       nodes.push(swell, swellEnv);
+
+    } else if (name === 'kite') {
+      // Survey Kite hoist: a papery lift-off whoosh as the canopy rises, a
+      // bright three-note whistle cascade travelling up the streamer tail,
+      // and a faint slow breath beneath — a distinct "the kite rises" cue,
+      // separate from the horn's brass breath, the harp's six-note cascade
+      // and the sunstalk's papery mint chime.
+      const nodes = [];
+      // A wide rising papery sweep — the kite lifting off the mast.
+      const whooshSrc = ctx.createBufferSource();
+      whooshSrc.buffer = this._noise.pink;
+      const whooshFilter = ctx.createBiquadFilter();
+      whooshFilter.type = 'bandpass';
+      whooshFilter.Q.value = 1.15;
+      whooshFilter.frequency.setValueAtTime(420 * pitch, now);
+      whooshFilter.frequency.exponentialRampToValueAtTime(2400 * pitch, now + 0.34);
+      whooshFilter.frequency.exponentialRampToValueAtTime(640 * pitch, now + 0.80);
+      const whooshEnv = ctx.createGain();
+      whooshEnv.gain.setValueAtTime(0.0005, now);
+      whooshEnv.gain.linearRampToValueAtTime(0.16 * vol, now + 0.16);
+      whooshEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.85);
+      whooshSrc.connect(whooshFilter).connect(whooshEnv);
+      connectOut(whooshEnv);
+      whooshSrc.start(now);
+      whooshSrc.stop(now + 0.90);
+      nodes.push(whooshSrc, whooshFilter, whooshEnv);
+
+      // A bright three-note whistle cascade travelling up the tail — E6,
+      // A6 and E7 — glassy fins riding the last third of the sweep.
+      const notes = [1318.5, 1760.0, 2637.0]; // E6 A6 E7
+      notes.forEach((hz, i) => {
+        const st = now + 0.10 + i * 0.09;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz * pitch, st);
+        osc.frequency.exponentialRampToValueAtTime(hz * 1.5 * pitch, st + 0.22);
+        const env = ctx.createGain();
+        env.gain.setValueAtTime(0.0006, st);
+        env.gain.linearRampToValueAtTime(0.20 * vol / Math.sqrt(notes.length), st + 0.05);
+        env.gain.exponentialRampToValueAtTime(0.0006, st + 0.55 + i * 0.10);
+        osc.connect(env);
+        connectOut(env);
+        osc.start(st);
+        osc.stop(st + 0.75);
+        nodes.push(osc, env);
+        if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+      });
+
+      // A faint slow swell beneath the last note — the tail settling in.
+      const settle = ctx.createOscillator();
+      settle.type = 'sine';
+      settle.frequency.setValueAtTime(659.25 * pitch, now + 0.34); // E5
+      const settleEnv = ctx.createGain();
+      settleEnv.gain.setValueAtTime(0.0005, now + 0.34);
+      settleEnv.gain.linearRampToValueAtTime(0.07 * vol, now + 0.44);
+      settleEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.95);
+      settle.connect(settleEnv);
+      connectOut(settleEnv);
+      settle.start(now + 0.34);
+      settle.stop(now + 1.0);
+      nodes.push(settle, settleEnv);
 
     } else if (name === 'dustbell') {
       // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust

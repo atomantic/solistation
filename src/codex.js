@@ -150,6 +150,7 @@ export const MILESTONES = {
   dustbell: { title: 'The Dust Bell', desc: 'Tapped the Dust Bell on the western plains — the basin exhales the fine dust back out to the frontier.' },
   hearth: { title: 'The Hearth', desc: 'Stoked the Hearth on the open western plains — the fire holds the warmth of the frontier.' },
   sunstalk: { title: 'The Sunstalk', desc: 'Pinched the Sunstalk on the open western plains — the bloom opens and the pollen rises off the frontier.' },
+  kite: { title: 'The Survey Kite', desc: 'Hoisted the Survey Kite on the open western plains — the canopy lifts and the streamer tail streams.' },
 };
 
 export class Codex {

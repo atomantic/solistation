@@ -743,6 +743,10 @@ function resetExpedition() {
   // drops its one-shot ring, the rim veil and the pollen burst. The bloom
   // still holds its shape.
   outside?.sunstalk?.reset?.();
+  // The Survey Kite is derived, not persistent — a fresh expedition only
+  // drops its one-shot ring, the canopy lift, the halo and the tail burst.
+  // The kite still holds its shape.
+  outside?.kite?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1400,6 +1404,30 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Sunstalk opens — the pollen rises off the frontier.'
         : 'The Sunstalk opens the same way.');
+    },
+  });
+
+  // 5k3c2. The Survey Kite — a tall wind-kite on a slim mast on the open
+  // western plains, between the Dust Bell and the Hearth. The one landmark
+  // the frontier never had: a flying thing. A wide delta canopy on a mast
+  // with a five-link fluttering streamer tail that streams with the wind.
+  // Derived, never stored: the canopy streams on its own clock, the hoist is
+  // a one-shot lift and the survey logs it once. Distinct from the horn
+  // (which blows the gale), the harp (reeds the wind plays), the vane (a
+  // ridge weather instrument) and the hollow spire (a broken tower): the one
+  // landmark the wind carries away — the frontier's own weather, held up.
+  interactables.add({
+    id: 'kite',
+    pos: new THREE.Vector3(outside.kite.x, outside.kite.y + 4.55, outside.kite.z),
+    radius: 2.4, maxDist: 11, realm: 'surface', modes: ['walk'],
+    label: 'HOIST THE KITE', action: 'HOIST',
+    onInteract: () => {
+      sound.play('kite', { gain: 0.85 });
+      outside.kite.pulse();
+      const isNew = codex.unlockMilestone('kite');
+      ui.flash(isNew
+        ? 'The Survey Kite lifts — the tail streams off the frontier.'
+        : 'The Survey Kite lifts the same way.');
     },
   });
 
@@ -2699,6 +2727,16 @@ function stepSimulation(dt, fadeDt, t) {
     sunstalkShimmer = clamp(1 - d / 52, 0, 1);
   }
   outside.sunstalk?.update?.(dt, sunstalkShimmer);
+  // The Survey Kite shimmers with proximity — the same derived contract as
+  // the other roadside landmarks: never stored, never reset. The canopy
+  // streams on its own clock, the tail flutters with the gale, and the
+  // hoist lift is a transient.
+  let kiteShimmer = 0;
+  if (outside?.kite && controls?.pos) {
+    const d = Math.hypot(outside.kite.x - controls.pos.x, outside.kite.z - controls.pos.z);
+    kiteShimmer = clamp(1 - d / 52, 0, 1);
+  }
+  outside.kite?.update?.(dt, kiteShimmer, life?.windSwellT ?? 0);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt
@@ -3099,6 +3137,16 @@ function loop(now) {
         sunstalkHum = { x: outside.sunstalk.x, y: outside.sunstalk.y + 2.1, z: outside.sunstalk.z, active: true, dist: d };
       }
     }
+    // The Survey Kite hums while the player is near the open western
+    // plains — a soft rising whistle that swells with the gale, so the kite
+    // reads as a living weather instrument. No hum over an orbiting flight.
+    let kiteHum = null;
+    if (!aboard && outside?.kite) {
+      const d = Math.hypot(outside.kite.x - controls.pos.x, outside.kite.z - controls.pos.z);
+      if (d <= 52) {
+        kiteHum = { x: outside.kite.x, y: outside.kite.y + 4.62, z: outside.kite.z, active: true, dist: d, swell: life?.windSwellT ?? 0 };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -3141,6 +3189,7 @@ function loop(now) {
       bell: bellHum,
       hearth: hearthHum,
       sunstalk: sunstalkHum,
+      kite: kiteHum,
     });
 
     renderer.info.reset();

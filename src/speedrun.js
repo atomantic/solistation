@@ -1678,6 +1678,65 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Sunstalk hum never throws', false, String(err?.message || err));
     }
 
+    // The Survey Kite is the frontier's own flying thing — a derived, never-armed
+    // landmark. The mast, the canopy, the strap and the five-link tail must
+    // exist and behave as built; a regression here would only be caught by a
+    // human standing beside it — assert the wiring instead.
+    const kite = outside?.kite;
+    if (!kite) {
+      record('World: Survey Kite hangs on the western plains', false, 'kite missing');
+    } else {
+      record(
+        'World: Survey Kite hangs on the western plains',
+        Boolean(kite.group?.visible && kite.group.parent === outside.group)
+          && Boolean(kite.ring && kite.ring.parent === outside.group && !kite.ring.visible)
+          && kite.radius >= 2.2
+          && Boolean(kite.mast && kite.mast.parent === kite.group)
+          && Boolean(kite.canopy && kite.canopyGroup?.parent === kite.group)
+          && Boolean(kite.canopy?.parent === kite.canopyGroup)
+          && Boolean(kite.halo && kite.halo.parent === kite.group)
+          && Array.isArray(kite.tail) && kite.tail.length === 5
+          && kite.tail.every((t) => t && t.group && t.link && t.mat),
+        `group@(${kite.x.toFixed(0)}, ${kite.y.toFixed(1)}, ${kite.z.toFixed(0)}) r=${kite.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Survey Kite's soft rising whistle engages through the real
+    // sound.update path while the player is near the mast and fades when it
+    // is quiet — the same contract as the hearth and the bell.
+    const kiteAudio = outside?.kite;
+    if (!kiteAudio) {
+      record('Audio: Survey Kite whistle engages', false, 'kite missing');
+      record('Audio: Survey Kite whistle never throws', false, 'kite missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        kite: { x: kiteAudio.x, y: kiteAudio.y + 4.62, z: kiteAudio.z, active: true, dist: 8, swell: 0 },
+        spaceMix: 0,
+      });
+      const after = sound?.kiteHum;
+      record(
+        'Audio: Survey Kite whistle engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.075),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'whistle did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        kite: { x: kiteAudio.x, y: kiteAudio.y + 4.62, z: kiteAudio.z, active: false, dist: 8, swell: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Survey Kite whistle fades when quiet',
+        !sound?.kiteHum,
+        sound?.kiteHum ? 'whistle stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Survey Kite whistle never throws', false, String(err?.message || err));
+    }
+
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -3681,6 +3740,67 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2g. THE SURVEY KITE — a tall wind-kite, hoist-once, tail-settling
+    // ────────────────────────────────────────────────────────────────────────
+    // The Survey Kite is a derived, never-armed landmark: the canopy streams
+    // with the wind on its own clock, the hoist fires once and the ring drops
+    // with the lift. A regression here would only be caught by a human
+    // standing beside the kite — assert the wiring, the real gaze-path
+    // interact trigger, the lift, the tail settle and the reset.
+    if (outside?.kite) {
+      record('World: Survey Kite is at rest before the hoist', !outside.kite.ring?.visible, '');
+      const standX = outside.kite.x + 4.8;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.kite.z) : outside.kite.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.kite.z), 0, 0);
+      simStep(0.05);
+      await interactWith('kite', {
+        label: 'Interact: Survey Kite',
+        expectCue: 'kite',
+        verify: () => codex.milestones.has('kite') || 'Survey Kite milestone not recorded',
+      });
+      record('World: Survey Kite rings the mast', outside.kite.ring?.visible === true, '');
+      record(
+        'World: Survey Kite lifts the canopy',
+        (outside.kite.canopyGroup?.position?.y ?? 0) > 4.78,
+        `canopyY=${outside.kite.canopyGroup?.position?.y?.toFixed(2)}`,
+      );
+      // The hoist must settle on its own clock — the canopy returns and the
+      // tail settles without any reset call, so the pristine-reset assertion
+      // sees the kite at rest.
+      let tries = 0;
+      while ((outside.kite.ring?.visible || (outside.kite.canopyGroup?.position?.y ?? 0) > 4.78) && tries < 220) {
+        simStep(1 / 60); tries++;
+      }
+      record('World: Survey Kite hoist settles', !outside.kite.ring?.visible && (outside.kite.canopyGroup?.position?.y ?? 0) <= 4.79, `tries=${tries}`);
+      // Audio: the whistle engages through the real sound.update path with the
+      // player standing next to the kite.
+      try {
+        await ensureAudioRunning();
+        const k = outside.kite;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          kite: { x: k.x, y: k.y + 4.62, z: k.z, active: true, dist: 8, swell: 0 },
+          spaceMix: 0,
+        });
+        const after = sound?.kiteHum;
+        record(
+          'Audio: Survey Kite whistle engages while the kite reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.075),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'whistle did not engage',
+        );
+      } catch (err) {
+        record('Audio: Survey Kite whistle never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the kite near — sim one real
+      // frame so the hum plumbing and the lift animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.kite.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.kite.x + 34, outside.kite.z) : outside.kite.y, outside.kite.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4650,6 +4770,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Sunstalk is a derived world state — a fresh expedition must
         // leave the ring dark, the veil dim and the pollen burst settled.
         sunstalk: outside?.sunstalk ? (!outside.sunstalk.ring?.visible && (outside.sunstalk.rimMat?.opacity ?? 0.12) === 0.12 && !outside.sunstalk.motes?.some((m) => m.visible)) : true,
+        // The Survey Kite is a derived world state — a fresh expedition
+        // must leave the ring dark, the halo dim and the lift settled.
+        kite: outside?.kite ? (!outside.kite.ring?.visible && (outside.kite.haloMat?.opacity ?? 0.10) === 0.10 && Math.abs((outside.kite.canopyGroup?.position?.y ?? 0) - 4.78) < 0.001) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
