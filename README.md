@@ -119,7 +119,7 @@ glass gong.
 - **Everything is procedural.** Geometry, textures, lighting, lore and every
   sound effect are generated in code at load time. There are no model, image
   or audio files.
-- **A short campaign.** *Operation Harmonic Dawn* has six chapters, a Field
+- **A short campaign.** *Operation Harmonic Dawn* has seven chapters, a Field
   Survey Codex to fill in, and milestones to earn.
 - **Plays anywhere.** Keyboard and mouse, any standard gamepad, or touch
   controls. It works offline once loaded and installs as an app.

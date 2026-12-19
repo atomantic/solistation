@@ -532,7 +532,7 @@ export class UI {
           <div class="help-spot-top">
             <div>
               <div class="help-spot-kicker">OPERATION HARMONIC DAWN · COMPLETE</div>
-              <div class="help-spot-title">All 6 Campaign Chapters Finished!</div>
+              <div class="help-spot-title">All ${missionState.totalChapters} Campaign Chapters Finished!</div>
               <div class="help-spot-where">Current Rank: ${missionState.rank.tier} · ${missionState.rank.title}</div>
             </div>
           </div>

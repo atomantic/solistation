@@ -1,6 +1,16 @@
-// Operation Harmonic Dawn — 6-Chapter Expedition Campaign & Completion Engine.
+// Operation Harmonic Dawn — 7-Chapter Expedition Campaign & Completion Engine.
 // Objectives evaluate dynamically from Codex state so players can explore freely
 // in any order while always having clear, motivating next goals and a grand finale.
+
+// The 21 roadside landmarks that ring the frontier road — the surveyor's
+// way of knowing the world. The Frontier Survey chapter asks the player to
+// log five of them before the finale can begin, which is what finally
+// makes the whole frontier a reason to walk.
+export const FRONTIER_MILESTONES = [
+  'ridge', 'spire', 'cavity', 'lens', 'windwatch', 'hollow', 'driftstones',
+  'duskgate', 'shelter', 'well', 'crag', 'cairn', 'dial', 'lagoon', 'horn',
+  'harp', 'dustbell', 'hearth', 'sunstalk', 'kite', 'starwell',
+];
 
 export const CHAPTERS = [
   {
@@ -318,6 +328,33 @@ export const CHAPTERS = [
   {
     id: 'ch6',
     num: 6,
+    title: 'The Frontier Survey',
+    subtitle: 'Log the landmarks the frontier kept',
+    hint: 'Walk the whole frontier — the landmarks ring the road — and log five of them.',
+    tasks: [
+      {
+        id: 't_survey',
+        label: 'Log 5 of the 21 frontier landmarks',
+        check: (c) => FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length >= 5,
+        progress: (c) => {
+          const n = FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length;
+          return `${Math.min(5, n)}/5`;
+        },
+        guide: {
+          where: 'Every landmark that rings the road — Signal Ridge to the Starwell',
+          steps: [
+            'Step outside via the north Airlock and walk the road out to Mining Camp 04 — every landmark that rings the way logs once you look.',
+            'Aim at each one until its action appears and press E — the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Stillwater Lagoon and the Starwell.',
+            'Five logged means the finale can begin — head to the Shearwater Bridge Astrogation Table and press E.',
+          ],
+          actions: [{ label: 'Fast Travel: Camp 04', go: 'camp' }],
+        },
+      },
+    ],
+  },
+  {
+    id: 'ch7',
+    num: 7,
     title: 'Operation Harmonic Dawn',
     subtitle: 'Ignite the orbital resonance beacon',
     hint: 'Head to the Shearwater Command Bridge and activate the Astrogation Table (E) to ignite Serath’s aurora!',
@@ -347,6 +384,7 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
     if (taskId === 't_well') return 'You are driving the Rover — follow ◆ CAMP 04 on the compass, exit the Rover near the well, then aim at the shaft and press E.';
     if (taskId === 't_crystals') return 'You are in the Rover — press Q to ping nearby crystals, drive close, aim and press E to scan!';
     if (taskId === 't_liftoff') return 'Press E to step out of the Rover, then head to the Ibis-7 Shuttle on the lit circular landing pad.';
+    if (taskId === 't_survey') return 'You are driving the Rover — exit near an unlogged landmark, walk to it, aim at it and press E.';
   }
   if (mode === 'fly') {
     if (shuttleDocked && taskId === 't_dock') return 'You are docked on the Shearwater Flight Deck! Press F to leave the pilot seat and walk aboard Deck 02.';
@@ -356,7 +394,7 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
     }
   }
   if (aboard) {
-    if (['t_drone', 't_holo', 't_out', 't_mining', 't_well', 't_crystals', 't_liftoff'].includes(taskId)) {
+    if (['t_drone', 't_holo', 't_out', 't_mining', 't_well', 't_crystals', 't_liftoff', 't_survey'].includes(taskId)) {
       return 'You are currently aboard the Shearwater in orbit. Use the Concourse Transit Pad (T) or the quick button below to return to Serath.';
     }
     if (zone === 'flightDeck' || zone === 'hangar' || zone === 'engineering' || zone === 'hydroponics' || zone === 'cargoHold' || zone === 'evaBay' || zone === 'lowerSpine' || zone === 'stairLower') {
@@ -365,6 +403,9 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
       }
     }
   } else {
+    if (taskId === 't_survey') {
+      return 'You are on Serath — walk the road out to Mining Camp 04, aim at each landmark until its action appears and press E to log it.';
+    }
     if (['t_assay', 't_logs', 't_core', 't_finale'].includes(taskId)) {
       return 'You are on Serath. Reach the Shearwater by flying the Ibis-7 to orbit OR stepping onto the Observation Pod Transit Pad (T).';
     }
@@ -436,8 +477,8 @@ export class MissionManager {
 
     const completedCount = chapters.filter((ch) => ch.done).length;
     const active = chapters.find((ch) => !ch.done) || chapters[chapters.length - 1];
-    // Finale unlocks once chapters 1..5 are complete (or already completed)
-    const preFinaleDone = chapters.slice(0, 5).every((ch) => ch.done);
+    // Finale unlocks once chapters 1..6 are complete (or already completed)
+    const preFinaleDone = chapters.slice(0, 6).every((ch) => ch.done);
     const finaleReady = preFinaleDone && !c.finaleCompleted;
     const allDone = completedCount === chapters.length;
     const sum = c.summary();

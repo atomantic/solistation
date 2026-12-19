@@ -66,6 +66,15 @@ which way to turn when the target is out of view. Press **J** to hide the
 tracker and automatic guide. A waypoint pinned in **Tab → Zones** takes
 priority. Select the same pin again to clear it.
 
+Operation Harmonic Dawn runs in seven chapters. The penultimate chapter,
+**The Frontier Survey**, is the one that finally makes the whole frontier
+worth walking: log any five of the twenty-one landmarks that ring the road —
+the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens,
+the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter,
+the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the
+Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the
+Stillwater Lagoon and the Starwell — and the finale becomes ready.
+
 ## Sky Run
 
 Choose **Sky Run** on the title screen to open the course picker. Each card
