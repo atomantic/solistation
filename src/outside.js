@@ -644,6 +644,43 @@ function addSunstalkPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Survey Kite, fired when the surveyor
+// hoists the kite. Layer 1 so the ring rides the same additive pass as the
+// other pulses. A pale sky-cyan — distinct from the harp's sky-blue ring, the
+// beacon's gold and the lagoon's pale blue — for a flying thing rather than a
+// waymark. The ring sweeps out across the dais as the kite rises, not a held
+// signal. No held beam: the kite is derived, not armed.
+function addKitePulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xa9e9ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.3, 56), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.26, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.6;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.2);
+        ringMat.opacity = (1 - u) * 0.30;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -891,6 +928,17 @@ const HEARTH = { x: -110.0, z: -150.0, r: 2.6 };
 // placement loops in buildOutside share one source of truth for it.
 const SUNSTALK = { x: -44.0, z: -162.0, r: 2.6 };
 
+// The Survey Kite — a tall wind-kite standing on a slim lattice mast on the
+// open western plains, between the Dust Bell and the Hearth. A wide stream-
+// lined delta canopy on a mast with a five-link fluttering streamer tail,
+// the one landmark the frontier never had: a flying thing, an instrument
+// that reads the wind itself. It is derived, never armed: the canopy streams
+// with the wind on its own clock, the hoist only fires once and the survey
+// logs it once, nothing is stored, never reset by the player. Declared at
+// module scope so the placement loops in buildOutside share one source of
+// truth for it.
+const KITE = { x: -84.0, z: -118.0, r: 2.4 };
+
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
   const mask = smoothstep(46, 84, d);
@@ -1116,6 +1164,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearBell = (x, z, margin) => Math.hypot(x - BELL.x, z - BELL.z) < margin;
   const clearHearth = (x, z, margin) => Math.hypot(x - HEARTH.x, z - HEARTH.z) < margin;
   const clearSunstalk = (x, z, margin) => Math.hypot(x - SUNSTALK.x, z - SUNSTALK.z) < margin;
+  const clearKite = (x, z, margin) => Math.hypot(x - KITE.x, z - KITE.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -3285,6 +3334,196 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Survey Kite: a tall wind-kite on a slim lattice mast on the open
+  // western plains, between the Dust Bell and the Hearth — the one landmark
+  // the frontier never had: a flying thing. A dark daisy plate, a slim
+  // tapered mast, a wide delta canopy with a mint-teal glint and a five-link
+  // fluttering streamer tail, all derived, never stored: the canopy streams
+  // with the wind on its own clock, the halo swells as you near, the hoist is
+  // a one-shot lift with the ring and the tail streaming fat, and the survey
+  // logs it once. Distinct from the horn (blows the gale), the harp (the reeds
+  // the gale plays), the vane (a ridge weather instrument) and the hollow
+  // spire (a broken tower): the one landmark the wind carries away — the
+  // frontier's own weather, held up in the air.
+  const kiteY = groundHeight(KITE.x, KITE.z);
+  // Dais plate (merged static props so it shares one draw call) — a thin dark
+  // basalt disc at ground level, sized a little wider than the mast's base.
+  pb.cyl(2.2, 2.6, 0.22, 26, mats.dark, KITE.x, kiteY + 0.06, KITE.z, { angle: 60 });
+  const kiteGroup = new THREE.Group();
+  kiteGroup.position.set(KITE.x, kiteY + 0.15, KITE.z);
+  const kiteInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // The mast — a slim tapered pole with ink edges, leaning a touch so the
+  // crown reads off-plumb, like the sunstalk's spine.
+  const mastGeo = new THREE.CylinderGeometry(0.075, 0.19, 4.55, 8);
+  mastGeo.translate(0, 2.275, 0);
+  const mastMat = mats.dark.clone();
+  mastMat.color.setHex(0x3e3349);
+  const mast = new THREE.Mesh(mastGeo, mastMat);
+  mast.rotation.z = 0.045;
+  const mastInk = new THREE.LineSegments(new THREE.EdgesGeometry(mastGeo, 20), kiteInkMat);
+  mastInk.layers.set(1);
+  mast.add(mastInk);
+  kiteGroup.add(mast);
+  // A small mint cap ring at the crown — the one light the kite holds, the
+  // landmark's own mast-lights. Brightens with the shimmer, like the vane.
+  const capMat = mats.base.clone();
+  capMat.color.setHex(0x7fffd4);
+  capMat.emissive.setHex(0x7fffd4).multiplyScalar(0.40);
+  const capRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.055, 6, 20), capMat);
+  // Crown sits at x = -sin(0.045) * 4.55 ~= -0.20, y = 4.55 — the kite hangs
+  // on the mast's true crown, not on the plumb axis.
+  capRing.position.set(-0.20, 4.53, 0);
+  capRing.rotation.x = Math.PI / 2;
+  const capInk = new THREE.LineSegments(new THREE.EdgesGeometry(capRing.geometry, 20), kiteInkMat);
+  capInk.layers.set(1);
+  capRing.add(capInk);
+  kiteGroup.add(capRing);
+  // The canopy — a wide delta of cloth with a shallow ridge down its spine,
+  // a soft mint-teal emissive that breathes with the proximity glow, like the
+  // hearth's flame tongues and the sunstalk's heart. It lifts with the hoist.
+  const canopyGroup = new THREE.Group();
+  canopyGroup.position.set(-0.20, 4.78, 0);
+  kiteGroup.add(canopyGroup);
+  // A shallow-ridged delta: nose, two swept tips and a tail point, with the
+  // spine raised so the canopy reads as a wing, not a flat sheet.
+  const canopyGeo = new THREE.BufferGeometry();
+  const canopyVerts = new Float32Array([
+    // Left half — nose, tail, left tip (the spine raised, the wings sloped)
+    0, 0.38, 1.08,   0, 0.16, -1.62,   -2.24, 0.00, -0.44,
+    // Right half — nose, right tip, tail
+    0, 0.38, 1.08,   2.24, 0.00, -0.44,   0, 0.16, -1.62,
+  ]);
+  canopyGeo.setAttribute('position', new THREE.BufferAttribute(canopyVerts, 3));
+  canopyGeo.setIndex([0, 1, 2, 3, 4, 5]);
+  canopyGeo.computeVertexNormals();
+  const canopyMat = mats.base.clone();
+  canopyMat.color.setHex(0x7fffd4);
+  canopyMat.emissive.setHex(0x2fb89c).multiplyScalar(0.28);
+  canopyMat.side = THREE.DoubleSide;
+  const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+  canopy.rotation.x = 0.10;
+  const canopyInk = new THREE.LineSegments(new THREE.EdgesGeometry(canopyGeo, 28), kiteInkMat);
+  canopyInk.layers.set(1);
+  canopy.add(canopyInk);
+  canopyGroup.add(canopy);
+  // A slim spine strap down the middle of the canopy — the one hinge the
+  // cloth flies around. A slim dark strip, like the mast's spine.
+  const strapMat = mats.dark.clone();
+  strapMat.color.setHex(0x2c2333);
+  const strap = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.040, 2.52, 6), strapMat);
+  strap.rotation.x = Math.PI / 2 - 0.082;
+  strap.position.set(0, 0.26, -0.24);
+  canopyGroup.add(strap);
+  // The streamer tail — five narrow ribbon links trailing off the canopy's
+  // tail point, each a thin plate hinged at the last, fluttering with the
+  // wind so the kite reads as alive from afar. The first link is the pivot.
+  const tailLinks = [];
+  let tailParent = canopyGroup;
+  const tailTex = moteTexture();
+  for (let i = 0; i < 5; i++) {
+    const linkGroup = new THREE.Group();
+    // The first link hangs at the canopy's tail point; each later link rides
+    // at the previous link's tip so the chain reads as a whip, not a ladder.
+    linkGroup.position.set(0, i === 0 ? 0.14 : -0.030, i === 0 ? -1.58 : -0.50);
+    tailParent.add(linkGroup);
+    const linkMat = mats.base.clone();
+    linkMat.color.setHex(i % 2 === 0 ? 0xe6c889 : 0x7fffd4);
+    linkMat.emissive.setHex(i % 2 === 0 ? 0xc98a50 : 0x2fb89c).multiplyScalar(0.34 + i * 0.055);
+    linkMat.side = THREE.DoubleSide;
+    const link = new THREE.Mesh(new THREE.BoxGeometry(0.34 - i * 0.035, 0.022, 0.54), linkMat);
+    link.geometry.translate(0, 0, -0.26);
+    linkGroup.add(link);
+    const ribbonInk = new THREE.LineSegments(new THREE.EdgesGeometry(link.geometry, 12), kiteInkMat);
+    ribbonInk.layers.set(1);
+    link.add(ribbonInk);
+    tailLinks.push({ group: linkGroup, link, mat: linkMat, phase: i * 0.9 });
+    tailParent = linkGroup;
+  }
+  // A soft additive halo over the canopy — a pale sky-cyan glint, the
+  // landmark's own weather-light, swelling with proximity and the lift.
+  const kiteHaloMat = new THREE.SpriteMaterial({ map: tailTex, color: 0xaff0ff, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const kiteHalo = new THREE.Sprite(kiteHaloMat);
+  kiteHalo.layers.set(1);
+  kiteHalo.position.set(-0.20, 4.86, 0);
+  kiteHalo.scale.set(2.0, 2.0, 1);
+  kiteGroup.add(kiteHalo);
+  // A faint sky-cyan rim-veil hugging the dais edge, brightening with the shimmer.
+  const kiteRimMat = mats.light.clone();
+  kiteRimMat.transparent = true;
+  kiteRimMat.opacity = 0.12;
+  kiteRimMat.color.setHex(0x9fe0ee);
+  const kiteRim = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.06, 6, 52), kiteRimMat);
+  kiteRim.rotation.x = Math.PI / 2;
+  kiteRim.position.y = 0.06;
+  kiteGroup.add(kiteRim);
+  kiteGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const mote of tailLinks) { if (mote.link.isMesh) mote.link.layers.set(0); }
+  group.add(kiteGroup);
+  const kitePulse = addKitePulse(group, KITE.x, kiteY, KITE.z);
+  // Keep the mast and canopy clear of the player's approach — the kite is a
+  // thing to greet the wind, not a walkable corridor.
+  blockers.push({ x: KITE.x, z: KITE.z, r: 1.45 });
+
+  // The kite reads the wind: the canopy streams and the halo swells as the
+  // player nears — derived, never stored — and the one-shot ring and the
+  // tail streaming fat rise on the hoist, never held.
+  let kiteGlow = 0;
+  let kiteTime = 0;
+  let kiteLift = 0;
+  const updateKite = (dt, shimmer = 0, windSwell = 0) => {
+    kitePulse.update(dt);
+    kiteTime += dt;
+    kiteLift = Math.max(0, kiteLift - dt / 2.3);
+    const target = clamp(shimmer, 0, 1);
+    kiteGlow = damp(kiteGlow, target, 2.2, dt);
+    const lift = kiteLift;
+    const swell = clamp(windSwell, 0, 1.5);
+    kiteRimMat.opacity = 0.12 + kiteGlow * 0.40;
+    capMat.emissive.setHex(0x7fffd4).multiplyScalar(0.40 + kiteGlow * 0.62);
+    kiteHaloMat.opacity = 0.10 + kiteGlow * 0.24 + Math.min(swell, 1) * 0.20 + 0.045 * Math.sin(kiteTime * 8.1);
+    const haloScale = 2.0 + kiteGlow * 0.55 + Math.min(swell, 1) * 0.30;
+    kiteHalo.scale.set(haloScale, haloScale, 1);
+    canopyGroup.position.set(-0.20, 4.78 + 0.30 * lift, 0);
+    canopyGroup.rotation.x = 0.10 + 0.06 * Math.sin(kiteTime * 1.9) + 0.22 * lift;
+    canopyGroup.rotation.z = 0.16 * Math.sin(kiteTime * 1.27 + 2.2) * (0.35 + Math.min(swell, 1) * 0.55) - 0.08 * lift;
+    // The tail streams with the Serath wind (+x, -z) — the canopy swings into
+    // the breeze on its own clock, so the tail rides the way the dust drift does.
+    canopyGroup.rotation.y = -0.75 + 0.14 * Math.sin(kiteTime * 0.83);
+    canopyMat.emissive.setHex(0x2fb89c).multiplyScalar(0.28 + kiteGlow * 0.58 + Math.min(swell, 1) * 0.62);
+    for (let i = 0; i < tailLinks.length; i++) {
+      const link = tailLinks[i];
+      const frac = i / tailLinks.length;
+      const bow = 0.36 + 0.52 * frac + 0.55 * lift + Math.min(swell, 1) * 0.28;
+      link.group.rotation.y = Math.sin(kiteTime * 5.5 - i * 0.85) * bow;
+      link.group.rotation.x = Math.sin(kiteTime * 3.1 + i * 0.6) * (0.16 + 0.18 * lift);
+      link.mat.emissive.setHex(i % 2 === 0 ? 0xc98a50 : 0x2fb89c).multiplyScalar(0.30 + kiteGlow * 0.55 + Math.min(swell, 1) * 0.55);
+    }
+  };
+  const pulseKite = () => {
+    kitePulse.pulse();
+    kiteLift = 1;
+  };
+  const resetKite = () => {
+    kitePulse.reset?.();
+    kiteGlow = 0;
+    kiteTime = 0;
+    kiteLift = 0;
+    kiteRimMat.opacity = 0.12;
+    capMat.emissive.setHex(0x7fffd4).multiplyScalar(0.40);
+    kiteHaloMat.opacity = 0.10;
+    kiteHalo.scale.set(2.0, 2.0, 1);
+    canopyGroup.position.set(-0.20, 4.78, 0);
+    canopyGroup.rotation.x = 0.10;
+    canopyGroup.rotation.y = -0.75;
+    canopyGroup.rotation.z = 0;
+    canopyMat.emissive.setHex(0x2fb89c).multiplyScalar(0.28);
+    for (let i = 0; i < tailLinks.length; i++) {
+      tailLinks[i].group.rotation.y = 0;
+      tailLinks[i].group.rotation.x = 0;
+      tailLinks[i].mat.emissive.setHex(i % 2 === 0 ? 0xc98a50 : 0x2fb89c).multiplyScalar(0.34 + i * 0.055);
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -3310,6 +3549,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearBell(x, z, 19)) continue; // keep the dust bell clear
     if (clearHearth(x, z, 19)) continue; // keep the hearth clear
     if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
+    if (clearKite(x, z, 19)) continue; // keep the survey kite clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -3347,6 +3587,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearBell(x, z, 19)) continue; // keep the dust bell clear
     if (clearHearth(x, z, 19)) continue; // keep the hearth clear
     if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
+    if (clearKite(x, z, 19)) continue; // keep the survey kite clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -3397,6 +3638,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearBell(x, z, 17)) continue; // keep the dust bell clear
     if (clearHearth(x, z, 17)) continue; // keep the hearth clear
     if (clearSunstalk(x, z, 17)) continue; // keep the sunstalk clear
+    if (clearKite(x, z, 17)) continue; // keep the survey kite clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -3738,6 +3980,26 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseSunstalk,
       reset: resetSunstalk,
       update: updateSunstalk,
+    },
+    kite: {
+      x: KITE.x, y: kiteY, z: KITE.z,
+      radius: KITE.r,
+      group: kiteGroup,
+      mast: mast,
+      capRing: capRing,
+      canopy: canopy,
+      canopyGroup: canopyGroup,
+      canopyMat: canopyMat,
+      strap: strap,
+      tail: tailLinks,
+      halo: kiteHalo,
+      haloMat: kiteHaloMat,
+      rim: kiteRim,
+      rimMat: kiteRimMat,
+      ring: kitePulse.ring,
+      pulse: pulseKite,
+      reset: resetKite,
+      update: updateKite,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
