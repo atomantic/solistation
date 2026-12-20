@@ -2498,7 +2498,7 @@ function chimetreeCue(c) {
   nodes.push(knock, knockEnv);
 
   // A four-note quartz cascade rising off the crown — D5 into A5 into D6
-  // into F#6, the wind lifting in steps.
+  // into G6, the wind lifting in steps.
   const notes = [587.33, 880.0, 1174.66, 1568.0];
   notes.forEach((hz, i) => {
     const st = now + 0.12 + i * 0.13;
