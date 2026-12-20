@@ -3,12 +3,19 @@ import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
 import { makeKite } from './kite.js';
 
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt, WEIGHT, BLOOM, bloomRadius } from './flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, parseBest, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt, WEIGHT, BLOOM, bloomRadius } from './flight.js';
 import { Raceway } from './raceway.js';
 import { clamp, lerp, rng } from './util.js';
 
 const $ = id => document.getElementById(id);
 const FILTER_KEY = 'solistation-kite-filters';
+const BEST_KEY = 'solistation-kite-v1-';
+
+// Read the stored best for a course now, not when the page loaded: another
+// tab may have written a newer record since.
+const readBest = i => {
+  try { return parseBest(localStorage.getItem(BEST_KEY + i)); } catch { return null; }
+};
 
 // The course picker's three filter rows. Each option tests a course's card
 // state: its difficulty tier, twist key and best medal.
@@ -21,6 +28,15 @@ const FILTERS = [
   { key: 'twist', label: 'Style', options: [['all', 'All'], ...Object.entries(TWISTS).map(([k, t]) => [k, t.name])],
     test: (v, c) => c.twist === v },
 ];
+// Saved filter choices, with anything unknown reset to 'all'.
+function loadFilters() {
+  let filters;
+  try { filters = { ...JSON.parse(localStorage.getItem(FILTER_KEY)) }; } catch { filters = {}; }
+  for (const f of FILTERS) {
+    if (!f.options.some(([v]) => v === filters[f.key])) filters[f.key] = 'all';
+  }
+  return filters;
+}
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 const tau = Math.PI * 2;
 
@@ -63,15 +79,23 @@ export class SkyRun {
     this.keys = new Set();
     this.panel = $('flight').querySelector('.race-menu');
     this.hud = $('flight').querySelector('.telemetry');
-    this.best = COURSES.map((_, i) => {
-      try {
-        const data = JSON.parse(localStorage.getItem('solistation-kite-v1-' + i));
-        if (data?.time > 0 && Number.isFinite(data.time) && Array.isArray(data.samples)
-          && data.samples.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) return data;
-      } catch { /* storage unavailable */ }
-      return null;
-    });
+    this.best = COURSES.map((_, i) => readBest(i));
     this.buildPicker();
+    // Another tab may write bests or filters while this one is open.
+    window.addEventListener('storage', e => {
+      if (e.key === null) {
+        this.best = COURSES.map((_, i) => readBest(i));
+        this.filters = loadFilters();
+      } else if (e.key?.startsWith(BEST_KEY)) {
+        const i = Number(e.key.slice(BEST_KEY.length));
+        if (!Number.isInteger(i) || i < 0 || i >= COURSES.length) return;
+        this.best[i] = readBest(i);
+      } else if (e.key === FILTER_KEY) {
+        this.filters = loadFilters();
+      } else return;
+      if (this.mode === 'select') this.refreshPicker();
+      else this.applyFilters();
+    });
     $('titleRun').onclick = () => this.show('select');
     $('exitRun').onclick = () => this.show('title');
     $('routes').onclick = () => this.show('select');
@@ -176,10 +200,7 @@ export class SkyRun {
 
   // One card per course, built once. Filters only hide and show them.
   buildPicker() {
-    try { this.filters = { ...JSON.parse(localStorage.getItem(FILTER_KEY)) }; } catch { this.filters = {}; }
-    for (const f of FILTERS) {
-      if (!f.options.some(([v]) => v === this.filters[f.key])) this.filters[f.key] = 'all';
-    }
+    this.filters = loadFilters();
     this.cards = COURSES.map((course, i) => {
       const card = document.createElement('button');
       card.type = 'button';
@@ -671,11 +692,15 @@ export class SkyRun {
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
     this.updatePace();
     if (r.finished) {
+      // Compare against what is stored now, so a slower finish never
+      // overwrites a faster record written by another tab.
+      const stored = readBest(this.index);
+      if (stored && (!this.best[this.index] || stored.time < this.best[this.index].time)) this.best[this.index] = stored;
       this.record = !this.best[this.index] || r.time < this.best[this.index].time;
       if (this.record) {
         const data = { time: r.time, samples: r.samples };
         this.best[this.index] = data;
-        try { localStorage.setItem('solistation-kite-v1-' + this.index, JSON.stringify(data)); } catch { /* session only */ }
+        try { localStorage.setItem(BEST_KEY + this.index, JSON.stringify(data)); } catch { /* session only */ }
       }
       this.show('finish');
       this.sound.play('chapterComplete');

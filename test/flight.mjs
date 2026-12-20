@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius, LEDGER } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius, LEDGER, parseBest } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const course of COURSES) {
@@ -1220,3 +1220,11 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(idle.penalty, 3 * (idle.next - idle.hits), 'the idle flight reads its charted penalty');
   assert.equal(idle.time, Math.max(0, idle.elapsed + idle.penalty - idle.rebated), 'the idle clock reads the bank');
 }
+
+// Stored personal bests: only well-formed records survive a read.
+assert.equal(parseBest(null), null, 'no stored record reads as none');
+assert.equal(parseBest('not json'), null, 'a corrupt record reads as none');
+assert.equal(parseBest(JSON.stringify({ time: -1, samples: [] })), null, 'a non-positive time is rejected');
+assert.equal(parseBest(JSON.stringify({ time: 12, samples: [[1, 2]] })), null, 'a malformed ghost sample is rejected');
+const stored = { time: 12.5, samples: [[0, 1, 2], [3, 4, 5]] };
+assert.deepEqual(parseBest(JSON.stringify(stored)), stored, 'a well-formed record round-trips');
