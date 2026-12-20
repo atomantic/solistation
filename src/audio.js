@@ -406,6 +406,7 @@ export class Sound {
     this.ringmereHum = null; // { gain, fade, active } from the last update()
     this.vigilHum = null; // { gain, fade, active } from the last update()
     this.auroraHum = null; // { gain, fade, active } from the last update()
+    this.stormmereHum = null; // { gain, fade, active } from the last update()
     this.hollowHum = null; // { gain, dist, active } from the last update()
     this.vaneHum = null; // { gain, dist, active } from the last update()
     this.lagoonHum = null; // { gain, dist, active } from the last update()
@@ -1786,6 +1787,57 @@ export class Sound {
     auroraLfo.connect(auroraLfoGain).connect(auroraFilter.frequency);
     auroraLfo.start();
 
+    // --- Stormmere gust: a low, rough wind drone of the storm world hanging
+    // high in the western sky — a low root body with a sad fifth anchor and a
+    // triangle sub through a slow breathing lowpass, the line gusting rather
+    // than holding a steady beat, like the Vigil's pulse but rougher and
+    // lower. Derived from the sun, like every other sky landmark. No panner —
+    // a sky landmark, no distance, no proximity gate.
+    const stormmereBus = ctx.createGain();
+    stormmereBus.gain.value = 0;
+    stormmereBus.connect(master);
+    if (this._reverbSend) stormmereBus.connect(this._reverbSend);
+
+    const stormFilter = ctx.createBiquadFilter();
+    stormFilter.type = 'lowpass';
+    stormFilter.frequency.value = 170;
+    stormFilter.Q.value = 1.05;
+    stormFilter.connect(stormmereBus);
+
+    const stormBody = ctx.createOscillator();
+    stormBody.type = 'sine';
+    stormBody.frequency.value = 55.0;
+    const stormBodyGain = ctx.createGain();
+    stormBodyGain.gain.value = 0.22;
+    stormBody.connect(stormBodyGain).connect(stormFilter);
+    stormBody.start();
+
+    const stormMid = ctx.createOscillator();
+    stormMid.type = 'sine';
+    stormMid.frequency.value = 82.41;
+    stormMid.detune.value = 6;
+    const stormMidGain = ctx.createGain();
+    stormMidGain.gain.value = 0.12;
+    stormMid.connect(stormMidGain).connect(stormFilter);
+    stormMid.start();
+
+    const stormSub = ctx.createOscillator();
+    stormSub.type = 'triangle';
+    stormSub.frequency.value = 27.5;
+    const stormSubGain = ctx.createGain();
+    stormSubGain.gain.value = 0.10;
+    stormSub.connect(stormSubGain).connect(stormFilter);
+    stormSub.start();
+
+    // Slow LFO on the filter so the gust breathes rather than holds a steady line.
+    const stormLfo = ctx.createOscillator();
+    stormLfo.type = 'sine';
+    stormLfo.frequency.value = 0.055;
+    const stormLfoGain = ctx.createGain();
+    stormLfoGain.gain.value = 65;
+    stormLfo.connect(stormLfoGain).connect(stormFilter.frequency);
+    stormLfo.start();
+
     // --- Windvane hum: a thin, high whistle — the vane reading the wind that
     // carries the dust across the plains. Two voices (a bright body and a
     // soft octave anchor) through a slow breathing filter, distance-attenuated
@@ -2866,6 +2918,7 @@ export class Sound {
       ringmereBus, ringmereFilter, ringmereBody, ringmereMid, ringmereSub,
       vigilBus, vigilFilter, vigilBody, vigilMid, vigilSub,
       auroraBus, auroraFilter, auroraBody, auroraMid, auroraSub,
+      stormmereBus, stormFilter, stormBody, stormMid, stormSub,
       cometBus, cometFilter, cometBody, cometMid,
       vanePanner, vaneBus, vaneFilter, vaneBody, vaneMid,
       lagoonPanner, lagoonBus, lagoonFilter, lagoonBody, lagoonMid, lagoonLap,
@@ -2961,7 +3014,7 @@ export class Sound {
     setListenerOrientation(listener, fx, fy, fz, ux, uy, uz, now);
   }
 
-  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null, starwell = null, hourglass = null, sagetree = null } = {}) {
+  update({ zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null, mining = null, beacon = null, spire = null, cavity = null, lens = null, lantern = null, vane = null, lagoon = null, comet = null, frost = null, salt = null, dune = null, rift = null, tide = null, shard = null, umbral = null, ringmere = null, vigil = null, aurora = null, stormmere = null, hollow = null, drift = null, gate = null, shelter = null, well = null, crag = null, cairn = null, dial = null, horn = null, harp = null, bell = null, hearth = null, sunstalk = null, kite = null, starwell = null, hourglass = null, sagetree = null } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
     if (this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
@@ -3408,6 +3461,25 @@ export class Sound {
       }
       n.auroraBus.gain.setTargetAtTime(target, now, 0.22);
       this.auroraHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
+    }
+
+    // --- Stormmere gust: a low, rough wind drone of the storm world hanging
+    // high in the western sky — the one body in the sky with weather, so the
+    // line gusts rather than holding a steady pulse. Derived from the sun,
+    // like the Vigil, but rougher and lower. Not distance-attenuated: a sky
+    // landmark, no proximity gate, above the whole western frontier.
+    if (n.stormmereBus) {
+      const stormActive = stormmere?.active === true && !this.disabled;
+      const fade = clamp(Number.isFinite(stormmere?.fade) ? stormmere.fade : 0, 0, 1);
+      const gust = 0.62 + 0.28 * Math.sin(now * 0.36) + 0.10 * Math.sin(now * 0.79 + 1.4);
+      const target = stormActive ? fade * 0.026 * gust * (1 - clamp(spaceMix, 0, 1)) : 0;
+      if (target > 0.0005) {
+        n.stormFilter.frequency.setTargetAtTime(160 + fade * 90 + 36 * gust, now, 0.4);
+        n.stormBody.frequency.setTargetAtTime(55.0 + fade * 3.5, now, 0.4);
+        n.stormMid.frequency.setTargetAtTime(82.41 + fade * 5, now, 0.4);
+      }
+      n.stormmereBus.gain.setTargetAtTime(target, now, 0.22);
+      this.stormmereHum = target > 0.0005 ? { gain: target, fade, active: true } : null;
     }
 
     // --- Ember Comet glimmer: the ember breath of the comet crossing the high

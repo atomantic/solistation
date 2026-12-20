@@ -923,6 +923,65 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Aurora veil shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Stormmere is the one body in the sky with weather — a turbulent
+    // storm world hanging high in the western sky above the outpost, distinct
+    // in silhouette from every smooth pan: fbm-warped bands and a compact
+    // dark storm-eye spot with spiral arms. A regression here would only be
+    // caught by a human staring at the sky — assert the wiring, the live
+    // drift and the shader clock instead.
+    const stormmere = life?.cosmicSky?.stormmere;
+    if (!stormmere) {
+      record('World: Stormmere hangs above the western sky', false, 'stormmere missing');
+    } else {
+      const driftA = stormmere.group.position.y;
+      const u0 = stormmere.uniforms?.uTime?.value ?? 0;
+      simStep(0.5); // live frame advances the drift and the shader clock
+      const driftB = stormmere.group.position.y;
+      const u1 = stormmere.uniforms?.uTime?.value ?? 0;
+      record(
+        'World: Stormmere hangs above the western sky',
+        Boolean(stormmere.group?.visible)
+          && stormmere.group.parent === outside.skyRig
+          && Boolean(stormmere.mesh && stormmere.mesh.visible && stormmere.mesh.parent === stormmere.group)
+          && u1 > u0
+          && stormmere.radius > 40 && stormmere.radius < 52
+          && driftB !== driftA,
+        `group@(${stormmere.group.position.x.toFixed(0)}, ${stormmere.group.position.y.toFixed(1)}, ${stormmere.group.position.z.toFixed(0)}) r=${stormmere.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
+      );
+    }
+
+    // Audio: the Stormmere's gust drone engages through the real sound.update
+    // path at dusk and fades as the sun climbs back — a derived state from
+    // the sun, like the Vigil's pulse but rougher, never a stored hold.
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        stormmere: { active: true, fade: 1 },
+        spaceMix: 0,
+      });
+      const after = sound?.stormmereHum;
+      record(
+        'Audio: Stormmere gust drone engages at dusk',
+        Boolean(after && after.gain > 0 && after.gain <= 0.03),
+        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'gust drone did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        stormmere: { active: false, fade: 0 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Stormmere gust drone fades as the sun climbs',
+        !sound?.stormmereHum,
+        sound?.stormmereHum ? 'gust drone stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Stormmere gust drone never throws', false, String(err?.message || err));
+    }
+
     // The Ringmere hangs in the same camera-following sky rig — a small,
     // bright ringed pearl world hanging low in the far western sky beyond the
     // Lantern Dwarf, the one body in the sky with a broad flat ring band.

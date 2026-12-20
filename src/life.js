@@ -6,7 +6,7 @@ import { ORBIT } from './starship.js';
 
 // Living world layer: autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode
 // interactive Pod Hologram, animated Mining Camp extractor, cosmic planetary ring,
-// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Umbral Moon orbiting it, the Ringmere, the Vigil, the Aurora, the Ember Comet, drifting toon clouds, shooting stars,
+// twin moon & Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere, the Tidemere, the Shardmere, the Umbral Moon orbiting it, the Ringmere, the Vigil, the Stormmere, the Aurora, the Ember Comet, drifting toon clouds, shooting stars,
 // orbital telemetry gates, rover dust puffs, Serath wind drift (dust streams across
 // the open frontier) and animated scan/mist effects.
 
@@ -993,6 +993,99 @@ export function buildCosmicSky(skyRig, r) {
   const vigilBaseY = vigilGroup.position.y;
   const vigilRadius = 22;
 
+  // The Stormmere: a turbulent storm world hanging high in the western sky
+  // above the outpost — the one body in the sky with weather, distinct in
+  // hue and silhouette from every smooth pan (the Frostmere, Saltmere,
+  // Dunemere, Riftmere, Tidemere and Shardmere are still waters), from the
+  // Vigil (a dark body with a sweeping light) and from the Giant. A wide
+  // sphere carrying a turbulent shader: fbm-warped bands riding a slate-
+  // violet body with a compact dark storm-eye spot, its spiral arms turning
+  // slowly on the shader clock. A slow drift and a very slow self-rotation.
+  // Never a stored hold, never interactive, in the same camera-following
+  // sky rig as every other body.
+  const stormUniforms = { uTime: { value: 0 } };
+  const stormMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: stormUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cStorm = vec3(0.22, 0.18, 0.33);
+      const vec3 cBand  = vec3(0.78, 0.70, 0.86);
+      const vec3 cEye   = vec3(0.05, 0.04, 0.09);
+      const vec3 cWarm  = vec3(0.92, 0.58, 0.34);
+      const vec3 cNight = vec3(0.04, 0.03, 0.10);
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+      }
+      float fbm(vec2 p) {
+        float sum = 0.0;
+        float amp = 0.5;
+        for (int i = 0; i < 4; i++) {
+          sum += amp * vnoise(p);
+          p = p * 2.03 + vec2(17.3, 9.1);
+          amp *= 0.5;
+        }
+        return sum;
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        float y = vLocal.y;
+        float ang = atan(vLocal.x, vLocal.z);
+        // Turbulent warp: the bands bend and breathe over time so the
+        // surface reads as weather, never a painted stripe.
+        float warp = (fbm(vLocal.xz * 1.6 + vec2(uTime * 0.05, uTime * 0.037)) - 0.5) * 0.50;
+        // Wide alternating bands riding the warped latitude.
+        float bands = sin(y * 6.5 + warp * 2.6 + uTime * 0.05);
+        float band = smoothstep(0.0, 0.55, bands);
+        vec3 col = mix(cStorm, cBand, band * 0.92);
+        // The storm eye: a compact dark spot sitting just off the equator,
+        // its spiral arms turning slowly on the shader clock. The arms are
+        // kept soft so the spot reads as weather, not a strobe.
+        float spot = 1.0 - smoothstep(0.0, 0.62, abs(y - 0.28 + warp * 0.30));
+        float arms = 0.5 + 0.5 * sin(ang * 4.0 - uTime * 0.30 + y * 2.4 + warp * 2.0);
+        float eye = spot * smoothstep(0.30, 0.80, arms);
+        float core = spot * smoothstep(0.72, 0.92, arms);
+        col = mix(col, cEye, clamp(eye * 0.90, 0.0, 0.92));
+        col = mix(col, cNight, clamp(core * 0.90, 0.0, 0.85));
+        // A thin warm rim for the lit crescent, the same language as the other
+        // bodies so the storm reads as lit from the same sun.
+        float rim = 1.0 - smoothstep(0.0, 0.15, abs(ndl));
+        col = mix(col, cWarm * 0.85, rim * 0.46);
+        col = mix(cNight, col * 1.06, lit);
+        gl_FragColor = vec4(col, mix(0.32, 0.86, lit));
+      }`,
+  });
+  const stormMesh = new THREE.Mesh(new THREE.SphereGeometry(46, 42, 30), stormMat);
+  stormMesh.layers.set(1);
+  stormMesh.frustumCulled = false;
+  stormMesh.renderOrder = -2;
+  const stormGroup = new THREE.Group();
+  stormGroup.add(stormMesh);
+  stormGroup.position.set(-280, 290, -690);
+  skyRig.add(stormGroup);
+  const stormBaseY = stormGroup.position.y;
+  const stormRadius = 46;
+
   // The Aurora: a living curtain of pale teal light draped across the high
   // sky, high above the pans and the mesas — the one sky feature that is not a
   // body. A wide plane carrying a slow-drifting fbm shader: a rolling ceiling
@@ -1317,6 +1410,10 @@ export function buildCosmicSky(skyRig, r) {
     // hanging high in the eastern sky with a warm light sweeping slowly around
     // the body — the one active, moving light in the sky.
     vigil: { group: vigilGroup, mesh: vigilMesh, halo: vigilHalo, haloMat: vigilHaloMat, radius: vigilRadius },
+    // The Stormmere is a long-lived sky landmark: a turbulent storm world
+    // hanging high in the western sky — fbm-warped bands and a compact
+    // dark storm-eye spot with spiral arms, never stored, never interactive.
+    stormmere: { group: stormGroup, mesh: stormMesh, uniforms: stormUniforms, radius: stormRadius },
     // The Aurora is a slow-drifting sky feature: a living veil of teal light
     // draped across the high sky above the pans — the one sky landmark that is
     // not a body, never interactive, never stored.
@@ -1396,6 +1493,13 @@ export function buildCosmicSky(skyRig, r) {
       vigilHaloMat.opacity = (0.24 + 0.38 * vigilPulse) * lerp(0.38, 1.0, vigilDusk);
       const vigilHaloAngle = t * 0.42 + Math.PI / 2 + t * 0.012;
       vigilHalo.position.set(Math.sin(vigilHaloAngle) * 22.6, 0, Math.cos(vigilHaloAngle) * 22.6);
+      // The Stormmere: slow drift and a very slow self-rotation — the
+      // storm reads as a body with weather, never a painted pan. Derived
+      // from the live clock, never a stored hold.
+      stormUniforms.uTime.value = t;
+      stormGroup.position.y = stormBaseY + Math.sin(t * 0.074) * 3.6;
+      stormMesh.rotation.y = t * 0.010;
+
       // The Aurora: slow clock and a dusk-derived veil — the curtain breathes
       // and drifts across the high sky, never a stored hold, brightest deep in
       // the dusk like the Ember Comet and the Vigil. A slow vertical drift
