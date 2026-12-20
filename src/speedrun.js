@@ -782,6 +782,38 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           fade: 'Audio: Stormmere gust drone fades as the sun climbs', stayed: 'gust drone stayed engaged',
           error: 'Audio: Stormmere gust drone never throws' },
       },
+      // The Phasemere is the one body in the sky with a hard-edged crescent
+      // terminator instead of a soft gradient-lit face — a phased moon-like
+      // body hanging low in the eastern-center sky between the Frostmere and
+      // the Riftmere, distinct in hue and behavior from every smooth pan.
+      // A regression here would only be caught by a human staring at the sky
+      // — assert the wiring, the live drift and the shader clock instead.
+      {
+        body: 'phasemere',
+        name: 'World: Phasemere hangs in the eastern-center sky',
+        missing: 'phasemere missing',
+        check: (phasemere) => {
+          const driftA = phasemere.group.position.y;
+          const u0 = phasemere.uniforms?.uTime?.value ?? 0;
+          simStep(0.5); // live frame advances the drift and the shader clock
+          const driftB = phasemere.group.position.y;
+          const u1 = phasemere.uniforms?.uTime?.value ?? 0;
+          record(
+            'World: Phasemere hangs in the eastern-center sky',
+            Boolean(phasemere.group?.visible)
+              && phasemere.group.parent === outside.skyRig
+              && Boolean(phasemere.mesh && phasemere.mesh.visible && phasemere.mesh.parent === phasemere.group)
+              && u1 > u0
+              && phasemere.radius > 20 && phasemere.radius < 32
+              && driftB !== driftA,
+            `group@(${phasemere.group.position.x.toFixed(0)}, ${phasemere.group.position.y.toFixed(1)}, ${phasemere.group.position.z.toFixed(0)}) r=${phasemere.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
+          );
+        },
+        hum: { key: 'phase', hum: 'phaseHum', max: 0.03,
+          engage: 'Audio: Phasemere cool shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Phasemere cool shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Phasemere cool shimmer never throws' },
+      },
       // The Ringmere hangs in the same camera-following sky rig — a small,
       // bright ringed pearl world hanging low in the far western sky beyond the
       // Lantern Dwarf, the one body in the sky with a broad flat ring band.

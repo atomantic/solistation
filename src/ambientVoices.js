@@ -114,6 +114,13 @@ export const SKY_SHIMMER_DEFS = [
   ], [0.055, 65], {
     mod: (_, now) => 0.62 + 0.28 * Math.sin(now * 0.36) + 0.10 * Math.sin(now * 0.79 + 1.4),
   }),
+  // Phasemere: a crisp, cool breath of the phased moon — the terminator
+  // sliding across cold silver.
+  sky('phase', 0.024, lowpass(1500, 0.9, [1500, 420]), [
+    osc(SINE, 587.33, 0.17, { sweep: [587.33, 10] }),
+    osc(SINE, 880.0, 0.10, { detune: 5, sweep: [880.0, 16] }),
+    osc(TRI, 293.66, 0.09),
+  ], [0.08, 130]),
 ];
 
 // --- Spatial surface-landmark hums: HRTF-panned at the landmark, engaged

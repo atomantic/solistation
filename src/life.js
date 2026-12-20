@@ -1029,6 +1029,61 @@ export function buildCosmicSky(skyRig, r) {
   const stormGroup = createSkyWorld({ mesh: stormMesh, uniforms: stormUniforms, position: [-280, 290, -690], bob: [0.074, 3.6], spin: 0.01 });
   const stormRadius = 46;
 
+  // The Phasemere: a phased moon-like body hanging low in the eastern-center
+  // sky between the Frostmere and the Riftmere — the one body in the sky with
+  // a hard-edged crescent terminator instead of a soft gradient-lit face. A
+  // cool silver-blue sphere carrying a graphite-banded day side, a near-black
+  // night side and a thin amber rim hugging the terminator, the phase line
+  // itself sliding slowly around the body on the shader clock. Slow drift,
+  // slow self-rotation, never a stored hold, never interactive — in the same
+  // camera-following sky rig as every other body.
+  const phaseUniforms = { uTime: { value: 0 } };
+  const phaseMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: phaseUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cSilver = vec3(0.70, 0.78, 0.85);
+      const vec3 cGraphite = vec3(0.34, 0.38, 0.47);
+      const vec3 cNight = vec3(0.05, 0.04, 0.12);
+      const vec3 cRim = vec3(0.95, 0.72, 0.42);
+      float band(float y, float center, float width, float wobble) {
+        return 1.0 - smoothstep(0.0, width, abs(y - center) + wobble * sin(uTime * 0.11 + y * 6.0));
+      }
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        // The terminator creeps: the phase line slides slowly around the body.
+        float ph = ndl + 0.24 * sin(uTime * 0.041);
+        // A hard-edged day/night split — the whole point of the body.
+        float day = smoothstep(-0.02, 0.035, ph);
+        float y = vLocal.y;
+        vec3 col = cGraphite;
+        col = mix(col, cSilver, band(y, 0.38, 0.22, 0.07));
+        col = mix(col, cSilver, band(y, -0.30, 0.18, 0.05) * 0.75);
+        // A thin amber rim hugging the terminator, the same language the
+        // Stormmere and the Vigil use for their lit edges.
+        float rim = 1.0 - smoothstep(0.0, 0.12, abs(ph));
+        col = mix(col, cRim, rim * 0.85);
+        col = mix(cNight, col * 1.06, day);
+        gl_FragColor = vec4(col, mix(0.32, 0.86, day));
+      }`,
+  });
+  const phaseMesh = new THREE.Mesh(new THREE.SphereGeometry(26, 30, 22), phaseMat);
+  const phaseGroup = createSkyWorld({ mesh: phaseMesh, uniforms: phaseUniforms, position: [300, 145, -665], bob: [0.076, 3.4], spin: 0.011 });
+  const phaseRadius = 26;
+
   // The Aurora: a living curtain of pale teal light draped across the high
   // sky, high above the pans and the mesas — the one sky feature that is not a
   // body. A wide plane carrying a slow-drifting fbm shader: a rolling ceiling
@@ -1358,6 +1413,10 @@ export function buildCosmicSky(skyRig, r) {
     // hanging high in the western sky — fbm-warped bands and a compact
     // dark storm-eye spot with spiral arms, never stored, never interactive.
     stormmere: { group: stormGroup, mesh: stormMesh, uniforms: stormUniforms, radius: stormRadius },
+    // The Phasemere is a long-lived sky landmark: a phased moon-like body
+    // hanging low in the eastern-center sky — a hard day/night terminator
+    // sliding slowly around the body, never stored, never interactive.
+    phasemere: { group: phaseGroup, mesh: phaseMesh, uniforms: phaseUniforms, radius: phaseRadius },
     // The Aurora is a slow-drifting sky feature: a living veil of teal light
     // draped across the high sky above the pans — the one sky landmark that is
     // not a body, never interactive, never stored.
@@ -1381,6 +1440,7 @@ export function buildCosmicSky(skyRig, r) {
       { key: 'vigil', humKey: 'vigil', duskStart: 0.46, duskSpan: 0.34 },
       { key: 'aurora', humKey: 'aurora', duskStart: 0.5, duskSpan: 0.32 },
       { key: 'stormmere', humKey: 'stormmere', duskStart: 0.42, duskSpan: 0.3 },
+      { key: 'phasemere', humKey: 'phase', duskStart: 0.4, duskSpan: 0.28 },
     ],
     cometState() {
       return {
