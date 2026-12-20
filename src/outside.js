@@ -1396,7 +1396,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearCrag(x, z, 20)) return; // keep the pale crag clear
     if (clearCairn(x, z, 20)) return; // keep the amber cairn clear
     if (clearDial(x, z, 20)) return; // keep the sundial clear
-    if (clearHorn(x, z, 20)) return; // keep the gale horn clear
+    if (clearHorn(x, z, 20 + foot)) return; // keep the gale horn clear, whatever the mesa's footprint
     if (clearHarp(x, z, 20)) return; // keep the windharp clear
     if (clearBell(x, z, 22)) return; // keep the dust bell clear
     if (clearHearth(x, z, 22)) return; // keep the hearth clear
