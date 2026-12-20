@@ -346,7 +346,7 @@ export const CHAPTERS = [
           steps: [
             'Step outside via the north Airlock and walk the road out to Mining Camp 04 — every landmark that rings the way logs once you look.',
             'Aim at each one until its action appears and press E — the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Stillwater Lagoon, the Starwell, the Hourglass and the Sage Tree.',
-            'Five logged means the finale can begin — head to the Shearwater Bridge Astrogation Table and press E.',
+            'Once Chapters 1–6 are complete, the finale can begin — head to the Shearwater Bridge Astrogation Table and press E.',
           ],
           actions: [{ label: 'Fast Travel: Camp 04', go: 'camp' }],
         },
@@ -394,9 +394,13 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
       return 'You are flying the Ibis-7 — hold Space + W to climb, press Q to ping orbital distances, and press F inside Shearwater’s docking corridor.';
     }
   }
+  if (mode === 'eva' && taskId === 't_eva') return 'You are on the spacewalk — press Q to ping the nearest unaligned sensor node, E to align it, and F to return to the airlock.';
   if (aboard) {
     if (['t_drone', 't_holo', 't_out', 't_mining', 't_well', 't_crystals', 't_liftoff', 't_survey'].includes(taskId)) {
       return 'You are currently aboard the Shearwater in orbit. Use the Concourse Transit Pad (T) or the quick button below to return to Serath.';
+    }
+    if (['t_core', 't_eva'].includes(taskId) && !['flightDeck', 'hangar', 'engineering', 'hydroponics', 'cargoHold', 'evaBay', 'lowerSpine', 'stairLower'].includes(zone)) {
+      return 'You are on Deck 01. Take the Stairwell down to Deck 02 to reach this objective (or use the quick travel button below).';
     }
     if (zone === 'flightDeck' || zone === 'hangar' || zone === 'engineering' || zone === 'hydroponics' || zone === 'cargoHold' || zone === 'evaBay' || zone === 'lowerSpine' || zone === 'stairLower') {
       if (['t_assay', 't_logs', 't_finale'].includes(taskId)) {
@@ -407,7 +411,7 @@ export function getContextualNote(taskId, { zone, mode, aboard, shuttleDocked } 
     if (taskId === 't_survey') {
       return 'You are on Serath — walk the road out to Mining Camp 04, aim at each landmark until its action appears and press E to log it.';
     }
-    if (['t_assay', 't_logs', 't_core', 't_finale'].includes(taskId)) {
+    if (['t_assay', 't_logs', 't_core', 't_eva', 't_finale'].includes(taskId)) {
       return 'You are on Serath. Reach the Shearwater by flying the Ibis-7 to orbit OR stepping onto the Observation Pod Transit Pad (T).';
     }
     if ((zone === 'bay' || zone === 'hallway' || zone === 'pod') && ['t_mining', 't_well', 't_crystals', 't_liftoff'].includes(taskId)) {

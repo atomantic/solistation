@@ -49,6 +49,9 @@ function freshCodex() {
   assert.match(getContextualNote('t_liftoff', { mode: 'drive' }), /Ibis-7/);
 
   // Fly mode
+  assert.match(getContextualNote('t_eva', { zone: 'outdoors' }), /Shearwater/);
+  assert.match(getContextualNote('t_eva', { aboard: true, zone: 'bridge' }), /Deck 02/);
+  assert.match(getContextualNote('t_eva', { mode: 'eva' }), /spacewalk/);
   assert.match(getContextualNote('t_liftoff', { mode: 'fly' }), /Space to lift off/);
   assert.match(getContextualNote('t_dock', { mode: 'fly', shuttleDocked: true }), /Press F/);
   assert.match(getContextualNote('t_gates', { mode: 'fly' }), /climb/);
