@@ -164,6 +164,7 @@ export const MILESTONES = {
   orrery: { title: 'The Orrery', desc: 'Read the Orrery on the open western plains — the arms sweep around the small sun and the frontier keeps its own sky.' },
   lanternpost: { title: 'The Lantern Post', desc: 'Lit the Lantern Post on the far western rim — the frontier keeps its own lamp burning for the night.' },
   chimetree: { title: 'The Chime Tree', desc: 'Read the Chime Tree on the far open western plains — the quartz swings in the gale and the frontier keeps its own music.' },
+  ribcage: { title: 'The Fossil Ribcage', desc: 'Read the Fossil Ribcage on the far western rim — the old ribs hold the frontier\'s deep time and the light sweeps down the spine.' },
 };
 
 // Persisted Set fields: zones visited, crystal indices scanned, species ids

@@ -506,6 +506,18 @@ const LANTERN_POST = { x: -214.0, z: -108.0, r: 2.6 };
 // Declared at module scope so the placement loops in buildOutside share one
 // source of truth for it.
 const CHIME_TREE = { x: -108.0, z: -235.0, r: 2.6 };
+// The Fossil Ribcage: a half-buried arch of ancient ribs on the far western rim,
+// out past the Lantern Post and the Compass — the frontier's own deep time. A
+// slim arched spine riding a low dais, with seven pale bone ribs at its own
+// stations, each rising off the dais and over the spine like the cross-section
+// of an old animal. Set apart from the Pale Crag (a leaning slab of rock), the
+// Driftstones (a ring of standing stones) and the Hollow Spire (a broken tower):
+// the one landmark the frontier keeps its own ancient geometry. A derived,
+// never-armed landmark: the ribs breathe with proximity, the read sweeps a
+// warm light down the spine, the survey logs it once, never stored.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const RIBCAGE = { x: -245.0, z: -152.0, r: 3.4 };
 // The five earliest roadside landmarks: the Signal Ridge beacon, the Choir
 // Spire, the resonant cavity, the Meridian Lens and the Windvane. `r` is each
 // one's dais radius.
@@ -556,6 +568,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'orrery', ...ORRERY, mesa: 24, scatter: 20, sage: 18 },
   { name: 'lanternpost', ...LANTERN_POST, mesa: 24, scatter: 20, sage: 18 },
   { name: 'chimetree', ...CHIME_TREE, mesa: 24, scatter: 20, sage: 18 },
+  { name: 'ribcage', ...RIBCAGE, mesa: 26, scatter: 21, sage: 19 },
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
@@ -4737,6 +4750,127 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- Fossil Ribcage: a half-buried arch of ancient ribs on the far western rim
+  // — the frontier's own deep time. A slim arched toon spine riding a low dais,
+  // with seven pale bone ribs at its own stations rising off the dais and over
+  // the spine — the cross-section of an old animal lying across the rim. A
+  // derived, never-armed landmark: the ribs breathe with proximity, the read
+  // fires once — a ring plus a flare that sweeps a warm light down the spine —
+  // and the survey logs it once.
+  const ribY = groundHeight(RIBCAGE.x, RIBCAGE.z);
+  pb.cyl(3.30, 3.70, 0.26, 24, mats.dark, RIBCAGE.x, ribY + 0.09, RIBCAGE.z, { angle: 60 });
+  const ribGroup = new THREE.Group();
+  ribGroup.position.set(RIBCAGE.x, ribY + 0.20, RIBCAGE.z);
+  // Lay the spine across the screen so the viewer reads it as an ancient
+  // skeleton lying across the rim, not a one-dimensional arch.
+  ribGroup.rotation.y = 0.55;
+  const ribInkMat = new THREE.LineBasicMaterial({ color: 0x241a12 });
+  // The spine — a slim arched beam riding the dais, the fossil's spine.
+  const spineCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-2.7, 0.10, 0),
+    new THREE.Vector3(-1.5, 0.55, 0),
+    new THREE.Vector3(0, 0.78, 0),
+    new THREE.Vector3(1.5, 0.55, 0),
+    new THREE.Vector3(2.7, 0.10, 0),
+  ]);
+  const spineGeo = new THREE.TubeGeometry(spineCurve, 28, 0.13, 8);
+  const spineMat = mats.base.clone();
+  spineMat.color.setHex(0xd8c5a0);
+  spineMat.emissive.setHex(0xf0ddb8).multiplyScalar(0.14);
+  const spine = new THREE.Mesh(spineGeo, spineMat);
+  const spineInk = new THREE.LineSegments(new THREE.EdgesGeometry(spineGeo, 24), ribInkMat);
+  spineInk.layers.set(1);
+  spine.add(spineInk);
+  ribGroup.add(spine);
+  // Seven bone ribs at stations along the spine, each a full torus standing
+  // perpendicular to the spine — the ring sinks into the dais on its two legs
+  // and arches over the spine, so the ribs read as half-buried cross-sections
+  // of an old animal. Each rib gets its own mat so the read can sweep the
+  // light down the skeleton rib by rib.
+  const ribXs = [-2.10, -1.40, -0.70, 0.00, 0.70, 1.40, 2.10];
+  const ribRs = [0.85, 1.12, 1.36, 1.52, 1.36, 1.12, 0.85];
+  const ribs = [];
+  for (let i = 0; i < 7; i++) {
+    const ribGeo = new THREE.TorusGeometry(ribRs[i], 0.095, 6, 22);
+    ribGeo.rotateY(Math.PI / 2);
+    const ribMat = mats.base.clone();
+    ribMat.color.setHex(0xd9c9a8);
+    ribMat.emissive.setHex(0xf0ddb8).multiplyScalar(0.20);
+    const rib = new THREE.Mesh(ribGeo, ribMat);
+    const ribInk = new THREE.LineSegments(new THREE.EdgesGeometry(ribGeo, 24), ribInkMat);
+    ribInk.layers.set(1);
+    rib.add(ribInk);
+    rib.position.set(ribXs[i], 0, 0);
+    ribGroup.add(rib);
+    ribs.push({ mesh: rib, mat: ribMat });
+  }
+  // A soft warm halo over the spine, the fossil's own still light.
+  const ribHaloTex = moteTexture();
+  const ribHaloMat = new THREE.SpriteMaterial({ map: ribHaloTex, color: 0xf0ddb8, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ribHalo = new THREE.Sprite(ribHaloMat);
+  ribHalo.layers.set(1);
+  ribHalo.position.set(0, 1.45, 0);
+  ribHalo.scale.set(2.15, 2.15, 1);
+  ribGroup.add(ribHalo);
+  // A faint warm rim veil hugging the dais edge.
+  const ribRimMat = mats.light.clone();
+  ribRimMat.transparent = true;
+  ribRimMat.opacity = 0.12;
+  ribRimMat.color.setHex(0xe8d5b0);
+  const ribRim = new THREE.Mesh(new THREE.TorusGeometry(3.05, 0.07, 6, 48), ribRimMat);
+  ribRim.rotation.x = Math.PI / 2;
+  ribRim.position.y = 0.05;
+  ribGroup.add(ribRim);
+  setLandmarkLayers(ribGroup);
+  landmarkParts.push([ribGroup, []]);
+  ribHalo.layers.set(1);
+  group.add(ribGroup);
+  const ribPulse = addRingPulse(group, RIBCAGE.x, ribY, RIBCAGE.z, { color: 0xf0ddb8, inner: 2.2, outer: 2.8, segs: 56, lift: 0.24, dur: 2.4, grow: 5.0, opacity: 0.30 });
+  // Keep the dais and the ribs clear of the player's approach — a place to
+  // rest against, not a walkable corridor.
+  blockers.push({ x: RIBCAGE.x, z: RIBCAGE.z, r: 2.9 });
+
+  // The ribs breathe on their own clock — derived, never stored — and the
+  // read fires once: a ring plus a flare that sweeps a warm light down the
+  // spine, one rib at a time.
+  let ribFlare = 0;
+  let ribTime = 0;
+  let ribSweep = 0;
+  const updateRibcage = (dt, shimmer = 0) => {
+    ribPulse.update(dt);
+    ribTime += dt;
+    ribFlare = Math.max(0, ribFlare - dt);
+    ribSweep = ribFlare > 0 ? ribSweep + dt : 0;
+    const target = clamp(shimmer, 0, 1);
+    const flareOn = ribFlare > 0;
+    for (let i = 0; i < ribs.length; i++) {
+      const passed = ribSweep > i * 0.13;
+      const lit = flareOn && passed;
+      ribs[i].mat.emissive.setHex(0xf0ddb8).multiplyScalar(lit ? 0.72 : 0.20 + target * 0.26);
+    }
+    spineMat.emissive.setHex(0xf0ddb8).multiplyScalar(flareOn ? 0.42 : 0.14 + target * 0.15);
+    const haloScale = 2.15 + target * 0.36 + (flareOn ? 0.45 : 0);
+    ribHaloMat.opacity = 0.10 + target * 0.18 + (flareOn ? 0.28 : 0) + 0.03 * Math.sin(ribTime * 3.1);
+    ribHalo.scale.set(haloScale, haloScale, 1);
+    ribRimMat.opacity = 0.12 + target * 0.30;
+  };
+  const pulseRibcage = () => {
+    ribPulse.pulse();
+    ribFlare = 1.2;
+    ribSweep = 0;
+  };
+  const resetRibcage = () => {
+    ribPulse.reset?.();
+    ribTime = 0;
+    ribFlare = 0;
+    ribSweep = 0;
+    ribRimMat.opacity = 0.12;
+    ribHaloMat.opacity = 0.10;
+    ribHalo.scale.set(2.15, 2.15, 1);
+    spineMat.emissive.setHex(0xf0ddb8).multiplyScalar(0.14);
+    for (const r of ribs) r.mat.emissive.setHex(0xf0ddb8).multiplyScalar(0.20);
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -5341,6 +5475,22 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseChimeTree,
       reset: resetChimeTree,
       update: updateChimeTree,
+    },
+    ribcage: {
+      x: RIBCAGE.x, y: ribY, z: RIBCAGE.z,
+      radius: RIBCAGE.r,
+      group: ribGroup,
+      spine: spine,
+      spineMat,
+      ribs: ribs.map((r) => ({ mesh: r.mesh, mat: r.mat })),
+      halo: ribHalo,
+      haloMat: ribHaloMat,
+      rimVeil: ribRim,
+      rimVeilMat: ribRimMat,
+      ring: ribPulse.ring,
+      pulse: pulseRibcage,
+      reset: resetRibcage,
+      update: updateRibcage,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

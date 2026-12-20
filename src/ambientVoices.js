@@ -297,6 +297,12 @@ export const LANDMARK_HUM_DEFS = [
     osc(SINE, 587.33, 0.20, { sweep: [587.33, 34] }),
     osc(TRI, 880.0, 0.085, { detune: 4, sweep: [880.0, 58] }),
   ], [0.21, 150]),
+  // Fossil Ribcage: a hollow bone breath over the spine — deep, dry and
+  // cavernous (A2 · A3), the frontier's own deep time.
+  landmark('ribcage', 52, 0.056, [2.7, 52, 1.12], lowpass(420, 0.95, [420, 175]), [
+    osc(SINE, 110.0, 0.24, { sweep: [110.0, 22] }),
+    osc(TRI, 220.0, 0.085, { detune: 4, sweep: [220.0, 40] }),
+  ], [0.17, 78]),
 ];
 
 // --- Voices with bespoke drive logic in Sound.update().

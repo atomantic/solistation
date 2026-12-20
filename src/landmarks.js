@@ -352,4 +352,15 @@ export const LANDMARKS = [
     },
     hum: { key: 'chimetree', y: 3.85 },
   },
+  {
+    key: 'ribcage', milestone: 'ribcage', persistent: false, update: ['shimmer'],
+    shimmer: { range: 52 },
+    interact: {
+      id: 'ribcage', y: 2.1, radius: 2.4, maxDist: 11,
+      label: 'READ THE FOSSIL RIBS', action: 'READ', cue: 'ribcage', gain: 0.85,
+      flashNew: 'The Fossil Ribcage answers — the old ribs hold the frontier\'s deep time and the light sweeps down the spine.',
+      flashRepeat: 'The Fossil Ribcage answers the same way.',
+    },
+    hum: { key: 'ribcage', y: 2.6 },
+  },
 ];
