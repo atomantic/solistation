@@ -98,7 +98,7 @@ export class Controls {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
     canvas.addEventListener('click', () => {
-      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva' && this.mode !== 'fly') || this.isTouch || this.locked) return;
+      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva' && this.mode !== 'fly') || this.frozen || this.isTouch || this.locked) return;
       try {
         const p = canvas.requestPointerLock();
         if (p && typeof p.catch === 'function') p.catch(() => this._lockFailed());

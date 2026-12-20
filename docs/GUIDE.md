@@ -243,10 +243,11 @@ the on-screen hints switch to controller labels while you use it.
 | RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
 | RT / LT | Hurry | Boost | Climb / descend | Up / down |
 | View | Field Survey Codex | Codex | Codex | Codex |
-| Guide | Mission Help | Mission Help | Mission Help | Mission Help |
+| Guide / L3 | Mission Help | Mission Help | Mission Help | Mission Help |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
 | R3 (press right stick) | Starcatch | Starcatch | Starcatch | Starcatch |
 | Menu | Pause | Pause | Pause | Pause |
+| A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |
 
 In menus the D-pad or left stick moves the highlight, A selects and B backs out.
 
@@ -768,7 +769,8 @@ Press **P** (or the camera button in the top bar) to hide the HUD and enter
 Photo Mode. Press **Enter** (or click **CAPTURE**) to save a PNG of the current
 view to your downloads folder, with the full toon shading, glow and grain; the
 photo count shows next to the button. Press **P** again to bring the interface
-back.
+back, or tap/click **EXIT** in the capture strip. On a gamepad, **A** captures
+and **B** exits.
 
 ## The Shearwater
 

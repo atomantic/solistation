@@ -3,12 +3,13 @@
 // so new files are covered without editing package.json.
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
-const files = ['serve.js', 'sw.js'];
+const ROOT = resolve(import.meta.dirname, '..');
+const files = ['serve.js', 'sw.js', 'ecosystem.config.cjs'].map((f) => join(ROOT, f));
 for (const dir of ['src', 'test', 'scripts']) {
-  for (const name of readdirSync(dir)) {
-    if (/\.(js|mjs)$/.test(name)) files.push(join(dir, name));
+  for (const name of readdirSync(join(ROOT, dir))) {
+    if (/\.(js|mjs)$/.test(name)) files.push(join(ROOT, dir, name));
   }
 }
 let failed = 0;

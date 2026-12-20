@@ -91,6 +91,8 @@ export function showFaultOverlay(title, detail, message = 'Reload the page to tr
   }
 }
 
+const PAD_PROMPT_KEYS = { E: 'X', F: 'Y', T: 'RB', Space: 'A', G: 'R3' };
+
 export class UI {
   constructor(settings, handlers) {
     this.settings = settings;
@@ -155,6 +157,8 @@ export class UI {
     if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', 'true');
     const captureBtnInit = this.$('photoCaptureBtn');
     if (captureBtnInit) captureBtnInit.tabIndex = -1;
+    const exitBtnInit = this.$('photoExitBtn');
+    if (exitBtnInit) exitBtnInit.tabIndex = -1;
     this._toastQueue = [];
     this._toastActive = false;
     this._synthRef = null;
@@ -216,6 +220,7 @@ export class UI {
     bindClick('codexClose', () => this.toggleCodex(false));
     bindClick('photoBtn', () => this.togglePhotoMode());
     const photoCaptureBtn = this.$('photoCaptureBtn');
+    this.$('photoExitBtn')?.addEventListener('click', () => this.togglePhotoMode(false));
     photoCaptureBtn?.addEventListener('click', () => {
       this.handlers.onCapture?.();
       photoCaptureBtn.blur();
@@ -829,7 +834,7 @@ export class UI {
     this.reticle.classList.remove('hidden');
     this.reticle.classList.add('targeted');
     this.interactPrompt.hidden = false;
-    const key = this.padPrompts ? (target.key === 'G' ? 'R3' : target.key && target.key !== 'E' ? target.key : 'X') : (target.key || 'E');
+    const key = this.padPrompts ? (PAD_PROMPT_KEYS[target.key || 'E'] || target.key) : (target.key || 'E');
     if (this.promptKey.textContent !== key) this.promptKey.textContent = key;
     if (this.promptText.textContent !== target.label) this.promptText.textContent = target.label;
   }
@@ -839,12 +844,15 @@ export class UI {
     if (!this.zoneBanner || !title) return;
     this.zoneBannerTitle.textContent = title;
     this.zoneBannerSub.textContent = sub || '';
-    this.zoneBanner.hidden = false;
-    requestAnimationFrame(() => this.zoneBanner.classList.add('show'));
+    // Cancel any prior fade-out/rAF so a stale callback can't hide the new banner.
     clearTimeout(this._zoneTimer);
+    clearTimeout(this._zoneFadeTimer);
+    cancelAnimationFrame(this._zoneRaf);
+    this.zoneBanner.hidden = false;
+    this._zoneRaf = requestAnimationFrame(() => this.zoneBanner.classList.add('show'));
     this._zoneTimer = setTimeout(() => {
       this.zoneBanner.classList.remove('show');
-      setTimeout(() => { if (!this.zoneBanner.classList.contains('show')) this.zoneBanner.hidden = true; }, 420);
+      this._zoneFadeTimer = setTimeout(() => { if (!this.zoneBanner.classList.contains('show')) this.zoneBanner.hidden = true; }, 420);
     }, 2200);
   }
 
@@ -855,6 +863,9 @@ export class UI {
     this._toastActive = false;
     clearTimeout(this._toastTimer);
     this._toastTimer = null;
+    clearTimeout(this._toastFadeTimer);
+    this._toastFadeTimer = null;
+    cancelAnimationFrame(this._toastRaf);
     if (this.toast) {
       this.toast.classList.remove('show', 'tone-amber', 'tone-cyan');
       this.toast.hidden = true;
@@ -885,12 +896,14 @@ export class UI {
     if (tone === 'amber') this.toast.classList.add('tone-amber');
     else if (tone === 'cyan') this.toast.classList.add('tone-cyan');
     this.toast.hidden = false;
-    requestAnimationFrame(() => this.toast.classList.add('show'));
+    cancelAnimationFrame(this._toastRaf);
+    this._toastRaf = requestAnimationFrame(() => this.toast.classList.add('show'));
     const holdMs = this._toastQueue.length ? 2200 : 3400;
     clearTimeout(this._toastTimer);
+    clearTimeout(this._toastFadeTimer);
     this._toastTimer = setTimeout(() => {
       this.toast.classList.remove('show');
-      setTimeout(() => {
+      this._toastFadeTimer = setTimeout(() => {
         if (!this.toast.classList.contains('show')) this.toast.hidden = true;
         this._pumpToast();
       }, 280);
@@ -1167,6 +1180,8 @@ export class UI {
     if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', String(!this.photoMode));
     const captureBtn = this.$('photoCaptureBtn');
     if (captureBtn) captureBtn.tabIndex = this.photoMode ? 0 : -1;
+    const exitBtn = this.$('photoExitBtn');
+    if (exitBtn) exitBtn.tabIndex = this.photoMode ? 0 : -1;
     if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · Enter captures · press P to restore interface', 'cyan');
   }
 
