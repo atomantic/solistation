@@ -243,15 +243,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       if (!body) record(spec.name, false, spec.missing);
       else await spec.check(body);
     } else {
+      const pos = body?.group?.position;
       record(
         spec.name,
-        Boolean(body)
-          && body.group.visible
+        Boolean(pos && body.group.visible)
           && body.group.parent === outside.skyRig
           && Boolean(body.mesh && body.mesh.visible && body.mesh.parent === body.group)
           && (spec.maxRadius === undefined || body.radius < spec.maxRadius)
           && (!spec.ring || Boolean(body.ring && body.ring.visible)),
-        body ? `group@(${body.group.position.x.toFixed(0)}, ${body.group.position.y.toFixed(1)}, ${body.group.position.z.toFixed(0)}) r=${body.radius.toFixed(0)}` : 'missing',
+        pos ? `group@(${pos.x.toFixed(0)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(0)}) r=${Number(body.radius).toFixed(0)}` : 'missing group or body',
       );
     }
     if (spec.hum) await verifySkyHum(spec.hum);
@@ -264,7 +264,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   // step back off so the pristine-reset assertion is unaffected.
   async function verifySurfaceLandmark(spec) {
     const lm = outside?.[spec.landmark];
-    if (!lm) return;
+    if (!lm) {
+      record(`World: ${spec.landmark} exists`, false, 'landmark missing');
+      return;
+    }
     await spec.pre?.();
     const standX = lm.x + spec.standDx;
     const standY = ctx.groundHeight ? ctx.groundHeight(standX, lm.z) : lm.y;
