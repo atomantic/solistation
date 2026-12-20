@@ -131,7 +131,7 @@ export class Menu {
   }
 
   toggleFullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen?.();
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
     else document.documentElement.requestFullscreen?.().catch(() => {});
   }
 
