@@ -974,6 +974,12 @@ body.racing #titleScreen { display:none; }
 #burn:active { background:#693c82; }
 #cue, #bearing { position:absolute; transform:translate(-50%,-50%); left:50%; top:23%; color:#fffad9; text-align:center; white-space:nowrap; font:italic 950 clamp(22px,3vw,46px)/1 system-ui,sans-serif; }
 #bearing { color:#70ffff; transform-origin:center; font-size:26px; }
+/* Narrow viewports: twist gauges drop to their own row under timing/gate-count/pause so nothing overlaps (#244). */
+@media (max-width:720px) {
+  .telemetry :is(#wind,#flipped,#sink,#lift,#drain,#heat,#crescendo,#swell,#gyre,#stall,#snag,#knot,#spark,#dive,#weight,#latch,#beat,#spring,#siphon,#bloom,#ledger) { top:calc(5% + 76px); }
+  #cue, #bearing { top:29%; }
+  #twistTip { top:39%; }
+}
 @media (aspect-ratio < 1) {
   .race-menu { background:#100c31bd; }
   .telemetry small { font-size:10px; }
