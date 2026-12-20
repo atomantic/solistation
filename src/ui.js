@@ -425,6 +425,12 @@ export class UI {
         e.preventDefault();
         this._synthRef?.pressPad(parseInt(btn.getAttribute('data-pad'), 10));
       });
+      // Keyboard activation (Enter/Space) fires a click with detail 0 and no
+      // pointerdown, so only handle clicks that were not pointer-initiated.
+      btn.addEventListener('click', (e) => {
+        if (e.detail !== 0) return;
+        this._synthRef?.pressPad(parseInt(btn.getAttribute('data-pad'), 10));
+      });
     });
   }
 
