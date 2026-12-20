@@ -70,6 +70,13 @@ export class Menu {
         this.moveFocus(['ArrowUp', 'ArrowLeft'].includes(e.code) ? -1 : 1);
       }
     });
+    const showPauseControls = (on) => {
+      this.pauseEl.classList.toggle('show-controls', on);
+      $('pauseControlsBtn').setAttribute('aria-expanded', on);
+      $(on ? 'pauseControlsBack' : 'pauseControlsBtn').focus();
+    };
+    on('pauseControlsBtn', () => showPauseControls(true));
+    on('pauseControlsBack', () => showPauseControls(false));
     on('pauseResume', () => handlers.onResume());
     on('pauseSettings', () => handlers.onSettings());
     on('pauseCodex', () => handlers.onCodex());
@@ -127,6 +134,8 @@ export class Menu {
   showPause(on) {
     if (!this.pauseEl || this.titleOpen || this.pauseOpen === on) return;
     this.pauseEl.hidden = !on;
+    this.pauseEl.classList.remove('show-controls');
+    document.getElementById('pauseControlsBtn')?.setAttribute('aria-expanded', 'false');
     this._sync();
     if (on) document.getElementById('pauseResume')?.focus({ preventScroll: true });
   }
