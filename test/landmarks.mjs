@@ -9,7 +9,7 @@ import { MILESTONES } from '../src/codex.js';
 import { CUES } from '../src/cues.js';
 import { LANDMARK_HUM_DEFS } from '../src/ambientVoices.js';
 
-const FRAME_KEYS = new Set(['t', 'shimmer', 'sun', 'windSwell']);
+const FRAME_KEYS = new Set(['t', 'shimmer', 'sun', 'windSwell', 'player']);
 const humIds = new Set(LANDMARK_HUM_DEFS.map((d) => d.id));
 const unique = (xs, what) => assert.equal(new Set(xs).size, xs.length, `${what} are unique`);
 

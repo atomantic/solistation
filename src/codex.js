@@ -160,6 +160,7 @@ export const MILESTONES = {
   sagetree: { title: 'The Sage Tree', desc: 'Stirred the Sage Tree on the open western plains — the crown breathes, the leaves flutter and the frontier takes its shade.' },
   glowcap: { title: 'The Glowcap Ring', desc: 'Woke the Glowcap Ring on the open western plains — the pale-teal caps flare and the frontier takes its night-light.' },
   roost: { title: 'The Moth Roost', desc: 'Listened at the Moth Roost on the open western plains — the moths drift the dark and the frontier takes its evening song.' },
+  compass: { title: 'The Compass', desc: 'Read the Compass on the western rim — the needle settles onto the bearing home and the frontier reads its way back.' },
 };
 
 // Persisted Set fields: zones visited, crystal indices scanned, species ids

@@ -459,6 +459,17 @@ const GLOWCAP = { x: -64.0, z: -208.0, r: 2.6 };
 // Declared at module scope so the placement loops in buildOutside share one
 // source of truth for it.
 const MOTH_ROOST = { x: -160.0, z: -150.0, r: 2.6 };
+// The Compass: a slim brass instrument on the far western rim, out past the
+// Hollow Spire — the far west's own way home. A granite post carrying a brass
+// dial face and a needle that always chases the bearing from the player back
+// to the Outpost: the one landmark whose whole point is direction, not a
+// sound or a light. Set apart from the Hollow Spire (a derelict signal
+// tower), the Driftstones (a ring of nine stones) and the Dusk Gate (a
+// standing-stone passage): a compass, not a waymark. A derived, never-armed
+// landmark: the needle sways with the player's position, the read fires
+// once and the survey logs it once, never stored. Declared at module scope
+// so the placement loops in buildOutside share one source of truth for it.
+const COMPASS = { x: -202.0, z: -178.0, r: 2.6 };
 // The five earliest roadside landmarks: the Signal Ridge beacon, the Choir
 // Spire, the resonant cavity, the Meridian Lens and the Windvane. `r` is each
 // one's dais radius.
@@ -505,6 +516,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'sagetree', ...SAGE_TREE, mesa: 26, scatter: 21, sage: 19 },
   { name: 'glowcap', ...GLOWCAP, mesa: 26, scatter: 21, sage: 19 },
   { name: 'roost', ...MOTH_ROOST, mesa: 24, scatter: 20, sage: 18 },
+  { name: 'compass', ...COMPASS, mesa: 24, scatter: 20, sage: 18 },
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
@@ -4063,6 +4075,161 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Compass: a slim granite post carrying a brass compass head on
+  // the open western rim, out past the Hollow Spire — the far west's own way
+  // home. The needle always chases the bearing from the player back to the
+  // Outpost, so the instrument is alive wherever the player walks, not just
+  // at the landmark. A soft brass halo and a faint warm rim veil at the base,
+  // the read fires once as a one-shot ring. Distinct from the Hollow Spire
+  // (a derelict signal tower), the Driftstones (a ring of nine stones) and the
+  // Dusk Gate (a standing-stone passage): a compass, not a waymark — the one
+  // landmark whose whole point is direction. A derived, never-armed landmark:
+  // the needle sways with the player's position, the survey logs the read
+  // once, never stored.
+  const compassY = groundHeight(COMPASS.x, COMPASS.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin dark stone disc at ground level, so the post stands on the plains
+  // rather than floating above them.
+  pb.cyl(2.45, 2.85, 0.26, 22, mats.dark, COMPASS.x, compassY + 0.09, COMPASS.z, { angle: 60 });
+  const compassGroup = new THREE.Group();
+  compassGroup.position.set(COMPASS.x, compassY + 0.20, COMPASS.z);
+  const compassInkMat = new THREE.LineBasicMaterial({ color: 0x241a12 });
+  // The granite post — a slim tapered stone column. Inked like the other
+  // rooted props.
+  const compassPostGeo = new THREE.CylinderGeometry(0.30, 0.46, 2.90, 12);
+  compassPostGeo.translate(0, 1.45, 0);
+  const compassPostMat = mats.dark.clone();
+  compassPostMat.color.setHex(0x4c4458);
+  compassPostMat.emissive.setHex(0x17121c).multiplyScalar(0.30);
+  const compassPost = new THREE.Mesh(compassPostGeo, compassPostMat);
+  const compassPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(compassPostGeo, 24), compassInkMat);
+  compassPostInk.layers.set(1);
+  compassPost.add(compassPostInk);
+  compassGroup.add(compassPost);
+  // A brass collar band at the foot of the post — the instrument's fitting.
+  const compassCollarGeo = new THREE.CylinderGeometry(0.54, 0.62, 0.36, 14);
+  compassCollarGeo.translate(0, 0.30, 0);
+  const compassCollarMat = mats.base.clone();
+  compassCollarMat.color.setHex(0x8a6a3c);
+  compassCollarMat.emissive.setHex(0x4a3412).multiplyScalar(0.32);
+  const compassCollar = new THREE.Mesh(compassCollarGeo, compassCollarMat);
+  compassGroup.add(compassCollar);
+  // The compass head — a slim brass disc with a dark mount at its foot,
+  // carrying the needle above it.
+  const compassMountGeo = new THREE.CylinderGeometry(0.34, 0.42, 0.16, 12);
+  compassMountGeo.translate(0, 2.98, 0);
+  const compassMountMat = mats.dark.clone();
+  compassMountMat.color.setHex(0x2f2a38);
+  const compassMount = new THREE.Mesh(compassMountGeo, compassMountMat);
+  compassGroup.add(compassMount);
+  const compassHeadGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.12, 22);
+  compassHeadGeo.translate(0, 3.10, 0);
+  const compassHeadMat = mats.base.clone();
+  compassHeadMat.color.setHex(0xbf8f4e);
+  compassHeadMat.emissive.setHex(0x40280c).multiplyScalar(0.30);
+  const compassHead = new THREE.Mesh(compassHeadGeo, compassHeadMat);
+  const compassHeadInk = new THREE.LineSegments(new THREE.EdgesGeometry(compassHeadGeo, 24), compassInkMat);
+  compassHeadInk.layers.set(1);
+  compassHead.add(compassHeadInk);
+  compassGroup.add(compassHead);
+  // A brass bezel ring hugging the head's rim — the instrument's own fitting.
+  const bezelGeo = new THREE.TorusGeometry(0.62, 0.055, 6, 28);
+  bezelGeo.rotateX(Math.PI / 2);
+  bezelGeo.translate(0, 3.16, 0);
+  const bezelMat = mats.base.clone();
+  bezelMat.color.setHex(0xcaa25c);
+  bezelMat.emissive.setHex(0x40280c).multiplyScalar(0.42);
+  const bezel = new THREE.Mesh(bezelGeo, bezelMat);
+  compassGroup.add(bezel);
+  // The needle — a slim brass blade with a pointed north tip, floating just
+  // above the head and always sweeping onto the bearing home.
+  const needleGroup = new THREE.Group();
+  needleGroup.position.set(0, 3.28, 0);
+  // A slim brass blade that protrudes past the head's rim — like a compass
+  // gnomon — so it reads from every angle, not just from above.
+  const needleBladeGeo = new THREE.BoxGeometry(0.11, 0.07, 1.30);
+  needleBladeGeo.translate(0, 0, 0.55); // spans -0.10 to +1.20
+  const needleMat = mats.base.clone();
+  needleMat.color.setHex(0xe6b96a);
+  needleMat.emissive.setHex(0x5a3a10).multiplyScalar(0.55);
+  const needleBlade = new THREE.Mesh(needleBladeGeo, needleMat);
+  const needleTipGeo = new THREE.ConeGeometry(0.10, 0.28, 6);
+  needleTipGeo.rotateX(Math.PI / 2); // cone tip along +Z
+  needleTipGeo.translate(0, 0, 1.20 + 0.14);
+  const needleTip = new THREE.Mesh(needleTipGeo, mats.lightWarm);
+  needleGroup.add(needleBlade, needleTip);
+  compassGroup.add(needleGroup);
+  // A soft brass halo above the head — the frontier's own way home.
+  const compassHaloTex = moteTexture();
+  const compassHaloMat = new THREE.SpriteMaterial({ map: compassHaloTex, color: 0xe8b46a, transparent: true, opacity: 0.09, depthWrite: false, blending: THREE.AdditiveBlending });
+  const compassHalo = new THREE.Sprite(compassHaloMat);
+  compassHalo.layers.set(1);
+  compassHalo.position.set(0, 3.46, 0);
+  compassHalo.scale.set(1.32, 1.32, 1);
+  compassGroup.add(compassHalo);
+  // A faint warm rim veil hugging the dais edge.
+  const compassRimMat = mats.light.clone();
+  compassRimMat.transparent = true;
+  compassRimMat.opacity = 0.12;
+  compassRimMat.color.setHex(0xd9a05a);
+  const compassRim = new THREE.Mesh(new THREE.TorusGeometry(2.62, 0.06, 6, 46), compassRimMat);
+  compassRim.rotation.x = Math.PI / 2;
+  compassRim.position.y = 0.08;
+  compassGroup.add(compassRim);
+  setLandmarkLayers(compassGroup);
+  landmarkParts.push([compassGroup, [needleGroup]]);
+  compassHalo.layers.set(1);
+  group.add(compassGroup);
+  const compassPulse = addRingPulse(group, COMPASS.x, compassY, COMPASS.z, { color: 0xd9a05a, inner: 1.55, outer: 2.05, segs: 52, lift: 0.24, dur: 2.5, grow: 5.2, opacity: 0.32 });
+  // Keep the post and the head clear of the player's approach — a quiet
+  // place to read the bearing, not a walkable corridor.
+  blockers.push({ x: COMPASS.x, z: COMPASS.z, r: 1.9 });
+
+  // The needle breathes with proximity — derived, never stored — and the read
+  // fires once: a ring plus a flare that settles on its own clock.
+  let compassFlare = 0;
+  let compassTime = 0;
+  const updateCompass = (dt, shimmer = 0, player = null) => {
+    compassPulse.update(dt);
+    compassTime += dt;
+    compassFlare = Math.max(0, compassFlare - dt);
+    const target = clamp(shimmer, 0, 1);
+    const flareOn = compassFlare > 0;
+    // The needle always chases the bearing from where the player stands
+    // back to the Outpost (0, 0) — the landmark's whole point.
+    let homeBearing = 0.9;
+    if (player && Number.isFinite(player.x) && Number.isFinite(player.z)) {
+      const dx = 0 - player.x;
+      const dz = 0 - player.z;
+      if (Math.hypot(dx, dz) > 0.01) homeBearing = Math.atan2(dx, dz);
+    }
+    // A slow resting sway, tightening when the read fires — like a needle
+    // settling home onto its bearing.
+    const sway = (flareOn ? 0.02 : 0.08) * Math.sin(compassTime * 0.9 + 0.6) + 0.05 * Math.sin(compassTime * 0.31);
+    const want = homeBearing + sway;
+    const cur = needleGroup.rotation.y;
+    let diff = want - cur;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    needleGroup.rotation.y = cur + diff * Math.min(1, dt * 1.9);
+    compassRimMat.opacity = 0.12 + target * 0.32;
+    compassHaloMat.opacity = 0.09 + target * 0.20 + 0.030 * Math.sin(compassTime * 2.6);
+    const haloScale = 1.32 + target * 0.30;
+    compassHalo.scale.set(haloScale, haloScale, 1);
+  };
+  const pulseCompass = () => {
+    compassPulse.pulse();
+    compassFlare = 1.1;
+  };
+  const resetCompass = () => {
+    compassPulse.reset?.();
+    compassTime = 0;
+    compassFlare = 0;
+    compassRimMat.opacity = 0.12;
+    compassHaloMat.opacity = 0.09;
+    compassHalo.scale.set(1.32, 1.32, 1);
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -4592,6 +4759,23 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseRoost,
       reset: resetRoost,
       update: updateRoost,
+    },
+    compass: {
+      x: COMPASS.x, y: compassY, z: COMPASS.z,
+      radius: COMPASS.r,
+      group: compassGroup,
+      post: compassPost,
+      collar: compassCollar,
+      head: compassHead,
+      needle: needleGroup,
+      halo: compassHalo,
+      haloMat: compassHaloMat,
+      rimVeil: compassRim,
+      rimVeilMat: compassRimMat,
+      ring: compassPulse.ring,
+      pulse: pulseCompass,
+      reset: resetCompass,
+      update: updateCompass,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

@@ -1001,6 +1001,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         engage: 'Audio: Moth Roost flutter engages', missing: 'shimmer did not engage',
         fade: 'Audio: Moth Roost flutter fades when quiet', stayed: 'flutter stayed engaged',
         error: 'Audio: Moth Roost flutter never throws' },
+      { landmark: 'compass', absent: 'compass missing', dy: 3.3, dist: 8,
+        key: 'compass', hum: 'compassHum', max: 0.058,
+        engage: 'Audio: Compass brass read engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Compass brass read fades when quiet', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Compass brass read never throws' },
       { landmark: 'starwell', absent: 'starwell missing', dy: 0.85, dist: 8,
         key: 'starwell', hum: 'starwellHum', max: 0.07,
         engage: 'Audio: Starwell shimmer engages', missing: 'shimmer did not engage',
@@ -1477,6 +1482,30 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(roost.halo && roost.halo.parent === roost.group)
           && Boolean(roost.rimVeil && roost.rimVeil.parent === roost.group),
         `group@(${roost.x.toFixed(0)}, ${roost.y.toFixed(1)}, ${roost.z.toFixed(0)}) r=${roost.radius.toFixed(1)}`,
+      );
+    }
+
+    // The Compass is the far west's own way home — a derived, never-armed
+    // landmark. The granite post, the brass head, the needle, the halo and
+    // the rim veil must exist and behave as built; a regression here would
+    // only be caught by a human looking at the needle — assert it instead.
+    const compass = outside?.compass;
+    if (!compass) {
+      record('World: Compass hangs on the western rim', false, 'compass missing');
+    } else {
+      record(
+        'World: Compass hangs on the western rim',
+        Boolean(compass.group?.visible && compass.group.parent === outside.group)
+          && Boolean(compass.ring && compass.ring.parent === outside.group && !compass.ring.visible)
+          && compass.radius >= 2.4
+          && Boolean(compass.post && compass.post.parent === compass.group)
+          && Boolean(compass.collar && compass.collar.parent === compass.group)
+          && Boolean(compass.head && compass.head.parent === compass.group)
+          && Boolean(compass.needle && compass.needle.parent === compass.group)
+          && Array.isArray(compass.needle.children) && compass.needle.children.length === 2
+          && Boolean(compass.halo && compass.halo.parent === compass.group)
+          && Boolean(compass.rimVeil && compass.rimVeil.parent === compass.group),
+        `group@(${compass.x.toFixed(0)}, ${compass.y.toFixed(1)}, ${compass.z.toFixed(0)}) r=${compass.radius.toFixed(1)}`,
       );
     }
 
@@ -3332,6 +3361,76 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     });
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2o. THE COMPASS — derived direction-keeping landmark, read-once
+    // ────────────────────────────────────────────────────────────────────────
+    // The Compass is a derived, never-armed landmark: the needle chases the
+    // bearing home to the Outpost on every frame, the read fires once and
+    // the survey logs it once. A regression here would only be caught by a
+    // human looking at the needle — assert the wiring, the real gaze-path
+    // interact trigger, the flare, the settle and the reset.
+    await verifySurfaceLandmark({
+      landmark: 'compass', standDx: 5.2, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Compass is at rest before the read', !outside.compass.ring?.visible, '');
+      },
+      interact: { id: 'compass', label: 'Interact: Compass', cue: 'compass', milestone: 'compass', unrecorded: 'Compass milestone not recorded' },
+      run: async () => {
+        record('World: Compass read fires the ring', outside.compass.ring?.visible === true, '');
+        // The flare must settle on its own clock — the ring drops and the
+        // halo falls back to dim without any reset call, so the pristine
+        // state check sees the compass at rest.
+        let tries = 0;
+        while ((outside.compass.ring?.visible) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Compass read settles',
+          !outside.compass.ring?.visible,
+          `tries=${tries}`,
+        );
+        // The reset must tear the compass back down — force a live flare,
+        // then reset and require the ring, the halo and the rim veil to all
+        // be back at rest.
+        outside.compass.pulse();
+        simStep(0.03);
+        record(
+          'World: Compass flare is live before the reset',
+          outside.compass.ring?.visible === true,
+          '',
+        );
+        outside.compass.reset();
+        record(
+          'World: Compass resets dim and quiet',
+          !outside.compass.ring?.visible
+            && (outside.compass.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.compass.haloMat?.opacity ?? 0.09) - 0.09) < 0.001,
+          'compass not back at rest after reset',
+        );
+        // The needle must chase the bearing home to the Outpost — the live
+        // direction this instrument exists for. Standing near the landmark,
+        // it should not be pointing due south (a dead sway, not a bearing).
+        const needleYaw = outside.compass.needle?.rotation?.y;
+        record(
+          'World: Compass needle points home',
+          Number.isFinite(needleYaw)
+            && Math.abs(needleYaw) > 0.05
+            && Math.abs(needleYaw - Math.atan2(-outside.compass.x, -outside.compass.z)) < 0.6,
+          `needleYaw=${needleYaw?.toFixed(2)}`,
+        );
+        // Audio: the brass read engages through the real sound.update path
+        // with the player standing next to the compass.
+        await verifyLandmarkHum(outside.compass, {
+          key: 'compass', hum: 'compassHum', max: 0.058, dy: 3.3, dist: 8,
+          engage: 'Audio: Compass brass read engages while the compass reads', missing: 'shimmer did not engage',
+          error: 'Audio: Compass brass read never throws',
+        });
+        // The real drive loop is still running with the compass near — sim
+        // one real frame so the hum plumbing and the needle chase run together.
+        simStep(0.05);
+      },
+    });
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4331,6 +4430,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Moth Roost is a derived world state — a fresh expedition must
         // leave the ring dark and the halo dim.
         roost: outside?.roost ? (!outside.roost.ring?.visible && (outside.roost.haloMat?.opacity ?? 0.07) === 0.07 && (outside.roost.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
+        // The Compass is a derived world state — a fresh expedition must
+        // leave the ring dark and the halo dim.
+        compass: outside?.compass ? (!outside.compass.ring?.visible && (outside.compass.haloMat?.opacity ?? 0.09) === 0.09 && (outside.compass.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
