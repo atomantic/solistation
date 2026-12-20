@@ -109,7 +109,9 @@ export function stripeTexture() {
 }
 
 // Soft round sprite for particles.
+let moteTex = null;
 export function moteTexture() {
+  if (moteTex) return moteTex;
   const c = document.createElement('canvas');
   c.width = c.height = 32;
   const ctx = c.getContext('2d');
@@ -121,6 +123,7 @@ export function moteTexture() {
   ctx.fillRect(0, 0, 32, 32);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  moteTex = tex;
   return tex;
 }
 

@@ -1265,6 +1265,7 @@ export function buildCosmicSky(skyRig, r) {
   const meteorMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0, depthWrite: false, fog: false, side: THREE.DoubleSide });
   const meteor = new THREE.Mesh(meteorGeo, meteorMat);
   meteor.layers.set(1);
+  meteor.visible = false;
   meteor.renderOrder = -1;
   skyRig.add(meteor);
 
@@ -1508,6 +1509,7 @@ export function buildCosmicSky(skyRig, r) {
       auroraUniforms.uTime.value = t;
       auroraMesh.position.y = auroraBaseY + Math.sin(t * 0.065) * 9.0;
       auroraUniforms.uOpacity.value = clamp((0.50 - sunHeight) / 0.32, 0, 1) * 0.85;
+      auroraMesh.visible = auroraUniforms.uOpacity.value > 0.001;
       clouds.rotation.y = t * 0.004;
       cloudMat.opacity = clamp((1 - spaceMix) * lerp(0.14, 0.28, sunHeight), 0, 0.3);
       ringMat.uniforms.uOpacity.value = clamp(lerp(0.48, 0.26, sunHeight) * (1 - spaceMix * 0.65), 0.12, 0.55);
@@ -1573,6 +1575,7 @@ export function buildCosmicSky(skyRig, r) {
           meteorMat.opacity = Math.sin(u * Math.PI) * clamp(0.35 + visBoost * 0.65, 0.25, 1.0);
         }
       }
+      meteor.visible = meteorState.active;
     },
   };
 }
@@ -1929,7 +1932,7 @@ export class LivingWorld {
     p.vel.set(-f.x * 1.5 + (Math.random() - 0.5) * 1.2, 1.2 + Math.random() * 0.8, -f.z * 1.5 + (Math.random() - 0.5) * 1.2);
   }
 
-  update(dt, t, { aboard, spaceMix, sunHeight, rover, shuttle, visibleZones, onGatePass, onMeteor, playerPos = null, groundY = 0, surface = false }) {
+  update(dt, t, { aboard, spaceMix, sunHeight, rover, shuttle, visibleZones, onGatePass, onMeteor, playerPos = null, groundY = 0, surface = false, zone = null }) {
     this.surfaceGroup.visible = !aboard;
     this.orbitalGates.group.visible = !aboard || spaceMix > 0.4;
 
@@ -2032,15 +2035,19 @@ export class LivingWorld {
       }
 
       // Shimmering crystal sparks (brighter in twilight!)
+      // Visible outdoors, in flight below space, or through bay/pod windows;
+      // skipped in the windowless hallway and above SPACE_AT.
+      const sparksSeen = !aboard && spaceMix < 0.5 && (surface || zone === 'bay' || zone === 'pod');
+      this.crystalSparks.visible = sparksSeen;
       const sp = this.crystalSparks.geometry.attributes.position;
-      for (let i = 0; i < sp.count; i++) {
+      if (sparksSeen) for (let i = 0; i < sp.count; i++) {
         const bx = this._sparkBase[i * 3];
         const by = this._sparkBase[i * 3 + 1];
         const bz = this._sparkBase[i * 3 + 2];
         const rise = ((t * 0.45 + i * 0.37) % 1);
         sp.setXYZ(i, bx + Math.sin(t * 1.2 + i) * 0.22, by + rise * 2.2, bz + Math.cos(t * 1.1 + i) * 0.22);
       }
-      sp.needsUpdate = true;
+      if (sparksSeen) sp.needsUpdate = true;
       this.crystalSparks.material.opacity = lerp(0.95, 0.55, sunHeight);
 
       // Rover dust puffs

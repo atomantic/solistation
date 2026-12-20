@@ -2641,13 +2641,19 @@ function stepSimulation(dt, fadeDt, t) {
     if (outside.group.visible) {
       pod.holo.rotation.y = t * 0.25;
       pod.holo.position.y = 1.05 + Math.sin(t * 1.3) * 0.03;
-      const mp = outside.motes.geometry.attributes.position;
-      if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
-      for (let i = 0; i < mp.count; i++) {
-        const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
-        mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
+      // Kestrel Bay's window dust only reads near the bay; skip the 360-vertex
+      // trig loop and GPU upload anywhere else.
+      const nearBay = Math.abs(controls.pos.x) < 24 && controls.pos.z > -26 && controls.pos.z < 20;
+      outside.motes.visible = nearBay;
+      if (nearBay) {
+        const mp = outside.motes.geometry.attributes.position;
+        if (!motePos.length) for (let i = 0; i < mp.count; i++) motePos.push(mp.getX(i), mp.getY(i), mp.getZ(i));
+        for (let i = 0; i < mp.count; i++) {
+          const ox = motePos[i * 3], oy = motePos[i * 3 + 1], oz = motePos[i * 3 + 2];
+          mp.setXYZ(i, ox + Math.sin(t * 0.3 + i) * 0.25, oy + Math.sin(t * 0.5 + i * 1.7) * 0.18, oz + Math.cos(t * 0.27 + i * 0.6) * 0.25);
+        }
+        mp.needsUpdate = true;
       }
-      mp.needsUpdate = true;
     }
     for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
 
@@ -2696,6 +2702,7 @@ function stepSimulation(dt, fadeDt, t) {
     playerPos: controls.pos,
     groundY: groundHeight(controls.pos.x, controls.pos.z),
     surface: !aboard && (controls.zone === 'outdoors' || controls.zone === 'miningCamp'),
+    zone: controls.zone,
     onGatePass: (gate) => {
       shuttle.boost();
       sound.play('gate', { gain: 0.9, pitch: 0.92 + gate.index * 0.08 });
@@ -2722,159 +2729,162 @@ function stepSimulation(dt, fadeDt, t) {
   circuit.update(dt, t, { aboard, mode: controls.mode, rover });
   echoShards.update(dt, t, { shuttle, aboard, spaceMix: sm });
   bell?.update(dt, t);
-  outside.beacon?.update?.(dt);
-  outside.spire?.update?.(dt);
-  outside.lens?.update?.(dt);
-  outside.cavity?.update?.(dt, settings.sun);
-  outside.windvane?.update?.(dt);
-  // The Stillwater Lagoon breathes with proximity — the same derived contract
-  // as the other landmarks: never stored, never reset — the rim veil at the
-  // shore cup breathes toward the player.
-  let lagoonShimmer = 0;
-  if (outside?.lagoon?.dais && controls?.pos) {
-    const d = Math.hypot(outside.lagoon.dais.x - controls.pos.x, outside.lagoon.dais.z - controls.pos.z);
-    lagoonShimmer = clamp(1 - d / 34, 0, 1);
+  // Surface landmarks are invisible (and unreachable) while aboard in orbit.
+  if (outside.group.visible) {
+    outside.beacon?.update?.(dt);
+    outside.spire?.update?.(dt);
+    outside.lens?.update?.(dt);
+    outside.cavity?.update?.(dt, settings.sun);
+    outside.windvane?.update?.(dt);
+    // The Stillwater Lagoon breathes with proximity — the same derived contract
+    // as the other landmarks: never stored, never reset — the rim veil at the
+    // shore cup breathes toward the player.
+    let lagoonShimmer = 0;
+    if (outside?.lagoon?.dais && controls?.pos) {
+      const d = Math.hypot(outside.lagoon.dais.x - controls.pos.x, outside.lagoon.dais.z - controls.pos.z);
+      lagoonShimmer = clamp(1 - d / 34, 0, 1);
+    }
+    outside.lagoon?.update?.(dt, t, lagoonShimmer);
+    outside.hollow?.update?.(dt);
+    // The Driftstones shimmer with proximity — a derived state from the circle's
+    // distance, like the vane and the lagoon: never stored, never reset.
+    let driftShimmer = 0;
+    if (outside?.drift && controls?.pos) {
+      const d = Math.hypot(outside.drift.x - controls.pos.x, outside.drift.z - controls.pos.z);
+      driftShimmer = clamp(1 - d / 70, 0, 1);
+    }
+    outside.drift?.update?.(dt, driftShimmer);
+    // The Dusk Gate shimmers with proximity — the same derived contract as the
+    // Driftstones: never stored, never reset.
+    let gateShimmer = 0;
+    if (outside?.gate && controls?.pos) {
+      const d = Math.hypot(outside.gate.x - controls.pos.x, outside.gate.z - controls.pos.z);
+      gateShimmer = clamp(1 - d / 64, 0, 1);
+    }
+    outside.gate?.update?.(dt, gateShimmer);
+    // The Wayside Shelter shimmers with proximity — the same derived contract as
+    // the Dusk Gate: never stored, never reset.
+    let shelterShimmer = 0;
+    if (outside?.shelter && controls?.pos) {
+      const d = Math.hypot(outside.shelter.x - controls.pos.x, outside.shelter.z - controls.pos.z);
+      shelterShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.shelter?.update?.(dt, shelterShimmer);
+    // The Dry Well shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset.
+    let wellShimmer = 0;
+    if (outside?.well && controls?.pos) {
+      const d = Math.hypot(outside.well.x - controls.pos.x, outside.well.z - controls.pos.z);
+      wellShimmer = clamp(1 - d / 48, 0, 1);
+    }
+    outside.well?.update?.(dt, wellShimmer);
+    // The Pale Crag shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset.
+    let cragShimmer = 0;
+    if (outside?.crag && controls?.pos) {
+      const d = Math.hypot(outside.crag.x - controls.pos.x, outside.crag.z - controls.pos.z);
+      cragShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.crag?.update?.(dt, cragShimmer);
+    // The Amber Cairn shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset.
+    let cairnShimmer = 0;
+    if (outside?.cairn && controls?.pos) {
+      const d = Math.hypot(outside.cairn.x - controls.pos.x, outside.cairn.z - controls.pos.z);
+      cairnShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.cairn?.update?.(dt, cairnShimmer);
+    // The Sundial shimmers with proximity — the same derived contract as the
+    // roadside landmarks: never stored, never reset — and its gnomon tracks the
+    // sun through the same call.
+    let dialShimmer = 0;
+    if (outside?.dial && controls?.pos) {
+      const d = Math.hypot(outside.dial.x - controls.pos.x, outside.dial.z - controls.pos.z);
+      dialShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.dial?.update?.(dt, dialShimmer, settings.sun);
+    // The Gale Horn shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset.
+    let hornShimmer = 0;
+    if (outside?.horn && controls?.pos) {
+      const d = Math.hypot(outside.horn.x - controls.pos.x, outside.horn.z - controls.pos.z);
+      hornShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.horn?.update?.(dt, hornShimmer);
+    // The Windharp shimmers with proximity, and bows and brightens with the
+    // Gale Horn's gust — the reeds are played by the wind itself, not only by
+    // the player. The same derived contract as the other roadside landmarks:
+    // never stored, never reset.
+    let harpShimmer = 0;
+    if (outside?.harp && controls?.pos) {
+      const d = Math.hypot(outside.harp.x - controls.pos.x, outside.harp.z - controls.pos.z);
+      harpShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.harp?.update?.(dt, harpShimmer, life?.windSwellT ?? 0);
+    // The Dust Bell shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset.
+    let bellShimmer = 0;
+    if (outside?.bell && controls?.pos) {
+      const d = Math.hypot(outside.bell.x - controls.pos.x, outside.bell.z - controls.pos.z);
+      bellShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.bell?.update?.(dt, bellShimmer);
+    // The Hearth shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset. The flame flickers
+    // on its own clock and the motes burst only on a stoke.
+    let hearthShimmer = 0;
+    if (outside?.hearth && controls?.pos) {
+      const d = Math.hypot(outside.hearth.x - controls.pos.x, outside.hearth.z - controls.pos.z);
+      hearthShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.hearth?.update?.(dt, hearthShimmer);
+    // The Sunstalk shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset. The bloom opens
+    // with the proximity, the pollen rises only on a pinch.
+    let sunstalkShimmer = 0;
+    if (outside?.sunstalk && controls?.pos) {
+      const d = Math.hypot(outside.sunstalk.x - controls.pos.x, outside.sunstalk.z - controls.pos.z);
+      sunstalkShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.sunstalk?.update?.(dt, sunstalkShimmer);
+    // The Survey Kite shimmers with proximity — the same derived contract as
+    // the other roadside landmarks: never stored, never reset. The canopy
+    // streams on its own clock, the tail flutters with the gale, and the
+    // hoist lift is a transient.
+    let kiteShimmer = 0;
+    if (outside?.kite && controls?.pos) {
+      const d = Math.hypot(outside.kite.x - controls.pos.x, outside.kite.z - controls.pos.z);
+      kiteShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.kite?.update?.(dt, kiteShimmer, life?.windSwellT ?? 0);
+    // The Starwell shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset. The quartz prisms
+    // breathe, the sky pool shimmers, and the look is a transient.
+    let starwellShimmer = 0;
+    if (outside?.starwell && controls?.pos) {
+      const d = Math.hypot(outside.starwell.x - controls.pos.x, outside.starwell.z - controls.pos.z);
+      starwellShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.starwell?.update?.(dt, starwellShimmer);
+    // The Hourglass shimmers with proximity — the same derived contract as the
+    // other roadside landmarks: never stored, never reset. The sand brightens,
+    // the stream ticks on a slow clock, and the read is a transient.
+    let hourglassShimmer = 0;
+    if (outside?.hourglass && controls?.pos) {
+      const d = Math.hypot(outside.hourglass.x - controls.pos.x, outside.hourglass.z - controls.pos.z);
+      hourglassShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.hourglass?.update?.(dt, hourglassShimmer);
+    // The Sage Tree breathes with proximity — the same derived contract: never
+    // stored, never reset. The crown brightens as you near, sways on its own
+    // clock, and the stir is a transient.
+    let sagetreeShimmer = 0;
+    if (outside?.sagetree && controls?.pos) {
+      const d = Math.hypot(outside.sagetree.x - controls.pos.x, outside.sagetree.z - controls.pos.z);
+      sagetreeShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.sagetree?.update?.(dt, sagetreeShimmer);
   }
-  outside.lagoon?.update?.(dt, t, lagoonShimmer);
-  outside.hollow?.update?.(dt);
-  // The Driftstones shimmer with proximity — a derived state from the circle's
-  // distance, like the vane and the lagoon: never stored, never reset.
-  let driftShimmer = 0;
-  if (outside?.drift && controls?.pos) {
-    const d = Math.hypot(outside.drift.x - controls.pos.x, outside.drift.z - controls.pos.z);
-    driftShimmer = clamp(1 - d / 70, 0, 1);
-  }
-  outside.drift?.update?.(dt, driftShimmer);
-  // The Dusk Gate shimmers with proximity — the same derived contract as the
-  // Driftstones: never stored, never reset.
-  let gateShimmer = 0;
-  if (outside?.gate && controls?.pos) {
-    const d = Math.hypot(outside.gate.x - controls.pos.x, outside.gate.z - controls.pos.z);
-    gateShimmer = clamp(1 - d / 64, 0, 1);
-  }
-  outside.gate?.update?.(dt, gateShimmer);
-  // The Wayside Shelter shimmers with proximity — the same derived contract as
-  // the Dusk Gate: never stored, never reset.
-  let shelterShimmer = 0;
-  if (outside?.shelter && controls?.pos) {
-    const d = Math.hypot(outside.shelter.x - controls.pos.x, outside.shelter.z - controls.pos.z);
-    shelterShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.shelter?.update?.(dt, shelterShimmer);
-  // The Dry Well shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset.
-  let wellShimmer = 0;
-  if (outside?.well && controls?.pos) {
-    const d = Math.hypot(outside.well.x - controls.pos.x, outside.well.z - controls.pos.z);
-    wellShimmer = clamp(1 - d / 48, 0, 1);
-  }
-  outside.well?.update?.(dt, wellShimmer);
-  // The Pale Crag shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset.
-  let cragShimmer = 0;
-  if (outside?.crag && controls?.pos) {
-    const d = Math.hypot(outside.crag.x - controls.pos.x, outside.crag.z - controls.pos.z);
-    cragShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.crag?.update?.(dt, cragShimmer);
-  // The Amber Cairn shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset.
-  let cairnShimmer = 0;
-  if (outside?.cairn && controls?.pos) {
-    const d = Math.hypot(outside.cairn.x - controls.pos.x, outside.cairn.z - controls.pos.z);
-    cairnShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.cairn?.update?.(dt, cairnShimmer);
-  // The Sundial shimmers with proximity — the same derived contract as the
-  // roadside landmarks: never stored, never reset — and its gnomon tracks the
-  // sun through the same call.
-  let dialShimmer = 0;
-  if (outside?.dial && controls?.pos) {
-    const d = Math.hypot(outside.dial.x - controls.pos.x, outside.dial.z - controls.pos.z);
-    dialShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.dial?.update?.(dt, dialShimmer, settings.sun);
-  // The Gale Horn shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset.
-  let hornShimmer = 0;
-  if (outside?.horn && controls?.pos) {
-    const d = Math.hypot(outside.horn.x - controls.pos.x, outside.horn.z - controls.pos.z);
-    hornShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.horn?.update?.(dt, hornShimmer);
-  // The Windharp shimmers with proximity, and bows and brightens with the
-  // Gale Horn's gust — the reeds are played by the wind itself, not only by
-  // the player. The same derived contract as the other roadside landmarks:
-  // never stored, never reset.
-  let harpShimmer = 0;
-  if (outside?.harp && controls?.pos) {
-    const d = Math.hypot(outside.harp.x - controls.pos.x, outside.harp.z - controls.pos.z);
-    harpShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.harp?.update?.(dt, harpShimmer, life?.windSwellT ?? 0);
-  // The Dust Bell shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset.
-  let bellShimmer = 0;
-  if (outside?.bell && controls?.pos) {
-    const d = Math.hypot(outside.bell.x - controls.pos.x, outside.bell.z - controls.pos.z);
-    bellShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.bell?.update?.(dt, bellShimmer);
-  // The Hearth shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset. The flame flickers
-  // on its own clock and the motes burst only on a stoke.
-  let hearthShimmer = 0;
-  if (outside?.hearth && controls?.pos) {
-    const d = Math.hypot(outside.hearth.x - controls.pos.x, outside.hearth.z - controls.pos.z);
-    hearthShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.hearth?.update?.(dt, hearthShimmer);
-  // The Sunstalk shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset. The bloom opens
-  // with the proximity, the pollen rises only on a pinch.
-  let sunstalkShimmer = 0;
-  if (outside?.sunstalk && controls?.pos) {
-    const d = Math.hypot(outside.sunstalk.x - controls.pos.x, outside.sunstalk.z - controls.pos.z);
-    sunstalkShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.sunstalk?.update?.(dt, sunstalkShimmer);
-  // The Survey Kite shimmers with proximity — the same derived contract as
-  // the other roadside landmarks: never stored, never reset. The canopy
-  // streams on its own clock, the tail flutters with the gale, and the
-  // hoist lift is a transient.
-  let kiteShimmer = 0;
-  if (outside?.kite && controls?.pos) {
-    const d = Math.hypot(outside.kite.x - controls.pos.x, outside.kite.z - controls.pos.z);
-    kiteShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.kite?.update?.(dt, kiteShimmer, life?.windSwellT ?? 0);
-  // The Starwell shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset. The quartz prisms
-  // breathe, the sky pool shimmers, and the look is a transient.
-  let starwellShimmer = 0;
-  if (outside?.starwell && controls?.pos) {
-    const d = Math.hypot(outside.starwell.x - controls.pos.x, outside.starwell.z - controls.pos.z);
-    starwellShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.starwell?.update?.(dt, starwellShimmer);
-  // The Hourglass shimmers with proximity — the same derived contract as the
-  // other roadside landmarks: never stored, never reset. The sand brightens,
-  // the stream ticks on a slow clock, and the read is a transient.
-  let hourglassShimmer = 0;
-  if (outside?.hourglass && controls?.pos) {
-    const d = Math.hypot(outside.hourglass.x - controls.pos.x, outside.hourglass.z - controls.pos.z);
-    hourglassShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.hourglass?.update?.(dt, hourglassShimmer);
-  // The Sage Tree breathes with proximity — the same derived contract: never
-  // stored, never reset. The crown brightens as you near, sways on its own
-  // clock, and the stir is a transient.
-  let sagetreeShimmer = 0;
-  if (outside?.sagetree && controls?.pos) {
-    const d = Math.hypot(outside.sagetree.x - controls.pos.x, outside.sagetree.z - controls.pos.z);
-    sagetreeShimmer = clamp(1 - d / 52, 0, 1);
-  }
-  outside.sagetree?.update?.(dt, sagetreeShimmer);
   finale.update(dt, t);
 
   // Gaze interactables & center reticle prompt

@@ -65,22 +65,24 @@ export class ToonPost {
         void main() {
           vec3 col = texture2D(tScene, vUv).rgb;
           vec2 o = uTexel * uThickness;
-          float d  = linDepth(vUv);
-          float dl = linDepth(vUv - vec2(o.x, 0.0));
-          float dr = linDepth(vUv + vec2(o.x, 0.0));
-          float du = linDepth(vUv + vec2(0.0, o.y));
-          float dd = linDepth(vUv - vec2(0.0, o.y));
-          float dEdge = (abs(dl + dr - 2.0 * d) + abs(du + dd - 2.0 * d)) / max(d, 0.001);
-          dEdge = smoothstep(0.012, 0.045, dEdge);
-          vec3 n = nrm(vUv);
-          float nEdge = (1.0 - dot(n, nrm(vUv - vec2(o.x, 0.0))))
-                      + (1.0 - dot(n, nrm(vUv + vec2(o.x, 0.0))))
-                      + (1.0 - dot(n, nrm(vUv + vec2(0.0, o.y))))
-                      + (1.0 - dot(n, nrm(vUv - vec2(0.0, o.y))));
-          nEdge = smoothstep(0.3, 0.9, nEdge);
-          float fade = 1.0 - smoothstep(60.0, 450.0, min(d, dl)) * 0.75;
-          float edge = max(dEdge, nEdge) * uOutline * fade;
-          col = mix(col, uInk, edge);
+          if (uOutline > 0.0) {
+            float d  = linDepth(vUv);
+            float dl = linDepth(vUv - vec2(o.x, 0.0));
+            float dr = linDepth(vUv + vec2(o.x, 0.0));
+            float du = linDepth(vUv + vec2(0.0, o.y));
+            float dd = linDepth(vUv - vec2(0.0, o.y));
+            float dEdge = (abs(dl + dr - 2.0 * d) + abs(du + dd - 2.0 * d)) / max(d, 0.001);
+            dEdge = smoothstep(0.012, 0.045, dEdge);
+            vec3 n = nrm(vUv);
+            float nEdge = (1.0 - dot(n, nrm(vUv - vec2(o.x, 0.0))))
+                        + (1.0 - dot(n, nrm(vUv + vec2(o.x, 0.0))))
+                        + (1.0 - dot(n, nrm(vUv + vec2(0.0, o.y))))
+                        + (1.0 - dot(n, nrm(vUv - vec2(0.0, o.y))));
+            nEdge = smoothstep(0.3, 0.9, nEdge);
+            float fade = 1.0 - smoothstep(60.0, 450.0, min(d, dl)) * 0.75;
+            float edge = max(dEdge, nEdge) * uOutline * fade;
+            col = mix(col, uInk, edge);
+          }
           if (uBloom > 0.0) {
             // screen blend: light sources halo into their surroundings without
             // washing out the already pale walls
@@ -219,15 +221,18 @@ export class ToonPost {
     this.uniforms.uNear.value = camera.near;
     this.uniforms.uFar.value = camera.far;
 
-    const mask = camera.layers.mask;
-    camera.layers.set(0);
-    scene.overrideMaterial = this.normalMat;
-    renderer.setRenderTarget(this.normalRT);
-    renderer.setClearColor(this.clearNormal, 1);
-    renderer.clear();
-    renderer.render(scene, camera);
-    scene.overrideMaterial = null;
-    camera.layers.mask = mask;
+    // The normal/depth pass only feeds outline edges; skip it when outlines are off.
+    if (this.uniforms.uOutline.value > 0) {
+      const mask = camera.layers.mask;
+      camera.layers.set(0);
+      scene.overrideMaterial = this.normalMat;
+      renderer.setRenderTarget(this.normalRT);
+      renderer.setClearColor(this.clearNormal, 1);
+      renderer.clear();
+      renderer.render(scene, camera);
+      scene.overrideMaterial = null;
+      camera.layers.mask = mask;
+    }
 
     renderer.setRenderTarget(this.sceneRT);
     renderer.setClearColor(this.clearScene, 0);
