@@ -98,11 +98,11 @@ function mergeLandmarks(parts, api) {
   }
 }
 
-// Opaque landmark meshes go on layer 0 so they feed the normal/depth pass
-// that draws outlines; translucent ones (glass bulbs, rim veils) go on layer 1
-// so they skip that pass and never stamp outlines over what lies behind them.
+// Landmark meshes go on layer 0 so they feed the normal/depth pass that draws
+// outlines. That includes translucent glass and rim veils: the outline is what
+// lets a glass bulb or a faint veil read at all, so they keep it.
 function setLandmarkLayers(root) {
-  root.traverse((o) => { if (o.isMesh) o.layers.set(o.material?.transparent ? 1 : 0); });
+  root.traverse((o) => { if (o.isMesh) o.layers.set(0); });
 }
 
 // Folds the ink LineSegments under `root` into one merged LineSegments per

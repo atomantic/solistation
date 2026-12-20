@@ -150,8 +150,8 @@ vendor/three/     bundled three.js 0.170 (MIT)
 - Every layer-0 mesh is drawn twice a frame (the normal/depth pass and the lit
   pass), so keep draw calls down. `Builder.finish()` merges per material and
   frustum culls by default. A surface landmark in `src/outside.js` calls
-  `setLandmarkLayers(group)` (translucent parts go to layer 1, out of the
-  outline pass) and registers `landmarkParts.push([group, movingParts])`.
+  `setLandmarkLayers(group)` (every mesh on layer 0, so glass keeps its
+  outline) and registers `landmarkParts.push([group, movingParts])`.
   Once the surface is built, its static ink and its static opaque meshes that
   share a material are merged (translucent parts keep their own depth sort).
   List every part that an update moves, scales or hides in `movingParts`, or
