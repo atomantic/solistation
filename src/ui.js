@@ -414,9 +414,18 @@ export class UI {
         return;
       }
 
-      if (e.code === 'Tab') {
+      if (e.code === 'KeyK' && !e.repeat) {
         e.preventDefault();
         this.toggleCodex();
+        return;
+      }
+      // Tab is a Codex shortcut only while the mouse is captured for looking,
+      // when nothing else can hold focus. Otherwise it stays the browser's own
+      // focus navigation so keyboard users can reach the HUD, panel and dialogs.
+      if (e.code === 'Tab' && document.pointerLockElement && !e.repeat
+        && this.codexModal?.hidden && this.panel?.hidden) {
+        e.preventDefault();
+        this.toggleCodex(true);
         return;
       }
       if (e.code === 'Escape' && this.codexModal && !this.codexModal.hidden) {
@@ -676,7 +685,7 @@ export class UI {
           </div>
           <div class="help-tile">
             <div class="help-tile-title">TRANSIT PADS &amp; FAST TRAVEL</div>
-            Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>Tab</strong>).
+            Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>K</strong>).
           </div>
         </div>
       </div>
@@ -693,7 +702,7 @@ export class UI {
           <div class="help-key-row"><kbd>T</kbd><span>Orbital Transit Pad</span></div>
           <div class="help-key-row"><kbd>H</kbd><span>Crystal Harmonic Synth</span></div>
           <div class="help-key-row"><kbd>J</kbd><span>Toggle Mission Card</span></div>
-          <div class="help-key-row"><kbd>Tab</kbd><span>Field Survey Codex</span></div>
+          <div class="help-key-row"><kbd>K</kbd><span>Field Survey Codex</span></div>
           <div class="help-key-row"><kbd>?</kbd><span>Mission Help &amp; Hints</span></div>
           <div class="help-key-row"><kbd>I</kbd><span>Settings &amp; Fast Travel</span></div>
         </div>
