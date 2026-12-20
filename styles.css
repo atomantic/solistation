@@ -286,7 +286,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 /* Shared Modal Backdrop & Codex */
 .codex-modal {
-  position: absolute; inset: var(--topbar-h) 0 0 0; display: grid; place-items: center; padding: 20px;
+  position: absolute; inset: var(--topbar-h) 0 0 0; display: grid; place-items: safe center; padding: 20px;
+  overflow-y: auto; overscroll-behavior: contain;
   background: rgba(9, 9, 14, 0.8); backdrop-filter: blur(10px); z-index: 12;
 }
 .codex-modal[hidden] { display: none; }
@@ -692,6 +693,10 @@ body.title-open .fps {
   .pause-menu.show-controls .pause-controls-back { display: block; }
 }
 @media (max-height: 520px) {
+  /* Short viewports (e.g. 200% zoom): scroll the whole Codex card so #codexBody never collapses to a slit. */
+  .codex-modal { padding: 10px; }
+  .codex-card { display: block; max-height: none; }
+  .codex-stats { padding: 8px 12px; gap: 6px; }
   .pause-menu { place-items:start center; padding:12px; }
   .pause-card { grid-template-columns: 1fr; padding: 14px; width: min(520px, 100%); }
   .pause-card .ctl-table { display: none; }
