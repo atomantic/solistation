@@ -75,6 +75,17 @@ const res = (status, type = 'basic') => ({ status, type, ok: status >= 200 && st
   await Promise.all(waits);
   ok(h.puts.length === 2 && fetched.filter((u) => u === 'https://x.test/a').length === 1, `precache resilient (${h.puts})`);
 }
+// A put that rejects for one URL leaves the others cached.
+{
+  const h = boot();
+  const good = [];
+  h.ctx.caches.open = async () => ({ match: async () => undefined, put: async (u) => { if (u.endsWith('bad')) throw new Error('quota'); good.push(u); } });
+  h.ctx.fetch = async () => res(200);
+  const waits = [];
+  h.handlers.message({ data: { precache: ['https://x.test/bad', 'https://x.test/c', 'https://x.test/d'] }, waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  ok(good.length === 2, `failing put does not abort others (${good})`);
+}
 // activate still claims clients when CacheStorage fails.
 {
   const h = boot({ openFails: true });
