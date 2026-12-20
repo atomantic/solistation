@@ -3,10 +3,12 @@
 // The page tells the worker which files it loaded, so there is no file list to
 // keep in step with the source tree.
 //
-// Bump CACHE whenever offline-served files change: the offline fallback serves
-// the first copy it cached, so a stale entry would otherwise outlive the deploy
-// it was written for. The activate handler deletes every other cache.
-const CACHE = 'solistation-v116';
+// The cache name is stamped with the deployed commit SHA by the GitHub Pages
+// workflow (it rewrites _site/sw.js), so every deploy rotates the cache and the
+// activate handler deletes every other 'solistation-' cache. Locally the name
+// stays 'solistation-dev' (the dev server sends no-store and sw.js is
+// network-first). Do not hand-edit this value.
+const CACHE = 'solistation-dev';
 
 self.addEventListener('install', () => self.skipWaiting());
 
