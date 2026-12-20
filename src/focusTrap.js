@@ -91,7 +91,9 @@ export function releaseFocus(root, { restore = true } = {}) {
   const [{ returnTo }] = traps.splice(idx, 1);
   const active = document.activeElement;
   if (restore && (!active || active === document.body || root.contains(active))) {
-    (isVisible(returnTo) ? returnTo : document.getElementById('scene'))?.focus({ preventScroll: true });
+    if (isVisible(returnTo)) returnTo.focus({ preventScroll: true });
+    // A trigger that became disabled or inert meanwhile refuses focus silently.
+    if (document.activeElement !== returnTo) document.getElementById('scene')?.focus({ preventScroll: true });
   }
   return returnTo;
 }

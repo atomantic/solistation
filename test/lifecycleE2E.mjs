@@ -75,6 +75,7 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: cold boot shows Title', await visible('titleScreen'));
   check('lifecycle: Continue hidden on empty storage', !(await visible('titleContinue')));
   check('lifecycle: New reads "Begin expedition"', (await text('titleNew')) === 'Begin expedition', await text('titleNew'));
+  check('lifecycle: Title opens with focus on its first action', (await focused()) === 'titleNew', await focused());
   await click('titleHow');
   check('lifecycle: Controls overlay opens', await ev(`document.getElementById('titleScreen').classList.contains('show-controls')`));
   await click('titleClose');
@@ -84,8 +85,7 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: Escape hides Controls', !(await ev(`document.getElementById('titleScreen').classList.contains('show-controls')`)));
 
   // Focus management on the Title (issue #165): focus starts inside, Tab wraps, arrows reach the GitHub link.
-  await ev(`document.getElementById('titleNew').focus()`);
-  check('lifecycle: Title holds focus', await focusIn('titleScreen'), await focused());
+  check('lifecycle: Title keeps focus after its Controls overlay closes', await focusIn('titleScreen'), await focused());
   let wrap = await wraps('titleScreen');
   check('lifecycle: Tab wraps inside the Title', wrap.ok, wrap.detail);
   await ev(`document.getElementById('titleFullscreen').focus()`);
