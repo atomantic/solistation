@@ -427,6 +427,48 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       lantern ? `group@(${lantern.group.position.x.toFixed(0)}, ${lantern.group.position.y.toFixed(1)}, ${lantern.group.position.z.toFixed(0)}) r=${lantern.radius.toFixed(0)}` : 'missing',
     );
 
+    // Audio: sky shimmers and landmark hums are lazy voices. With nothing in
+    // range only the static beds run; an engaged hum builds its own nodes,
+    // and once silent past its grace it stops and disconnects them.
+    try {
+      await ensureAudioRunning();
+      const idleUpdate = (extra = {}) => sound?.update?.({ zone: 'bay', camera, spaceMix: 0, ...extra });
+      // Retirement runs on the audio clock, so bound the wait by audio time
+      // (plus a frame cap), not by wall-clock render speed.
+      const settle = async (done) => {
+        const t0 = sound?.ctx?.currentTime ?? 0;
+        for (let i = 0; i < 900 && (sound?.ctx?.currentTime ?? Infinity) - t0 < 3; i++) {
+          idleUpdate();
+          if (done()) return true;
+          await nextFrame();
+        }
+        idleUpdate();
+        return done();
+      };
+      const idleOk = await settle(() => (sound?.ambientStats?.().voices.length ?? 1) === 0);
+      const idle = sound?.ambientStats?.();
+      record(
+        'Audio: idle ambient voices stay unbuilt',
+        Boolean(idleOk && idle && idle.oscillators <= 20 && idle.panners <= 2),
+        idle ? `oscillators=${idle.oscillators} · panners=${idle.panners} · voices=${idle.voices.join(',') || 'none'}` : 'no stats',
+      );
+      idleUpdate({ landmarks: { gate: { x: 0, y: 2, z: 0, active: true, dist: 8 } } });
+      const engaged = sound?.ambientStats?.();
+      record(
+        'Audio: engaged landmark hum builds its voice',
+        Boolean(engaged?.voices.includes('gate') && engaged.panners === idle.panners + 1 && sound?.gateHum),
+        engaged ? `voices=${engaged.voices.join(',')} · panners=${engaged.panners}` : 'no stats',
+      );
+      const retired = await settle(() => !sound?.ambientStats?.().voices.includes('gate'));
+      record(
+        'Audio: silent landmark hum retires its voice',
+        retired && !sound?.gateHum,
+        retired ? 'stopped and disconnected' : `voices=${sound?.ambientStats?.().voices.join(',')}`,
+      );
+    } catch (err) {
+      record('Audio: ambient voice lifecycle never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Lantern Dwarf's ember glimmer engages through the real
     // sound.update path at dusk and fades as the sun climbs back — a derived
     // state from the sun, like the cavity's resonance, never a stored hold.
