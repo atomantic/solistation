@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
+import { runSkyRunE2E } from './skyRunE2E.mjs';
 
 const ROOT = resolve(process.cwd());
 const HEADED = process.argv.includes('--headed');
@@ -264,6 +265,22 @@ async function main() {
       const mark = c.ok ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m';
       console.log(`  [${mark}] ${c.name}${c.detail ? `  (${c.detail})` : ''}`);
     }
+    // Sky Run runs in the same Chrome after the expedition (its title is skipped by ?debug=1).
+    let skyOk = true;
+    if (report.ok && !pageErrors.length) {
+      const sky = await Promise.race([
+        runSkyRunE2E({ cdp, baseUrl: `http://127.0.0.1:${port}`, pageErrors }),
+        new Promise((_, rej) => setTimeout(rej, TIMEOUT_MS, new Error(`Sky Run checks timed out after ${TIMEOUT_MS}ms`))),
+      ]);
+      console.log(`\nSky Run Verification (${sky.elapsedMs} ms)\n${'─'.repeat(64)}`);
+      for (const c of sky.checks) {
+        console.log(`  [${c.ok ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m'}] ${c.name}${c.detail ? `  (${c.detail})` : ''}`);
+      }
+      skyOk = sky.checks.every((c) => c.ok);
+      report.total += sky.checks.length;
+      report.passed += sky.checks.filter((c) => c.ok).length;
+      report.failed += sky.checks.filter((c) => !c.ok).length;
+    }
     // Non-200 asset responses count as page errors so they fail the run.
     pageErrors.push(...httpErrors.map((e) => `HTTP ${e}`));
     if (pageErrors.length) {
@@ -273,7 +290,7 @@ async function main() {
     console.log(`${'─'.repeat(64)}`);
     console.log(`Summary: ${report.passed}/${report.total} checks passed, ${report.failed} failed, ${pageErrors.length} page error(s).\n`);
 
-    const allOk = report.ok && pageErrors.length === 0;
+    const allOk = report.ok && skyOk && pageErrors.length === 0;
 
     if (SCREENSHOT_DIR && allOk) {
       const snap = async (file, setupExpr) => {

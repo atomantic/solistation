@@ -35,7 +35,10 @@ the campaign engine (chapters, contextual notes, ranks, MissionManager
 notifications) and the fixed-step Sky Run simulation. The headless-Chrome
 playthrough — `test/speedrun.mjs` driving `src/speedrun.js` — is last and
 needs a local Chrome or Chromium; set `CHROME_PATH` if it is somewhere
-unusual.
+unusual. After the expedition it reuses the same Chrome for `test/skyRunE2E.mjs`,
+which loads `#/sky` and checks the picker, filters, hash routes, every twist's
+scenery kit and HUD gauge, and the finish, personal-best and ghost lifecycle,
+stepping the simulation rather than waiting on the clock.
 
 Test runs are muted. Add `--audio` to hear one, for example
 `node test/speedrun.mjs --headed --audio`.
