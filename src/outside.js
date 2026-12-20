@@ -793,6 +793,43 @@ function addHourPulse(group, x, y, z) {
   };
 }
 
+// One-shot expanding shimmer ring at the Glowcap Ring, fired when the
+// surveyor wakes the caps. Layer 1 so the ring rides the same additive pass
+// as the other pulses. A pale teal-mint — distinct from the sage tree's mint,
+// the starwell's periwinkle, the sunstalk's chartreuse and the lagoon's pale
+// blue — for a ring of bioluminescent caps rather than a held signal. The
+// ring sweeps out across the dais as the caps flare, not a held beam.
+function addGlowcapPulse(group, x, y, z) {
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.05, 52), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, y + 0.24, z);
+  ring.visible = false;
+  ring.layers.set(1);
+  group.add(ring);
+  let t = 1;
+  const dur = 2.5;
+  return {
+    ring,
+    pulse() { t = 0; ring.visible = true; },
+    reset() {
+      t = 1;
+      ring.visible = false;
+      ring.scale.setScalar(1);
+      ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * 5.2);
+        ringMat.opacity = (1 - u) * 0.32;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
 // One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
 // surveyor sips the still water. Layer 1 so the ring rides the same additive
 // pass as the other pulses. A pale blue-teal — distinct from the well's
@@ -1088,6 +1125,18 @@ const HOURGLASS = { x: -24.0, z: -150.0, r: 2.6 };
 // share one source of truth for it.
 const SAGE_TREE = { x: -16.0, z: -196.0, r: 3.2 };
 
+// The Glowcap Ring: a ring of pale-teal bioluminescent caps around a dark
+// stump on the open western plains — the one landmark the frontier carries a
+// night-light. Set apart from the Sunstalk (a small low bloom), the Sage Tree
+// (a living crown), the hearth (a warm fire ring) and the Starwell (a basin
+// holding the sky): the one landmark that answers with a light of its own. A
+// dark stump carrying a collar of eight slim glowcap stems, the pale-teal
+// caps breathing with proximity, a soft teal halo and a faint teal rim veil,
+// all derived and never stored. A derived, never-armed landmark: the survey
+// logs the wake once, never reset by the player. Declared at module scope so
+// the placement loops in buildOutside share one source of truth for it.
+const GLOWCAP = { x: -64.0, z: -208.0, r: 2.6 };
+
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
   const mask = smoothstep(46, 84, d);
@@ -1322,6 +1371,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const clearStarwell = (x, z, margin) => Math.hypot(x - STARWELL.x, z - STARWELL.z) < margin;
   const clearHourglass = (x, z, margin) => Math.hypot(x - HOURGLASS.x, z - HOURGLASS.z) < margin;
   const clearSagetree = (x, z, margin) => Math.hypot(x - SAGE_TREE.x, z - SAGE_TREE.z) < margin;
+  const clearGlowcap = (x, z, margin) => Math.hypot(x - GLOWCAP.x, z - GLOWCAP.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -1354,6 +1404,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearStarwell(x, z, 22)) return; // keep the starwell clear
     if (clearHourglass(x, z, 24)) return; // keep the hourglass clear
     if (clearSagetree(x, z, 26)) return; // keep the sage tree clear
+    if (clearGlowcap(x, z, 26)) return; // keep the glowcap ring clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
     blockers.push({ x, z, r: foot });
@@ -4281,6 +4332,183 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Glowcap Ring: a ring of pale-teal bioluminescent caps around a
+  // dark stump on the open western plains — the one landmark the frontier
+  // carries a night-light. A dark stump with a moss-cut top, ringed by eight
+  // slim glowcap stems whose caps flare with the proximity shimmer, a soft
+  // additive teal halo and a faint teal rim veil, all derived and never
+  // stored: the caps breathe, the wake fires once and the survey logs it once.
+  // Distinct from the Sunstalk (a low bloom), the Sage Tree (a standing
+  // crown), the Hearth (a warm fire ring), the Starwell (a basin holding the
+  // sky) and the Dust Bell (a bowl of dust): the one landmark that answers
+  // with a light of its own. A derived, never-armed landmark: the survey
+  // logs the wake once, never reset by the player.
+  const glowcapY = groundHeight(GLOWCAP.x, GLOWCAP.z);
+  // Dais plate (merged static props) — a thin dark stone disc at ground
+  // level, so the ring stands on the plains rather than floating above them.
+  pb.cyl(3.5, 3.95, 0.22, 26, mats.dark, GLOWCAP.x, glowcapY + 0.06, GLOWCAP.z, { angle: 60 });
+  const glowGroup = new THREE.Group();
+  glowGroup.position.set(GLOWCAP.x, glowcapY + 0.15, GLOWCAP.z);
+  const glowInkMat = new THREE.LineBasicMaterial({ color: 0x1c2a24 });
+  // The stump — a short dark stem with a moss-green cut top, the one rooted
+  // thing in the ring. Inked like the other rooted props.
+  const stumpGeo = new THREE.CylinderGeometry(0.52, 0.80, 0.72, 14);
+  stumpGeo.translate(0, 0.36, 0);
+  const stumpMat = mats.dark.clone();
+  stumpMat.color.setHex(0x453a30);
+  stumpMat.emissive.setHex(0x120d0a).multiplyScalar(0.25);
+  const stump = new THREE.Mesh(stumpGeo, stumpMat);
+  const stumpInk = new THREE.LineSegments(new THREE.EdgesGeometry(stumpGeo, 24), glowInkMat);
+  stumpInk.layers.set(1);
+  stump.add(stumpInk);
+  glowGroup.add(stump);
+  const mossMat = mats.plant.clone();
+  mossMat.color.setHex(0x3f6b4e);
+  mossMat.emissive.setHex(0x14301f).multiplyScalar(0.24);
+  const mossGeo = new THREE.SphereGeometry(0.52, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  mossGeo.scale(1, 0.32, 1);
+  const moss = new THREE.Mesh(mossGeo, mossMat);
+  moss.position.y = 0.72;
+  glowGroup.add(moss);
+  // The caps — eight slim stems ringed around the stump, each capped with a
+  // flattened dome. Each cap carries its own mat clone so the ring reads as
+  // a chorus rather than a single tone, and each shimmers on its own clock.
+  const caps = [];
+  const stemMat = mats.base.clone();
+  stemMat.color.setHex(0xbfc9b4);
+  stemMat.emissive.setHex(0x2c3a2a).multiplyScalar(0.30);
+  const capGeo = new THREE.SphereGeometry(0.55, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  for (let i = 0; i < 8; i++) {
+    const az = (i / 8) * Math.PI * 2 + 0.26;
+    const ringR = 1.55 + (i % 2) * 0.40;
+    const stemH = 0.62 + (i % 3) * 0.30;
+    const sx = Math.sin(az) * ringR;
+    const sz = Math.cos(az) * ringR;
+    const stemGeo = new THREE.CylinderGeometry(0.055, 0.105, stemH, 7);
+    stemGeo.translate(0, stemH / 2, 0);
+    const stem = new THREE.Mesh(stemGeo, stemMat);
+    stem.position.set(sx, 0, sz);
+    glowGroup.add(stem);
+    const capMat = mats.base.clone();
+    capMat.color.setHex(0x2f8a76);
+    capMat.emissive.setHex(0x7fe0c8).multiplyScalar(0.34);
+    const cap = new THREE.Mesh(capGeo, capMat);
+    cap.scale.set(0.94 + (i % 2) * 0.16, 0.50, 0.94 + (i % 2) * 0.16);
+    cap.position.set(sx, stemH, sz);
+    cap.rotation.x = Math.cos(az) * 0.14;
+    cap.rotation.z = -Math.sin(az) * 0.14;
+    const capInk = new THREE.LineSegments(new THREE.EdgesGeometry(capGeo, 18), glowInkMat);
+    capInk.layers.set(1);
+    cap.add(capInk);
+    glowGroup.add(cap);
+    caps.push({ stem, cap, mat: capMat, phase: i * 1.31 });
+  }
+  // A soft additive teal halo over the ring — the one light the frontier
+  // carries, fading with distance like the kite's halo but the ring's own
+  // night-light, ever-breathing.
+  const glowTex = moteTexture();
+  const glowHaloMat = new THREE.SpriteMaterial({ map: glowTex, color: 0x8ff0d8, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glowHalo = new THREE.Sprite(glowHaloMat);
+  glowHalo.layers.set(1);
+  glowHalo.position.set(0, 1.05, 0);
+  glowHalo.scale.set(2.35, 2.35, 1);
+  glowGroup.add(glowHalo);
+  // A faint teal rim veil hugging the dais edge, brightening as the ring
+  // breathes.
+  const glowRimMat = mats.light.clone();
+  glowRimMat.transparent = true;
+  glowRimMat.opacity = 0.12;
+  glowRimMat.color.setHex(0x8ff0d8);
+  const glowRim = new THREE.Mesh(new THREE.TorusGeometry(3.62, 0.06, 6, 64), glowRimMat);
+  glowRim.rotation.x = Math.PI / 2;
+  glowRim.position.y = 0.06;
+  glowGroup.add(glowRim);
+  // The wake burst: a pool of fine pale-teal spore motes that rise off the
+  // caps the moment the surveyor wakes the ring — a transient of light,
+  // never a stored hold, animated on the frame clock and hidden once settled.
+  const glowMotes = [];
+  for (let i = 0; i < 12; i++) {
+    const moteMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xbffbe8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mote = new THREE.Sprite(moteMat);
+    mote.layers.set(1);
+    mote.visible = false;
+    const seed = i * 2.71;
+    mote.userData = {
+      age: 99,
+      dur: 1.5 + (i % 4) * 0.27,
+      vel: new THREE.Vector3(Math.cos(seed) * 0.72 + Math.sin(seed * 1.9) * 0.44, 1.35 + (i % 3) * 0.46, Math.sin(seed * 1.37) * 0.72 + Math.cos(seed * 0.77) * 0.44),
+      spin: (i % 2 === 0 ? 1 : -1) * (1.7 + (i % 3) * 0.55),
+    };
+    glowGroup.add(mote);
+    glowMotes.push(mote);
+  }
+  glowGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  for (const mote of glowMotes) mote.layers.set(1);
+  glowHalo.layers.set(1);
+  group.add(glowGroup);
+  const glowPulse = addGlowcapPulse(group, GLOWCAP.x, glowcapY, GLOWCAP.z);
+  // Keep the stump and the caps clear of the player's approach — the glowcap
+  // ring is a quiet thing to wake, not a walkable corridor.
+  blockers.push({ x: GLOWCAP.x, z: GLOWCAP.z, r: 1.9 });
+
+  // The ring reads the air: the caps breathe with proximity — derived, never
+  // stored — and the one-shot ring and the spore burst rise on the wake.
+  let glowGlow = 0;
+  let glowTime = 0;
+  const updateGlowcap = (dt, shimmer = 0) => {
+    glowPulse.update(dt);
+    glowTime += dt;
+    const target = clamp(shimmer, 0, 1);
+    glowGlow = damp(glowGlow, target, 2.2, dt);
+    for (const cap of caps) {
+      const phase = glowTime * 3.3 + cap.phase;
+      cap.mat.emissive.setHex(0x7fe0c8).multiplyScalar(0.34 + glowGlow * 0.62 + 0.09 * Math.sin(phase));
+    }
+    glowRimMat.opacity = 0.12 + glowGlow * 0.38;
+    glowHaloMat.opacity = 0.10 + glowGlow * 0.24 + 0.045 * Math.sin(glowTime * 6.2);
+    const haloScale = 2.35 + glowGlow * 0.55;
+    glowHalo.scale.set(haloScale, haloScale, 1);
+    for (const mote of glowMotes) {
+      const u = mote.userData;
+      if (u.age >= u.dur) { if (mote.visible) { mote.visible = false; mote.material.opacity = 0; } continue; }
+      u.age += dt;
+      const t01 = Math.min(1, u.age / u.dur);
+      mote.position.set(u.vel.x * u.age, 1.05 + u.vel.y * u.age - 0.45 * u.age * u.age, u.vel.z * u.age);
+      const sc = 0.85 + t01 * 2.4;
+      mote.scale.set(sc, sc, 1);
+      mote.material.opacity = (1 - t01) * 0.30 * (0.5 + 0.5 * Math.sin(glowTime * 8.8 + u.spin));
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x) + t01 * u.spin;
+      if (t01 >= 1) { mote.visible = false; mote.material.opacity = 0; }
+    }
+  };
+  const pulseGlowcap = () => {
+    glowPulse.pulse();
+    for (const mote of glowMotes) {
+      const u = mote.userData;
+      u.age = 0;
+      mote.visible = true;
+      mote.position.set(0, 1.05, 0);
+      mote.material.rotation = Math.atan2(u.vel.z, u.vel.x);
+      mote.material.opacity = 0.30;
+    }
+  };
+  const resetGlowcap = () => {
+    glowPulse.reset?.();
+    glowGlow = 0;
+    glowTime = 0;
+    glowRimMat.opacity = 0.12;
+    glowHaloMat.opacity = 0.10;
+    glowHalo.scale.set(2.35, 2.35, 1);
+    for (const cap of caps) {
+      cap.mat.emissive.setHex(0x7fe0c8).multiplyScalar(0.34);
+    }
+    for (const mote of glowMotes) {
+      mote.userData.age = 99;
+      mote.visible = false;
+      mote.material.opacity = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -4310,6 +4538,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
     if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
     if (clearSagetree(x, z, 21)) continue; // keep the sage tree clear
+    if (clearGlowcap(x, z, 21)) continue; // keep the glowcap ring clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -4351,6 +4580,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
     if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
     if (clearSagetree(x, z, 21)) continue; // keep the sage tree clear
+    if (clearGlowcap(x, z, 21)) continue; // keep the glowcap ring clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -4405,6 +4635,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearStarwell(x, z, 17)) continue; // keep the starwell clear
     if (clearHourglass(x, z, 17)) continue; // keep the hourglass clear
     if (clearSagetree(x, z, 19)) continue; // keep the sage tree clear
+    if (clearGlowcap(x, z, 19)) continue; // keep the glowcap ring clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
@@ -4829,6 +5060,23 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseSageTree,
       reset: resetSageTree,
       update: updateSageTree,
+    },
+    glowcap: {
+      x: GLOWCAP.x, y: glowcapY, z: GLOWCAP.z,
+      radius: GLOWCAP.r,
+      group: glowGroup,
+      stump: stump,
+      caps: caps.map((c) => c.cap),
+      capsMats: caps.map((c) => c.mat),
+      halo: glowHalo,
+      haloMat: glowHaloMat,
+      rimVeil: glowRim,
+      rimVeilMat: glowRimMat,
+      motes: glowMotes,
+      ring: glowPulse.ring,
+      pulse: pulseGlowcap,
+      reset: resetGlowcap,
+      update: updateGlowcap,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

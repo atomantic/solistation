@@ -2183,6 +2183,84 @@ function sagetreeCue({ ctx, now, vol, pitch, freq, noise, connectOut, cleanup })
   nodes.push(swell, swellEnv);
 }
 
+
+// Glowcap wake: a low rounded pluck through the stem as the ring wakes,
+// a wide ivory breath stirring the night-light and a warm three-note
+// cascade rising off the caps — a deliberate "the ring wakes" cue,
+// distinct from the sunstalk's mint chime, the kite's papery whoosh and
+// the hourglass's sand cascade.
+function glowcapCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
+  const nodes = [];
+  // A low rounded pluck at the stem — the ring answering the touch.
+  const pluck = ctx.createOscillator();
+  pluck.type = 'triangle';
+  pluck.frequency.setValueAtTime(196.0 * pitch, now); // G3
+  pluck.frequency.exponentialRampToValueAtTime(82.41 * pitch, now + 0.22);
+  const pluckEnv = ctx.createGain();
+  pluckEnv.gain.setValueAtTime(0.001, now);
+  pluckEnv.gain.linearRampToValueAtTime(0.26 * vol, now + 0.025);
+  pluckEnv.gain.exponentialRampToValueAtTime(0.0007, now + 0.36);
+  pluck.connect(pluckEnv);
+  connectOut(pluckEnv);
+  pluck.start(now);
+  pluck.stop(now + 0.38);
+  nodes.push(pluck, pluckEnv);
+
+  // A wide ivory breath stirring the night-light — a slow high shimmer
+  // rising through a bandpass, like the air over the open plains waking.
+  const sweepSrc = ctx.createBufferSource();
+  sweepSrc.buffer = noise.pink;
+  const sweepFilter = ctx.createBiquadFilter();
+  sweepFilter.type = 'bandpass';
+  sweepFilter.Q.value = 1.35;
+  sweepFilter.frequency.setValueAtTime(760 * pitch, now + 0.06);
+  sweepFilter.frequency.exponentialRampToValueAtTime(1720 * pitch, now + 0.34);
+  sweepFilter.frequency.exponentialRampToValueAtTime(700 * pitch, now + 0.80);
+  const sweepEnv = ctx.createGain();
+  sweepEnv.gain.setValueAtTime(0.0005, now + 0.06);
+  sweepEnv.gain.linearRampToValueAtTime(0.12 * vol, now + 0.20);
+  sweepEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.86);
+  sweepSrc.connect(sweepFilter).connect(sweepEnv);
+  connectOut(sweepEnv);
+  sweepSrc.start(now + 0.06, Math.random(), 0.92);
+  nodes.push(sweepSrc, sweepFilter, sweepEnv);
+
+  // A warm three-note cascade rising off the caps — C5, E5, G5, the
+  // frontier's own night-light, glassy fins riding the sweep.
+  const notes = [523.25, 659.25, 783.99]; // C5 E5 G5
+  notes.forEach((hz, i) => {
+    const st = now + 0.10 + i * 0.10;
+    const tone = ctx.createOscillator();
+    tone.type = 'sine';
+    tone.frequency.setValueAtTime(hz * pitch, st);
+    tone.detune.value = (i - 1) * 4;
+    const toneEnv = ctx.createGain();
+    toneEnv.gain.setValueAtTime(0.0005, st);
+    toneEnv.gain.linearRampToValueAtTime(0.17 * vol / Math.sqrt(notes.length), st + 0.06);
+    toneEnv.gain.exponentialRampToValueAtTime(0.0005, st + 0.78 + i * 0.08);
+    tone.connect(toneEnv);
+    connectOut(toneEnv);
+    tone.start(st);
+    tone.stop(st + 0.95);
+    nodes.push(tone, toneEnv);
+    if (i === notes.length - 1) tone.onended = () => cleanup(nodes);
+  });
+
+  // A faint slow breath beneath the last note — the ring holding its light.
+  const swell = ctx.createOscillator();
+  swell.type = 'sine';
+  swell.frequency.setValueAtTime(261.63 * pitch, now + 0.30); // C4
+  const swellEnv = ctx.createGain();
+  swellEnv.gain.setValueAtTime(0.0005, now + 0.30);
+  swellEnv.gain.linearRampToValueAtTime(0.060 * vol, now + 0.46);
+  swellEnv.gain.exponentialRampToValueAtTime(0.0005, now + 1.05);
+  swell.connect(swellEnv);
+  connectOut(swellEnv);
+  swell.start(now + 0.30);
+  swell.stop(now + 1.10);
+  nodes.push(swell, swellEnv);
+}
+
 // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
 // whoosh rolling out off the basin and a faint dry low resonance — a
 // deliberate "the basin exhales" cue, distinct from the horn's brass
@@ -3461,6 +3539,7 @@ export const CUES = {
   starwell: starwellCue,
   hourglass: hourglassCue,
   sagetree: sagetreeCue,
+  glowcap: glowcapCue,
   dustbell: dustbellCue,
   hearth: hearthCue,
   sunstalk: sunstalkCue,
