@@ -145,5 +145,8 @@ vendor/three/     bundled three.js 0.170 (MIT)
 - Keep it dependency-free: no bundler, no npm runtime packages.
 - New interactables should be reachable by the speedrun in `src/speedrun.js`
   so `npm test` keeps covering the whole world.
+- A new surface landmark gets one row in `LANDMARK_EXCLUSIONS` in
+  `src/outside.js`. Every placement pass (mesas, crystals, boulders, plains
+  sage) then keeps clear of it, and the speedrun checks that no mesa buries it.
 - CI renders on a software GPU about ten times slower than a laptop, so never
   bound a test wait by wall-clock time; bound it by simulation steps instead.

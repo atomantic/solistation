@@ -1136,6 +1136,61 @@ const SAGE_TREE = { x: -16.0, z: -196.0, r: 3.2 };
 // logs the wake once, never reset by the player. Declared at module scope so
 // the placement loops in buildOutside share one source of truth for it.
 const GLOWCAP = { x: -64.0, z: -208.0, r: 2.6 };
+// The five earliest roadside landmarks: the Signal Ridge beacon, the Choir
+// Spire, the resonant cavity, the Meridian Lens and the Windvane. `r` is each
+// one's dais radius.
+const BEACON = { x: 12, z: -74, r: 3.0 };
+const SPIRE = { x: 92, z: -130, r: 4.0 };
+const CAVITY = { x: -58, z: -105, r: 7.3 };
+const LENS = { x: 30, z: -112, r: 2.7 };
+const WINDVANE = { x: 52, z: -88, r: 2.6 };
+
+// The one landmark exclusion registry: every surface landmark, with how much
+// open ground each placement pass keeps around it. A new surface landmark gets
+// one row here and every pass (mesas, crystals, boulders, plains sage) keeps
+// clear of it.
+//   mesa    — added to the mesa's own footprint radius, so the whole rock and
+//             its collision blocker stay clear of the landmark and its approach
+//   scatter — crystal clusters and boulders (centre to centre). The beacon's
+//             is 0: a crystal and a boulder already stand within 12 m of it,
+//             and the crystal indices are saved scan state, so excluding them
+//             now would reshuffle every crystal in existing saves.
+//   sage    — plains sage tufts (centre to centre)
+export const LANDMARK_EXCLUSIONS = [
+  { name: 'beacon', ...BEACON, mesa: 20, scatter: 0, sage: 12 },
+  { name: 'spire', ...SPIRE, mesa: 20, scatter: 12, sage: 12 },
+  { name: 'cavity', ...CAVITY, mesa: 20, scatter: 12, sage: 12 },
+  { name: 'lens', ...LENS, mesa: 20, scatter: 12, sage: 12 },
+  { name: 'windvane', ...WINDVANE, mesa: 20, scatter: 12, sage: 12 },
+  { name: 'lagoon', ...LAGOON, mesa: 22, scatter: 16, sage: 16 },
+  { name: 'hollow', ...HOLLOW, mesa: 26, scatter: 16, sage: 14 },
+  { name: 'drift', ...DRIFT, mesa: 22, scatter: 16, sage: 14 },
+  { name: 'gate', ...GATE, mesa: 24, scatter: 16, sage: 14 },
+  { name: 'shelter', ...SHELTER, mesa: 20, scatter: 16, sage: 14 },
+  { name: 'well', ...WELL, mesa: 20, scatter: 16, sage: 16 },
+  { name: 'crag', ...CRAG, mesa: 20, scatter: 18, sage: 16 },
+  { name: 'cairn', ...CAIRN, mesa: 20, scatter: 18, sage: 16 },
+  { name: 'dial', ...DIAL, mesa: 20, scatter: 18, sage: 16 },
+  { name: 'horn', ...HORN, mesa: 20, scatter: 18, sage: 16 },
+  { name: 'harp', ...HARP, mesa: 20, scatter: 18, sage: 16 },
+  { name: 'bell', ...BELL, mesa: 22, scatter: 19, sage: 17 },
+  { name: 'hearth', ...HEARTH, mesa: 22, scatter: 19, sage: 17 },
+  { name: 'sunstalk', ...SUNSTALK, mesa: 22, scatter: 19, sage: 17 },
+  { name: 'kite', ...KITE, mesa: 22, scatter: 19, sage: 17 },
+  { name: 'starwell', ...STARWELL, mesa: 22, scatter: 19, sage: 17 },
+  { name: 'hourglass', ...HOURGLASS, mesa: 24, scatter: 19, sage: 17 },
+  { name: 'sagetree', ...SAGE_TREE, mesa: 26, scatter: 21, sage: 19 },
+  { name: 'glowcap', ...GLOWCAP, mesa: 26, scatter: 21, sage: 19 },
+];
+
+// True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
+// 'sage') plus `extra` metres — the caller's own footprint radius.
+export function isNearLandmark(x, z, kind, extra = 0) {
+  for (const l of LANDMARK_EXCLUSIONS) {
+    if (Math.hypot(x - l.x, z - l.z) < l[kind] + extra) return true;
+  }
+  return false;
+}
 
 export function groundHeight(x, z) {
   const d = Math.hypot(x + 16, z + 8);
@@ -1353,25 +1408,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   // mesas: a near ring across the window's field of view, a far hazy ring all round
   const camp = { x: 162, z: -290 };
-  const clearLagoon = (x, z, margin) => Math.hypot(x - LAGOON.x, z - LAGOON.z) < margin;
-  const clearHollow = (x, z, margin) => Math.hypot(x - HOLLOW.x, z - HOLLOW.z) < margin;
-  const clearDrift = (x, z, margin) => Math.hypot(x - DRIFT.x, z - DRIFT.z) < margin;
-  const clearGate = (x, z, margin) => Math.hypot(x - GATE.x, z - GATE.z) < margin;
-  const clearShelter = (x, z, margin) => Math.hypot(x - SHELTER.x, z - SHELTER.z) < margin;
-  const clearWell = (x, z, margin) => Math.hypot(x - WELL.x, z - WELL.z) < margin;
-  const clearCrag = (x, z, margin) => Math.hypot(x - CRAG.x, z - CRAG.z) < margin;
-  const clearCairn = (x, z, margin) => Math.hypot(x - CAIRN.x, z - CAIRN.z) < margin;
-  const clearDial = (x, z, margin) => Math.hypot(x - DIAL.x, z - DIAL.z) < margin;
-  const clearHorn = (x, z, margin) => Math.hypot(x - HORN.x, z - HORN.z) < margin;
-  const clearHarp = (x, z, margin) => Math.hypot(x - HARP.x, z - HARP.z) < margin;
-  const clearBell = (x, z, margin) => Math.hypot(x - BELL.x, z - BELL.z) < margin;
-  const clearHearth = (x, z, margin) => Math.hypot(x - HEARTH.x, z - HEARTH.z) < margin;
-  const clearSunstalk = (x, z, margin) => Math.hypot(x - SUNSTALK.x, z - SUNSTALK.z) < margin;
-  const clearKite = (x, z, margin) => Math.hypot(x - KITE.x, z - KITE.z) < margin;
-  const clearStarwell = (x, z, margin) => Math.hypot(x - STARWELL.x, z - STARWELL.z) < margin;
-  const clearHourglass = (x, z, margin) => Math.hypot(x - HOURGLASS.x, z - HOURGLASS.z) < margin;
-  const clearSagetree = (x, z, margin) => Math.hypot(x - SAGE_TREE.x, z - SAGE_TREE.z) < margin;
-  const clearGlowcap = (x, z, margin) => Math.hypot(x - GLOWCAP.x, z - GLOWCAP.z) < margin;
   const road = [[6, -46], [40, -95], [95, -180], [150, -268]];
   const distToRoad = (px, pz) => {
     let best = Infinity;
@@ -1387,27 +1423,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const placeMesa = (m, x, z, scale = 1) => {
     const foot = m.userData.foot * Math.max(m.scale.x, m.scale.z);
     if (Math.hypot(x - camp.x, z - camp.z) < foot + 28 || distToRoad(x, z) < foot + 10) return;
-    if (clearLagoon(x, z, 22)) return; // keep the lagoon clear
-    if (clearHollow(x, z, 26)) return; // keep the hollow spire clear
-    if (clearDrift(x, z, 22)) return; // keep the driftstones clear
-    if (clearGate(x, z, 24)) return; // keep the dusk gate clear
-    if (clearShelter(x, z, 20)) return; // keep the wayside shelter clear
-    if (clearWell(x, z, 20)) return; // keep the dry well clear
-    if (clearCrag(x, z, 20)) return; // keep the pale crag clear
-    if (clearCairn(x, z, 20)) return; // keep the amber cairn clear
-    if (clearDial(x, z, 20)) return; // keep the sundial clear
-    if (clearHorn(x, z, 20)) return; // keep the gale horn clear
-    if (clearHarp(x, z, 20)) return; // keep the windharp clear
-    if (clearBell(x, z, 22)) return; // keep the dust bell clear
-    if (clearHearth(x, z, 22)) return; // keep the hearth clear
-    if (clearSunstalk(x, z, 22)) return; // keep the sunstalk clear
-    if (clearStarwell(x, z, 22)) return; // keep the starwell clear
-    if (clearHourglass(x, z, 24)) return; // keep the hourglass clear
-    if (clearSagetree(x, z, 26)) return; // keep the sage tree clear
-    if (clearGlowcap(x, z, 26)) return; // keep the glowcap ring clear
+    if (isNearLandmark(x, z, 'mesa', foot)) return; // the whole rock stays clear of every landmark
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
     mesasGroup.add(m);
-    blockers.push({ x, z, r: foot });
+    blockers.push({ x, z, r: foot, mesa: true });
   };
   for (let i = 0; i < 34; i++) {
     const a = Math.PI + r.range(-2.1, 2.1), dist = r.range(140, 360);
@@ -1471,7 +1490,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // red lamp): the spire is all crystal, and it breathes with a slow pulse.
   // Unlike the unnumbered crystal clusters it is not scan-able — the spire has
   // its own interactable (it reveals a rare species and rings the full chorus).
-  const spire = { x: 92, z: -130 };
+  const spire = SPIRE;
   const spireY = groundHeight(spire.x, spire.z);
   // Dais plate (merged into the static props so it shares one draw call)
   pb.cyl(3.1, 4.0, 1.1, 20, mats.base, spire.x, spireY + 0.42, spire.z, { angle: 60 });
@@ -1545,7 +1564,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // deep-indigo piezo crystals and a central emitter post that drinks the
   // light. Not scan-able — it has its own interactable (it listens, like the
   // spire rings and the beacon re-arms).
-  const cavity = { x: -58, z: -105 };
+  const cavity = CAVITY;
   const cavityY = groundHeight(cavity.x, cavity.z);
   // Collar plate (merged into the static props so it shares one draw call)
   pb.cyl(6.3, 7.3, 0.85, 26, mats.dark, cavity.x, cavityY + 0.2, cavity.z, { angle: 60 });
@@ -1690,7 +1709,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // plains like a meridian instrument. Aligning it rings the lens itself and
   // answers every landmark in the field with a one-shot ping — the whole
   // frontier answers a survey. Not a scan target: it has its own interactable.
-  const lens = { x: 30, z: -112 };
+  const lens = LENS;
   const lensY = groundHeight(lens.x, lens.z);
   pb.cyl(2.1, 2.7, 0.85, 16, mats.base, lens.x, lensY + 0.42, lens.z, { angle: 60 });
   pb.cyl(0.44, 0.80, 8.2, 8, mats.frame, lens.x, lensY + 4.95, lens.z, { angle: 40 });
@@ -1764,7 +1783,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // Derived from the air itself — never a stored hold — so it is not armed
   // by the player, only logged: the ridge is instrumented, not armed. Not
   // scan-able — it has its own interactable (it logs the wind).
-  const windvane = { x: 52, z: -88 };
+  const windvane = WINDVANE;
   const windvaneY = groundHeight(windvane.x, windvane.z);
   // Dais plate and mast (merged into the static props so it shares a draw call)
   pb.cyl(2.0, 2.6, 0.8, 15, mats.base, windvane.x, windvaneY + 0.4, windvane.z, { angle: 60 });
@@ -4516,29 +4535,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
-    if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
-    if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
-    if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
-    if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
-    if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
-    if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
-    if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
-    if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
-    if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
-    if (clearWell(x, z, 16)) continue; // keep the dry well clear
-    if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
-    if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
-    if (clearDial(x, z, 18)) continue; // keep the sundial clear
-    if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
-    if (clearHarp(x, z, 18)) continue; // keep the windharp clear
-    if (clearBell(x, z, 19)) continue; // keep the dust bell clear
-    if (clearHearth(x, z, 19)) continue; // keep the hearth clear
-    if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
-    if (clearKite(x, z, 19)) continue; // keep the survey kite clear
-    if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
-    if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
-    if (clearSagetree(x, z, 21)) continue; // keep the sage tree clear
-    if (clearGlowcap(x, z, 21)) continue; // keep the glowcap ring clear
+    if (isNearLandmark(x, z, 'scatter')) continue; // keep every landmark clear
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
@@ -4558,29 +4555,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue;
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue;
-    if (Math.hypot(x - spire.x, z - spire.z) < 12) continue; // keep the spire clear
-    if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
-    if (Math.hypot(x - lens.x, z - lens.z) < 12) continue; // keep the lens clear
-    if (Math.hypot(x - windvane.x, z - windvane.z) < 12) continue; // keep the windvane clear
-    if (clearLagoon(x, z, 16)) continue; // keep the lagoon clear
-    if (clearHollow(x, z, 16)) continue; // keep the hollow spire clear
-    if (clearDrift(x, z, 16)) continue; // keep the driftstones clear
-    if (clearGate(x, z, 16)) continue; // keep the dusk gate clear
-    if (clearShelter(x, z, 16)) continue; // keep the wayside shelter clear
-    if (clearWell(x, z, 16)) continue; // keep the dry well clear
-    if (clearCrag(x, z, 18)) continue; // keep the pale crag clear
-    if (clearCairn(x, z, 18)) continue; // keep the amber cairn clear
-    if (clearDial(x, z, 18)) continue; // keep the sundial clear
-    if (clearHorn(x, z, 18)) continue; // keep the gale horn clear
-    if (clearHarp(x, z, 18)) continue; // keep the windharp clear
-    if (clearBell(x, z, 19)) continue; // keep the dust bell clear
-    if (clearHearth(x, z, 19)) continue; // keep the hearth clear
-    if (clearSunstalk(x, z, 19)) continue; // keep the sunstalk clear
-    if (clearKite(x, z, 19)) continue; // keep the survey kite clear
-    if (clearStarwell(x, z, 19)) continue; // keep the starwell clear
-    if (clearHourglass(x, z, 19)) continue; // keep the hourglass clear
-    if (clearSagetree(x, z, 21)) continue; // keep the sage tree clear
-    if (clearGlowcap(x, z, 21)) continue; // keep the glowcap ring clear
+    if (isNearLandmark(x, z, 'scatter')) continue; // keep every landmark clear
     const rad = r.range(1.2, 4.5);
     // IcosahedronGeometry is already non-indexed; guard like rock()/makeMesa do
     // so a three.js change to indexed primitives can't silently duplicate geometry.
@@ -4597,7 +4572,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // --- Signal Ridge: a small beacon spire on the plains beside the road, a
   // landmark that gives the approach a point of interest. The red lamp shares
   // mats.redLamp, which pulses globally, so the beacon blinks on its own.
-  const beacon = { x: 12, z: -74 };
+  const beacon = BEACON;
   const beaconY = groundHeight(beacon.x, beacon.z);
   pb.cyl(2.3, 3.0, 0.8, 14, mats.base, beacon.x, beaconY + 0.35, beacon.z, { angle: 60 });
   pb.cyl(0.85, 2.15, 7.6, 9, mats.rock, beacon.x, beaconY + 4.15, beacon.z, { angle: 40 });
@@ -4621,21 +4596,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
     if (x > -78 && x < 46 && z > -50 && z < 34) continue; // keep the apron clear
     if (Math.hypot(x - camp.x, z - camp.z) < 24) continue; // keep mining camp clear
-    if (Math.hypot(x - cavity.x, z - cavity.z) < 12) continue; // keep the cavity clear
-    if (clearWell(x, z, 16)) continue; // keep the dry well clear
-    if (clearCrag(x, z, 16)) continue; // keep the pale crag clear
-    if (clearCairn(x, z, 16)) continue; // keep the amber cairn clear
-    if (clearDial(x, z, 16)) continue; // keep the sundial clear
-    if (clearHorn(x, z, 16)) continue; // keep the gale horn clear
-    if (clearHarp(x, z, 16)) continue; // keep the windharp clear
-    if (clearBell(x, z, 17)) continue; // keep the dust bell clear
-    if (clearHearth(x, z, 17)) continue; // keep the hearth clear
-    if (clearSunstalk(x, z, 17)) continue; // keep the sunstalk clear
-    if (clearKite(x, z, 17)) continue; // keep the survey kite clear
-    if (clearStarwell(x, z, 17)) continue; // keep the starwell clear
-    if (clearHourglass(x, z, 17)) continue; // keep the hourglass clear
-    if (clearSagetree(x, z, 19)) continue; // keep the sage tree clear
-    if (clearGlowcap(x, z, 19)) continue; // keep the glowcap ring clear
+    if (isNearLandmark(x, z, 'sage')) continue; // keep every landmark clear
     if (distToRoad(x, z) < 6.5) continue; // keep the road line clear
     let blocked = false;
     for (const b of blockers) { if (Math.hypot(x - b.x, z - b.z) < b.r + 1.2) { blocked = true; break; } }
