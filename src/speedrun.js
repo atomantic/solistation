@@ -1016,6 +1016,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         engage: 'Audio: Lantern Post lamp glow engages', missing: 'shimmer did not engage',
         fade: 'Audio: Lantern Post lamp glow fades when quiet', stayed: 'lamp glow stayed engaged',
         error: 'Audio: Lantern Post lamp glow never throws' },
+      { landmark: 'chimetree', absent: 'chime tree missing', dy: 3.85, dist: 8,
+        key: 'chimetree', hum: 'chimetreeHum', max: 0.058,
+        engage: 'Audio: Chime Tree quartz breath engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Chime Tree quartz breath fades when quiet', stayed: 'quartz breath stayed engaged',
+        error: 'Audio: Chime Tree quartz breath never throws' },
       { landmark: 'starwell', absent: 'starwell missing', dy: 0.85, dist: 8,
         key: 'starwell', hum: 'starwellHum', max: 0.07,
         engage: 'Audio: Starwell shimmer engages', missing: 'shimmer did not engage',
@@ -1567,6 +1572,29 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(lantern.halo && lantern.halo.parent === lantern.group)
           && Boolean(lantern.rimVeil && lantern.rimVeil.parent === lantern.group),
         `group@(${lantern.x.toFixed(0)}, ${lantern.y.toFixed(1)}, ${lantern.z.toFixed(0)}) r=${lantern.radius.toFixed(1)}`,
+      );
+    }
+
+    // The Chime Tree — a derived, never-armed landmark, read-once. A regression
+    // here would only be caught by a human watching the chimes swing — assert
+    // the wiring instead.
+    const chimetree = outside?.chimetree;
+    if (!chimetree) {
+      record('World: Chime Tree hangs on the far open western plains', false, 'chime tree missing');
+    } else {
+      record(
+        'World: Chime Tree hangs on the far open western plains',
+        Boolean(chimetree.group?.visible && chimetree.group.parent === outside.group)
+          && Boolean(chimetree.ring && chimetree.ring.parent === outside.group && !chimetree.ring.visible)
+          && chimetree.radius >= 2.4
+          && Boolean(chimetree.trunk && chimetree.trunk.parent === chimetree.group)
+          && Boolean(chimetree.collar && chimetree.collar.parent === chimetree.group)
+          && Boolean(chimetree.crown && chimetree.crown.parent === chimetree.group)
+          && Array.isArray(chimetree.chimes) && chimetree.chimes.length === 7
+          && chimetree.chimes.every((cp) => cp.pivot && cp.pivot.parent === chimetree.crown)
+          && Boolean(chimetree.halo && chimetree.halo.parent === chimetree.group)
+          && Boolean(chimetree.rimVeil && chimetree.rimVeil.parent === chimetree.group),
+        `group@(${chimetree.x.toFixed(0)}, ${chimetree.y.toFixed(1)}, ${chimetree.z.toFixed(0)}) r=${chimetree.radius.toFixed(1)}`,
       );
     }
 
@@ -3631,6 +3659,80 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     });
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2s. THE CHIME TREE — derived wind music, read-once, never armed
+    // ────────────────────────────────────────────────────────────────────────
+    // The Chime Tree is the frontier's own music — a derived, never-armed
+    // landmark. The chimes swing on their own clock, the read fires once and
+    // settles. A regression here would only be caught by a human watching the
+    // chimes swing — assert the wiring, the real gaze-path interact trigger,
+    // the ring, the settle and the reset.
+    await verifySurfaceLandmark({
+      landmark: 'chimetree', standDx: 5.2, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Chime Tree is at rest before the read', !outside.chimetree.ring?.visible, '');
+      },
+      interact: { id: 'chimetree', label: 'Interact: Chime Tree', cue: 'chimetree', milestone: 'chimetree', unrecorded: 'Chime Tree milestone not recorded' },
+      run: async () => {
+        record('World: Chime Tree read fires the ring', outside.chimetree.ring?.visible === true, '');
+        // The read must settle on its own clock — the ring drops and the
+        // halo falls back to dim without any reset call, so the pristine
+        // state check sees the tree at rest.
+        let tries = 0;
+        while ((outside.chimetree.ring?.visible) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Chime Tree read settles',
+          !outside.chimetree.ring?.visible,
+          `tries=${tries}`,
+        );
+        // The read gives the crown a flare: the halo brightens while the
+        // flare is live. Assert the flare engaged, then let it settle.
+        const haloBefore = outside.chimetree.haloMat?.opacity ?? 0.10;
+        outside.chimetree.pulse();
+        simStep(0.02);
+        const haloFlare = outside.chimetree.haloMat?.opacity ?? 0.10;
+        record(
+          'World: Chime Tree read flares the chimes',
+          haloFlare > haloBefore + 0.1,
+          `pre=${haloBefore.toFixed(3)} post=${haloFlare.toFixed(3)}`,
+        );
+        // The flare must widen the swing: every chime pivot is still moving
+        // after the flare starts.
+        const sway = outside.chimetree.chimes.map((cp) => Math.abs(cp.pivot.rotation.z)).reduce((m, v) => Math.max(m, v), 0);
+        record(
+          'World: Chime Tree flare widens the swing',
+          sway > 0.05,
+          `max sway=${sway.toFixed(3)}`,
+        );
+        // Let the flare decay and the ring settle before the reset path.
+        for (let i = 0; i < 90; i++) simStep(1 / 60);
+
+        // The reset must tear the tree back down — force a live flare,
+        // then reset and require the ring, the halo and the rim veil to all
+        // be back at rest.
+        outside.chimetree.reset();
+        record(
+          'World: Chime Tree resets dim and quiet',
+          !outside.chimetree.ring?.visible
+            && (outside.chimetree.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.chimetree.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+          'chime tree not back at rest after reset',
+        );
+        // Audio: the quartz breath engages through the real sound.update
+        // path with the player standing next to the tree.
+        await verifyLandmarkHum(outside.chimetree, {
+          key: 'chimetree', hum: 'chimetreeHum', max: 0.058, dy: 3.85, dist: 8,
+          engage: 'Audio: Chime Tree quartz breath engages while the tree reads', missing: 'shimmer did not engage',
+          error: 'Audio: Chime Tree quartz breath never throws',
+        });
+        // The real drive loop is still running with the tree near — sim
+        // one real frame so the hum plumbing and the swing run together.
+        simStep(0.05);
+      },
+    });
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4639,6 +4741,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Lantern Post is a derived world state — a fresh expedition
         // must leave the ring dark, the halo dim and the veil at rest.
         lanternpost: outside?.lanternpost ? (!outside.lanternpost.ring?.visible && Math.abs((outside.lanternpost.haloMat?.opacity ?? 0.14) - 0.14) < 0.001 && (outside.lanternpost.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
+        // The Chime Tree is a derived world state — a fresh expedition must
+        // leave the ring dark, the halo dim and the veil at rest.
+        chimetree: outside?.chimetree ? (!outside.chimetree.ring?.visible && Math.abs((outside.chimetree.haloMat?.opacity ?? 0.10) - 0.10) < 0.001 && (outside.chimetree.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,

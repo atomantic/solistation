@@ -341,4 +341,15 @@ export const LANDMARKS = [
     },
     hum: { key: 'lagoon', y: 1.4 },
   },
+  {
+    key: 'chimetree', milestone: 'chimetree', persistent: false, update: ['shimmer', 'windSwell'],
+    shimmer: { range: 52 },
+    interact: {
+      id: 'chimetree', y: 3.5, radius: 2.6, maxDist: 11,
+      label: 'READ THE CHIME TREE', action: 'READ', cue: 'chimetree', gain: 0.85,
+      flashNew: 'The Chime Tree answers — the quartz swings in the gale and the frontier keeps its own music.',
+      flashRepeat: 'The Chime Tree answers the same way.',
+    },
+    hum: { key: 'chimetree', y: 3.85 },
+  },
 ];

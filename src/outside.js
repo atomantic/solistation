@@ -494,6 +494,18 @@ const ORRERY = { x: -95.0, z: -100.0, r: 2.6 };
 // module scope so the placement loops in buildOutside share one source of
 // truth for it.
 const LANTERN_POST = { x: -214.0, z: -108.0, r: 2.6 };
+// The Chime Tree: a wind-worn hardwood tree on the far open western plains,
+// out past the Glowcap Ring and the Sage Tree — the frontier's own music. A
+// slim leaning trunk carrying a flat-topped bough under which seven quartz
+// chimes hang, swinging with the gale like the one landmark whose whole point
+// is sound. Set apart from the Sage Tree (a crown of living leaves), the Moth
+// Roost (living wings), the Windharp (reeds the wind plays) and the Glowcap
+// Ring (a night-light): the one landmark the plains chime for. A derived,
+// never-armed landmark: the chimes swing on their own clock, the read fires
+// once and the survey logs it once, never stored, never reset by the player.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const CHIME_TREE = { x: -108.0, z: -235.0, r: 2.6 };
 // The five earliest roadside landmarks: the Signal Ridge beacon, the Choir
 // Spire, the resonant cavity, the Meridian Lens and the Windvane. `r` is each
 // one's dais radius.
@@ -543,6 +555,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'compass', ...COMPASS, mesa: 24, scatter: 20, sage: 18 },
   { name: 'orrery', ...ORRERY, mesa: 24, scatter: 20, sage: 18 },
   { name: 'lanternpost', ...LANTERN_POST, mesa: 24, scatter: 20, sage: 18 },
+  { name: 'chimetree', ...CHIME_TREE, mesa: 24, scatter: 20, sage: 18 },
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
@@ -4556,6 +4569,174 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     lampGlassMat.emissive.setHex(0xffb45c).multiplyScalar(0.55);
   };
 
+  // --- Chime Tree: a wind-worn hardwood tree on the far open western plains
+  // — the frontier's own music. A slim leaning trunk carrying a flat-topped
+  // bough under which seven quartz chimes hang — one per wind note — swinging
+  // with the gale and the proximity shimmer. A derived, never-armed landmark:
+  // the chimes swing on their own clock, the read fires once and the survey
+  // logs it once, never stored, never reset by the player. Set apart from the
+  // Sage Tree (a crown of living leaves), the Moth Roost (living wings), the
+  // Windharp (reeds the wind plays) and the Glowcap Ring (a night-light): the
+  // one landmark the plains chime for.
+  const chimeY = groundHeight(CHIME_TREE.x, CHIME_TREE.z);
+  // Root flare (merged static props) — a wide dark disc at ground level so the
+  // trunk sits on the plains rather than floating above them.
+  pb.cyl(1.95, 2.45, 0.26, 24, mats.dark, CHIME_TREE.x, chimeY + 0.09, CHIME_TREE.z, { angle: 60 });
+  const chimeGroup = new THREE.Group();
+  chimeGroup.position.set(CHIME_TREE.x, chimeY + 0.20, CHIME_TREE.z);
+  const chimeInkMat = new THREE.LineBasicMaterial({ color: 0x1c1410 });
+  // The trunk — a thick tapered stem leaning gently off-plumb, the spine of
+  // the crown. A dark toon hardwood, inked like the other rooted props.
+  const chimeTrunkGeo = new THREE.CylinderGeometry(0.26, 0.62, 3.55, 12);
+  chimeTrunkGeo.translate(0, 1.775, 0);
+  const chimeTrunkMat = mats.base.clone();
+  chimeTrunkMat.color.setHex(0x4a3226);
+  chimeTrunkMat.emissive.setHex(0x140e08).multiplyScalar(0.26);
+  const chimeTrunk = new THREE.Mesh(chimeTrunkGeo, chimeTrunkMat);
+  chimeTrunk.rotation.z = 0.10;
+  const chimeTrunkInk = new THREE.LineSegments(new THREE.EdgesGeometry(chimeTrunkGeo, 24), chimeInkMat);
+  chimeTrunkInk.layers.set(1);
+  chimeTrunk.add(chimeTrunkInk);
+  chimeGroup.add(chimeTrunk);
+  // A brass collar band at the foot of the trunk — the tree's own fitting.
+  const chimeCollarGeo = new THREE.CylinderGeometry(0.52, 0.66, 0.30, 16);
+  chimeCollarGeo.translate(0, 0.32, 0);
+  const chimeCollarMat = mats.base.clone();
+  chimeCollarMat.color.setHex(0x8a6a3c);
+  chimeCollarMat.emissive.setHex(0x4a3412).multiplyScalar(0.30);
+  const chimeCollar = new THREE.Mesh(chimeCollarGeo, chimeCollarMat);
+  chimeGroup.add(chimeCollar);
+  // The crown — a flat-topped bough slab riding the trunk's true lean, its
+  // underside carrying a ring of seven sockets, one chime per wind note.
+  const crownX = -Math.sin(0.10) * 3.55;
+  const crownY = Math.cos(0.10) * 3.55;
+  const crownGroup = new THREE.Group();
+  crownGroup.position.set(crownX, crownY + 0.05, 0);
+  crownGroup.rotation.z = 0.10;
+  const chimeCrownGeo = new THREE.CylinderGeometry(0.36, 1.34, 0.36, 18);
+  chimeCrownGeo.translate(0, 0.21, 0);
+  const chimeCrownMat = mats.base.clone();
+  chimeCrownMat.color.setHex(0x3a2c22);
+  chimeCrownMat.emissive.setHex(0x140e0a).multiplyScalar(0.28);
+  const chimeCrown = new THREE.Mesh(chimeCrownGeo, chimeCrownMat);
+  const chimeCrownInk = new THREE.LineSegments(new THREE.EdgesGeometry(chimeCrownGeo, 24), chimeInkMat);
+  chimeCrownInk.layers.set(1);
+  chimeCrown.add(chimeCrownInk);
+  crownGroup.add(chimeCrown);
+  // Seven slim quartz chimes hanging from the crown's underside on short dark
+  // pins — one per wind note. Each chime rides its own pivot group, so the
+  // swing pivots at the pin like a real pendulum instead of rotating about
+  // the chime's centre, and its own frequency and phase so the sway never
+  // reads as a single rigid tick.
+  const chimePivots = [];
+  for (let i = 0; i < 7; i++) {
+    const ang = (i / 7) * Math.PI * 2;
+    const px = Math.cos(ang) * 1.02;
+    const pz = Math.sin(ang) * 1.02;
+    const pivot = new THREE.Group();
+    pivot.position.set(px, -0.06, pz);
+    crownGroup.add(pivot);
+    const pinGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.10, 6);
+    pinGeo.translate(0, -0.05, 0);
+    const pinMat = mats.dark.clone();
+    const pin = new THREE.Mesh(pinGeo, pinMat);
+    pivot.add(pin);
+    const drop = 0.56 + (i % 3) * 0.16;
+    const chimeGeo = new THREE.CylinderGeometry(0.085, 0.155, drop, 10);
+    chimeGeo.translate(0, -0.10 - drop / 2, 0);
+    const chimeGlassMat = mats.base.clone();
+    chimeGlassMat.color.setHex(0xc4ecf2);
+    chimeGlassMat.emissive.setHex(0x58c8e0).multiplyScalar(0.30);
+    const chime = new THREE.Mesh(chimeGeo, chimeGlassMat);
+    const chimeInk = new THREE.LineSegments(new THREE.EdgesGeometry(chimeGeo, 24), chimeInkMat);
+    chimeInk.layers.set(1);
+    chime.add(chimeInk);
+    pivot.add(chime);
+    // A tiny bead at the chime's tip — the note the wind swings.
+    const beadGeo = new THREE.SphereGeometry(0.055, 8, 6);
+    beadGeo.translate(0, -0.10 - drop, 0);
+    const beadMat = mats.base.clone();
+    beadMat.color.setHex(0xe8f8fb);
+    beadMat.emissive.setHex(0x58c8e0).multiplyScalar(0.48);
+    const bead = new THREE.Mesh(beadGeo, beadMat);
+    pivot.add(bead);
+    chimePivots.push({ pivot, pin, bead, glassMat: chimeGlassMat, beadMat, phase: i * 1.31, freq: 2.2 + i * 0.34, speed: 0.85 + (i % 3) * 0.18 });
+  }
+  chimeGroup.add(crownGroup);
+  // A soft glacier halo riding the crown — the tree's own still light.
+  const chimeTex = moteTexture();
+  const chimeHaloMat = new THREE.SpriteMaterial({ map: chimeTex, color: 0xc4ecf2, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const chimeHalo = new THREE.Sprite(chimeHaloMat);
+  chimeHalo.layers.set(1);
+  chimeHalo.position.set(crownX, crownY + 0.55, 0);
+  chimeHalo.scale.set(2.4, 2.4, 1);
+  chimeGroup.add(chimeHalo);
+  // A faint glacier rim veil hugging the dais edge.
+  const chimeRimMat = mats.light.clone();
+  chimeRimMat.transparent = true;
+  chimeRimMat.opacity = 0.12;
+  chimeRimMat.color.setHex(0x9fe0ec);
+  const chimeRim = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.07, 6, 64), chimeRimMat);
+  chimeRim.rotation.x = Math.PI / 2;
+  chimeRim.position.y = 0.05;
+  chimeGroup.add(chimeRim);
+  setLandmarkLayers(chimeGroup);
+  landmarkParts.push([chimeGroup, [crownGroup]]);
+  for (const cp of chimePivots) cp.bead.layers.set(0);
+  chimeHalo.layers.set(1);
+  group.add(chimeGroup);
+  const chimePulse = addRingPulse(group, CHIME_TREE.x, chimeY, CHIME_TREE.z, { color: 0x9fe0ec, inner: 1.9, outer: 2.5, segs: 56, lift: 0.24, dur: 2.7, grow: 5.0, opacity: 0.30 });
+  // Keep the trunk and the crown clear of the player's approach — the chime
+  // tree is a place to rest against, not a walkable corridor.
+  blockers.push({ x: CHIME_TREE.x, z: CHIME_TREE.z, r: 1.8 });
+
+  // The tree chimes on its own clock — derived, never stored — and the read
+  // fires once: a ring plus a flare that settles on its own clock.
+  let chimeFlare = 0;
+  let chimeTime = 0;
+  const updateChimeTree = (dt, shimmer = 0, swell = 0) => {
+    chimePulse.update(dt);
+    chimeTime += dt;
+    chimeFlare = Math.max(0, chimeFlare - dt);
+    const target = clamp(shimmer, 0, 1);
+    const flareOn = chimeFlare > 0;
+    // The chimes swing wider with the gale, the shimmer and the flare — a
+    // fresh reset still reads as the rest state: the ring is dark, the halo
+    // and veil are at their rest values and the chimes only swing in the
+    // bare minimum.
+    const amp = 0.05 + target * 0.12 + (flareOn ? 0.48 : 0) + swell * 0.12;
+    for (const cp of chimePivots) {
+      const sway = Math.sin(chimeTime * cp.freq + cp.phase) * amp * cp.speed;
+      cp.pivot.rotation.z = sway;
+      cp.pivot.rotation.x = Math.cos(chimeTime * cp.freq * 0.79 + cp.phase * 1.31) * amp * 0.42 * cp.speed;
+    }
+    const haloScale = 2.4 + target * 0.42 + (flareOn ? 0.55 : 0);
+    chimeHaloMat.opacity = 0.10 + target * 0.20 + (flareOn ? 0.34 : 0) + 0.035 * Math.sin(chimeTime * 4.1);
+    chimeHalo.scale.set(haloScale, haloScale, 1);
+    chimeRimMat.opacity = 0.12 + target * 0.30;
+    for (const cp of chimePivots) {
+      cp.glassMat.emissive.setHex(0x58c8e0).multiplyScalar(0.30 + target * 0.34 + (flareOn ? 0.55 : 0));
+      cp.beadMat.emissive.setHex(0x58c8e0).multiplyScalar(0.44 + target * 0.36 + (flareOn ? 0.45 : 0));
+    }
+  };
+  const pulseChimeTree = () => {
+    chimePulse.pulse();
+    chimeFlare = 1.0;
+  };
+  const resetChimeTree = () => {
+    chimePulse.reset?.();
+    chimeTime = 0;
+    chimeFlare = 0;
+    chimeRimMat.opacity = 0.12;
+    chimeHaloMat.opacity = 0.10;
+    chimeHalo.scale.set(2.4, 2.4, 1);
+    for (const cp of chimePivots) {
+      cp.pivot.rotation.set(0, 0, 0);
+      cp.glassMat.emissive.setHex(0x58c8e0).multiplyScalar(0.30);
+      cp.beadMat.emissive.setHex(0x58c8e0).multiplyScalar(0.44);
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -5141,6 +5322,25 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseLamp,
       reset: resetLamp,
       update: updateLamp,
+    },
+    chimetree: {
+      x: CHIME_TREE.x, y: chimeY, z: CHIME_TREE.z,
+      radius: CHIME_TREE.r,
+      group: chimeGroup,
+      trunk: chimeTrunk,
+      collar: chimeCollar,
+      crown: crownGroup,
+      crownMesh: chimeCrown,
+      chimes: chimePivots,
+      chimeGlassMats: chimePivots.map((cp) => cp.glassMat),
+      halo: chimeHalo,
+      haloMat: chimeHaloMat,
+      rimVeil: chimeRim,
+      rimVeilMat: chimeRimMat,
+      ring: chimePulse.ring,
+      pulse: pulseChimeTree,
+      reset: resetChimeTree,
+      update: updateChimeTree,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,
