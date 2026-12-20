@@ -49,13 +49,20 @@ function findChrome() {
 }
 
 function startServer() {
+  // Every 403/404 served during the run, so a missing stylesheet, icon or manifest fails the test.
+  const httpErrors = [];
   const srv = http.createServer((req, res) => {
     let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     if (path.endsWith('/')) path += 'index.html';
     const file = normalize(join(ROOT, path));
-    if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end('Forbidden'); }
+    const fail = (status, body) => {
+      httpErrors.push(`${status} ${path}`);
+      res.writeHead(status);
+      return res.end(body);
+    };
+    if (!file.startsWith(ROOT)) return fail(403, 'Forbidden');
     let st;
-    try { st = statSync(file); } catch { res.writeHead(404); return res.end('Not found'); }
+    try { st = statSync(file); } catch { return fail(404, 'Not found'); }
     res.writeHead(200, {
       'Content-Type': MIME[extname(file).toLowerCase()] || 'application/octet-stream',
       'Content-Length': st.size,
@@ -63,7 +70,7 @@ function startServer() {
     });
     createReadStream(file).pipe(res);
   });
-  return new Promise((res) => srv.listen(0, '127.0.0.1', () => res({ srv, port: srv.address().port })));
+  return new Promise((res) => srv.listen(0, '127.0.0.1', () => res({ srv, port: srv.address().port, httpErrors })));
 }
 
 function connectCDP(wsUrl) {
@@ -108,7 +115,7 @@ function connectCDP(wsUrl) {
 
 async function main() {
   const chromeBin = findChrome();
-  const { srv, port } = await startServer();
+  const { srv, port, httpErrors } = await startServer();
   const profileDir = mkdtempSync(join(tmpdir(), 'solistation-speedrun-'));
   // Headless runs render in software, so draw a quarter of the pixels without MSAA;
   // the checks are about simulation and layout, not image quality.
@@ -127,7 +134,8 @@ async function main() {
     // Chrome's sandbox cannot start as root or on most CI runners.
     ...(process.env.CI || process.env.SPEEDRUN_NO_SANDBOX || process.getuid?.() === 0 ? ['--no-sandbox'] : []),
     `--user-data-dir=${profileDir}`,
-    url,
+    // Open a blank page and navigate once CDP listeners are attached, so early boot errors are seen.
+    'about:blank',
   ];
 
   const chrome = spawn(chromeBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -165,18 +173,16 @@ async function main() {
     let pageTarget = null;
     for (let i = 0; i < 30 && !pageTarget; i++) {
       const list = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json();
-      pageTarget = list.find((t) => t.type === 'page' && t.url.startsWith(`http://127.0.0.1:${port}`));
+      pageTarget = list.find((t) => t.type === 'page' && t.url.startsWith('about:blank'));
       if (!pageTarget) await new Promise((r) => setTimeout(r, 100));
     }
-    if (!pageTarget) throw new Error('Could not find SoliStation page target in Chrome');
+    if (!pageTarget) throw new Error('Could not find the blank Chrome page target');
 
     cdp = await connectCDP(pageTarget.webSocketDebuggerUrl);
-    await cdp.send('Runtime.enable');
-    if (SCREENSHOT_DIR) {
-      await cdp.send('Page.enable');
-      mkdirSync(SCREENSHOT_DIR, { recursive: true });
-    }
+    if (SCREENSHOT_DIR) mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
+    // Listeners attach before the domains are enabled: enabling Runtime and Log
+    // replays events that already happened.
     const pageErrors = [];
     cdp.on('Runtime.exceptionThrown', (params) => {
       const ex = params.exceptionDetails;
@@ -188,6 +194,20 @@ async function main() {
         pageErrors.push(`console.error: ${text}`);
       }
     });
+    // Failed resource loads, WebGL and security errors arrive here, not as console calls.
+    cdp.on('Log.entryAdded', (params) => {
+      const entry = params.entry;
+      if (entry?.level === 'error') {
+        pageErrors.push(`log: ${entry.text}${entry.url ? ` (${entry.url})` : ''}`);
+      }
+    });
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Log.enable');
+
+    // Page.navigate reports failures in errorText rather than rejecting.
+    const nav = await cdp.send('Page.navigate', { url });
+    if (nav.errorText) throw new Error(`Navigation to SoliStation failed: ${nav.errorText}`);
 
     // Wait for SoliStation scene & debug hooks to finish loading. The budget is
     // generous because software-rendered headless runs can spend tens of seconds
@@ -230,6 +250,8 @@ async function main() {
       const mark = c.ok ? '\x1b[32mPASS\x1b[0m' : '\x1b[31mFAIL\x1b[0m';
       console.log(`  [${mark}] ${c.name}${c.detail ? `  (${c.detail})` : ''}`);
     }
+    // Non-200 asset responses count as page errors so they fail the run.
+    pageErrors.push(...httpErrors.map((e) => `HTTP ${e}`));
     if (pageErrors.length) {
       console.log(`\n\x1b[31mPage/Console Errors (${pageErrors.length}):\x1b[0m`);
       for (const e of pageErrors) console.log(`  - ${e}`);
