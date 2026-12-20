@@ -1119,10 +1119,10 @@ export class Raceway {
       // A pulse course breathes its rings around the charted radius.
       ring.scale.setScalar(run.liveRadius(gate, run.elapsed));
       ring.rotation.z = run.elapsed * .28 + index;
-      // A reversal field reads as a hot magenta glow while it is flipped.
+      // While a reversal field is flipped, the upcoming target gate glows hot magenta.
       const inverted = run.twist === 'reversal' && run.inverted;
-      lit.color.setHex(i === 0 ? (inverted ? 0xff4fd8 : run.chain ? 0x96ffaf : 0xff4141)
-        : i === 1 ? 0x61ffff : 0xffb056);
+      lit.color.setHex(i === 0 ? (run.chain ? 0x96ffaf : 0xff4141)
+        : i === 1 ? (inverted ? 0xff4fd8 : 0x61ffff) : 0xffb056);
       if (dark && i > 1) return;
       const prev = gates[index - 1] || { x: 0, y: 0, d: 0 };
       for (let j = 1; j < 12; j++) {
