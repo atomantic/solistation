@@ -6,7 +6,7 @@ import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
-const files = ['serve.js', 'sw.js', 'ecosystem.config.cjs'].map((f) => join(ROOT, f));
+const files = ['serve.js', 'serve-handler.js', 'sw.js', 'ecosystem.config.cjs'].map((f) => join(ROOT, f));
 for (const dir of ['src', 'test', 'scripts']) {
   for (const name of readdirSync(join(ROOT, dir))) {
     if (/\.(js|mjs)$/.test(name)) files.push(join(ROOT, dir, name));

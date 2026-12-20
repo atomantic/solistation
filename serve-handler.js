@@ -41,21 +41,27 @@ export function createHandler(root = process.cwd()) {
     let real, st;
     try { real = realpathSync(file); st = statSync(real); } catch { return send(res, 404, 'Not found'); }
     if (!inside(REAL_ROOT, real)) return send(res, 403, 'Forbidden');
+    if (relative(REAL_ROOT, real).split(sep).some((seg) => seg.startsWith('.'))) return send(res, 403, 'Forbidden');
     if (st.isDirectory()) {
       const loc = rel ? '/' + rel.split(sep).map(encodeURIComponent).join('/') + '/' : '/';
       return send(res, 302, '', { Location: loc });
     }
-    res.writeHead(200, {
+    if (!st.isFile()) return send(res, 403, 'Forbidden');
+    const headers = {
       'Content-Type': MIME[extname(file).toLowerCase()] || 'application/octet-stream',
       'Content-Length': st.size,
       'Cache-Control': 'no-store',
-    });
-    if (req.method === 'HEAD') return res.end();
+    };
+    if (req.method === 'HEAD') { res.writeHead(200, headers); return res.end(); }
     const stream = createReadStream(real);
     stream.on('error', () => {
       if (!res.headersSent) send(res, 500, 'Server error');
       else res.destroy();
     });
-    stream.pipe(res);
+    stream.once('open', () => {
+      res.writeHead(200, headers);
+      stream.pipe(res);
+    });
+    res.on('close', () => stream.destroy());
   };
 }
