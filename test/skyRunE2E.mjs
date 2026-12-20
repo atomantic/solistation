@@ -60,22 +60,29 @@ export async function runSkyRunE2E({ cdp, baseUrl, pageErrors }) {
   // 2. Filters apply, persist, and clear.
   const filters = await ev(`(() => {
     const sr = window.__lilac.skyRun;
-    const shown = () => sr.cards.filter((c) => !c.card.hidden).length;
+    const shown = () => sr.cards.filter((c) => !c.item.hidden).length;
     const chip = (label, value) => [...document.querySelectorAll('#filters .chip[data-value]')]
       .find((b) => b.parentElement.closest('.filter-row, .style-drawer') && (b.parentElement.getAttribute('aria-label') === label || (label === 'Style' && b.parentElement.id === 'styleDrawer')) && b.dataset.value === value);
     chip('Difficulty', '0').click();
     const tier = shown(), tierExpect = sr.cards.filter((c) => c.tier === 0).length;
+    const status = () => document.getElementById('filterStatus').textContent;
+    const tierStatus = status(), chipText = chip('Difficulty', '0').textContent;
     chip('Progress', 'medal').click();
-    const none = shown(), noMatch = !document.getElementById('noMatch').hidden;
+    const none = shown(), noMatch = !document.getElementById('noMatch').hidden, noneStatus = status();
+    const semantics = [...document.querySelectorAll('#courses > li')].length === sr.cards.length
+      && sr.cards.every((c) => c.item.parentElement.id === 'courses' && c.card.parentElement === c.item && !c.card.hasAttribute('role'));
     document.getElementById('clearFilters').click();
     const cleared = shown(), storedAfterClear = localStorage.getItem('solistation-kite-filters');
     chip('Style', 'gale').click();
     const style = shown(), styleExpect = sr.cards.filter((c) => c.twist === 'gale').length;
     const stored = JSON.parse(localStorage.getItem('solistation-kite-filters') || 'null');
     document.getElementById('clearFilters').click();
-    return { tier, tierExpect, none, noMatch, cleared, storedAfterClear, style, styleExpect, stored, total: sr.cards.length };
+    return { tierStatus, chipText, noneStatus, semantics, tier, tierExpect, none, noMatch, cleared, storedAfterClear, style, styleExpect, stored, total: sr.cards.length };
   })()`);
   check('Sky Run: difficulty chip filters cards', filters.tier === filters.tierExpect && filters.tier > 0 && filters.tier < filters.total, `${filters.tier}/${filters.total}`);
+  check('Sky Run: filter status announces the count', filters.tierStatus === `Showing ${filters.tier} of ${filters.total} courses` && filters.noneStatus === 'No courses match these filters', `${filters.tierStatus} / ${filters.noneStatus}`);
+  check('Sky Run: chip label and count are separated', /\S \d+$/.test(filters.chipText), filters.chipText);
+  check('Sky Run: course cards are buttons inside list items', filters.semantics);
   check('Sky Run: empty result shows the no-match notice', filters.none === 0 && filters.noMatch);
   check('Sky Run: Clear filters restores every card and storage', filters.cleared === filters.total && filters.storedAfterClear === null);
   check('Sky Run: style filter persists solistation-kite-filters', filters.style === filters.styleExpect && filters.stored?.twist === 'gale', `${filters.style} gale courses`);

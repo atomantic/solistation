@@ -128,6 +128,7 @@ src/sky.js        seeded sky painting shared by title and arcade
 src/raceway.js    per-twist scenery kits, gates, guide diamonds and wind streaks
 src/flightScore.js  procedural arcade music
 src/gamepad.js    controller input, mapped onto the keyboard bindings
+src/focusNav.js   focus stepping, directional moves and slider/dropdown edits for pad menus
 src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
 src/missions.js   Operation Harmonic Dawn campaign chapters and ranks
 src/toys.js       grav-orbs, rover circuit, crystal synth, aurora finale
@@ -145,5 +146,8 @@ vendor/three/     bundled three.js 0.170 (MIT)
 - Keep it dependency-free: no bundler, no npm runtime packages.
 - New interactables should be reachable by the speedrun in `src/speedrun.js`
   so `npm test` keeps covering the whole world.
+- A new surface landmark gets one row in `LANDMARK_EXCLUSIONS` in
+  `src/outside.js`. Every placement pass (mesas, crystals, boulders, plains
+  sage) then keeps clear of it, and the speedrun checks that no mesa buries it.
 - CI renders on a software GPU about ten times slower than a laptop, so never
   bound a test wait by wall-clock time; bound it by simulation steps instead.
