@@ -73,13 +73,14 @@ priority. Select the same pin again to clear it.
 
 Operation Harmonic Dawn runs in seven chapters. The penultimate chapter,
 **The Frontier Survey**, is the one that finally makes the whole frontier
-worth walking: log any five of the twenty-six landmarks that ring the road —
+worth walking: log any five of the twenty-eight landmarks that ring the road —
 the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens,
 the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter,
 the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the
 Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the
 Stillwater Lagoon, the Starwell, the Hourglass, the Sage Tree, the Glowcap
-Ring and the Moth Roost — and the finale becomes ready.
+Ring, the Moth Roost, the Compass, the Orrery and the Lantern Post — and the
+finale becomes ready.
 
 ## Sky Run
 
@@ -771,6 +772,20 @@ clockwork tick as the sun catches, a low warm anchor beneath it and a three-note
 amber cascade rising through the arms — the **Orrery** milestone is recorded in
 the Codex.
 
+The **Lantern Post** is the frontier's own night lamp — a slim granite post
+on the far western rim, out past the **Dusk Gate** and the **Hollow Spire**,
+ringed by a low dark dais, carrying a brass collar band at its foot and a
+brass lantern cage high above the open ground: a toon-glass cage glowing with
+a warm lamp that burns and flickers on its own clock, crowned by a slim brass
+cap cone and a tiny brass finial. It is a derived landmark, like the **Compass**
+and the **Orrery**: the rim veil and the halo breathe with proximity, the
+lamp flickers on its own clock and the read fires once — a ring of warm light
+rolls out over the dais and the lamp flares — never a stored hold, never reset
+by the player. Aim at the lamp and press **E** to light: a soft brass knock as
+the lamp catches, a low warm anchor beneath it and a three-note ember cascade
+rising off the cage — the **Lantern Post** milestone is recorded in the
+Codex.
+
 The **Wayside Shelter** is the road's own little rest — a lean-to on the eastern
 shoulder of the road between the **Signal Ridge** beacon and the **Choir Spire**,
 a canvas roof on timber posts over a stone basin, a stack of surveyor's crates
@@ -1041,7 +1056,13 @@ breathing lowpass, distance-attenuated from the pillar and faded by altitude,
 so the open plains read as a held small sky for the whole approach — and the
 read itself is a cue: a soft clockwork tick as the sun catches, a low anchor
 beneath it and a three-note amber cascade rising through the arms, so the
-plains read as the frontier's own little world, not a tone. The **Piezo Cavity** is different: its
+plains read as the frontier's own little world, not a tone. The **Lantern Post** adds a twenty-second voice to the western plains: a soft warm
+lamp breath — a warm low body with a faint high anchor through a slow
+breathing lowpass, distance-attenuated from the post and faded by altitude,
+so the open rim reads as a held night-lamp for the whole approach — and the
+read itself is a cue: a soft brass knock as the lamp catches, a low warm
+anchor beneath it and a three-note ember cascade rising off the cage, so the
+rim reads as the frontier's own lamp burning in the dark, not a tone. The **Piezo Cavity** is different: its
   hum is derived from the sun rather than from a stored hold — a deep breathing
   drone (a low body, a mid anchor and a triangle sub, through a slow breathing
   filter) that fades in as the sun sinks and fades out with the light. Deep in
@@ -1085,7 +1106,7 @@ plains read as the frontier's own little world, not a tone. The **Piezo Cavity**
   held light pillar and a soft cold drone, never heard over an orbiting flight), a soft notch with a
   three-note chime ladder and a faint breath shimmer for the Driftstones' ring (followed by a one-shot
   lavender ring, never a stored hold), a low warm notch with a two-note ladder and a faint breath
-  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a low warm brass breath rising through a bandpass, a soft mid-glass bell and a rolling low rumble for the Gale Horn's ring (followed by a one-shot mint ring and a swell of the Serath wind drift, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a low woody strike with a glassy six-note cascade and a faint slow swell for the Windharp's play (followed by a one-shot sky-blue ring, never a stored hold), a low woody thud with a wide descending dust whoosh and a faint dry low resonance for the Dust Bell's tap (followed by a one-shot dusty-gold ring and an exhale of fine motes, never a stored hold), a low warm thud with a stuttering crackle and a faint warm swell for the Hearth's stoke (followed by a one-shot ember-gold ring and a burst of fine embers, never a stored hold), a soft papery sweep with a clustered three-note mint chime and a faint warm breath for the Sunstalk's pinch (followed by a one-shot chartreuse ring and a burst of pale pollen, never a stored hold), a faint airy sweep with a three-note glassy shimmer cascade and a faint slow breath for the Starwell's look (followed by a one-shot periwinkle ring and a burst of pale star motes, never a stored hold), a warm woody chime with a fine three-note sand cascade and a slow low breath for the Hourglass's read (followed by a one-shot amber ring and a burst of fine amber motes, never a stored hold), a soft woody thunk, a papery leaf sweep and a warm three-note wood cascade for the Sage Tree's stir (followed by a one-shot mint ring and a burst of pale leaf motes, never a stored hold), a low rounded pluck through the stem with a wide ivory breath and a warm three-note ivory cascade for the Glowcap Ring's wake (followed by a one-shot teal ring and a burst of pale-teal spore motes, never a stored hold), a low rounded anchor with a tight flutter of fine wingbeats and a soft three-note airy cascade for the Moth Roost's listen (followed by a one-shot warm ring and a moth flare, never a stored hold), a soft brass tick as the needle catches, a low brass anchor beneath it and a two-note brass cascade rising onto the bearing for the Compass's read (followed by a one-shot bronze ring, never a stored hold), a soft clockwork tick as the sun catches, a low warm anchor beneath it and a three-note amber cascade rising through the arms for the Orrery's read (followed by a one-shot amber ring, never a stored hold), a faint high
+  shimmer for the Dusk Gate's opening (followed by a one-shot amber ring, never a stored hold), a soft wood settle with a faint ceramic tick, a low two-note ladder and a breath shimmer for the Wayside Shelter's rest (followed by a one-shot honey ring, never a stored hold), a deep dry thud with a soft rope-creak, a low two-note ladder and a faint glass echo for the Dry Well's look (followed by a one-shot teal ring, never a stored hold), a soft glassy chime with a low anchor and a faint dusk breath for the Pale Crag's read (followed by a one-shot pale-rose ring, never a stored hold), a small amber cascade of rising glass tones with a faint slow swell for the Amber Cairn's read (followed by a one-shot amber ring, never a stored hold), a low warm brass breath rising through a bandpass, a soft mid-glass bell and a rolling low rumble for the Gale Horn's ring (followed by a one-shot mint ring and a swell of the Serath wind drift, never a stored hold), a wood tick with a two-note glass chime and a faint warm swell for the Sundial's read (followed by a one-shot pale-gold ring, never a stored hold), a low woody strike with a glassy six-note cascade and a faint slow swell for the Windharp's play (followed by a one-shot sky-blue ring, never a stored hold), a low woody thud with a wide descending dust whoosh and a faint dry low resonance for the Dust Bell's tap (followed by a one-shot dusty-gold ring and an exhale of fine motes, never a stored hold), a low warm thud with a stuttering crackle and a faint warm swell for the Hearth's stoke (followed by a one-shot ember-gold ring and a burst of fine embers, never a stored hold), a soft papery sweep with a clustered three-note mint chime and a faint warm breath for the Sunstalk's pinch (followed by a one-shot chartreuse ring and a burst of pale pollen, never a stored hold), a faint airy sweep with a three-note glassy shimmer cascade and a faint slow breath for the Starwell's look (followed by a one-shot periwinkle ring and a burst of pale star motes, never a stored hold), a warm woody chime with a fine three-note sand cascade and a slow low breath for the Hourglass's read (followed by a one-shot amber ring and a burst of fine amber motes, never a stored hold), a soft woody thunk, a papery leaf sweep and a warm three-note wood cascade for the Sage Tree's stir (followed by a one-shot mint ring and a burst of pale leaf motes, never a stored hold), a low rounded pluck through the stem with a wide ivory breath and a warm three-note ivory cascade for the Glowcap Ring's wake (followed by a one-shot teal ring and a burst of pale-teal spore motes, never a stored hold), a low rounded anchor with a tight flutter of fine wingbeats and a soft three-note airy cascade for the Moth Roost's listen (followed by a one-shot warm ring and a moth flare, never a stored hold), a soft brass tick as the needle catches, a low brass anchor beneath it and a two-note brass cascade rising onto the bearing for the Compass's read (followed by a one-shot bronze ring, never a stored hold), a soft clockwork tick as the sun catches, a low warm anchor beneath it and a three-note amber cascade rising through the arms for the Orrery's read (followed by a one-shot amber ring, never a stored hold), a soft brass knock as the lamp catches, a low warm anchor beneath it and a three-note ember cascade rising off the cage for the Lantern Post's light (followed by a one-shot warm ring, never a stored hold), a faint high
   ember glimmer for the Lantern Dwarf
   that rises with the dusk and fades as the sun climbs (never a stored hold,
   never heard while aboard), a faint cold shimmer for the Frostmere

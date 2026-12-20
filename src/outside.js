@@ -482,6 +482,18 @@ const COMPASS = { x: -202.0, z: -178.0, r: 2.6 };
 // stored. Declared at module scope so the placement loops in buildOutside
 // share one source of truth for it.
 const ORRERY = { x: -95.0, z: -100.0, r: 2.6 };
+// The Lantern Post: a tall night lamp on the open western plains, out past
+// the Hollow Spire and the Compass — the one landmark that holds a light up
+// in the air. A slender granite post carrying a brass lantern cage and a warm
+// lamp that always burns, flickering on its own clock: set apart from the
+// Wayside Shelter (a lean-to with a small lantern at its foot), the Hearth
+// (a fire ring on the ground) and the Glowcap Ring (a wide ring of low caps):
+// the one landmark that keeps the frontier's own lamp lit for the night.
+// A derived, never-armed landmark: the lamp breathes with proximity, the
+// read fires once and the survey logs it once, never stored. Declared at
+// module scope so the placement loops in buildOutside share one source of
+// truth for it.
+const LANTERN_POST = { x: -214.0, z: -108.0, r: 2.6 };
 // The five earliest roadside landmarks: the Signal Ridge beacon, the Choir
 // Spire, the resonant cavity, the Meridian Lens and the Windvane. `r` is each
 // one's dais radius.
@@ -530,6 +542,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'roost', ...MOTH_ROOST, mesa: 24, scatter: 20, sage: 18 },
   { name: 'compass', ...COMPASS, mesa: 24, scatter: 20, sage: 18 },
   { name: 'orrery', ...ORRERY, mesa: 24, scatter: 20, sage: 18 },
+  { name: 'lanternpost', ...LANTERN_POST, mesa: 24, scatter: 20, sage: 18 },
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
@@ -4417,6 +4430,132 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- Lantern Post: a tall night lamp on the far western plains, out past
+  // the Hollow Spire and the Compass — the one landmark that holds a light
+  // up in the air. A slender granite post carrying a brass lantern cage; the
+  // lamp breathes with proximity and flickers on its own clock, and the read
+  // fires once. A derived, never-armed landmark: the survey logs it once,
+  // never stored, never reset by the player. Set apart from the Wayside
+  // Shelter (a small lantern at its foot), the Hearth (a fire ring on the
+  // ground) and the Glowcap Ring (a wide ring of low caps): the one landmark
+  // that keeps the frontier's own lamp lit for the night.
+  const lanternY = groundHeight(LANTERN_POST.x, LANTERN_POST.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin dark stone disc at ground level, so the post stands on the plains.
+  pb.cyl(2.45, 2.85, 0.26, 22, mats.dark, LANTERN_POST.x, lanternY + 0.09, LANTERN_POST.z, { angle: 60 });
+  const lampGroup = new THREE.Group();
+  lampGroup.position.set(LANTERN_POST.x, lanternY + 0.20, LANTERN_POST.z);
+  const lampInkMat = new THREE.LineBasicMaterial({ color: 0x241a12 });
+  // The granite post — a slim tapered column.
+  const lampPostGeo = new THREE.CylinderGeometry(0.20, 0.34, 3.30, 12);
+  lampPostGeo.translate(0, 1.65, 0);
+  const lampPostMat = mats.dark.clone();
+  lampPostMat.color.setHex(0x463a50);
+  lampPostMat.emissive.setHex(0x161021).multiplyScalar(0.30);
+  const lampPost = new THREE.Mesh(lampPostGeo, lampPostMat);
+  const lampPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(lampPostGeo, 24), lampInkMat);
+  lampPostInk.layers.set(1);
+  lampPost.add(lampPostInk);
+  lampGroup.add(lampPost);
+  // A brass collar band at the foot of the post — the lamp's own fitting.
+  const lampCollarGeo = new THREE.CylinderGeometry(0.42, 0.54, 0.34, 14);
+  lampCollarGeo.translate(0, 0.27, 0);
+  const lampCollarMat = mats.base.clone();
+  lampCollarMat.color.setHex(0x8a6a3c);
+  lampCollarMat.emissive.setHex(0x4a3412).multiplyScalar(0.32);
+  const lampCollar = new THREE.Mesh(lampCollarGeo, lampCollarMat);
+  lampGroup.add(lampCollar);
+  // The lantern head — a brass foot ring, a toon-glass cage, a brass cap cone
+  // and a tiny brass finial, carrying the lamp high above the open ground.
+  const lampBaseGeo = new THREE.CylinderGeometry(0.34, 0.36, 0.08, 14);
+  lampBaseGeo.translate(0, 3.36, 0);
+  const lampBaseMat = mats.base.clone();
+  lampBaseMat.color.setHex(0xcaa25c);
+  lampBaseMat.emissive.setHex(0x40280c).multiplyScalar(0.42);
+  const lampBase = new THREE.Mesh(lampBaseGeo, lampBaseMat);
+  lampGroup.add(lampBase);
+  const lampCageGeo = new THREE.CylinderGeometry(0.24, 0.32, 0.46, 10);
+  lampCageGeo.translate(0, 3.63, 0);
+  const lampGlassMat = mats.base.clone();
+  lampGlassMat.color.setHex(0xffd9a0);
+  lampGlassMat.emissive.setHex(0xffb45c).multiplyScalar(0.55);
+  const lampCage = new THREE.Mesh(lampCageGeo, lampGlassMat);
+  const lampCageInk = new THREE.LineSegments(new THREE.EdgesGeometry(lampCageGeo, 20), lampInkMat);
+  lampCageInk.layers.set(1);
+  lampCage.add(lampCageInk);
+  lampGroup.add(lampCage);
+  const lampCapGeo = new THREE.ConeGeometry(0.30, 0.24, 10);
+  lampCapGeo.translate(0, 3.97, 0);
+  const lampCapMat = mats.base.clone();
+  lampCapMat.color.setHex(0xcaa25c);
+  lampCapMat.emissive.setHex(0x40280c).multiplyScalar(0.46);
+  const lampCap = new THREE.Mesh(lampCapGeo, lampCapMat);
+  lampGroup.add(lampCap);
+  const lampFinialGeo = new THREE.SphereGeometry(0.075, 8, 6);
+  lampFinialGeo.translate(0, 4.11, 0);
+  const lampFinialMat = mats.base.clone();
+  lampFinialMat.color.setHex(0xe6b96a);
+  lampFinialMat.emissive.setHex(0x5a3a10).multiplyScalar(0.55);
+  const lampFinial = new THREE.Mesh(lampFinialGeo, lampFinialMat);
+  lampGroup.add(lampFinial);
+  // A soft warm halo above the cage — the frontier's own night lamp.
+  const lampHaloTex = moteTexture();
+  const lampHaloMat = new THREE.SpriteMaterial({ map: lampHaloTex, color: 0xffcf8a, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending });
+  const lampHalo = new THREE.Sprite(lampHaloMat);
+  lampHalo.layers.set(1);
+  lampHalo.position.set(0, 3.66, 0);
+  lampHalo.scale.set(1.55, 1.55, 1);
+  lampGroup.add(lampHalo);
+  // A faint warm rim veil hugging the dais edge.
+  const lampRimMat = mats.light.clone();
+  lampRimMat.transparent = true;
+  lampRimMat.opacity = 0.12;
+  lampRimMat.color.setHex(0xe0b06a);
+  const lampRim = new THREE.Mesh(new THREE.TorusGeometry(2.62, 0.06, 6, 46), lampRimMat);
+  lampRim.rotation.x = Math.PI / 2;
+  lampRim.position.y = 0.08;
+  lampGroup.add(lampRim);
+  setLandmarkLayers(lampGroup);
+  landmarkParts.push([lampGroup, []]);
+  lampHalo.layers.set(1);
+  group.add(lampGroup);
+  const lampPulse = addRingPulse(group, LANTERN_POST.x, lanternY, LANTERN_POST.z, { color: 0xe0b06a, inner: 1.55, outer: 2.05, segs: 52, lift: 0.24, dur: 2.5, grow: 5.2, opacity: 0.32 });
+  // Keep the post clear of the player's approach — a quiet place to read the lamp.
+  blockers.push({ x: LANTERN_POST.x, z: LANTERN_POST.z, r: 1.9 });
+
+  // The lamp burns on its own clock — derived, never stored — and the read
+  // fires once: a ring plus a flare that settles on its own clock.
+  let lampFlare = 0;
+  let lampTime = 0;
+  const updateLamp = (dt, shimmer = 0) => {
+    lampPulse.update(dt);
+    lampTime += dt;
+    lampFlare = Math.max(0, lampFlare - dt);
+    const target = clamp(shimmer, 0, 1);
+    const flareOn = lampFlare > 0;
+    // A gentle double-frequency flicker that vanishes at t=0, so a fresh
+    // reset reads exactly as the rest state.
+    const flicker = Math.max(0, Math.sin(lampTime * 7.3) * 0.10 + Math.sin(lampTime * 13.7) * 0.05);
+    const haloScale = 1.55 + target * 0.30 + (flareOn ? 0.40 : 0) + flicker * 0.22;
+    lampHaloMat.opacity = 0.14 + target * 0.18 + (flareOn ? 0.30 : 0) + flicker * 0.5;
+    lampHalo.scale.set(haloScale, haloScale, 1);
+    lampRimMat.opacity = 0.12 + target * 0.30;
+    lampGlassMat.emissive.setHex(0xffb45c).multiplyScalar(0.55 + target * 0.40 + (flareOn ? 0.55 : 0) + flicker * 0.55);
+  };
+  const pulseLamp = () => {
+    lampPulse.pulse();
+    lampFlare = 1.0;
+  };
+  const resetLamp = () => {
+    lampPulse.reset?.();
+    lampTime = 0;
+    lampFlare = 0;
+    lampRimMat.opacity = 0.12;
+    lampHaloMat.opacity = 0.14;
+    lampHalo.scale.set(1.55, 1.55, 1);
+    lampGlassMat.emissive.setHex(0xffb45c).multiplyScalar(0.55);
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -4982,6 +5121,26 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseOrrery,
       reset: resetOrrery,
       update: updateOrrery,
+    },
+    lanternpost: {
+      x: LANTERN_POST.x, y: lanternY, z: LANTERN_POST.z,
+      radius: LANTERN_POST.r,
+      group: lampGroup,
+      post: lampPost,
+      collar: lampCollar,
+      base: lampBase,
+      cage: lampCage,
+      cap: lampCap,
+      finial: lampFinial,
+      glassMat: lampGlassMat,
+      halo: lampHalo,
+      haloMat: lampHaloMat,
+      rimVeil: lampRim,
+      rimVeilMat: lampRimMat,
+      ring: lampPulse.ring,
+      pulse: pulseLamp,
+      reset: resetLamp,
+      update: updateLamp,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

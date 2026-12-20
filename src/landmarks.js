@@ -308,6 +308,17 @@ export const LANDMARKS = [
     hum: { key: 'orrery', y: 2.9 },
   },
   {
+    key: 'lanternpost', milestone: 'lanternpost', persistent: false, update: ['shimmer'],
+    shimmer: { range: 52 },
+    interact: {
+      id: 'lanternpost', y: 3.55, radius: 2.6, maxDist: 11,
+      label: 'LIGHT THE LANTERN', action: 'LIGHT', cue: 'lanternpost', gain: 0.85,
+      flashNew: 'The Lantern Post settles — the frontier keeps its lamp lit for the night.',
+      flashRepeat: 'The Lantern Post holds the same light.',
+    },
+    hum: { key: 'lanternpost', y: 3.55 },
+  },
+  {
     key: 'dial', milestone: 'dial', persistent: false, update: ['shimmer', 'sun'],
     shimmer: { range: 52 },
     interact: {

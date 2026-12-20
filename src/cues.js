@@ -2431,6 +2431,56 @@ function orreryCue(c) {
   nodes.push(breath, breathEnv);
 }
 
+// Lantern Post: a warm lamp-catch — a soft brass knock as the lamp catches,
+// a low warm anchor beneath it and a slow three-note ember cascade rising
+// off the cage — a deliberate "the lamp holds the night" cue, distinct from
+// the shelter's soft lamp breath, the hearth's low thud and the orrery's
+// clockwork tick.
+function lanternpostCue(c) {
+  const { ctx, now, vol, pitch, connectOut, cleanup } = c;
+  const nodes = [];
+  // A soft brass knock at the foot — the lamp catching its first flame.
+  const [knock, knockEnv] = tone(c, 'triangle',
+    [['set', 262.5 * pitch, now], ['exp', 130.0 * pitch, now + 0.085]],
+    [['set', 0.0006, now], ['lin', 0.26 * vol, now + 0.009], ['exp', 0.0006, now + 0.11]],
+    now, now + 0.13,
+  );
+  nodes.push(knock, knockEnv);
+  // A low warm anchor beneath the knock — the lamp's own warm undertow.
+  const [anchor, anchorEnv] = tone(c, 'triangle',
+    [['set', 174.61 * pitch, now], ['exp', 87.31 * pitch, now + 0.24]],
+    [['set', 0.0006, now], ['lin', 0.20 * vol, now + 0.026], ['exp', 0.0006, now + 0.40]],
+    now, now + 0.42,
+  );
+  nodes.push(anchor, anchorEnv);
+  // A three-note ember cascade rising off the cage — A3 into C4 into E4.
+  const notes = [220.0, 261.63, 329.63];
+  notes.forEach((hz, i) => {
+    const st = now + 0.14 + i * 0.16;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(hz * pitch, st);
+    osc.detune.setValueAtTime((i - 1) * 5, st);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0006, st);
+    env.gain.linearRampToValueAtTime(0.12 * vol / Math.sqrt(notes.length), st + 0.06);
+    env.gain.exponentialRampToValueAtTime(0.0006, st + 0.78);
+    osc.connect(env);
+    connectOut(env);
+    osc.start(st);
+    osc.stop(st + 0.84);
+    nodes.push(osc, env);
+    if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+  });
+  // A faint slow breath beneath the last note — the lamp holding the night.
+  const [breath, breathEnv] = tone(c, 'sine',
+    [['set', 261.63 * pitch, now + 0.40]],
+    [['set', 0.0006, now + 0.40], ['lin', 0.055 * vol, now + 0.58], ['exp', 0.0006, now + 1.20]],
+    now + 0.40, now + 1.24,
+  );
+  nodes.push(breath, breathEnv);
+}
+
 // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
 // whoosh rolling out off the basin and a faint dry low resonance — a
 // deliberate "the basin exhales" cue, distinct from the horn's brass
@@ -3713,6 +3763,7 @@ export const CUES = {
   roost: roostCue,
   compass: compassCue,
   orrery: orreryCue,
+  lanternpost: lanternpostCue,
   dustbell: dustbellCue,
   hearth: hearthCue,
   sunstalk: sunstalkCue,
