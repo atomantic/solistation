@@ -1,6 +1,7 @@
 // Gamepad support. The standard-mapping buttons are translated into the same
 // key events the keyboard produces, so every existing binding keeps working;
 // only the analogue sticks talk to the controls directly.
+import { FOCUSABLE, activateControl, adjustControl, focusables, moveFocus, stepFocus } from './focusNav.js';
 
 const DEAD = 0.18;
 const LOOK_PX_PER_SEC = 1050; // right stick at full tilt, in mouse-pixel equivalents
@@ -26,6 +27,14 @@ const BY_MODE = {
   outside: { 14: 'KeyO', 1: 'KeyO' },
   eva: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL' },
 };
+
+// Synth pads, in X Y A LB RB order: Digit1..5 play the five crystals.
+const SYNTH_PADS = [2, 3, 0, 4, 5];
+// The synth's crystal pads play from the face buttons, so only its actions
+// and close button take focus.
+const MODAL_ITEMS = { synthModal: '.synth-actions button, #synthClose' };
+const CLOSE_BTN = '.codex-head .icon-btn';
+const SCROLLER = '.codex-body, .help-body, .synth-body, .finale-card';
 
 const axis = (v) => {
   const a = Math.abs(v);
@@ -134,12 +143,20 @@ export class GamepadInput {
       }
       if (step) this.menu.moveFocus(step);
       if (pressed(0)) this.menu.activate();
+      // B backs out of a Controls drawer before it leaves the menu itself
+      if (pressed(1) && this.menu.closeControls?.()) {
+        this._prev = down;
+        return;
+      }
       if ((pressed(1) || pressed(9)) && this.menu.pauseOpen) this.onPause(false);
     } else if (modalOpen) {
-      if (pressed(1) || pressed(9) || pressed(8)) this._key('keydown', 'Escape');
-      const body = document.querySelector('.codex-modal:not([hidden]) .codex-body');
-      if (body && ly) body.scrollTop += ly * 900 * dt;
-      for (let i = 0; i < 5; i++) if (pressed([2, 3, 0, 4, 5][i])) this._key('keydown', `Digit${i + 1}`);
+      this._modal(pressed, lx, ly, ry, dt);
+    } else if (this.active && this.ui.panel && !this.ui.panel.hidden) {
+      // The settings drawer: the pad drives its controls instead of walking
+      // behind it. Keyboard players (pad inactive) keep walking with it open.
+      this._releaseAll();
+      this.controls.pad = null;
+      this._panel(pressed, lx, ly, ry, dt);
     } else {
       const c = this.controls;
       c.pad = lx || ly ? { x: lx, y: -ly } : null;
@@ -172,5 +189,97 @@ export class GamepadInput {
       }
     }
     this._prev = down;
+  }
+
+  // One focus/adjust step per D-pad press, or per stick tilt past 0.6 with a
+  // short repeat delay. Returns [dx, dy] in -1..1.
+  _navDir(pressed, lx, ly) {
+    const dpad = [pressed(14) ? -1 : pressed(15) ? 1 : 0, pressed(12) ? -1 : pressed(13) ? 1 : 0];
+    if (dpad[0] || dpad[1]) {
+      this._navCooldown = .22;
+      return dpad;
+    }
+    if (this._navCooldown > 0) return [0, 0];
+    const dir = Math.abs(ly) >= Math.abs(lx)
+      ? [0, ly < -0.6 ? -1 : ly > 0.6 ? 1 : 0]
+      : [lx < -0.6 ? -1 : lx > 0.6 ? 1 : 0, 0];
+    if (dir[0] || dir[1]) this._navCooldown = .22;
+    return dir;
+  }
+
+  _modal(pressed, lx, ly, ry, dt) {
+    const root = document.querySelector('.codex-modal:not([hidden])');
+    if (pressed(1) || pressed(9) || pressed(8)) {
+      this._key('keydown', 'Escape');
+      return;
+    }
+    if (!root) return;
+    const items = focusables(root, MODAL_ITEMS[root.id] || FOCUSABLE, CLOSE_BTN);
+    const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
+    const [dx, dy] = this._navDir(pressed, lx, ly);
+    const tab = current()?.classList.contains('codex-tab') ? current() : null;
+    if (root.id === 'synthModal' && (dx || dy)) {
+      // the actions are a short list; stepping off either end drops focus so
+      // A goes back to playing pad 3
+      const next = items.indexOf(current()) + (dx || dy);
+      if (current() && (next < 0 || next >= items.length)) current().blur();
+      else stepFocus(items, dx || dy);
+    } else if (dx && tab) this._codexTab(dx, tab);
+    else if (dx || dy) moveFocus(items, dx, dy);
+    if (root.id === 'codexModal' && (pressed(4) || pressed(5))) this._codexTab(pressed(4) ? -1 : 1);
+    // read focus after navigating, so A in the same frame acts on the new highlight
+    const focused = current();
+    const scroller = root.querySelector(SCROLLER);
+    const scroll = ry || (items.length ? 0 : ly);
+    if (scroller && scroll) scroller.scrollTop += scroll * 900 * dt;
+
+    if (root.id === 'synthModal') {
+      // A on a focused action button activates it; otherwise every face
+      // button plays its crystal pad.
+      if (focused && pressed(0)) {
+        focused.click();
+        // calibration wants all five pads at once, so give A back to pad 3
+        if (focused.id === 'synthCalibrateBtn') focused.blur();
+      }
+      SYNTH_PADS.forEach((b, i) => {
+        if (pressed(b) && !(b === 0 && focused)) this._key('keydown', `Digit${i + 1}`);
+      });
+      return;
+    }
+    if (pressed(0)) {
+      if (focused) activateControl(focused);
+      else stepFocus(items, 1);
+    }
+  }
+
+  // Switch Codex tab: from the focused tab for D-pad moves, from the active
+  // one for the bumpers.
+  _codexTab(dir, from = null) {
+    const tabs = focusables(document, '.codex-tab');
+    if (!tabs.length) return;
+    const idx = tabs.findIndex((t) => (from ? t === from : t.classList.contains('active')));
+    const next = tabs[(idx + dir + tabs.length) % tabs.length];
+    next.click();
+    next.focus({ preventScroll: true });
+  }
+
+  _panel(pressed, lx, ly, ry, dt) {
+    const panel = this.ui.panel;
+    if (pressed(1) || pressed(9) || pressed(8)) {
+      if (panel.contains(document.activeElement)) document.activeElement.blur();
+      this.ui.togglePanel(false);
+      return;
+    }
+    if (ry) panel.scrollTop += ry * 900 * dt;
+    const items = focusables(panel);
+    const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
+    const [dx, dy] = this._navDir(pressed, lx, ly);
+    if (dx && current() && adjustControl(current(), dx)) return;
+    if (dx || dy) moveFocus(items, dx, dy);
+    const focused = current();
+    if (pressed(0)) {
+      if (focused) activateControl(focused);
+      else stepFocus(items, 1);
+    }
   }
 }

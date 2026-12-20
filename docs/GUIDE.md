@@ -258,7 +258,19 @@ the on-screen hints switch to controller labels while you use it.
 | Menu | Pause | Pause | Pause | Pause |
 | A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |
 
-In menus the D-pad or left stick moves the highlight, A selects and B backs out.
+In menus the D-pad or left stick moves the highlight, A selects and B backs out
+(B first closes the Controls list on the title screen or Pause menu). The same
+works in the Codex, Mission Help, the Crystal Synth, the finale card and the
+Settings panel opened from Pause: the D-pad or left stick moves between
+buttons, A presses the highlighted one, the right stick scrolls long pages, and
+B, Menu or View closes the window. In the Codex, LB / RB (or D-pad left / right
+on a tab) switch tabs. In the Crystal Synth the face buttons keep playing the
+pads; press the D-pad to reach *Start Signal Calibration* or *Play Serath
+Harmony Chord*, and A starts it. Once calibration begins, or when you step
+the D-pad past the first or last button, A plays its pad again.
+In the Settings panel, D-pad left / right moves sliders and cycles dropdowns, A
+ticks checkboxes and opens sections, and B closes the panel. In Sky Run, Menu
+pauses a race and resumes it.
 
 ## Spacewalk
 

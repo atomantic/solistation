@@ -5,6 +5,7 @@ import { makeKite } from './kite.js';
 
 import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, parseBest, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt, WEIGHT, BLOOM, bloomRadius } from './flight.js';
 import { Raceway } from './raceway.js';
+import { nearestInDirection } from './focusNav.js';
 import { clamp, lerp, rng } from './util.js';
 
 const $ = id => document.getElementById(id);
@@ -284,18 +285,7 @@ export class SkyRun {
     const from = document.activeElement;
     const buttons = this.focusable();
     if (!buttons.includes(from)) return this.focusStep(1);
-    const a = from.getBoundingClientRect();
-    const [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
-    let best = null, bestScore = Infinity;
-    for (const b of buttons) {
-      if (b === from) continue;
-      const r = b.getBoundingClientRect();
-      const dx = (r.left + r.right - a.left - a.right) / 2, dy = (r.top + r.bottom - a.top - a.bottom) / 2;
-      const along = dx * ux + dy * uy, across = Math.abs(dx * uy) + Math.abs(dy * ux);
-      if (along < 4) continue;
-      const score = along + across * 2.5;
-      if (score < bestScore) { best = b; bestScore = score; }
-    }
+    const best = nearestInDirection(buttons, from, { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir]);
     if (best) best.focus();
     else this.focusStep(dir === 'up' || dir === 'left' ? -1 : 1);
   }
@@ -310,7 +300,7 @@ export class SkyRun {
     let side = pressed(14) ? -1 : pressed(15) ? 1 : 0;
     if (!side && Math.abs(x) > .6 && Math.abs(x) > Math.abs(y) && now > (this.padNav ?? 0)) side = Math.sign(x);
     if (side) this.padNav = now + 220;
-    if (pressed(1)) this.show(this.mode === 'paused' ? 'race' : 'title');
+    if (pressed(1) || (pressed(9) && this.mode === 'paused')) this.show(this.mode === 'paused' ? 'race' : 'title');
     else if (side) this.navigate(side < 0 ? 'left' : 'right');
     else if (step && (pressed(12) || pressed(13) || Math.abs(y) >= Math.abs(x))) this.navigate(step < 0 ? 'up' : 'down');
     else if (pressed(0) && this.panel.contains(document.activeElement)) document.activeElement.click();
