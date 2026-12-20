@@ -797,6 +797,23 @@ export class EchoShardSystem {
     return this.shards.find((s) => !s.collected) ?? null;
   }
 
+  // Boot hydration: put already-recovered shards (by id) straight into the quiet
+  // husk state, without the burst or the onCollect callback.
+  setCollected(ids) {
+    const set = new Set(ids ?? []);
+    for (const s of this.shards) {
+      if (!set.has(s.id)) continue;
+      s.collected = true;
+      s.collectFlash = 0;
+      s.coreMat.opacity = 0.14;
+      s.coreMat.color.setHex(0x3a3644);
+      s.haloMat.opacity = 0.35;
+      s.haloMat.color.setHex(0x6f7386);
+      s.halo.scale.setScalar(1);
+      s.pillarMat.opacity = 0;
+    }
+  }
+
   reset() {
     for (const s of this.shards) {
       s.collected = false;
