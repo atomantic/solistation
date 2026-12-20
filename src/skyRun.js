@@ -342,7 +342,8 @@ export class SkyRun {
     tf.toggle.textContent = `Style: ${name} (${active ? this.cards.filter(c => passes(c)).length : count}) ${tf.toggle.getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
     tf.reset.hidden = !FILTERS.some(f => this.filters[f.key] !== 'all');
     $('noMatch').hidden = shown > 0;
-    $('filterStatus').textContent = shown ? `Showing ${shown} of ${this.cards.length} courses` : 'No courses match these filters';
+    const status = shown ? `Showing ${shown} of ${this.cards.length} courses` : 'No courses match these filters';
+    if ($('filterStatus').textContent !== status) $('filterStatus').textContent = status;
   }
 
   // Each card shows the course's own tinted sky, its twist's scenery in
