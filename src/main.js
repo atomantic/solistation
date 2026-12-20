@@ -301,6 +301,9 @@ function apply(key, value) {
 function resize() {
   if (!renderer || !post || contextLost) return;
   const w = window.innerWidth, h = window.innerHeight;
+  // A collapsed viewport (0 wide or tall) would make camera.aspect NaN or
+  // Infinity; keep the last valid size until the window is restored.
+  if (w < 1 || h < 1) return;
   const dpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);

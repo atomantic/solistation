@@ -804,6 +804,9 @@ export class SkyRun {
   }
 
   render(dt) {
+    // Collapsed viewports (0 wide or tall) would feed NaN/Infinity into the
+    // camera and background UVs; skip the frame until the size is restored.
+    if (innerWidth < 1 || innerHeight < 1) return;
     const { scene, camera, renderer } = this;
     const aspect = innerWidth / innerHeight;
     camera.aspect = aspect;
