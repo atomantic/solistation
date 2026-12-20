@@ -155,6 +155,8 @@ export class UI {
     if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', 'true');
     const captureBtnInit = this.$('photoCaptureBtn');
     if (captureBtnInit) captureBtnInit.tabIndex = -1;
+    const exitBtnInit = this.$('photoExitBtn');
+    if (exitBtnInit) exitBtnInit.tabIndex = -1;
     this._toastQueue = [];
     this._toastActive = false;
     this._synthRef = null;
@@ -216,6 +218,7 @@ export class UI {
     bindClick('codexClose', () => this.toggleCodex(false));
     bindClick('photoBtn', () => this.togglePhotoMode());
     const photoCaptureBtn = this.$('photoCaptureBtn');
+    this.$('photoExitBtn')?.addEventListener('click', () => this.togglePhotoMode(false));
     photoCaptureBtn?.addEventListener('click', () => {
       this.handlers.onCapture?.();
       photoCaptureBtn.blur();
@@ -1167,6 +1170,8 @@ export class UI {
     if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', String(!this.photoMode));
     const captureBtn = this.$('photoCaptureBtn');
     if (captureBtn) captureBtn.tabIndex = this.photoMode ? 0 : -1;
+    const exitBtn = this.$('photoExitBtn');
+    if (exitBtn) exitBtn.tabIndex = this.photoMode ? 0 : -1;
     if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · Enter captures · press P to restore interface', 'cyan');
   }
 
