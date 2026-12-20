@@ -271,6 +271,11 @@ export const LANDMARK_HUM_DEFS = [
     osc(SINE, 261.63, 0.22, { sweep: [261.63, 46] }),
     osc(TRI, 523.25, 0.085, { detune: 3, sweep: [523.25, 62] }),
   ], [0.10, 120]),
+  // Moth Roost: a light airy flutter, a choir of small wingbeats held over the post (G4 · G5).
+  landmark('roost', 52, 0.055, [2.7, 52, 1.12], lowpass(980, 0.85, [980, 340]), [
+    osc(SINE, 392.0, 0.20, { sweep: [392.0, 52] }),
+    osc(TRI, 784.0, 0.075, { detune: 4, sweep: [784.0, 64] }),
+  ], [0.24, 88]),
 ];
 
 // --- Voices with bespoke drive logic in Sound.update().

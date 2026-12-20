@@ -448,6 +448,17 @@ const SAGE_TREE = { x: -16.0, z: -196.0, r: 3.2 };
 // logs the wake once, never reset by the player. Declared at module scope so
 // the placement loops in buildOutside share one source of truth for it.
 const GLOWCAP = { x: -64.0, z: -208.0, r: 2.6 };
+// The Moth Roost: a dark cedar post on the open western plains, ringed by a
+// low dais, carrying a flat-topped head with a faint warm halo, eight
+// bioluminescent moths drifting in slow independent orbits around the head.
+// Set apart from the Sunstalk (a small low bloom), the Sage Tree (a standing
+// crown), the Glowcap Ring (a night-light on stems) and the Survey Kite (an
+// engineered flying thing): the one landmark that is alive in the air. A
+// derived, never-armed landmark: the moths breathe with the proximity
+// shimmer, the wake fires once and the survey logs it once, never stored.
+// Declared at module scope so the placement loops in buildOutside share one
+// source of truth for it.
+const MOTH_ROOST = { x: -160.0, z: -150.0, r: 2.6 };
 // The five earliest roadside landmarks: the Signal Ridge beacon, the Choir
 // Spire, the resonant cavity, the Meridian Lens and the Windvane. `r` is each
 // one's dais radius.
@@ -493,6 +504,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'hourglass', ...HOURGLASS, mesa: 24, scatter: 19, sage: 17 },
   { name: 'sagetree', ...SAGE_TREE, mesa: 26, scatter: 21, sage: 19 },
   { name: 'glowcap', ...GLOWCAP, mesa: 26, scatter: 21, sage: 19 },
+  { name: 'roost', ...MOTH_ROOST, mesa: 24, scatter: 20, sage: 18 },
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
@@ -3885,6 +3897,172 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   };
 
+  // --- The Moth Roost: a quiet cedar post on the open western plains,
+  // ringed by a low dais, carrying a flat-topped head with eight
+  // bioluminescent moths in slow independent orbits — the one landmark the
+  // frontier keeps awake in the air, never on the ground. A soft halo and a
+  // faint warm rim veil at the base, the moths breathe with the proximity
+  // shimmer and the wake fires once as a one-shot ring and a moth flare.
+  // Distinct from the Sunstalk (a low bloom), the Sage Tree (a standing
+  // crown), the Glowcap Ring (a night-light) and the Survey Kite (an
+  // engineered flying thing): the one landmark that is alive in the air.
+  // A derived, never-armed landmark: the survey logs the listen once,
+  // never stored, never reset by the player.
+  const roostY = groundHeight(MOTH_ROOST.x, MOTH_ROOST.z);
+  // Dais plate (merged static props) — a thin dark stone disc at ground
+  // level, so the post stands on the plains rather than floating above them.
+  pb.cyl(2.9, 3.3, 0.22, 26, mats.dark, MOTH_ROOST.x, roostY + 0.06, MOTH_ROOST.z, { angle: 60 });
+  const roostGroup = new THREE.Group();
+  roostGroup.position.set(MOTH_ROOST.x, roostY + 0.15, MOTH_ROOST.z);
+  const roostInkMat = new THREE.LineBasicMaterial({ color: 0x221a12 });
+  // The cedar post — a slim tapered trunk. Inked like the other rooted props.
+  const roostGeo = new THREE.CylinderGeometry(0.30, 0.44, 2.30, 10);
+  roostGeo.translate(0, 1.15, 0);
+  const roostMat = mats.dark.clone();
+  roostMat.color.setHex(0x4a382a);
+  roostMat.emissive.setHex(0x140d08).multiplyScalar(0.28);
+  const roostPost = new THREE.Mesh(roostGeo, roostMat);
+  const roostInk = new THREE.LineSegments(new THREE.EdgesGeometry(roostGeo, 24), roostInkMat);
+  roostInk.layers.set(1);
+  roostPost.add(roostInk);
+  roostGroup.add(roostPost);
+  // The head disc — the flat amber pad the moths gather at.
+  const roostHeadGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.16, 18);
+  const roostHeadMat = mats.base.clone();
+  roostHeadMat.color.setHex(0x5c4430);
+  roostHeadMat.emissive.setHex(0x3a2a14).multiplyScalar(0.32);
+  const roostHead = new THREE.Mesh(roostHeadGeo, roostHeadMat);
+  roostHead.position.y = 2.38;
+  const headInk = new THREE.LineSegments(new THREE.EdgesGeometry(roostHeadGeo, 24), roostInkMat);
+  headInk.layers.set(1);
+  roostHead.add(headInk);
+  roostGroup.add(roostHead);
+  // A soft warm halo above the head — the frontier's own evening light.
+  const roostHaloTex = moteTexture();
+  const roostHaloMat = new THREE.SpriteMaterial({ map: roostHaloTex, color: 0xffd9a0, transparent: true, opacity: 0.07, depthWrite: false, blending: THREE.AdditiveBlending });
+  const roostHalo = new THREE.Sprite(roostHaloMat);
+  roostHalo.layers.set(1);
+  roostHalo.position.set(0, 2.56, 0);
+  roostHalo.scale.set(1.55, 1.55, 1);
+  roostGroup.add(roostHalo);
+  // A faint warm rim veil hugging the dais edge.
+  const roostRimMat = mats.light.clone();
+  roostRimMat.transparent = true;
+  roostRimMat.opacity = 0.12;
+  roostRimMat.color.setHex(0xffd9a0);
+  const roostRim = new THREE.Mesh(new THREE.TorusGeometry(3.02, 0.06, 6, 64), roostRimMat);
+  roostRim.rotation.x = Math.PI / 2;
+  roostRim.position.y = 0.06;
+  roostGroup.add(roostRim);
+  // The moths — eight living moths drifting in slow independent orbits
+  // around the head, each on its own clock: orbit radius, height, angle,
+  // speed, phase and wingbeat rate all differ, so the roost reads as a
+  // living cloud rather than a chorus. Each moth is a small toon-shaded
+  // body with two flapping wing planes — the frontier's own wings, not a
+  // shimmer of glow.
+  const mothBodyGeo = new THREE.SphereGeometry(0.085, 8, 6);
+  mothBodyGeo.scale(1, 0.58, 1.75);
+  const mothBodyMat = mats.dark.clone();
+  mothBodyMat.color.setHex(0x2a2117);
+  mothBodyMat.emissive.setHex(0x3a2a14).multiplyScalar(0.42);
+  const wingPlane = new THREE.PlaneGeometry(0.26, 0.14);
+  wingPlane.rotateX(-Math.PI / 2); // wings lie flat: span along x, chord along z
+  const wingRGeo = wingPlane.clone().translate(0.13, 0, 0);
+  const wingLGeo = wingPlane.clone().translate(-0.13, 0, 0);
+  const mothWingMat = mats.base.clone();
+  mothWingMat.color.setHex(0xffcf96);
+  mothWingMat.emissive.setHex(0x7a5220).multiplyScalar(0.38);
+  mothWingMat.side = THREE.DoubleSide;
+  const moths = [];
+  for (let i = 0; i < 8; i++) {
+    const moth = new THREE.Group();
+    const body = new THREE.Mesh(mothBodyGeo, mothBodyMat);
+    moth.add(body);
+    const wingR = new THREE.Mesh(wingRGeo, mothWingMat);
+    wingR.position.set(0, 0.01, 0);
+    moth.add(wingR);
+    const wingL = new THREE.Mesh(wingLGeo, mothWingMat);
+    wingL.position.set(0, 0.01, 0);
+    moth.add(wingL);
+    moth.userData = {
+      orbitR: 0.85 + (i % 4) * 0.30,
+      height: 2.18 + (i % 3) * 0.28,
+      angle: (i / 8) * Math.PI * 2 + (i % 2) * 0.35,
+      speed: 0.30 + (i % 3) * 0.09,
+      phase: i * 1.37,
+      flap: 7.0 + (i % 4) * 1.3,
+      wingL,
+      wingR,
+    };
+    moth.scale.setScalar(0.85 + (i % 3) * 0.12);
+    roostGroup.add(moth);
+    moths.push(moth);
+  }
+  setLandmarkLayers(roostGroup);
+  landmarkParts.push([roostGroup, []]);
+  roostHalo.layers.set(1);
+  group.add(roostGroup);
+  const roostPulse = addRingPulse(group, MOTH_ROOST.x, roostY, MOTH_ROOST.z, { color: 0xffd9a0, inner: 1.55, outer: 2.05, segs: 52, lift: 0.24, dur: 2.5, grow: 5.2, opacity: 0.32 });
+  // Keep the post and the moths clear of the player's approach — a quiet
+  // place to listen, not a walkable corridor.
+  blockers.push({ x: MOTH_ROOST.x, z: MOTH_ROOST.z, r: 1.9 });
+
+  // The moths breathe with proximity — derived, never stored — and the wake
+  // fires once: a ring plus a moth flare that settles on its own clock.
+  let roostFlare = 0;
+  let roostTime = 0;
+  const updateRoost = (dt, shimmer = 0) => {
+    roostPulse.update(dt);
+    roostTime += dt;
+    roostFlare = Math.max(0, roostFlare - dt);
+    const target = clamp(shimmer, 0, 1);
+    const flareOn = roostFlare > 0;
+    const flareBoost = flareOn ? (1.5 + 0.5 * Math.sin(roostTime * 9.4)) : 1;
+    for (const moth of moths) {
+      const u = moth.userData;
+      u.angle += u.speed * dt;
+      const drift = Math.sin(roostTime * 0.55 + u.phase) * 0.22;
+      const orbitR = u.orbitR + drift;
+      const x = Math.sin(u.angle) * orbitR;
+      const z = Math.cos(u.angle) * orbitR;
+      const y = u.height + Math.sin(roostTime * 0.9 + u.phase * 1.7) * 0.17;
+      // Velocity around the orbit, so the moth faces the way it is drifting.
+      const vx = Math.cos(u.angle) * orbitR * u.speed;
+      const vz = -Math.sin(u.angle) * orbitR * u.speed;
+      moth.rotation.y = Math.atan2(vx, vz);
+      moth.rotation.z = 0.18 * Math.sin(roostTime * 0.7 + u.phase);
+      // The wingbeat: a flapping amplitude that eases down as rest is near,
+      // tightening like an autumn moth slowing to roost.
+      const readAmp = 0.55 + 0.45 * target;
+      const flapA = Math.sin(roostTime * u.flap + u.phase) * 0.80 * readAmp * flareBoost;
+      u.wingR.rotation.z = flapA;
+      u.wingL.rotation.z = -flapA;
+      const flareLift = flareOn ? 0.22 : 0;
+      moth.position.set(x, y + flareLift, z);
+    }
+    roostRimMat.opacity = 0.12 + target * 0.30;
+    roostHaloMat.opacity = 0.07 + target * 0.17 + 0.030 * Math.sin(roostTime * 2.6);
+    const haloScale = 1.55 + target * 0.30;
+    roostHalo.scale.set(haloScale, haloScale, 1);
+  };
+  const pulseRoost = () => {
+    roostPulse.pulse();
+    roostFlare = 1.1;
+  };
+  const resetRoost = () => {
+    roostPulse.reset?.();
+    roostTime = 0;
+    roostFlare = 0;
+    roostRimMat.opacity = 0.12;
+    roostHaloMat.opacity = 0.07;
+    roostHalo.scale.set(1.55, 1.55, 1);
+    for (const moth of moths) {
+      moth.rotation.z = 0;
+      moth.userData.wingL.rotation.z = 0;
+      moth.userData.wingR.rotation.z = 0;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -4398,6 +4576,22 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseGlowcap,
       reset: resetGlowcap,
       update: updateGlowcap,
+    },
+    roost: {
+      x: MOTH_ROOST.x, y: roostY, z: MOTH_ROOST.z,
+      radius: MOTH_ROOST.r,
+      group: roostGroup,
+      post: roostPost,
+      head: roostHead,
+      moths: moths,
+      halo: roostHalo,
+      haloMat: roostHaloMat,
+      rimVeil: roostRim,
+      rimVeilMat: roostRimMat,
+      ring: roostPulse.ring,
+      pulse: pulseRoost,
+      reset: resetRoost,
+      update: updateRoost,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

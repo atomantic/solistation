@@ -2261,6 +2261,72 @@ function glowcapCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   nodes.push(swell, swellEnv);
 }
 
+// Moth Roost: a fluttering cluster of fine papery wingbeats over the head
+// disc, a low rounded anchor at the post and a soft three-note airy chime
+// rising off the moths — the sound of a living roost, distinct from the
+// glowcap's ivory breath, the hearth's crackle and the kite's lift-off.
+function roostCue(c) {
+  const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
+  const nodes = [];
+  // A low rounded anchor at the post base — the roost settling under the touch.
+  const [pluck, pluckEnv] = tone(c, 'triangle',
+    [['set', 164.81 * pitch, now], ['exp', 82.41 * pitch, now + 0.20]],
+    [['set', 0.001, now], ['lin', 0.24 * vol, now + 0.022], ['exp', 0.0007, now + 0.34]],
+    now, now + 0.36,
+  );
+  nodes.push(pluck, pluckEnv);
+
+  // The flutter — a tight band of fine noise through a bandpass, sweeping
+  // upward fast like a wingbeat trill, softer after the first two beats.
+  const beatTimes = [0.04, 0.13, 0.24, 0.38];
+  beatTimes.forEach((dt, i) => {
+    const src = ctx.createBufferSource();
+    src.buffer = noise.pink;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 5.5;
+    bp.frequency.setValueAtTime(2350 * pitch, now + dt);
+    bp.frequency.exponentialRampToValueAtTime(1450 * pitch, now + dt + 0.05);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0006, now + dt);
+    env.gain.linearRampToValueAtTime((0.20 - i * 0.030) * vol, now + dt + 0.010);
+    env.gain.exponentialRampToValueAtTime(0.0006, now + dt + 0.065);
+    src.connect(bp).connect(env);
+    connectOut(env);
+    src.start(now + dt, Math.random(), 0.08);
+    nodes.push(src, bp, env);
+  });
+
+  // A soft three-note airy cascade rising off the moths — G5, B5, D6, the
+  // frontier's own evening song, with a detuned glassy finish.
+  const notes = [784.00, 987.77, 1174.66]; // G5 B5 D6
+  notes.forEach((hz, i) => {
+    const st = now + 0.16 + i * 0.12;
+    const tone = ctx.createOscillator();
+    tone.type = 'sine';
+    tone.frequency.setValueAtTime(hz * pitch, st);
+    tone.detune.value = (i - 1) * 5;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0005, st);
+    env.gain.linearRampToValueAtTime(0.135 * vol / Math.sqrt(notes.length), st + 0.06);
+    env.gain.exponentialRampToValueAtTime(0.0005, st + 0.82 + i * 0.10);
+    tone.connect(env);
+    connectOut(env);
+    tone.start(st);
+    tone.stop(st + 0.95);
+    nodes.push(tone, env);
+    if (i === notes.length - 1) tone.onended = () => cleanup(nodes);
+  });
+
+  // A faint slow breath beneath the last note — the roost holding its light.
+  const [breath, breathEnv] = tone(c, 'sine',
+    [['set', 392.00 * pitch, now + 0.34]],
+    [['set', 0.0005, now + 0.34], ['lin', 0.062 * vol, now + 0.50], ['exp', 0.0005, now + 1.10]],
+    now + 0.34, now + 1.16,
+  );
+  nodes.push(breath, breathEnv);
+}
+
 // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
 // whoosh rolling out off the basin and a faint dry low resonance — a
 // deliberate "the basin exhales" cue, distinct from the horn's brass
@@ -3540,6 +3606,7 @@ export const CUES = {
   hourglass: hourglassCue,
   sagetree: sagetreeCue,
   glowcap: glowcapCue,
+  roost: roostCue,
   dustbell: dustbellCue,
   hearth: hearthCue,
   sunstalk: sunstalkCue,

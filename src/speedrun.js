@@ -996,6 +996,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         engage: 'Audio: Glowcap Ring shimmer engages', missing: 'shimmer did not engage',
         fade: 'Audio: Glowcap Ring shimmer fades when quiet', stayed: 'shimmer stayed engaged',
         error: 'Audio: Glowcap Ring shimmer never throws' },
+      { landmark: 'roost', absent: 'roost missing', dy: 2.5, dist: 8,
+        key: 'roost', hum: 'roostHum', max: 0.055,
+        engage: 'Audio: Moth Roost flutter engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Moth Roost flutter fades when quiet', stayed: 'flutter stayed engaged',
+        error: 'Audio: Moth Roost flutter never throws' },
       { landmark: 'starwell', absent: 'starwell missing', dy: 0.85, dist: 8,
         key: 'starwell', hum: 'starwellHum', max: 0.07,
         engage: 'Audio: Starwell shimmer engages', missing: 'shimmer did not engage',
@@ -1449,6 +1454,29 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(glowcap.rimVeil && glowcap.rimVeil.parent === glowcap.group)
           && Array.isArray(glowcap.motes) && glowcap.motes.length === 12,
         `group@(${glowcap.x.toFixed(0)}, ${glowcap.y.toFixed(1)}, ${glowcap.z.toFixed(0)}) r=${glowcap.radius.toFixed(1)}`,
+      );
+    }
+
+    // The Moth Roost is the frontier's airborne keeper of the night — a
+    // derived, never-armed landmark. The post, the head, the moths, the halo
+    // and the rim veil must exist and behave as built; a regression here
+    // would only be caught by a human looking at the roost — assert it instead.
+    const roost = outside?.roost;
+    if (!roost) {
+      record('World: Moth Roost hangs on the western plains', false, 'roost missing');
+    } else {
+      record(
+        'World: Moth Roost hangs on the western plains',
+        Boolean(roost.group?.visible && roost.group.parent === outside.group)
+          && Boolean(roost.ring && roost.ring.parent === outside.group && !roost.ring.visible)
+          && roost.radius >= 2.4
+          && Boolean(roost.post && roost.post.parent === roost.group)
+          && Boolean(roost.head && roost.head.parent === roost.group)
+          && Array.isArray(roost.moths) && roost.moths.length === 8
+          && roost.moths.every((m) => m && m.parent === roost.group)
+          && Boolean(roost.halo && roost.halo.parent === roost.group)
+          && Boolean(roost.rimVeil && roost.rimVeil.parent === roost.group),
+        `group@(${roost.x.toFixed(0)}, ${roost.y.toFixed(1)}, ${roost.z.toFixed(0)}) r=${roost.radius.toFixed(1)}`,
       );
     }
 
@@ -3245,6 +3273,65 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     });
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2n. THE MOTH ROOST — derived living-at-air landmark, listen-once
+    // ────────────────────────────────────────────────────────────────────────
+    // The Moth Roost is a derived, never-armed landmark: the moths drift on
+    // their own clock, the listen fires once and the survey logs it once. A
+    // regression here would only be caught by a human looking at the roost —
+    // assert the wiring, the real gaze-path interact trigger, the flare, the
+    // settle and the reset.
+    await verifySurfaceLandmark({
+      landmark: 'roost', standDx: 5.2, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Moth Roost is at rest before the listen', !outside.roost.ring?.visible, '');
+      },
+      interact: { id: 'roost', label: 'Interact: Moth Roost', cue: 'roost', milestone: 'roost', unrecorded: 'Moth Roost milestone not recorded' },
+      run: async () => {
+        record('World: Moth Roost flares the moths', outside.roost.ring?.visible === true, '');
+        // The flare must settle on its own clock — moths fall back to dim
+        // and quiet without any reset call, so the pristine-reset assertion
+        // sees the roost at rest.
+        let tries = 0;
+        while ((outside.roost.ring?.visible) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Moth Roost flare settles',
+          !outside.roost.ring?.visible,
+          `tries=${tries}`,
+        );
+        // The reset must tear the roost back down — force a live flare,
+        // then reset and require the ring, the halo and the rim veil to all
+        // be back at rest.
+        outside.roost.pulse();
+        simStep(0.03);
+        record(
+          'World: Moth Roost flare is live before the reset',
+          outside.roost.ring?.visible === true,
+          '',
+        );
+        outside.roost.reset();
+        record(
+          'World: Moth Roost resets dim and quiet',
+          !outside.roost.ring?.visible
+            && (outside.roost.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.roost.haloMat?.opacity ?? 0.07) - 0.07) < 0.001,
+          'roost not back at rest after reset',
+        );
+        // Audio: the shimmer engages through the real sound.update path with
+        // the player standing next to the roost.
+        await verifyLandmarkHum(outside.roost, {
+          key: 'roost', hum: 'roostHum', max: 0.055, dy: 2.5, dist: 8,
+          engage: 'Audio: Moth Roost shimmer engages while the roost reads', missing: 'shimmer did not engage',
+          error: 'Audio: Moth Roost shimmer never throws',
+        });
+        // The real drive loop is still running with the roost near — sim
+        // one real frame so the hum plumbing and the flutter run together.
+        simStep(0.05);
+      },
+    });
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4241,6 +4328,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Glowcap Ring is a derived world state — a fresh expedition must
         // leave the ring dark, the halo dim and the wake burst settled.
         glowcap: outside?.glowcap ? (!outside.glowcap.ring?.visible && (outside.glowcap.haloMat?.opacity ?? 0.10) === 0.10 && !outside.glowcap.motes?.some((m) => m.visible)) : true,
+        // The Moth Roost is a derived world state — a fresh expedition must
+        // leave the ring dark and the halo dim.
+        roost: outside?.roost ? (!outside.roost.ring?.visible && (outside.roost.haloMat?.opacity ?? 0.07) === 0.07 && (outside.roost.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,

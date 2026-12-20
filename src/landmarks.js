@@ -275,6 +275,17 @@ export const LANDMARKS = [
     hum: { key: 'glowcap', y: 1.15 },
   },
   {
+    key: 'roost', milestone: 'roost', persistent: false, update: ['shimmer'],
+    shimmer: { range: 52 },
+    interact: {
+      id: 'roost', y: 2.7, radius: 2.6, maxDist: 11,
+      label: 'LISTEN AT THE MOTH ROOST', action: 'LISTEN', cue: 'roost', gain: 0.85,
+      flashNew: 'The Moth Roost answers — the moths drift the dark and the frontier takes its evening song.',
+      flashRepeat: 'The Moth Roost sings the same way.',
+    },
+    hum: { key: 'roost', y: 2.5 },
+  },
+  {
     key: 'dial', milestone: 'dial', persistent: false, update: ['shimmer', 'sun'],
     shimmer: { range: 52 },
     interact: {
