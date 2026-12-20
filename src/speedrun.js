@@ -3,7 +3,7 @@ import { ROOM, DOOR, AIRLOCK } from './room.js';
 import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { ORBIT, DECK, ZONES } from './starship.js';
-import { PAD } from './outside.js';
+import { PAD, LANDMARK_EXCLUSIONS, groundHeight } from './outside.js';
 import { CRYSTAL_HZ } from './codex.js';
 import { CALIBRATION_ROUNDS } from './toys.js';
 
@@ -1469,6 +1469,43 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     } catch (err) {
       record('Audio: Amber Cairn chime shimmer never throws', false, String(err?.message || err));
+    }
+
+    // No mesa may bury a surface landmark or wall off its approach: every
+    // mesa's collision footprint keeps an 8 m walkable ring clear around each
+    // landmark's dais, and a walker can stand on most of that ring. The
+    // interaction checks below teleport straight to each landmark, so without
+    // this a mesa spawning on top of one (as one once did on the Gale Horn)
+    // would pass CI while the landmark stayed out of reach on foot.
+    {
+      const APPROACH = 8;
+      const mesas = (outside?.blockers || []).filter((b) => b.mesa);
+      const buried = [];
+      const walledOff = [];
+      for (const l of LANDMARK_EXCLUSIONS) {
+        for (const b of mesas) {
+          const gap = Math.hypot(b.x - l.x, b.z - l.z) - b.r - l.r;
+          if (gap < APPROACH) buried.push(`${l.name} ${gap.toFixed(1)}m from mesa@(${b.x.toFixed(0)}, ${b.z.toFixed(0)})`);
+        }
+        let open = 0;
+        const N = 16;
+        for (let k = 0; k < N; k++) {
+          const a = (k / N) * Math.PI * 2;
+          const x = l.x + Math.cos(a) * (l.r + 4), z = l.z + Math.sin(a) * (l.r + 4);
+          if (controls.canStandAt(x, groundHeight(x, z), z)) open++;
+        }
+        if (open < N * 0.75) walledOff.push(`${l.name} ${open}/${N}`);
+      }
+      record(
+        'World: no mesa buries a surface landmark',
+        mesas.length > 0 && buried.length === 0,
+        buried.length ? buried.join('; ') : `${mesas.length} mesas clear of ${LANDMARK_EXCLUSIONS.length} landmarks`,
+      );
+      record(
+        'World: every surface landmark is approachable on foot',
+        walledOff.length === 0,
+        walledOff.length ? walledOff.join('; ') : `${LANDMARK_EXCLUSIONS.length} landmarks open`,
+      );
     }
 
     // The Gale Horn is a weather-worn standing horn on the far western
