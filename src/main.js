@@ -72,6 +72,8 @@ let stage = 'init';
 let rafId = 0;
 let faulted = false;
 let contextLost = false;
+let startupFinalized = false;
+let speedrunCtx = null; // set in build(); finalizeStartup() may run later from webglcontextrestored
 let dayPhase = 0;
 const userSet = new Set();
 
@@ -427,7 +429,7 @@ function toggleVehicle(kind) {
 }
 
 function capturePhoto({ download = true } = {}) {
-  if (!renderer || !post || faulted) return null;
+  if (!renderer || !post || faulted || contextLost) return null;
   try {
     post.render(simTime);
   } catch (err) {
@@ -2039,6 +2041,7 @@ async function build() {
 
   progress(0.05, 'Warming up the renderer…');
   await nextFrame();
+  if (faulted) return;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('nomsaa') !== '1', powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -2050,6 +2053,7 @@ async function build() {
 
   progress(0.14, 'Mixing violet pigments & live displays…');
   await nextFrame();
+  if (faulted) return;
   toon = new Toon({ stock: params.get('stocktoon') === '1' });
   mats = createMaterials(toon);
   screenMgr = new ScreenManager({ maxRedrawsPerSec: 4 });
@@ -2057,6 +2061,7 @@ async function build() {
 
   progress(0.24, 'Assembling the observation bay…');
   await nextFrame();
+  if (faulted) return;
   stationLights = new THREE.Group();
   scene.add(stationLights);
   const rb = new Builder();
@@ -2065,6 +2070,7 @@ async function build() {
 
   progress(0.35, 'Running the hallway and pod…');
   await nextFrame();
+  if (faulted) return;
   const hb = new Builder();
   buildHallway(scene, { builder: hb, mats, rng: rng(99), lights: stationLights });
   pod = buildPod(scene, { builder: hb, mats, rng: rng(777), lights: stationLights, screens });
@@ -2072,6 +2078,7 @@ async function build() {
 
   progress(0.46, 'Fuelling the Ibis-7 shuttle and rover…');
   await nextFrame();
+  if (faulted) return;
   ship = buildShip(scene, { builder: new Builder(), mats, rng: rng(2024), screens }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
   roverParts = buildRover(scene, mats, new THREE.Vector3(8, -2.25, -22));
   const exhaustGeo = new THREE.ConeGeometry(0.7, 4, 10);
@@ -2086,6 +2093,7 @@ async function build() {
 
   progress(0.58, 'Raising the mesas and crystal fields…');
   await nextFrame();
+  if (faulted) return;
   const props = new Builder();
   outside = buildOutside(scene, { mats, rng: rng(4242), props });
   propsGroup = props.finish(scene);
@@ -2093,16 +2101,19 @@ async function build() {
 
   progress(0.68, 'Scattering the asteroid belt…');
   await nextFrame();
+  if (faulted) return;
   space = buildSpace(scene, { mats, rng: rng(9001), floor: SPACE_AT + 180, ceiling: SPACE_AT + 700 });
 
   progress(0.78, 'Constructing the two-deck Shearwater…');
   await nextFrame();
+  if (faulted) return;
   starship = buildStarship(scene, { mats, rng: rng(4040), screens }, ORBIT);
   orbitBackdrop = buildOrbitBackdrop(rng(73));
   outside.skyRig.add(orbitBackdrop);
 
   progress(0.86, 'Waking drones, toys & cosmic atmosphere…');
   await nextFrame();
+  if (faulted) return;
   interactables = new Interactables(scene);
   life = new LivingWorld(scene, { mats, outside, pod, starship, skyRig: outside.skyRig, rng: rng(8080) });
   orbs = new GravOrbSystem(scene, starship.interior, {
@@ -2195,10 +2206,12 @@ async function build() {
 
   progress(0.91, 'Inking the outlines…');
   await nextFrame();
+  if (faulted) return;
   post = new ToonPost(renderer, scene, camera, { samples: params.get('nomsaa') === '1' ? 0 : 4, stencil: params.get('depth') === '24' });
 
   progress(0.95, 'Tuning the acoustics…');
   await nextFrame();
+  if (faulted) return;
   sound = new Sound();
   sound.registerZones(ZONES);
   sound.prepare();
@@ -2415,7 +2428,7 @@ async function build() {
   post.compile();
   renderer.setRenderTarget(null);
 
-  const speedrunCtx = () => ({
+  speedrunCtx = () => ({
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
@@ -2456,41 +2469,47 @@ async function build() {
   }
   progress(1, 'Ready');
   await nextFrame();
+  if (faulted) return;
   stage = 'running';
   last = performance.now();
   simTime = last / 1000;
   loop(last);
-  if (!faulted && !contextLost) {
-    ui.finishLoading();
-    canvas.focus();
-    if (srMode === '1' || srMode === 'fast') {
-      import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), { fast: srMode === 'fast', overlay: true }));
-    }
-    // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
-    const wantTitle = params.get('title');
-    if (wantTitle === '0' && !srMode && params.get('debug') !== '1' && controls.mode === 'walk') {
-      // Skipping the title must not discard the saved spot: restore it as Continue would.
-      const saved = loadPosition();
-      if (saved) controls.teleport(saved.pos, saved.yaw, saved.pitch);
-    }
-    if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) {
-      openTitle({ initial: true });
-      skyRun?.route();
-      // Arcade links (#/sky, #/sky/<course>) and Back/Forward drive Sky Run.
-      // A Sky Run address opens the title from the expedition too.
-      const followRoute = () => {
-        if (!menu.titleOpen) {
-          if (parseSkyRoute(location.hash) === null) return;
-          if (menu.pauseOpen) menu.showPause(false);
-          openTitle();
-        }
-        if (menu.titleOpen) skyRun.route();
-      };
-      addEventListener('popstate', followRoute);
-      addEventListener('hashchange', followRoute);
-    }
-    registerServiceWorker();
+  if (!faulted && !contextLost) finalizeStartup();
+}
+
+// One-shot post-build setup; deferred to webglcontextrestored if the context was lost mid-build.
+function finalizeStartup() {
+  if (startupFinalized) return;
+  startupFinalized = true;
+  ui.finishLoading();
+  canvas.focus();
+  if (srMode === '1' || srMode === 'fast') {
+    import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), { fast: srMode === 'fast', overlay: true }));
   }
+  // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
+  const wantTitle = params.get('title');
+  if (wantTitle === '0' && !srMode && params.get('debug') !== '1' && controls.mode === 'walk') {
+    // Skipping the title must not discard the saved spot: restore it as Continue would.
+    const saved = loadPosition();
+    if (saved) controls.teleport(saved.pos, saved.yaw, saved.pitch);
+  }
+  if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) {
+    openTitle({ initial: true });
+    skyRun?.route();
+    // Arcade links (#/sky, #/sky/<course>) and Back/Forward drive Sky Run.
+    // A Sky Run address opens the title from the expedition too.
+    const followRoute = () => {
+      if (!menu.titleOpen) {
+        if (parseSkyRoute(location.hash) === null) return;
+        if (menu.pauseOpen) menu.showPause(false);
+        openTitle();
+      }
+      if (menu.titleOpen) skyRun.route();
+    };
+    addEventListener('popstate', followRoute);
+    addEventListener('hashchange', followRoute);
+  }
+  registerServiceWorker();
 }
 
 // Offline play: once the world has loaded, hand the worker the list of files it took.
@@ -3584,6 +3603,7 @@ canvas?.addEventListener('webglcontextrestored', () => {
     resize();
     last = performance.now();
     scheduleLoop();
+    finalizeStartup();
   }
 });
 
