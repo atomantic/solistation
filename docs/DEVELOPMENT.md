@@ -111,7 +111,7 @@ src/annex.js      round observation pod: wraparound windows, holo table, pad
 src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
 src/rover.js      six-wheel surface rover with spinning wheels & headlights
 src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
-src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Stillwater Lagoon shore cup, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Starwell, the Hourglass, the Sage Tree, twilight sky rig
+src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Stillwater Lagoon shore cup, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Starwell, the Hourglass, the Sage Tree, the Glowcap Ring, twilight sky rig
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain

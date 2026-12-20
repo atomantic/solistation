@@ -781,6 +781,10 @@ function resetExpedition() {
   // its one-shot ring, the halo, the canopy shimmer and the stir burst. The
   // tree still holds its shape.
   outside?.sagetree?.reset?.();
+  // The Glowcap Ring is derived, not persistent — a fresh expedition only
+  // drops its one-shot ring, the halo, the cap shimmer and the wake burst.
+  // The ring still holds its shape.
+  outside?.glowcap?.reset?.();
   // The Stillwater Lagoon is derived, not persistent — a fresh expedition only
   // drops its one-shot ripple, the rim veil and the glow. The pool still
   // holds its own breath.
@@ -1533,6 +1537,30 @@ function registerWorldInteractables() {
       ui.flash(isNew
         ? 'The Sage Tree answers — the crown breathes and the leaves flutter.'
         : 'The Sage Tree answers the same way.');
+    },
+  });
+
+  // 5k3c6. The Glowcap Ring — a ring of pale-teal bioluminescent caps around
+  // a dark stump on the open western plains, the one landmark the frontier
+  // carries a night-light. A dark stump with a moss-cut top, ringed by eight
+  // slim glowcap stems whose caps flare with proximity. Derived, never
+  // stored: the caps breathe, the wake fires once and the survey logs it once.
+  // Distinct from the Sunstalk (a small low bloom), the Sage Tree (a standing
+  // crown), the Hearth (a warm fire ring), the Starwell (a basin holding the
+  // sky) and the Dust Bell (a bowl of dust): the one landmark that answers
+  // with a light of its own.
+  interactables.add({
+    id: 'glowcap',
+    pos: new THREE.Vector3(outside.glowcap.x, outside.glowcap.y + 1.15, outside.glowcap.z),
+    radius: 2.4, maxDist: 12, realm: 'surface', modes: ['walk'],
+    label: 'WAKE THE GLOWCAPS', action: 'WAKE',
+    onInteract: () => {
+      sound.play('glowcap', { gain: 0.85 });
+      outside.glowcap.pulse();
+      const isNew = codex.unlockMilestone('glowcap');
+      ui.flash(isNew
+        ? 'The Glowcap Ring answers — the caps wake and the frontier takes its night-light.'
+        : 'The Glowcap Ring answers the same way.');
     },
   });
 
@@ -2892,6 +2920,15 @@ function stepSimulation(dt, fadeDt, t) {
       sagetreeShimmer = clamp(1 - d / 52, 0, 1);
     }
     outside.sagetree?.update?.(dt, sagetreeShimmer);
+    // The Glowcap Ring breathes with proximity — the same derived contract:
+    // never stored, never reset. The caps brighten as you near, and the wake
+    // is a transient.
+    let glowcapShimmer = 0;
+    if (outside?.glowcap && controls?.pos) {
+      const d = Math.hypot(outside.glowcap.x - controls.pos.x, outside.glowcap.z - controls.pos.z);
+      glowcapShimmer = clamp(1 - d / 52, 0, 1);
+    }
+    outside.glowcap?.update?.(dt, glowcapShimmer);
   }
   finale.update(dt, t);
 
@@ -3343,6 +3380,16 @@ function loop(now) {
         sagetreeHum = { x: outside.sagetree.x, y: outside.sagetree.y + 5.4, z: outside.sagetree.z, active: true, dist: d };
       }
     }
+    // The Glowcap Ring hums while the player is near the open western plains —
+    // a soft high-gentle shimmer, so the ring reads as the frontier's own
+    // night-light. No hum over an orbiting flight.
+    let glowcapHum = null;
+    if (!aboard && outside?.glowcap) {
+      const d = Math.hypot(outside.glowcap.x - controls.pos.x, outside.glowcap.z - controls.pos.z);
+      if (d <= 52) {
+        glowcapHum = { x: outside.glowcap.x, y: outside.glowcap.y + 1.15, z: outside.glowcap.z, active: true, dist: d };
+      }
+    }
     sound.update({
       zone: controls.zone,
       camera,
@@ -3390,6 +3437,7 @@ function loop(now) {
       starwell: starwellHum,
       hourglass: hourglassHum,
       sagetree: sagetreeHum,
+      glowcap: glowcapHum,
     });
 
     renderer.info.reset();

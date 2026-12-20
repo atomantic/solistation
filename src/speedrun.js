@@ -1989,6 +1989,67 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: Sage Tree shimmer never throws', false, String(err?.message || err));
     }
 
+    // The Glowcap Ring is the frontier's own night-light — a derived,
+    // never-armed landmark. The stump, the eight caps, the halo and the rim
+    // veil must exist and behave as built; a regression here would only be
+    // caught by a human looking at the ring — assert the wiring instead.
+    const glowcap = outside?.glowcap;
+    if (!glowcap) {
+      record('World: Glowcap Ring hangs on the western plains', false, 'glowcap missing');
+    } else {
+      record(
+        'World: Glowcap Ring hangs on the western plains',
+        Boolean(glowcap.group?.visible && glowcap.group.parent === outside.group)
+          && Boolean(glowcap.ring && glowcap.ring.parent === outside.group && !glowcap.ring.visible)
+          && glowcap.radius >= 2.4
+          && Boolean(glowcap.stump && glowcap.stump.parent === glowcap.group)
+          && Array.isArray(glowcap.caps) && glowcap.caps.length === 8
+          && glowcap.caps.every((c) => c && c.parent === glowcap.group)
+          && Array.isArray(glowcap.capsMats) && glowcap.capsMats.length === 8
+          && glowcap.capsMats.every((m) => m && typeof m.emissive?.setHex === 'function')
+          && Boolean(glowcap.halo && glowcap.halo.parent === glowcap.group)
+          && Boolean(glowcap.rimVeil && glowcap.rimVeil.parent === glowcap.group)
+          && Array.isArray(glowcap.motes) && glowcap.motes.length === 12,
+        `group@(${glowcap.x.toFixed(0)}, ${glowcap.y.toFixed(1)}, ${glowcap.z.toFixed(0)}) r=${glowcap.radius.toFixed(1)}`,
+      );
+    }
+
+    // Audio: the Glowcap Ring's soft high-gentle shimmer engages through the
+    // real sound.update path while the player is near the ring and fades when
+    // it is quiet — the same contract as the starwell and the sage tree.
+    const glowcapAudio = outside?.glowcap;
+    if (!glowcapAudio) {
+      record('Audio: Glowcap Ring shimmer engages', false, 'glowcap missing');
+      record('Audio: Glowcap Ring shimmer never throws', false, 'glowcap missing');
+    } else try {
+      await ensureAudioRunning();
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        glowcap: { x: glowcapAudio.x, y: glowcapAudio.y + 1.15, z: glowcapAudio.z, active: true, dist: 8 },
+        spaceMix: 0,
+      });
+      const after = sound?.glowcapHum;
+      record(
+        'Audio: Glowcap Ring shimmer engages',
+        Boolean(after && after.gain > 0 && after.gain <= 0.055),
+        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+      );
+      sound?.update?.({
+        zone: 'outdoors',
+        camera,
+        glowcap: { x: glowcapAudio.x, y: glowcapAudio.y + 1.15, z: glowcapAudio.z, active: false, dist: 8 },
+        spaceMix: 0,
+      });
+      record(
+        'Audio: Glowcap Ring shimmer fades when quiet',
+        !sound?.glowcapHum,
+        sound?.glowcapHum ? 'shimmer stayed engaged' : 'faded out',
+      );
+    } catch (err) {
+      record('Audio: Glowcap Ring shimmer never throws', false, String(err?.message || err));
+    }
+
     // Audio: the Starwell's soft high shimmer engages through the real
     // sound.update path while the player is near the well and fades when it
     // is quiet — the same contract as the kite and the dial.
@@ -4347,6 +4408,90 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2m. THE GLOWCAP RING — derived night-light, ring-on-wake, settle-on-clock
+    // ────────────────────────────────────────────────────────────────────────
+    // The Glowcap Ring is a derived, never-armed landmark: the caps flare
+    // with proximity, the wake fires once and the survey logs it once. A
+    // regression here would only be caught by a human looking at the ring —
+    // assert the wiring, the real gaze-path interact trigger, the burst, the
+    // settle and the reset.
+    if (outside?.glowcap) {
+      record('World: Glowcap Ring is at rest before the wake', !outside.glowcap.ring?.visible, '');
+      const standX = outside.glowcap.x + 5.4;
+      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.glowcap.z) : outside.glowcap.y;
+      controls.teleport(new THREE.Vector3(standX, standY, outside.glowcap.z), 0, 0);
+      simStep(0.05);
+      await interactWith('glowcap', {
+        label: 'Interact: Glowcap Ring',
+        expectCue: 'glowcap',
+        verify: () => codex.milestones.has('glowcap') || 'Glowcap Ring milestone not recorded',
+      });
+      record('World: Glowcap Ring rings the caps', outside.glowcap.ring?.visible === true, '');
+      record(
+        'World: Glowcap Ring bursts the spore motes',
+        outside.glowcap.motes?.some((m) => m.visible) === true,
+        `motes=${outside.glowcap.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      // The wake must settle on its own clock — the ring drops and the motes
+      // settle without any reset call, so the pristine-reset assertion sees
+      // the ring at rest.
+      let tries = 0;
+      while ((outside.glowcap.ring?.visible || outside.glowcap.motes?.some((m) => m.visible)) && tries < 260) {
+        simStep(1 / 60); tries++;
+      }
+      record(
+        'World: Glowcap Ring wake settles',
+        !outside.glowcap.ring?.visible && !outside.glowcap.motes?.some((m) => m.visible),
+        `tries=${tries}`,
+      );
+      // The reset must tear the ring back down — force a live burst,
+      // then reset and require the ring, the motes and the halo to all be
+      // back at rest.
+      outside.glowcap.pulse();
+      simStep(0.03);
+      record(
+        'World: Glowcap Ring burst is live before the reset',
+        outside.glowcap.motes?.some((m) => m.visible) === true,
+        `motes=${outside.glowcap.motes?.filter((m) => m.visible).length ?? 0}`,
+      );
+      outside.glowcap.reset();
+      record(
+        'World: Glowcap Ring resets dim and quiet',
+        !outside.glowcap.ring?.visible
+          && !outside.glowcap.motes?.some((m) => m.visible)
+          && (outside.glowcap.rimVeilMat?.opacity ?? 0.12) === 0.12
+          && Math.abs((outside.glowcap.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+        'ring not back at rest after reset',
+      );
+      // Audio: the shimmer engages through the real sound.update path with
+      // the player standing next to the ring.
+      try {
+        await ensureAudioRunning();
+        const h = outside.glowcap;
+        sound?.update?.({
+          zone: 'outdoors',
+          camera,
+          glowcap: { x: h.x, y: h.y + 1.15, z: h.z, active: true, dist: 8 },
+          spaceMix: 0,
+        });
+        const after = sound?.glowcapHum;
+        record(
+          'Audio: Glowcap Ring shimmer engages while the ring reads',
+          Boolean(after && after.gain > 0 && after.gain <= 0.055),
+          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        );
+      } catch (err) {
+        record('Audio: Glowcap Ring shimmer never throws', false, String(err?.message || err));
+      }
+      // The real drive loop is still running with the ring near — sim
+      // one real frame so the hum plumbing and the wake animation run together.
+      simStep(0.05);
+      // Teleport back off the plains so the pristine-reset assertion is unaffected.
+      controls.teleport(new THREE.Vector3(outside.glowcap.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.glowcap.x + 34, outside.glowcap.z) : outside.glowcap.y, outside.glowcap.z), -Math.PI / 2, 0);
+      simStep(0.05);
+    }
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -5369,6 +5514,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Sage Tree is a derived world state — a fresh expedition must
         // leave the ring dark, the halo dim and the stir burst settled.
         sagetree: outside?.sagetree ? (!outside.sagetree.ring?.visible && (outside.sagetree.haloMat?.opacity ?? 0.08) === 0.08 && !outside.sagetree.motes?.some((m) => m.visible)) : true,
+        // The Glowcap Ring is a derived world state — a fresh expedition must
+        // leave the ring dark, the halo dim and the wake burst settled.
+        glowcap: outside?.glowcap ? (!outside.glowcap.ring?.visible && (outside.glowcap.haloMat?.opacity ?? 0.10) === 0.10 && !outside.glowcap.motes?.some((m) => m.visible)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,

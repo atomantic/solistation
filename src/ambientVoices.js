@@ -266,6 +266,11 @@ export const LANDMARK_HUM_DEFS = [
     osc(SINE, 196.0, 0.20, { sweep: [196.0, 38] }),
     osc(TRI, 392.0, 0.085, { detune: 4, sweep: [392.0, 52] }),
   ], [0.09, 90]),
+  // Glowcap Ring: a soft high-gentle shimmer, a night-light held in the air (C4 · C5).
+  landmark('glowcap', 52, 0.055, [2.7, 52, 1.12], lowpass(840, 0.85, [840, 320]), [
+    osc(SINE, 261.63, 0.22, { sweep: [261.63, 46] }),
+    osc(TRI, 523.25, 0.085, { detune: 3, sweep: [523.25, 62] }),
+  ], [0.10, 120]),
 ];
 
 // --- Voices with bespoke drive logic in Sound.update().

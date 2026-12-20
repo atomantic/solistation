@@ -158,6 +158,7 @@ export const MILESTONES = {
   starwell: { title: 'The Starwell', desc: 'Looked into the Starwell on the open western plains — the well holds the night sky and answers with a ripple of stars.' },
   hourglass: { title: 'The Hourglass', desc: 'Read the Hourglass on the open western plains — the amber sand jumps and the instrument answers with a warm chime.' },
   sagetree: { title: 'The Sage Tree', desc: 'Stirred the Sage Tree on the open western plains — the crown breathes, the leaves flutter and the frontier takes its shade.' },
+  glowcap: { title: 'The Glowcap Ring', desc: 'Woke the Glowcap Ring on the open western plains — the pale-teal caps flare and the frontier takes its night-light.' },
 };
 
 export class Codex {
