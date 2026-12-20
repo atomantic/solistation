@@ -73,8 +73,8 @@ URL parameters that help when testing or debugging:
 
 | Parameter | Effect |
 | --- | --- |
-| `?debug=1` | exposes runtime handles on `window.__lilac` (including `capturePhoto()`, which returns a PNG data URL); skips the title screen and service worker |
-| `?title=1` / `?title=0` | forces the title screen on or off |
+| `?debug=1` | exposes runtime handles on `window.__lilac` (including `capturePhoto()`, which returns a PNG data URL); skips the title screen and service worker; never writes the saved position |
+| `?title=1` / `?title=0` | forces the title screen on or off (`?title=0` still restores the saved position) |
 | `?autoquality=0` | turns off automatic render-scale step-down |
 | `?renderscale=0.5` | renders fewer pixels |
 | `?nosw=1` | skips the service worker |

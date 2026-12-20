@@ -410,19 +410,24 @@ export class Controls {
     return true;
   }
 
+  // True when a walker standing on the floor at (x, y, z) clears every on-foot obstacle.
+  canStandAt(x, y, z) {
+    for (const o of this.obstacles) {
+      if (o.vehicleOnly) continue;
+      if (!Controls._obstacleOverlapsY(o, y, 1.8)) continue;
+      if (o.except && Controls.inRegion(o.except, x, z)) continue;
+      if (Controls.inRegion(o, x, z, 0.35)) return false;
+    }
+    return true;
+  }
+
   _free(x, z) {
     const floor = this.floorAt(x, z, { near: this.pos.y });
     if (floor === null) return false;
     if (floor - this.pos.y > 0.7) return false; // too tall a step
     const here = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
     if (here - floor > 1.0) return false; // never step onto a floor a storey below (gaps between regions)
-    for (const o of this.obstacles) {
-      if (o.vehicleOnly) continue;
-      if (!Controls._obstacleOverlapsY(o, this.pos.y, 1.8)) continue;
-      if (o.except && Controls.inRegion(o.except, x, z)) continue;
-      if (Controls.inRegion(o, x, z, 0.35)) return false;
-    }
-    return true;
+    return this.canStandAt(x, this.pos.y, z);
   }
 
   jump() { if (!this.frozen) this.jumpQueued = true; }
