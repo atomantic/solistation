@@ -643,11 +643,8 @@ function setPaused(on) {
     savePosition();
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   }
-  menu.showPause(on);
-  if (!on) {
-    canvas.focus();
-    relock();
-  }
+  menu.showPause(on); // closing hands focus back to whatever opened the menu
+  if (!on) relock();
 }
 
 // --- where you left off

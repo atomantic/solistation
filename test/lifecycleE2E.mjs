@@ -38,6 +38,32 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   const visible = (id) => ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); return Boolean(e) && !e.hidden && e.offsetParent !== null; })()`);
   const text = (id) => ev(`document.getElementById(${JSON.stringify(id)}).textContent`);
   const store = (key) => ev(`localStorage.getItem(${JSON.stringify(key)})`);
+  // Trusted key presses through CDP, so the browser's own Tab handling and focus-visible apply.
+  const VK = { Tab: 9, Escape: 27, ArrowUp: 38, ArrowDown: 40 };
+  const key = async (name, { shift = false } = {}) => {
+    const base = { key: name, code: name, windowsVirtualKeyCode: VK[name], nativeVirtualKeyCode: VK[name], modifiers: shift ? 8 : 0 };
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  };
+  const focused = () => ev('document.activeElement?.id || document.activeElement?.tagName');
+  const focusIn = (id) => ev(`document.getElementById(${JSON.stringify(id)}).contains(document.activeElement)`);
+  // Tab from the overlay's last tabbable element (as focusTrap.js sees them) wraps to the first,
+  // and Shift+Tab from the first wraps back to the last.
+  const wraps = async (id) => {
+    const n = await ev(`import('/src/focusTrap.js').then((m) => {
+      const f = m.focusableIn(document.getElementById(${JSON.stringify(id)}));
+      window.__ends = [f[0], f[f.length - 1]];
+      f[f.length - 1]?.focus();
+      return f.length;
+    })`);
+    const at = (i) => ev(`(() => { const a = document.activeElement; return { ok: a === window.__ends[${i}], el: a?.id || a?.tagName }; })()`);
+    await key('Tab');
+    const fwd = await at(0);
+    await key('Tab', { shift: true });
+    const back = await at(1);
+    return { ok: n > 1 && fwd.ok && back.ok, detail: `${n} tabbable: Tab -> ${fwd.el}, Shift+Tab -> ${back.el}` };
+  };
+
 
   // Land on the app origin, then wipe storage so the next boot is a cold one.
   await cdp.send('Page.navigate', { url: baseUrl });
@@ -57,10 +83,46 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   await ev(`document.getElementById('titleClose').dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true }))`);
   check('lifecycle: Escape hides Controls', !(await ev(`document.getElementById('titleScreen').classList.contains('show-controls')`)));
 
+  // Focus management on the Title (issue #165): focus starts inside, Tab wraps, arrows reach the GitHub link.
+  await ev(`document.getElementById('titleNew').focus()`);
+  check('lifecycle: Title holds focus', await focusIn('titleScreen'), await focused());
+  let wrap = await wraps('titleScreen');
+  check('lifecycle: Tab wraps inside the Title', wrap.ok, wrap.detail);
+  await ev(`document.getElementById('titleFullscreen').focus()`);
+  await key('ArrowDown');
+  const toLink = await focused();
+  await key('ArrowDown');
+  const pastLink = await focused();
+  check('lifecycle: ArrowDown reaches the GitHub link and wraps', toLink === 'titleGithub' && pastLink === 'titleNew', `${toLink}, ${pastLink}`);
+  await key('ArrowUp');
+  check('lifecycle: ArrowUp returns to the GitHub link', (await focused()) === 'titleGithub', await focused());
+
   // 2. Begin, change settings, save position, reload
   await click('titleNew');
   await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close');
   check('lifecycle: Begin closes Title', !(await visible('titleScreen')));
+
+  // Modal focus in the world (issue #165): entry, wrap, and restoration on close.
+  await ev(`document.getElementById('scene').focus()`);
+  await key('Tab');
+  await waitFor(`!document.getElementById('codexModal').hidden`, 'Codex via Tab');
+  check('lifecycle: Codex opened by Tab takes focus', await focusIn('codexModal'), await focused());
+  wrap = await wraps('codexModal');
+  check('lifecycle: Tab wraps inside the Codex instead of closing it', wrap.ok && await visible('codexModal'), wrap.detail);
+  await key('Escape');
+  check('lifecycle: closing the Codex returns focus to the world', !(await visible('codexModal')) && (await focused()) === 'scene', await focused());
+  for (const [btn, modal] of [['helpBtn', 'helpModal'], ['synthBtn', 'synthModal'], ['codexBtn', 'codexModal']]) {
+    // The last input was a key, so this focus counts as keyboard focus (:focus-visible).
+    await ev(`document.getElementById(${JSON.stringify(btn)}).focus()`);
+    const at = await ev(`document.activeElement.matches(':focus-visible') && document.activeElement.id`);
+    await click(btn);
+    check(`lifecycle: ${modal} takes focus when opened`, await focusIn(modal), await focused());
+    wrap = await wraps(modal);
+    check(`lifecycle: Tab wraps inside ${modal}`, wrap.ok, wrap.detail);
+    await key('Escape');
+    check(`lifecycle: closing ${modal} returns focus to ${btn}`, !(await visible(modal)) && at === btn && (await focused()) === btn, `${at} -> ${await focused()}`);
+  }
+  await ev(`document.getElementById('scene').focus()`);
   await ev(`(() => { const f = document.getElementById('fov'); f.value = '85'; f.dispatchEvent(new Event('input', { bubbles: true }));
     const m = document.getElementById('muted'); m.checked = true; m.dispatchEvent(new Event('input', { bubbles: true })); m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const saved = JSON.parse((await store(SETTINGS_KEY)) || 'null');
@@ -86,6 +148,13 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   await press('Escape');
   await waitFor(`window.__lilac.menu.pauseOpen`, 'Pause menu after Continue');
   check('lifecycle: Pause menu visible', await visible('pauseMenu'));
+  check('lifecycle: Pause menu takes focus', (await focused()) === 'pauseResume', await focused());
+  wrap = await wraps('pauseMenu');
+  check('lifecycle: Tab wraps inside the Pause menu', wrap.ok, wrap.detail);
+  await key('Escape');
+  check('lifecycle: Escape closes Pause and returns focus to the world', !(await visible('pauseMenu')) && (await focused()) === 'scene', await focused());
+  await press('Escape');
+  await waitFor(`window.__lilac.menu.pauseOpen`, 'Pause menu to reopen');
   await click('pauseResume');
   check('lifecycle: Resume closes Pause', !(await visible('pauseMenu')));
   await press('Escape');
