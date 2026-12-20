@@ -697,6 +697,7 @@ function openTitle({ initial = false } = {}) {
   if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   if (!initial) savePosition();
   firstEntry = initial;
+  ui.closeAllOverlays();
   sound.fadeWorld();
   controls.resetInput();
   skyRun ??= new SkyRun(renderer, sound, () => {
@@ -708,6 +709,7 @@ function openTitle({ initial = false } = {}) {
 }
 
 function resetExpedition() {
+  ui.closeAllOverlays();
   codex.reset();
   missions.reset();
   finale?.reset();
@@ -859,6 +861,9 @@ function startExpedition(kind) {
     if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
     if (controls.mode === 'outside') controls.setMode('walk');
     if (controls.mode === 'eva') endEva({ instant: true });
+    // cinematic/gaze have no in-world exit, so a fresh run always starts on foot.
+    if (controls.mode !== 'walk') controls.setMode('walk');
+    if (settings.mode !== 'walk') { settings.mode = 'walk'; ui.sync(); }
     if (controls.pos.y > ABOARD_AT) { menu.hideTitle(); goTo('bay'); }
     else controls.reset();
   }

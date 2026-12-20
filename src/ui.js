@@ -562,6 +562,7 @@ export class UI {
   toggleSynth(force) {
     if (!this.synthModal) return;
     const open = force ?? this.synthModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (open) {
       if (this.codexModal) this.codexModal.hidden = true;
       if (this.helpModal) this.helpModal.hidden = true;
@@ -578,6 +579,7 @@ export class UI {
   toggleHelp(force, taskId = null) {
     if (!this.helpModal) return;
     const open = force ?? this.helpModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (taskId) this._helpTaskId = taskId;
     else if (open) this._helpTaskId = null;
     if (open) {
@@ -734,6 +736,7 @@ export class UI {
   toggleFinale(force) {
     if (!this.finaleModal) return;
     const open = force ?? this.finaleModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (open) {
       if (this.codexModal) this.codexModal.hidden = true;
       if (this.synthModal) this.synthModal.hidden = true;
@@ -1243,6 +1246,7 @@ export class UI {
   toggleCodex(force) {
     if (!this.codexModal) return;
     const open = force ?? this.codexModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (open) {
       if (this.synthModal) this.synthModal.hidden = true;
       if (this.helpModal) this.helpModal.hidden = true;
@@ -1300,10 +1304,22 @@ export class UI {
 
   togglePanel(force) {
     const open = force ?? this.panel.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     this.panel.hidden = !open;
     if (!open) this._disarmResetAll?.();
     this.infoBtn.setAttribute('aria-expanded', String(open));
     this.handlers.onPanel?.(open);
+  }
+
+  // Tear down every overlay and Photo Mode so a Title/New expedition
+  // transition never carries a hidden HUD or stale modal into the next run.
+  closeAllOverlays() {
+    if (this.codexModal && !this.codexModal.hidden) this.toggleCodex(false);
+    if (this.synthModal && !this.synthModal.hidden) this.toggleSynth(false);
+    if (this.helpModal && !this.helpModal.hidden) this.toggleHelp(false);
+    if (this.finaleModal && !this.finaleModal.hidden) this.toggleFinale(false);
+    if (this.panel && !this.panel.hidden) this.togglePanel(false);
+    if (this.photoMode) this.togglePhotoMode(false);
   }
 
   setHint(text) { this.hint.textContent = text; }
