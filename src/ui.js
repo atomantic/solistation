@@ -721,15 +721,17 @@ export class UI {
       this.mcBarFill.style.width = `${pct}%`;
     }
     if (this.mcTasks) {
-      this.mcTasks.innerHTML = ch.tasks.map((t) => `
-        <li class="${t.done ? 'done' : 'hintable'}" data-task-id="${t.id}" title="${t.done ? 'Completed' : 'Click for step-by-step hint'}">
+      this.mcTasks.innerHTML = ch.tasks.map((t) => {
+        const inner = `
           <span class="mc-ico">${t.done ? '✓' : '○'}</span>
           <span>${t.label}</span>
-          ${t.progress ? `<span class="mc-prog">${t.progress}</span>` : ''}
-        </li>
-      `).join('');
-      this.mcTasks.querySelectorAll('li.hintable').forEach((li) => {
-        li.addEventListener('click', () => this.toggleHelp(true, li.getAttribute('data-task-id')));
+          ${t.progress ? `<span class="mc-prog">${t.progress}</span>` : ''}`;
+        return t.done
+          ? `<li class="done" data-task-id="${t.id}">${inner}</li>`
+          : `<li data-task-id="${t.id}"><button type="button" class="mc-task-btn" data-task-id="${t.id}" title="Click for step-by-step hint">${inner}</button></li>`;
+      }).join('');
+      this.mcTasks.querySelectorAll('.mc-task-btn').forEach((btn) => {
+        btn.addEventListener('click', () => this.toggleHelp(true, btn.getAttribute('data-task-id')));
       });
     }
     this._lastMissionState = state;
