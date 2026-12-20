@@ -200,12 +200,12 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     record(
       name,
       Boolean(body)
-        && body.group.visible
+        && Boolean(body.group?.visible)
         && body.group.parent === outside.skyRig
         && Boolean(body.mesh && body.mesh.visible && body.mesh.parent === body.group)
         && (!ring || Boolean(body.ring && body.ring.visible))
         && (maxRadius === null || body.radius < maxRadius),
-      body ? `group@(${pos.x.toFixed(0)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(0)}) r=${body.radius.toFixed(0)}` : 'missing',
+      body && pos ? `group@(${pos.x.toFixed(0)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(0)}) r=${Number(body.radius).toFixed(0)}` : 'missing',
     );
   }
 
@@ -276,7 +276,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     milestoneMsg, ringName, awayDx = 34, anchor = null, hum = null, beforeStand, afterInteract, afterHum,
   }) {
     const o = outside?.[key];
-    if (!o) return;
+    if (!o) {
+      record(`World: ${name} exists`, false, `${key} missing`);
+      return;
+    }
     record(preName, pre(o), '');
     await beforeStand?.(o);
     // The stand spot hangs off the landmark, or off a sub-part (the lagoon's shore cup).
