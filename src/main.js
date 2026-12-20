@@ -484,12 +484,14 @@ function catchMeteor() {
   return true;
 }
 
+const padKeys = (label) => (gamepad?.active ? label.replace('(OR E)', '(OR X)').replace('(OR F)', '(OR Y)').replace('SPACE TO UNDOCK', 'A TO UNDOCK').replace('F TO EXIT', 'Y TO EXIT') : label);
+
 function fallbackPrompt() {
   if (!controls || fade || ui?.hasOpenModal()) return null;
   const starcatch = starcatchTarget();
   if (starcatch) return starcatch;
   if (controls.mode === 'walk') {
-    if (inCockpit()) return { key: 'F', label: 'PILOT IBIS-7 SHUTTLE (OR E)' };
+    if (inCockpit()) return { key: 'F', label: padKeys('PILOT IBIS-7 SHUTTLE (OR E)') };
     if (inShip()) return { key: 'F', label: 'TAKE IBIS-7 PILOT SEAT' };
     if (nearRover(5.0)) return { key: 'E', label: 'BOARD & DRIVE ROVER' };
     const pad = activePad();
@@ -499,8 +501,8 @@ function fallbackPrompt() {
   }
   if (controls.mode === 'fly' && !shuttle.autopilot) {
     if (shuttle.inDockCorridor()) return { key: 'F', label: 'ENGAGE SHEARWATER DOCKING AUTOPILOT' };
-    if (shuttle.landed && shuttle.docked) return { key: 'F', label: 'DISEMBARK TO FLIGHT DECK · SPACE TO UNDOCK' };
-    if (shuttle.landed) return { key: 'Space', label: 'LIFT OFF · F TO EXIT PILOT SEAT' };
+    if (shuttle.landed && shuttle.docked) return { key: 'F', label: padKeys('DISEMBARK TO FLIGHT DECK · SPACE TO UNDOCK') };
+    if (shuttle.landed) return { key: 'Space', label: padKeys('LIFT OFF · F TO EXIT PILOT SEAT') };
   }
   return null;
 }
@@ -1890,7 +1892,7 @@ function registerWorldInteractables() {
     radius: 2.5, maxDist: 6.0, minDot: 0.65, modes: ['walk'],
     enabled: () => Boolean(ship?.group?.visible && controls && inShip() && Math.abs(controls.pos.y - ship.group.position.y) < 10),
     key: 'E',
-    label: 'PILOT IBIS-7 SHUTTLE (OR F)', action: 'SEAT',
+    get label() { return gamepad?.active ? 'PILOT IBIS-7 SHUTTLE (OR Y)' : 'PILOT IBIS-7 SHUTTLE (OR F)'; }, action: 'SEAT',
     onInteract: () => takeControls(),
   });
 }

@@ -91,6 +91,8 @@ export function showFaultOverlay(title, detail, message = 'Reload the page to tr
   }
 }
 
+const PAD_PROMPT_KEYS = { E: 'X', F: 'Y', T: 'RB', Space: 'A', G: 'R3' };
+
 export class UI {
   constructor(settings, handlers) {
     this.settings = settings;
@@ -832,7 +834,7 @@ export class UI {
     this.reticle.classList.remove('hidden');
     this.reticle.classList.add('targeted');
     this.interactPrompt.hidden = false;
-    const key = this.padPrompts ? (target.key && target.key !== 'E' ? target.key : 'X') : (target.key || 'E');
+    const key = this.padPrompts ? (PAD_PROMPT_KEYS[target.key || 'E'] || target.key) : (target.key || 'E');
     if (this.promptKey.textContent !== key) this.promptKey.textContent = key;
     if (this.promptText.textContent !== target.label) this.promptText.textContent = target.label;
   }

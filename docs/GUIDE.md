@@ -243,7 +243,7 @@ the on-screen hints switch to controller labels while you use it.
 | RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
 | RT / LT | Hurry | Boost | Climb / descend | Up / down |
 | View | Field Survey Codex | Codex | Codex | Codex |
-| Guide | Mission Help | Mission Help | Mission Help | Mission Help |
+| Guide / L3 | Mission Help | Mission Help | Mission Help | Mission Help |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
 | Menu | Pause | Pause | Pause | Pause |
 | A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |

@@ -15,6 +15,7 @@ const CONTROL_ROWS = [
   ['Field Survey Codex', 'Tab', 'View'],
   ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓'],
   ['Photo mode · outside view', 'P · O', 'D-pad → ←'],
+  ['Mission Help', '?', 'Guide · L3'],
   ['Pause', 'Esc', 'Menu'],
 ];
 
