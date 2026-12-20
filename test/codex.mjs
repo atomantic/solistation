@@ -412,4 +412,151 @@ process.on('exit', () => clearStorage());
   assert.match(ui, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/, 'arrow/Home/End keyboard handler');
 }
 
+// --- reload(): adopt another tab's stored codex -----------------------------
+{
+  useStorage();
+  const a = new Codex();
+  const hullRef = a.hullNodes;
+  a.visitZone('bay');
+  a.unlockLog('cabin1');
+  a.calibrateHullNode('n1', 'Node 1', 5);
+  a.pinnedWaypoint = 'camp';
+  a.recordOrbGoal(1, false);
+  const sessionScore = a.orbScore;
+
+  // Tab B writes newer progress to the shared store.
+  const b = new Codex();
+  b.visitZone('hallway');
+  b.unlockMilestone('drone');
+  b.recordRoverLap(12.4);
+
+  let reloads = 0;
+  let changes = 0;
+  const order = [];
+  a.onReload = () => { reloads++; order.push('reload'); };
+  a.onChange = () => { changes++; order.push('change'); };
+  a.reload();
+  assert.equal(reloads, 1, 'onReload fires once');
+  assert.equal(changes, 1, 'onChange fires once');
+  assert.deepEqual(order, ['reload', 'change'], 'derived state re-syncs before onChange');
+  assert.ok(a.zones.has('hallway') && a.milestones.has('drone'), 'tab A sees tab B progress');
+  assert.equal(a.roverBestSec, 12.4, 'scalar records reload');
+  assert.ok(a.circuitMedals.has('gold'), 'medals reload');
+  assert.equal(a.hullNodes, hullRef, 'Sets keep their identity (eva holds a reference)');
+  assert.equal(a.pinnedWaypoint, 'camp', 'session-only waypoint pin survives reload');
+  assert.equal(a.orbScore, sessionScore, 'session-only orb score survives reload');
+
+  // A write from tab A now carries tab B's progress instead of overwriting it.
+  assert.equal(a.visitZone('bridge'), true);
+  const stored = JSON.parse(localStorage.getItem('solistation-codex-v1'));
+  assert.ok(stored.zones.includes('hallway') && stored.zones.includes('bridge'), 'next write keeps tab B progress');
+  assert.ok(stored.milestones.includes('drone') && stored.logs.includes('cabin1'), 'and both tabs\' records');
+
+  // Tab B erases the expedition: reload clears tab A in memory and writes nothing.
+  b.reset();
+  a.reload();
+  assert.equal(a.summary().score, 0, 'erased store reloads to an empty codex');
+  assert.equal(a.roverBestSec, null);
+  assert.equal(a.hullNodes.size, 0);
+  assert.equal(localStorage.getItem('solistation-codex-v1'), null, 'reload never resurrects the erased key');
+  clearStorage();
+}
+
+// --- storage events from another tab trigger reload() -----------------------
+{
+  useStorage();
+  const listeners = [];
+  globalThis.window = { addEventListener: (type, fn) => { if (type === 'storage') listeners.push(fn); } };
+  try {
+    const a = new Codex();
+    const offline = new Codex({ persist: false });
+    assert.equal(listeners.length, 2, 'each codex listens for storage events');
+    let aReloads = 0;
+    let offlineReloads = 0;
+    a.onReload = () => aReloads++;
+    offline.onReload = () => offlineReloads++;
+    const fire = (key) => { for (const fn of listeners) fn({ key, newValue: null }); };
+
+    localStorage.setItem('solistation-codex-v1', JSON.stringify({ zones: ['bridge'] }));
+    fire('solistation-codex-v1');
+    assert.equal(aReloads, 1, 'codex key change reloads');
+    assert.ok(a.zones.has('bridge'));
+    fire('solistation-save-v1');
+    fire('solistation-settings-v1');
+    assert.equal(aReloads, 1, 'unrelated keys are ignored');
+    fire(null);
+    assert.equal(aReloads, 2, 'localStorage.clear() (key null) reloads');
+    assert.equal(offlineReloads, 0, 'a non-persistent codex ignores other tabs');
+  } finally {
+    delete globalThis.window;
+    clearStorage();
+  }
+}
+
+// --- mutations adopt another tab's write even before its storage event -----
+{
+  useStorage();
+  const a = new Codex();
+  const b = new Codex();
+  a.visitZone('bay');
+  b.reload(); // b adopts a's write (as its storage event would)
+  b.unlockMilestone('drone'); // newer progress from tab B; tab A has no event yet
+  const erasedFlags = [];
+  a.onReload = ({ erased }) => erasedFlags.push(erased);
+  assert.equal(a.visitZone('bay'), false, 'a known zone never reads storage');
+  assert.equal(erasedFlags.length, 0);
+  a.unlockLog('cabin1');
+  assert.deepEqual(erasedFlags, [false], 'a stale mutation reloads first');
+  const stored = JSON.parse(localStorage.getItem('solistation-codex-v1'));
+  assert.ok(stored.milestones.includes('drone') && stored.logs.includes('cabin1'), 'tab B milestone survives tab A write');
+
+  // Tab B erases; tab A's next mutation starts from the erased store.
+  b.reset();
+  a.scanCrystal(0, 0);
+  assert.deepEqual(erasedFlags, [false, true], 'reload reports the erase');
+  assert.equal(a.milestones.has('drone'), false, 'erased progress is not resurrected');
+  const after = JSON.parse(localStorage.getItem('solistation-codex-v1'));
+  assert.deepEqual(after.logs, [], 'the write after an erase carries no stale logs');
+  assert.deepEqual(after.crystals, [0]);
+
+  // A non-persistent codex never consults storage.
+  const offline = new Codex({ persist: false });
+  let offlineReloads = 0;
+  offline.onReload = () => offlineReloads++;
+  localStorage.setItem('solistation-codex-v1', JSON.stringify({ zones: ['bridge'] }));
+  offline.unlockLog('cabin2');
+  assert.equal(offlineReloads, 0, 'automated runs keep their own state');
+  clearStorage();
+}
+
+// --- an erase followed by the other tab's fresh write still reads as erased --
+{
+  useStorage();
+  const a = new Codex();
+  a.visitZone('bay');
+  const b = new Codex();
+  const firstId = JSON.parse(localStorage.getItem('solistation-codex-v1')).expedition;
+  assert.equal(typeof firstId, 'string', 'saves carry an expedition id');
+  b.reset();
+  b.visitZone('bay'); // tab B's new expedition writes before tab A hears of the reset
+  const secondId = JSON.parse(localStorage.getItem('solistation-codex-v1')).expedition;
+  assert.notEqual(secondId, firstId, 'a reset starts a new expedition id');
+  const flags = [];
+  a.onReload = ({ erased }) => flags.push(erased);
+  a.syncFromStorage();
+  assert.deepEqual(flags, [true], 'a different expedition id reports an erase');
+  b.unlockLog('cabin1');
+  a.syncFromStorage();
+  assert.deepEqual(flags, [true, false], 'progress within the same expedition is not an erase');
+  a.syncFromStorage();
+  assert.equal(flags.length, 2, 'an unchanged store does not reload');
+
+  // A one-shot flag erased elsewhere can be earned again at once.
+  a.markFlag('medScanned');
+  b.reload();
+  b.reset();
+  assert.equal(a.markFlag('medScanned'), true, 'markFlag checks storage before its guard');
+  clearStorage();
+}
+
 console.log('codex OK');

@@ -62,6 +62,7 @@ let nextTask = null;
 let firstEntry = false; // true until the expedition is first entered
 let wasLocked = false;
 let saveAcc = 0;
+let saveClearedExternally = false; // another tab erased the expedition: see codex.onReload and build()'s storage listener
 const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
 let rover, shuttle, exhaust = [];
@@ -654,8 +655,12 @@ function setPaused(on) {
 
 // --- where you left off
 function savePosition() {
-  if (speedrunActive || debugNoSave || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
+  if (speedrunActive || debugNoSave || saveClearedExternally || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
   if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
+  // A pagehide can beat another tab's storage events: read the codex now so a
+  // new expedition started there (codex.onReload) stops this stale write.
+  codex?.syncFromStorage();
+  if (saveClearedExternally) return;
   try {
     const { x, y, z } = controls.pos;
     localStorage.setItem(SAVE_KEY, JSON.stringify({ x, y, z, yaw: controls.yaw, pitch: controls.pitch }));
@@ -678,7 +683,7 @@ function loadPosition() {
 
 function titleSummary() {
   const sum = codex.summary();
-  // the bay itself is logged the moment the world loads, so it does not count as progress
+  // the bay is logged the moment the expedition is entered, so it alone is not progress
   let hasPosition = false;
   try { hasPosition = Boolean(localStorage.getItem(SAVE_KEY)); } catch { /* ignore */ }
   if (sum.score <= 1 && !hasPosition) return null;
@@ -2038,6 +2043,19 @@ async function build() {
     ui.showToast(kicker, body, isMilestone ? 'amber' : 'default');
   };
   codex.onChange = () => refreshProgress();
+  // Another tab rewrote or erased the codex (Codex.reload ran): adopt its
+  // chapters silently, re-sync the world's mirrors of the codex and refresh the
+  // title's Continue summary; onChange then refreshes the HUD and Codex panel.
+  // An erase means a new expedition began elsewhere: removing an already absent
+  // SAVE_KEY fires no storage event, so stop saving this tab's stale spot here too.
+  codex.onReload = ({ erased }) => {
+    if (erased && !speedrunActive) saveClearedExternally = true;
+    missions.syncFromCodex();
+    eva?.setDone(codex.hullNodes);
+    bell?.setRungs(codex.resonance);
+    screenMgr?.markAllDirty();
+    if (menu?.titleOpen) menu.updateTitleSave(titleSummary());
+  };
 
   progress(0.05, 'Warming up the renderer…');
   await nextFrame();
@@ -2340,6 +2358,16 @@ async function build() {
     if (ui.hasOpenModal() || fade) return;
     setPaused(true);
   });
+  // Another tab erased the saved spot (New expedition / Reset all): do not write
+  // this tab's stale coordinates back on hide or close. Input here clears it.
+  window.addEventListener('storage', (e) => {
+    if (speedrunActive || (e.key !== SAVE_KEY && e.key !== null)) return;
+    if (e.newValue === null) saveClearedExternally = true;
+    if (menu?.titleOpen) menu.updateTitleSave(titleSummary());
+  });
+  const resumeSaving = () => { saveClearedExternally = false; };
+  window.addEventListener('keydown', resumeSaving, true);
+  window.addEventListener('pointerdown', resumeSaving, true);
   window.addEventListener('pagehide', savePosition);
   document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
 
@@ -2473,8 +2501,23 @@ async function build() {
   stage = 'running';
   last = performance.now();
   simTime = last / 1000;
+  // Open the title (and any #/sky route) before the first frame: with the title
+  // up, loop() renders Sky Run instead of stepping the expedition, so a cold
+  // load never logs the bay zone or writes the codex before the player starts.
+  if (wantsInitialTitle() && !contextLost) openInitialTitle();
   loop(last);
   if (!faulted && !contextLost) finalizeStartup();
+}
+
+// Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
+function wantsInitialTitle() {
+  const wantTitle = params.get('title');
+  return wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1');
+}
+
+function openInitialTitle() {
+  openTitle({ initial: true });
+  skyRun?.route();
 }
 
 // One-shot post-build setup; deferred to webglcontextrestored if the context was lost mid-build.
@@ -2482,20 +2525,20 @@ function finalizeStartup() {
   if (startupFinalized) return;
   startupFinalized = true;
   ui.finishLoading();
-  canvas.focus();
+  // A context lost mid-build skipped the early title in build(): open it now,
+  // before the loop restored alongside this call draws its first frame.
+  const showTitle = wantsInitialTitle();
+  if (showTitle && !menu.titleOpen) openInitialTitle();
+  if (!menu.titleOpen) canvas.focus(); // the title focuses its own first button
   if (srMode === '1' || srMode === 'fast') {
     import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), { fast: srMode === 'fast', overlay: true }));
   }
-  // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
-  const wantTitle = params.get('title');
-  if (wantTitle === '0' && !srMode && params.get('debug') !== '1' && controls.mode === 'walk') {
+  if (params.get('title') === '0' && !srMode && params.get('debug') !== '1' && controls.mode === 'walk') {
     // Skipping the title must not discard the saved spot: restore it as Continue would.
     const saved = loadPosition();
     if (saved) controls.teleport(saved.pos, saved.yaw, saved.pitch);
   }
-  if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) {
-    openTitle({ initial: true });
-    skyRun?.route();
+  if (showTitle) {
     // Arcade links (#/sky, #/sky/<course>) and Back/Forward drive Sky Run.
     // A Sky Run address opens the title from the expedition too.
     const followRoute = () => {

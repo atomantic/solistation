@@ -854,7 +854,10 @@ neighbours.
 - **Advanced**: field of view, render scale, FPS/draw-call readout, Reset all &
   codex.
 
-Settings and Codex progress persist in `localStorage` per browser.
+Settings and Codex progress persist in `localStorage` per browser. Tabs of the
+same browser share one expedition: progress made in one tab shows up in the
+others, and starting a new expedition in one tab stops the others from saving
+their old spot back.
 
 ## Sound
 
