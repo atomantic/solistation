@@ -111,6 +111,8 @@ assert.equal(courseSlug({ name: 'Moiré' }), 'moire');
 assert.equal(parseSkyRoute('#/sky/FIRST-LIGHT/'), 0);
 assert.equal(parseSkyRoute('#/sky'), -1);
 assert.equal(parseSkyRoute('#/sky/'), -1);
+assert.equal(parseSkyRoute('#/sky/%'), -1);
+assert.equal(parseSkyRoute('#/sky/%E0%A4%A'), -1);
 assert.equal(parseSkyRoute('#/sky/no-such-course'), -1);
 for (const hash of ['', '#', '#/', '#/skyline', '#sky', '#/sky/a/b']) assert.equal(parseSkyRoute(hash), null, hash);
 

@@ -1894,7 +1894,8 @@ export function parseSkyRoute(hash) {
   const match = /^#\/sky(?:\/([^/?#]*))?\/?$/.exec(hash);
   if (!match) return null;
   if (!match[1]) return -1;
-  const slug = decodeURIComponent(match[1]).toLowerCase();
+  let slug;
+  try { slug = decodeURIComponent(match[1]).toLowerCase(); } catch { return -1; }
   return COURSES.findIndex(c => courseSlug(c) === slug);
 }
 // Judge the same millisecond the pilot sees on the clock.
