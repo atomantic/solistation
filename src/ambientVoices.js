@@ -1,0 +1,424 @@
+// Ambient voices: declarative tables for every sky shimmer and landmark hum,
+// plus the factory that builds a voice's Web Audio nodes on demand. Sound
+// creates a voice only while its target gain is audible and stops and
+// disconnects it after it has been silent for a short grace period, so idle
+// landmarks cost no audio-thread DSP.
+//
+// A voice is a gain bus (optionally behind an HRTF panner and into the reverb
+// send) fed by a filter, a few oscillators and an optional filter LFO and
+// filtered noise layer. update() drives it with a level x in 0..1 (dusk fade
+// for sky bodies, closeness for landmarks) and an optional modulation m:
+//   target = x * level * scale(m) * (1 - spaceMix)
+//   param  = base + x * span + m * modSpan     (each `sweep: [base, span, modSpan]`)
+import { clamp } from './util.js';
+
+const SINE = 'sine';
+const TRI = 'triangle';
+const SAW = 'sawtooth';
+
+const osc = (type, freq, gain, extra = {}) => ({ type, freq, gain, ...extra });
+const lowpass = (freq, q, sweep) => ({ type: 'lowpass', freq, q, sweep });
+const bandpass = (freq, q, sweep) => ({ type: 'bandpass', freq, q, sweep });
+
+// Silence before an idle voice is torn down: at least this long, and long
+// enough for its gain glide to fall well below hearing (6 time constants).
+export const VOICE_GRACE_SEC = 0.5;
+const SKY_THRESHOLD = 0.0005;
+
+// --- Dusk sky-body shimmers: pan-free, derived from the sun (`fade`), and
+// never distance-attenuated. Each one rises with the dusk and fades as the
+// sun climbs back.
+const sky = (key, level, filter, voices, lfo, extra = {}) => ({
+  id: key, key, hum: `${key}Hum`, kind: 'sky', level, filter, voices, lfo,
+  reverb: true, threshold: SKY_THRESHOLD, gainTc: 0.22, freqTc: 0.4, ...extra,
+});
+
+export const SKY_SHIMMER_DEFS = [
+  // Lantern Dwarf: a faint high ember glimmer.
+  sky('lantern', 0.035, lowpass(1650, 1.1, [1500, 320]), [
+    osc(SINE, 523.25, 0.22, { sweep: [523.25, 8] }),
+    osc(SINE, 783.99, 0.16, { detune: 6 }),
+    osc(TRI, 261.63, 0.12),
+  ], [0.11, 220]),
+  // Ember Comet: a warm, slowly breathing tail.
+  sky('comet', 0.030, lowpass(1250, 1.0, [1100, 420]), [
+    osc(SINE, 392.0, 0.16, { sweep: [392, 9] }),
+    osc(TRI, 587.33, 0.10, { detune: 5, sweep: [587.33, 14] }),
+  ], [0.07, 260], { gainTc: 0.3 }),
+  // Frostmere: a cold breath of the ice world, low in the east.
+  sky('frost', 0.030, lowpass(2400, 0.85, [2400, 380]), [
+    osc(SINE, 1046.5, 0.16, { sweep: [1046.5, 12] }),
+    osc(SINE, 1568.0, 0.10, { detune: 5, sweep: [1568.0, 18] }),
+    osc(TRI, 329.63, 0.10),
+  ], [0.085, 320]),
+  // Saltmere: a low, wide pale breath of the salt pan.
+  sky('salt', 0.026, lowpass(560, 0.85, [560, 130]), [
+    osc(SINE, 174.61, 0.20, { sweep: [174.61, 5] }),
+    osc(SINE, 261.63, 0.13, { detune: 4, sweep: [261.63, 7] }),
+    osc(TRI, 87.31, 0.12),
+  ], [0.065, 95]),
+  // Dunemere: a warm, dry desert-pan breath.
+  sky('dune', 0.024, lowpass(420, 0.9, [420, 110]), [
+    osc(SINE, 146.83, 0.20, { sweep: [146.83, 4] }),
+    osc(SINE, 220.0, 0.12, { detune: 4, sweep: [220.0, 6] }),
+    osc(TRI, 73.41, 0.11),
+  ], [0.057, 78]),
+  // Riftmere: a slow, deep ember breath of a husk lit from within.
+  sky('rift', 0.022, lowpass(340, 0.85, [340, 120]), [
+    osc(SINE, 92.5, 0.22, { sweep: [92.5, 3] }),
+    osc(SINE, 138.6, 0.13, { detune: 5, sweep: [138.6, 5] }),
+    osc(TRI, 46.25, 0.12),
+  ], [0.11, 110]),
+  // Tidemere: a slow lapping breath of the teal tide world.
+  sky('tide', 0.024, lowpass(380, 0.85, [380, 110]), [
+    osc(SINE, 65.41, 0.22, { sweep: [65.41, 4] }),
+    osc(SINE, 98.0, 0.13, { detune: 5, sweep: [98.0, 6] }),
+    osc(TRI, 32.7, 0.12),
+  ], [0.07, 95]),
+  // Shardmere: a thin, cool glass glint.
+  sky('shard', 0.028, lowpass(960, 0.85, [960, 260]), [
+    osc(SINE, 392.0, 0.20, { sweep: [392.0, 36] }),
+    osc(TRI, 587.33, 0.11, { detune: 5, sweep: [587.33, 52] }),
+    osc(SINE, 196.0, 0.09),
+  ], [0.11, 80]),
+  // Umbral Moon: a thin, warm-lit rim glow of the dark moonlet.
+  sky('umbral', 0.020, lowpass(300, 0.9, [300, 100]), [
+    osc(SINE, 110.0, 0.20, { sweep: [110.0, 4] }),
+    osc(SINE, 164.81, 0.12, { detune: 6, sweep: [164.81, 7] }),
+    osc(TRI, 55.0, 0.11),
+  ], [0.075, 85]),
+  // Ringmere: a high, bright bell of the ringed pearl world.
+  sky('ringmere', 0.026, lowpass(1400, 0.95, [1400, 380]), [
+    osc(SINE, 493.88, 0.19, { sweep: [493.88, 8] }),
+    osc(SINE, 739.99, 0.12, { detune: 4, sweep: [739.99, 12] }),
+    osc(TRI, 246.94, 0.10),
+  ], [0.09, 120]),
+  // Vigil: a slow heartbeat — the beacon breathes on its own rhythm.
+  sky('vigil', 0.024, lowpass(320, 0.85, [320, 110, 40]), [
+    osc(SINE, 98.0, 0.20, { sweep: [98.0, 5] }),
+    osc(SINE, 146.83, 0.11, { detune: 6, sweep: [146.83, 6] }),
+    osc(TRI, 49.0, 0.10),
+  ], [0.06, 85], { mod: (_, now) => 0.62 + 0.38 * Math.sin(now * 0.62), scale: (m) => m }),
+  // Aurora: a high veil shimmer across the sky.
+  sky('aurora', 0.024, lowpass(1750, 0.88, [1750, 320]), [
+    osc(SINE, 466.16, 0.16, { sweep: [466.16, 14] }),
+    osc(SINE, 698.46, 0.10, { detune: 4, sweep: [698.46, 22] }),
+    osc(TRI, 233.08, 0.09),
+  ], [0.085, 130]),
+  // Stormmere: a low gust drone that swells and ebbs.
+  sky('stormmere', 0.026, lowpass(170, 1.05, [160, 90, 36]), [
+    osc(SINE, 55.0, 0.22, { sweep: [55.0, 3.5] }),
+    osc(SINE, 82.41, 0.12, { detune: 6, sweep: [82.41, 5] }),
+    osc(TRI, 27.5, 0.10),
+  ], [0.055, 65], {
+    mod: (_, now) => 0.62 + 0.28 * Math.sin(now * 0.36) + 0.10 * Math.sin(now * 0.79 + 1.4),
+    scale: (m) => m,
+  }),
+];
+
+// --- Spatial surface-landmark hums: HRTF-panned at the landmark, engaged
+// only while it is active, attenuated by distance (`range`) and faded by
+// spaceMix so none intrudes over an orbiting flight.
+const landmark = (key, hum, range, level, panner, filter, voices, lfo, extra = {}) => ({
+  id: key, key, hum, kind: 'landmark', range, level, panner, filter, voices, lfo,
+  reverb: true, threshold: 0.0005, gainTc: 0.12, freqTc: 0.3, ...extra,
+});
+const swell = (input) => Math.min(clamp(input?.swell ?? 0, 0, 1.5), 1);
+
+export const LANDMARK_HUM_DEFS = [
+  // Mining Camp 04 extractor: a low grind and crackle while the rig runs.
+  landmark('mining', 'miningHum', 46, 0.5, [2.6, 60, 1.1], lowpass(240, 0.9, [225, 85]), [
+    osc(SAW, 39, 0.075, { sweep: [37, 7] }),
+    osc(SAW, 39, 0.075, { detune: 14 }),
+    osc(TRI, 19.5, 0.05),
+  ], null, {
+    threshold: 0.001,
+    reverb: false,
+    noise: { color: 'pink', offset: 1.4, filter: bandpass(620, 2.6, [560, 190]), gain: 0.05, lfo: [0.9, 240] },
+  }),
+  // Signal Ridge beacon: low, warm and held once the spire is re-armed.
+  landmark('beacon', 'beaconHum', 55, 0.30, [2.4, 55, 1.1], lowpass(520, 1.2, [520, 170]), [
+    osc(SINE, 174, 0.55, { sweep: [174, 9] }),
+    osc(TRI, 87, 0.24),
+  ], [0.21, 130], { threshold: 0.001 }),
+  // Hollow Spire: a cold, steady drone while the broken tower holds its signal.
+  landmark('hollow', 'hollowHum', 50, 0.20, [2.4, 50, 1.1], lowpass(340, 1.1, [340, 160]), [
+    osc(SINE, 96, 0.5, { sweep: [96, 8] }),
+    osc(SINE, 144, 0.22, { detune: 6, sweep: [144, 12] }),
+    osc(TRI, 48, 0.24),
+  ], [0.09, 55], { threshold: 0.001 }),
+  // Resonant Choir Spire: a held, slightly richer chord after a resonance.
+  landmark('spire', 'spireHum', 70, 0.24, [3.2, 70, 1.1], lowpass(640, 1.4, [640, 240]), [
+    osc(SINE, 130, 0.42, { sweep: [130, 8] }),
+    osc(SINE, 195.4, 0.22, { detune: 7, sweep: [195.4, 11] }),
+    osc(TRI, 65, 0.26),
+  ], [0.16, 170], { threshold: 0.001 }),
+  // Meridian Lens: a thin, bright held lantern while the lens holds its survey.
+  landmark('lens', 'lensHum', 60, 0.24, [2.8, 60, 1.1], lowpass(780, 1.2, [780, 240]), [
+    osc(SINE, 196, 0.42, { sweep: [196, 10] }),
+    osc(SINE, 294, 0.2, { detune: 5, sweep: [294, 14] }),
+    osc(TRI, 98, 0.2),
+  ], [0.19, 110], { threshold: 0.001 }),
+  // Piezo Cavity: a deep breathing drone scaled by the low-sun resonance.
+  landmark('cavity', 'cavityHum', 60, 0.26, [3.4, 62, 1.1], lowpass(420, 1.2, [420, 160]), [
+    osc(SINE, 82.4, 0.44, { sweep: [82.4, 7] }),
+    osc(SINE, 123.5, 0.24, { detune: 9, sweep: [123.5, 9] }),
+    osc(TRI, 41.2, 0.22),
+  ], [0.14, 95], {
+    threshold: 0.001,
+    mod: (input) => clamp(Number.isFinite(input?.res) ? input.res : 0, 0, 1),
+    scale: (m) => m,
+    report: (_, m) => ({ res: m }),
+  }),
+  // Windvane: a thin, high whistle on the mast.
+  landmark('vane', 'vaneHum', 70, 0.05, [2.6, 72, 1.1], lowpass(1750, 1.05, [1700, 320]), [
+    osc(SINE, 1180, 0.34, { sweep: [1180, 160] }),
+    osc(SINE, 1770, 0.15, { detune: 7, sweep: [1770, 240] }),
+  ], [0.16, 260]),
+  // Stillwater Lagoon: a soft lapping shimmer at the shore cup.
+  landmark('lagoon', 'lagoonHum', 70, 0.11, [2.6, 72, 1.1], lowpass(520, 1.0, [500, 160]), [
+    osc(SINE, 98, 0.36, { sweep: [96, 6] }),
+    osc(SINE, 196, 0.17, { detune: 5, sweep: [196, 10] }),
+    osc(SINE, 660, 0.09, { sweep: [640, 90] }),
+  ], [0.13, 130]),
+  // Driftstones: a bright chime shimmer over the stone circle.
+  landmark('drift', 'driftHum', 70, 0.075, [2.8, 70, 1.1], lowpass(1250, 1.0, [1250, 380]), [
+    osc(SINE, 523.25, 0.30, { sweep: [523.25, 26] }),
+    osc(SINE, 784.0, 0.17, { detune: 6, sweep: [784.0, 36] }),
+    osc(TRI, 1174.66, 0.10, { detune: -8, sweep: [1174.66, 110] }),
+  ], [0.17, 210]),
+  // Dusk Gate: a warm low triad (C3 · G3 · C4).
+  landmark('gate', 'gateHum', 64, 0.085, [2.8, 64, 1.1], lowpass(520, 1.1, [520, 170]), [
+    osc(SINE, 130.81, 0.28, { sweep: [130.81, 11] }),
+    osc(SINE, 196.0, 0.17, { detune: 5, sweep: [196.0, 14] }),
+    osc(TRI, 261.63, 0.09, { detune: -7, sweep: [261.63, 22] }),
+  ], [0.11, 90]),
+  // Wayside Shelter: a quiet lamp glow (A2 · A3).
+  landmark('shelter', 'shelterHum', 52, 0.075, [2.2, 52, 1.2], lowpass(340, 1.2, [340, 140]), [
+    osc(SINE, 110.0, 0.30, { sweep: [110.0, 9] }),
+    osc(TRI, 220.0, 0.11, { detune: 6, sweep: [220.0, 18] }),
+  ], [0.13, 70]),
+  // Dry Well: a hollow drone from the shaft (C2 · G2).
+  landmark('well', 'wellHum', 48, 0.085, [2.6, 48, 1.15], lowpass(260, 1.3, [260, 80]), [
+    osc(SINE, 65.41, 0.42, { sweep: [65.41, 5] }),
+    osc(TRI, 98.0, 0.14, { detune: -6, sweep: [98.0, 9] }),
+  ], [0.09, 55]),
+  // Pale Crag: a rose shimmer off the slab (G4 · D5).
+  landmark('crag', 'cragHum', 52, 0.055, [2.8, 52, 1.15], lowpass(980, 0.85, [980, 340]), [
+    osc(SINE, 392.0, 0.30, { sweep: [392.0, 32] }),
+    osc(TRI, 587.33, 0.11, { detune: 5, sweep: [587.33, 48] }),
+  ], [0.11, 130]),
+  // Amber Cairn: a chime shimmer (E5 · B5).
+  landmark('cairn', 'cairnHum', 52, 0.055, [2.8, 52, 1.15], lowpass(740, 0.9, [740, 320]), [
+    osc(SINE, 659.25, 0.26, { sweep: [659.25, 40] }),
+    osc(TRI, 987.77, 0.10, { detune: 4, sweep: [987.77, 60] }),
+  ], [0.09, 95]),
+  // Sundial: an instrument shimmer (G3 · D4).
+  landmark('dial', 'dialHum', 52, 0.052, [2.7, 52, 1.12], lowpass(560, 0.85, [560, 260]), [
+    osc(SINE, 196.0, 0.30, { sweep: [196.0, 24] }),
+    osc(TRI, 293.66, 0.11, { detune: 4, sweep: [293.66, 36] }),
+  ], [0.13, 90]),
+  // Gale Horn: an airy swell (C3 · G3).
+  landmark('horn', 'hornHum', 52, 0.075, [2.6, 52, 1.1], lowpass(520, 1.05, [520, 220]), [
+    osc(SINE, 131.0, 0.30, { sweep: [131.0, 18] }),
+    osc(SINE, 196.0, 0.13, { detune: 5, sweep: [196.0, 24] }),
+  ], [0.11, 60]),
+  // Windharp: a reed drone that brightens and swells with the gale.
+  landmark('harp', 'harpHum', 52, 0.06, [2.6, 52, 1.1], bandpass(1180, 1.15, [1180, 420, 380]), [
+    osc(TRI, 261.63, 0.28, { sweep: [261.63, 26, 38] }),
+    osc(SINE, 329.63, 0.13, { detune: 5, sweep: [329.63, 40, 54] }),
+  ], [0.09, 140], { mod: swell, scale: (m) => 1 + m * 0.85 }),
+  // Dust Bell: a dusty low drone (G2 · E3).
+  landmark('bell', 'bellHum', 52, 0.052, [2.8, 52, 1.12], lowpass(420, 0.95, [420, 190]), [
+    osc(SINE, 98.0, 0.30, { sweep: [98.0, 22] }),
+    osc(TRI, 164.81, 0.12, { detune: 4, sweep: [164.81, 46] }),
+  ], [0.07, 70]),
+  // Hearth: a warm low drone (F2 · C3).
+  landmark('hearth', 'hearthHum', 52, 0.055, [2.7, 52, 1.12], lowpass(460, 1.05, [460, 210]), [
+    osc(SINE, 87.31, 0.34, { sweep: [87.31, 20] }),
+    osc(TRI, 130.81, 0.14, { detune: 4, sweep: [130.81, 30] }),
+  ], [0.21, 62]),
+  // Sunstalk: a high bloom shimmer (F4 · C5).
+  landmark('sunstalk', 'sunstalkHum', 52, 0.055, [2.6, 52, 1.08], lowpass(780, 0.95, [780, 320]), [
+    osc(SINE, 349.23, 0.22, { sweep: [349.23, 24] }),
+    osc(TRI, 523.25, 0.10, { detune: -3, sweep: [523.25, 40] }),
+  ], [0.31, 92]),
+  // Survey Kite: a whistle on the line that rises with the gale (D6 · G6).
+  landmark('kite', 'kiteHum', 52, 1, [2.7, 52, 1.12], bandpass(1560, 1.05, [1560, 520, 380]), [
+    osc(SINE, 1174.66, 0.20, { sweep: [1174.66, 60, 90] }),
+    osc(TRI, 1568.0, 0.085, { detune: -4, sweep: [1568.0, 72] }),
+  ], [0.34, 180], {
+    mod: swell,
+    scale: (m) => 0.042 + m * 0.028,
+    report: (input) => ({ swell: clamp(input?.swell ?? 0, 0, 1.5) }),
+  }),
+  // Starwell: a high, still shimmer from the basin (E6 · A6).
+  landmark('starwell', 'starwellHum', 52, 0.062, [2.7, 52, 1.12], lowpass(1080, 0.85, [1080, 380]), [
+    osc(SINE, 1318.51, 0.17, { sweep: [1318.51, 58] }),
+    osc(TRI, 1975.5, 0.075, { detune: -4, sweep: [1975.5, 74] }),
+  ], [0.11, 150]),
+  // Hourglass: an instrument shimmer (E5 · B5).
+  landmark('hourglass', 'hourglassHum', 52, 0.058, [2.8, 52, 1.15], lowpass(720, 0.9, [720, 380]), [
+    osc(SINE, 659.25, 0.19, { sweep: [659.25, 52] }),
+    osc(TRI, 987.77, 0.085, { detune: 3, sweep: [987.77, 62] }),
+  ], [0.13, 110]),
+  // Sage Tree: a woody shimmer (G3 · G4).
+  landmark('sagetree', 'sagetreeHum', 52, 0.055, [2.8, 52, 1.15], lowpass(640, 0.9, [640, 300]), [
+    osc(SINE, 196.0, 0.20, { sweep: [196.0, 38] }),
+    osc(TRI, 392.0, 0.085, { detune: 4, sweep: [392.0, 52] }),
+  ], [0.09, 90]),
+];
+
+// --- Voices with bespoke drive logic in Sound.update().
+// Serath crystal resonance: pitch follows the nearest cluster.
+export const CRYSTAL_VOICE = {
+  id: 'crystal', panner: [2.2, 45, 1.2], reverb: true, threshold: 0, gainTc: 0.1,
+  filter: lowpass(1050, 1.4),
+  voices: [osc(SINE, 412, 0.7), osc(TRI, 206, 0.26)],
+  lfo: [0.33, 240],
+};
+// Orbital ambience: a sub-heavy hum that fades in with spaceMix.
+export const ORBIT_VOICE = {
+  id: 'orbit', reverb: false, threshold: SKY_THRESHOLD, gainTc: 0.22,
+  filter: lowpass(96, 0.9),
+  voices: [osc(SINE, 46, 0.42), osc(TRI, 23, 0.16), osc(SINE, 92, 0.12, { detune: 12 })],
+  lfo: [0.07, 34],
+};
+// Shearwater Harmonic Drive Core: a resonant drone aboard the ship.
+export const CORE_VOICE = {
+  id: 'core', reverb: false, threshold: SKY_THRESHOLD, gainTc: 0.25,
+  filter: { type: 'lowpass', freq: 260 },
+  voices: [osc(SINE, 65.4, 1), osc(TRI, 130.8, 0.35)],
+};
+
+export const AMBIENT_VOICE_DEFS = [...SKY_SHIMMER_DEFS, ...LANDMARK_HUM_DEFS];
+
+function loopNoise(ctx, buffer, offset) {
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  src.start(0, offset % buffer.duration);
+  return src;
+}
+
+function makeLfo(ctx, [rate, depth], param, nodes, sources) {
+  const lfo = ctx.createOscillator();
+  lfo.type = SINE;
+  lfo.frequency.value = rate;
+  const depthGain = ctx.createGain();
+  depthGain.gain.value = depth;
+  lfo.connect(depthGain).connect(param);
+  lfo.start();
+  nodes.push(lfo, depthGain);
+  sources.push(lfo);
+}
+
+function makeFilter(ctx, spec) {
+  const filter = ctx.createBiquadFilter();
+  filter.type = spec.type;
+  filter.frequency.value = spec.freq;
+  if (spec.q != null) filter.Q.value = spec.q;
+  return filter;
+}
+
+// Builds and starts one voice's nodes, connected to `out` (and `reverb` when
+// the def asks for it). Returns the handle Sound drives and later retires.
+export function createAmbientVoice(ctx, def, { out, reverb = null, noise = null } = {}) {
+  const nodes = [];
+  const sources = [];
+  const bus = ctx.createGain();
+  bus.gain.value = 0;
+  nodes.push(bus);
+
+  let panner = null;
+  if (def.panner) {
+    const [refDistance, maxDistance, rolloffFactor] = def.panner;
+    panner = ctx.createPanner();
+    panner.panningModel = 'HRTF';
+    panner.distanceModel = 'inverse';
+    panner.refDistance = refDistance;
+    panner.maxDistance = maxDistance;
+    panner.rolloffFactor = rolloffFactor;
+    bus.connect(panner);
+    panner.connect(out);
+    nodes.push(panner);
+  } else {
+    bus.connect(out);
+  }
+  if (def.reverb && reverb) bus.connect(reverb);
+
+  const filter = makeFilter(ctx, def.filter);
+  filter.connect(bus);
+  nodes.push(filter);
+
+  const oscs = def.voices.map((v) => {
+    const o = ctx.createOscillator();
+    o.type = v.type;
+    o.frequency.value = v.freq;
+    if (v.detune) o.detune.value = v.detune;
+    const g = ctx.createGain();
+    g.gain.value = v.gain;
+    o.connect(g).connect(filter);
+    o.start();
+    nodes.push(o, g);
+    sources.push(o);
+    return o;
+  });
+  if (def.lfo) makeLfo(ctx, def.lfo, filter.frequency, nodes, sources);
+
+  let noiseFilter = null;
+  if (def.noise && noise?.[def.noise.color]) {
+    const src = loopNoise(ctx, noise[def.noise.color], def.noise.offset);
+    noiseFilter = makeFilter(ctx, def.noise.filter);
+    const g = ctx.createGain();
+    g.gain.value = def.noise.gain;
+    src.connect(noiseFilter).connect(g).connect(bus);
+    nodes.push(src, noiseFilter, g);
+    sources.push(src);
+    if (def.noise.lfo) makeLfo(ctx, def.noise.lfo, noiseFilter.frequency, nodes, sources);
+  }
+
+  return {
+    def,
+    bus,
+    panner,
+    filter,
+    oscs,
+    noiseFilter,
+    nodes,
+    sources,
+    oscillators: sources.filter((s) => s.frequency).length,
+    fresh: true,
+    silentSince: null,
+  };
+}
+
+// Stops every source and disconnects every node of a voice so the audio
+// thread drops it entirely.
+export function retireAmbientVoice(voice) {
+  for (const src of voice.sources) {
+    try { src.stop(); } catch { /* already stopped */ }
+  }
+  for (const node of voice.nodes) node.disconnect();
+}
+
+// Sets an AudioParam: jumps straight to the value on a voice's first audible
+// frame (so a fresh voice never glides up from its build pitch), glides after.
+export function setVoiceParam(voice, param, value, now, tc) {
+  if (voice.fresh) param.setValueAtTime(value, now);
+  else param.setTargetAtTime(value, now, tc);
+}
+
+const sweepValue = (sweep, x, m) => sweep[0] + x * sweep[1] + (sweep[2] ? m * sweep[2] : 0);
+
+// Applies a table voice's frequency sweeps for level x and modulation m.
+export function tuneAmbientVoice(voice, x, m, now) {
+  const { def } = voice;
+  const tc = def.freqTc;
+  def.voices.forEach((v, i) => {
+    if (v.sweep) setVoiceParam(voice, voice.oscs[i].frequency, sweepValue(v.sweep, x, m), now, tc);
+  });
+  if (def.filter.sweep) setVoiceParam(voice, voice.filter.frequency, sweepValue(def.filter.sweep, x, m), now, tc);
+  const ns = def.noise?.filter.sweep;
+  if (ns && voice.noiseFilter) setVoiceParam(voice, voice.noiseFilter.frequency, sweepValue(ns, x, m), now, tc);
+}
