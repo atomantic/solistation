@@ -1,7 +1,7 @@
 import { clamp, lerp, rng } from './util.js';
 import {
   AMBIENT_VOICE_DEFS, CORE_VOICE, CRYSTAL_VOICE, ORBIT_VOICE, VOICE_GRACE_SEC,
-  createAmbientVoice, retireAmbientVoice, setVoiceParam, tuneAmbientVoice,
+  createAmbientVoice, loopNoise, retireAmbientVoice, setVoiceParam, tuneAmbientVoice,
 } from './ambientVoices.js';
 
 const STATION_ZONES = {
@@ -409,43 +409,9 @@ export class Sound {
     this._footsteps = null;
     this._lastFootVariant = {};
     this.crystalHum = null; // { freq, gain, scanned, dist } from the last update()
-    this.miningHum = null; // { gain, dist, active } from the last update()
-    this.beaconHum = null; // { gain, dist, active } from the last update()
-    this.spireHum = null; // { gain, dist, active } from the last update()
-    this.cavityHum = null; // { gain, dist, active, res } from the last update()
-    this.lensHum = null; // { gain, dist, active } from the last update()
-    this.lanternHum = null; // { gain, fade, active } from the last update()
-    this.frostHum = null; // { gain, fade, active } from the last update()
-    this.saltHum = null; // { gain, fade, active } from the last update()
-    this.duneHum = null; // { gain, fade, active } from the last update()
-    this.riftHum = null; // { gain, fade, active } from the last update()
-    this.tideHum = null; // { gain, fade, active } from the last update()
-    this.shardHum = null; // { gain, fade, active } from the last update()
-    this.umbralHum = null; // { gain, fade, active } from the last update()
-    this.ringmereHum = null; // { gain, fade, active } from the last update()
-    this.vigilHum = null; // { gain, fade, active } from the last update()
-    this.auroraHum = null; // { gain, fade, active } from the last update()
-    this.stormmereHum = null; // { gain, fade, active } from the last update()
-    this.hollowHum = null; // { gain, dist, active } from the last update()
-    this.vaneHum = null; // { gain, dist, active } from the last update()
-    this.lagoonHum = null; // { gain, dist, active } from the last update()
-    this.driftHum = null; // { gain, dist, active } from the last update()
-    this.gateHum = null; // { gain, dist, active } from the last update()
-    this.shelterHum = null; // { gain, dist, active } from the last update()
-    this.wellHum = null; // { gain, dist, active } from the last update()
-    this.cragHum = null; // { gain, dist, active } from the last update()
-    this.cairnHum = null; // { gain, dist, active } from the last update()
-    this.dialHum = null; // { gain, dist, active } from the last update()
-    this.hornHum = null; // { gain, dist, active } from the last update()
-    this.harpHum = null; // { gain, dist, active } from the last update()
-    this.bellHum = null; // { gain, dist, active } from the last update()
-    this.hearthHum = null; // { gain, dist, active } from the last update()
-    this.sunstalkHum = null; // { gain, dist, active } from the last update()
-    this.kiteHum = null; // { gain, dist, active, swell } from the last update()
-    this.starwellHum = null; // { gain, dist, active } from the last update()
-    this.hourglassHum = null; // { gain, dist, active } from the last update()
-    this.sagetreeHum = null; // { gain, dist, active } from the last update()
-    this.cometHum = null; // { gain, fade, active } from the last update()
+    // { gain, fade, active } (sky) or { gain, dist, active, ... } (landmark)
+    // per table voice, from the last update(); null while silent.
+    for (const def of AMBIENT_VOICE_DEFS) this[def.hum] = null;
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
     this.finaleActive = false; // Operation Harmonic Dawn is burning
@@ -538,14 +504,6 @@ export class Sound {
     }
   }
 
-  _loopNoise(ctx, buffer, offset = 0) {
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
-    src.start(0, offset % buffer.duration);
-    return src;
-  }
-
   _uploadFootsteps(ctx, rawFootsteps) {
     const bank = {};
     for (const surface of FOOTSTEP_SURFACES) {
@@ -573,7 +531,7 @@ export class Sound {
     stationFilter.Q.value = 0.7;
     stationFilter.connect(stationBus);
 
-    const stNoise = this._loopNoise(ctx, noise.pink, 0.2);
+    const stNoise = loopNoise(ctx, noise.pink, 0.2);
     const stNoiseGain = ctx.createGain();
     stNoiseGain.gain.value = 0.2;
     stNoise.connect(stNoiseGain).connect(stationFilter);
@@ -619,7 +577,7 @@ export class Sound {
     windBus.gain.value = 0;
     windBus.connect(master);
 
-    const windNoise = this._loopNoise(ctx, noise.pink, 1.3);
+    const windNoise = loopNoise(ctx, noise.pink, 1.3);
     const windFilter = ctx.createBiquadFilter();
     windFilter.type = 'bandpass';
     windFilter.frequency.value = 280;
@@ -644,7 +602,7 @@ export class Sound {
     windLfoG.connect(windLfoGGain).connect(windGustGain.gain);
     windLfoG.start();
 
-    const windHighNoise = this._loopNoise(ctx, noise.white, 0.7);
+    const windHighNoise = loopNoise(ctx, noise.white, 0.7);
     const windHighFilter = ctx.createBiquadFilter();
     windHighFilter.type = 'bandpass';
     windHighFilter.frequency.value = 820;
@@ -672,7 +630,7 @@ export class Sound {
     cabinFilter.Q.value = 0.9;
     cabinFilter.connect(cabinBus);
 
-    const cabNoise = this._loopNoise(ctx, noise.pink, 2.4);
+    const cabNoise = loopNoise(ctx, noise.pink, 2.4);
     const cabNoiseGain = ctx.createGain();
     cabNoiseGain.gain.value = 0.15;
     cabNoise.connect(cabNoiseGain).connect(cabinFilter);
@@ -729,7 +687,7 @@ export class Sound {
     roverOsc2.connect(roverOscGain);
     roverOsc2.start();
 
-    const roverNoise = this._loopNoise(ctx, noise.pink, 0.9);
+    const roverNoise = loopNoise(ctx, noise.pink, 0.9);
     const roverNoiseFilter = ctx.createBiquadFilter();
     roverNoiseFilter.type = 'bandpass';
     roverNoiseFilter.frequency.value = 300;
@@ -755,12 +713,12 @@ export class Sound {
     thrusterLP.Q.value = 1.0;
     thrusterLP.connect(thrusterHP);
 
-    const thrustPink = this._loopNoise(ctx, noise.pink, 1.8);
+    const thrustPink = loopNoise(ctx, noise.pink, 1.8);
     const thrustPinkGain = ctx.createGain();
     thrustPinkGain.gain.value = 0.7;
     thrustPink.connect(thrustPinkGain).connect(thrusterLP);
 
-    const thrustWhite = this._loopNoise(ctx, noise.white, 2.9);
+    const thrustWhite = loopNoise(ctx, noise.white, 2.9);
     const thrustWhiteGain = ctx.createGain();
     thrustWhiteGain.gain.value = 0.25;
     thrustWhite.connect(thrustWhiteGain).connect(thrusterLP);
@@ -776,12 +734,12 @@ export class Sound {
     evaFilter.Q.value = 0.9;
     evaFilter.connect(evaBus);
 
-    const evaNoise = this._loopNoise(ctx, noise.pink, 3.1);
+    const evaNoise = loopNoise(ctx, noise.pink, 3.1);
     const evaNoiseGain = ctx.createGain();
     evaNoiseGain.gain.value = 0.55;
     evaNoise.connect(evaNoiseGain).connect(evaFilter);
 
-    const evaHiss = this._loopNoise(ctx, noise.white, 3.6);
+    const evaHiss = loopNoise(ctx, noise.white, 3.6);
     const evaHissFilter = ctx.createBiquadFilter();
     evaHissFilter.type = 'highpass';
     evaHissFilter.frequency.value = 1400;
@@ -808,7 +766,7 @@ export class Sound {
     suitFilter.frequency.value = 170;
     suitFilter.Q.value = 0.8;
     suitFilter.connect(suitBus);
-    const suitNoise = this._loopNoise(ctx, noise.pink, 2.9);
+    const suitNoise = loopNoise(ctx, noise.pink, 2.9);
     const suitNoiseGain = ctx.createGain();
     suitNoiseGain.gain.value = 0.16;
     suitNoise.connect(suitNoiseGain).connect(suitFilter);
@@ -896,33 +854,33 @@ export class Sound {
     };
   }
 
-  // The expedition loop stops on the title and during Sky Run. Fade its
-  // continuous beds until the next world update restores their levels.
-  // Builds a lazy ambient voice while its target is audible, retunes it via
-  // `tune`, and retires it (stops and disconnects every node) once it has sat
-  // silent past its grace period. Returns whether the voice is audible.
-  _driveVoice(def, target, now, tune) {
+  // Glides a lazy ambient voice to `target`, building it while the target is
+  // audible. Returns the live voice for the caller to retune (its `fresh` flag
+  // holds until the next call), or null while silent. A silent voice is
+  // retired (every node stopped and disconnected) once past its grace period.
+  _driveVoice(def, target, now) {
     let v = this._voices.get(def.id);
     if (target > def.threshold) {
-      if (!v) {
+      if (v) v.fresh = false;
+      else {
         v = createAmbientVoice(this.ctx, def, { out: this.master, reverb: this._reverbSend, noise: this._noise });
         this._voices.set(def.id, v);
       }
       v.silentSince = null;
-      tune?.(v);
       v.bus.gain.setTargetAtTime(target, now, def.gainTc); // always glide: a jump would click
-      v.fresh = false;
-      return true;
+      return v;
     }
-    if (v) {
-      v.bus.gain.setTargetAtTime(0, now, def.gainTc);
-      if (v.silentSince === null) v.silentSince = now;
-      else if (now - v.silentSince >= Math.max(VOICE_GRACE_SEC, def.gainTc * 6)) {
-        retireAmbientVoice(v);
-        this._voices.delete(def.id);
-      }
+    if (v) this._silenceVoice(v, now, def.gainTc);
+    return null;
+  }
+
+  _silenceVoice(v, now, tc) {
+    v.bus.gain.setTargetAtTime(0, now, tc);
+    if (v.silentSince === null) v.silentSince = now;
+    else if (now - v.silentSince >= Math.max(VOICE_GRACE_SEC, v.def.gainTc * 6)) {
+      retireAmbientVoice(v);
+      this._voices.delete(v.def.id);
     }
-    return false;
   }
 
   // Live Web Audio sources: the static beds plus whichever lazy voices are
@@ -937,18 +895,16 @@ export class Sound {
     return { oscillators, panners, voices: [...this._voices.keys()] };
   }
 
+  // The expedition loop stops on the title and during Sky Run. Fade its
+  // continuous beds until the next world update restores their levels.
   fadeWorld() {
     if (!this._nodes || !this.ctx) return;
     const now = this.ctx.currentTime;
     for (const [name, node] of Object.entries(this._nodes)) {
       if (name.endsWith('Bus') && node.gain) node.gain.setTargetAtTime(0, now, .08);
     }
-    // Lazy ambient voices fade too; once silent past their grace the next
-    // update() retires them.
-    for (const v of this._voices.values()) {
-      v.bus.gain.setTargetAtTime(0, now, .08);
-      if (v.silentSince === null) v.silentSince = now;
-    }
+    // Lazy ambient voices fade too; a later update() retires them once silent.
+    for (const v of this._voices.values()) this._silenceVoice(v, now, .08);
   }
 
   _syncContextState() {
@@ -1125,11 +1081,12 @@ export class Sound {
       const coreZoneGain = !aboard ? 0 : (zone === 'engineering' ? 0.24 : zone === 'concourse' || zone === 'hangar' ? 0.09 : 0.015);
       const modeFreq = coreMode === 'OVERDRIVE' ? 82.4 : coreMode === 'STANDBY' ? 55.0 : 65.4;
       const modeMult = coreMode === 'OVERDRIVE' ? 1.35 : coreMode === 'STANDBY' ? 0.55 : 1.0;
-      this._driveVoice(CORE_VOICE, coreZoneGain * modeMult, now, (v) => {
+      const v = this._driveVoice(CORE_VOICE, coreZoneGain * modeMult, now);
+      if (v) {
         setVoiceParam(v, v.oscs[0].frequency, modeFreq, now, 0.35);
         setVoiceParam(v, v.oscs[1].frequency, modeFreq * 2.0, now, 0.35);
         setVoiceParam(v, v.filter.frequency, coreMode === 'OVERDRIVE' ? 520 : 240, now, 0.35);
-      });
+      }
     }
 
     // --- Serath crystal resonance hum: quiet spatial hum for the nearest
@@ -1140,11 +1097,12 @@ export class Sound {
       const scanned = Boolean(crystal.scanned);
       const target = closeness * (scanned ? 0.42 : 1) * 0.11;
       const freq = Number.isFinite(crystal.freq) ? crystal.freq : 412;
-      this._driveVoice(CRYSTAL_VOICE, target, now, (v) => {
+      const v = this._driveVoice(CRYSTAL_VOICE, target, now);
+      if (v) {
         setNodePos(v.panner, crystal.x ?? 0, crystal.y ?? 0, crystal.z ?? 0, now);
         setVoiceParam(v, v.oscs[0].frequency, freq, now, 0.12);
         setVoiceParam(v, v.oscs[1].frequency, freq * 0.5, now, 0.12);
-      });
+      }
       this.crystalHum = { freq: Math.round(freq), gain: target, scanned, dist: d };
     } else {
       this._driveVoice(CRYSTAL_VOICE, 0, now);
@@ -1154,25 +1112,25 @@ export class Sound {
     // --- Sky-body shimmers and landmark hums, driven from their tables.
     const air = 1 - clamp(spaceMix, 0, 1);
     for (const def of AMBIENT_VOICE_DEFS) {
-      const input = opts[def.key] ?? (def.kind === 'sky' ? opts.sky : opts.landmarks)?.[def.key] ?? null;
-      const live = input?.active === true && !this.disabled;
-      const x = def.kind === 'sky'
+      // Named params (`frost`, `horn`, ...) or a `sky` / `landmarks` map.
+      const input = opts[def.id] ?? (def.kind === 'sky' ? opts.sky : opts.landmarks)?.[def.id] ?? null;
+      const isSky = def.kind === 'sky';
+      const dist = Number.isFinite(input?.dist) ? input.dist : Infinity;
+      const x = isSky
         ? clamp(Number.isFinite(input?.fade) ? input.fade : 0, 0, 1)
-        : clamp(1 - (Number.isFinite(input?.dist) ? input.dist : Infinity) / def.range, 0, 1);
+        : clamp(1 - dist / def.range, 0, 1);
       const m = def.mod ? def.mod(input, now) : 0;
-      const target = live ? x * def.level * (def.scale ? def.scale(m) : 1) * air : 0;
-      const audible = this._driveVoice(def, target, now, (v) => {
-        if (v.panner) setNodePos(v.panner, input?.x ?? 0, input?.y ?? 0, input?.z ?? 0, now);
-        tuneAmbientVoice(v, x, m, now);
-      });
-      this[def.hum] = audible
-        ? {
-          gain: target,
-          ...(def.kind === 'sky' ? { fade: x } : { dist: Number.isFinite(input?.dist) ? input.dist : Infinity }),
-          active: true,
-          ...def.report?.(input, m),
-        }
-        : null;
+      const scale = def.scale ? def.scale(m) : def.mod ? m : 1;
+      const target = input?.active === true ? x * def.level * scale * air : 0;
+      const v = this._driveVoice(def, target, now);
+      if (!v) {
+        this[def.hum] = null;
+        continue;
+      }
+      if (v.panner) setNodePos(v.panner, input.x ?? 0, input.y ?? 0, input.z ?? 0, now);
+      tuneAmbientVoice(v, x, m, now);
+      const hum = isSky ? { gain: target, fade: x, active: true } : { gain: target, dist, active: true };
+      this[def.hum] = def.report ? Object.assign(hum, def.report(input, m)) : hum;
     }
 
     // --- Orbital ambience: a low breathing star-drone that fades in with
@@ -1187,7 +1145,7 @@ export class Sound {
       const ease = orbitalness * orbitalness * (3 - 2 * orbitalness);
       const flyingCockpit = Boolean(shuttle && !shuttle.landed && shuttle.cockpit);
       const target = ease * (flyingCockpit ? 0.14 : 0.34);
-      this._driveVoice(ORBIT_VOICE, target, now);
+      this._driveVoice(ORBIT_VOICE, target, now); // no retune: a fixed drone
       this.orbitHum = target > 0.004 ? { gain: target, spaceMix: clamp(spaceMix, 0, 1) } : null;
 
       // Sparse distant relay ping: one soft glass bell every ~7–15 s while deep

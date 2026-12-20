@@ -71,8 +71,8 @@ const fresh = () => {
 };
 const everything = (active) => {
   const o = {};
-  for (const d of SKY_SHIMMER_DEFS) o[d.key] = { active, fade: 0.8 };
-  for (const d of LANDMARK_HUM_DEFS) o[d.key] = { active, x: 1, y: 2, z: 3, dist: 6, swell: 0.5, res: 0.7 };
+  for (const d of SKY_SHIMMER_DEFS) o[d.id] = { active, fade: 0.8 };
+  for (const d of LANDMARK_HUM_DEFS) o[d.id] = { active, x: 1, y: 2, z: 3, dist: 6, swell: 0.5, res: 0.7 };
   return o;
 };
 
