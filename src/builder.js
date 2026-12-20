@@ -1,5 +1,67 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Merge plain (non-interleaved, non-morph) geometries into one fresh
+// BufferGeometry. Always copies, so callers may dispose the inputs afterwards.
+// Returns null when the inputs are empty or their layouts differ.
+export function mergeGeometries(geometries) {
+  if (!Array.isArray(geometries) || geometries.length === 0) return null;
+  const first = geometries[0];
+  const indexed = first.index !== null;
+  const names = Object.keys(first.attributes);
+  const counts = new Map();
+  let totalVerts = 0;
+  let totalIndices = 0;
+  for (const g of geometries) {
+    if ((g.index !== null) !== indexed) {
+      console.error('mergeGeometries: mixed indexed and non-indexed geometries');
+      return null;
+    }
+    const keys = Object.keys(g.attributes);
+    if (keys.length !== names.length) {
+      console.error('mergeGeometries: attribute sets differ');
+      return null;
+    }
+    for (const name of names) {
+      const a = g.attributes[name];
+      const b = first.attributes[name];
+      if (!a || a.isInterleavedBufferAttribute || a.array.constructor !== b.array.constructor
+        || a.itemSize !== b.itemSize || a.normalized !== b.normalized || a.gpuType !== b.gpuType) {
+        console.error(`mergeGeometries: attribute "${name}" is incompatible`);
+        return null;
+      }
+    }
+    totalVerts += g.attributes.position.count;
+    if (indexed) totalIndices += g.index.count;
+    for (const name of names) counts.set(name, (counts.get(name) || 0) + g.attributes[name].array.length);
+  }
+
+  const merged = new THREE.BufferGeometry();
+  if (indexed) {
+    const indices = totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
+    let at = 0;
+    let vertexOffset = 0;
+    for (const g of geometries) {
+      const idx = g.index;
+      for (let j = 0; j < idx.count; j++) indices[at++] = idx.getX(j) + vertexOffset;
+      vertexOffset += g.attributes.position.count;
+    }
+    merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  }
+  for (const name of names) {
+    const src = first.attributes[name];
+    const out = new src.array.constructor(counts.get(name));
+    let offset = 0;
+    for (const g of geometries) {
+      const arr = g.attributes[name].array;
+      out.set(arr, offset);
+      offset += arr.length;
+    }
+    const attr = new THREE.BufferAttribute(out, src.itemSize, src.normalized);
+    if (src.gpuType !== undefined) attr.gpuType = src.gpuType;
+    merged.setAttribute(name, attr);
+  }
+  return merged;
+}
 
 // Toon material factory. Every material shares one gradient map and one set of
 // halftone uniforms so the UI can retune them all at once.
@@ -193,7 +255,7 @@ export class Builder {
     const group = new THREE.Group();
     for (const [key, list] of this.groups) {
       const material = key.flat ? key.material : key;
-      const merged = mergeGeometries(list, false);
+      const merged = mergeGeometries(list);
       if (!merged) {
         // Mismatched attribute sets make the whole group vanish silently —
         // always surface it, or a missing surface is indistinguishable from
@@ -209,7 +271,7 @@ export class Builder {
       for (const g of list) g.dispose();
     }
     if (this.ink.length) {
-      const merged = mergeGeometries(this.ink, false);
+      const merged = mergeGeometries(this.ink);
       if (!merged) {
         console.warn(`Builder: could not merge ${this.ink.length} ink edge set(s) — ink skipped`);
         for (const g of this.ink) g.dispose();
