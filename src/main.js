@@ -238,13 +238,13 @@ function hintText() {
   if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · PING radar · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
   if (m === 'fly') {
     if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
-    if (shuttle.landed) return isTouch ? 'JUMP to lift off · LEAVE to exit pilot seat' : (shuttle.docked ? 'Docked aboard Shearwater · Space to undock · F to disembark onto Flight Deck' : 'Space to lift off · F to leave the pilot seat');
+    if (shuttle.landed) return isTouch ? 'UP to lift off · LEAVE to exit pilot seat' : (shuttle.docked ? 'Docked aboard Shearwater · Space to undock · F to disembark onto Flight Deck' : 'Space to lift off · F to leave the pilot seat');
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
     return isTouch
-      ? 'Left thumb thrust · right thumb pitch · JUMP up · DOWN descend · PING scan'
+      ? 'Left thumb thrust · right thumb pitch · UP climb · DOWN descend · PING scan'
       : 'W/S thrust · A/D turn · mouse/↑↓ pitch · Space/Shift climb · X brake · V view';
   }
-  if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · JUMP up · DOWN down · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
+  if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · UP / DOWN · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';

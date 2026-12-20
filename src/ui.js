@@ -796,7 +796,10 @@ export class UI {
     this._releaseJump();
     this._releaseDown();
     const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly' || mode === 'eva';
-    if (this.jumpBtn) this.jumpBtn.hidden = !this.isTouch || !controllable;
+    if (this.jumpBtn) {
+      this.jumpBtn.hidden = !this.isTouch || !controllable;
+      this.jumpBtn.textContent = mode === 'drive' ? 'EXIT' : (mode === 'fly' || mode === 'eva') ? 'UP' : 'JUMP';
+    }
     if (this.downBtn) this.downBtn.hidden = !this.isTouch || (mode !== 'fly' && mode !== 'eva');
     if (this.lampBtn) {
       this.lampBtn.hidden = !this.isTouch || mode !== 'eva';
