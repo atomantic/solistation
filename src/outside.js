@@ -1994,8 +1994,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   dialFaceMat.color.setHex(0xece0c4);
   const dialFace = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.52, 0.16, 28), dialFaceMat);
   dialFace.position.y = 0.42 + 2.35 + 0.08;
-  const dialInkMat = LANDMARK_INK_MAT;
-  const dialInk = new THREE.LineSegments(new THREE.EdgesGeometry(dialFace.geometry, 24), dialInkMat);
+  const dialInk = new THREE.LineSegments(new THREE.EdgesGeometry(dialFace.geometry, 24), LANDMARK_INK_MAT);
   dialInk.layers.set(1);
   dialFace.add(dialInk);
   dialGroup.add(dialFace);
@@ -2041,7 +2040,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   gnomonArmGeo.translate(0.36, 0, 0); // spans from -0.31 to +1.03
   const gnomonArm = new THREE.Mesh(gnomonArmGeo, mats.frame);
   gnomonArm.position.y = 0.62;
-  const gnomonArmInk = new THREE.LineSegments(new THREE.EdgesGeometry(gnomonArmGeo, 24), dialInkMat);
+  const gnomonArmInk = new THREE.LineSegments(new THREE.EdgesGeometry(gnomonArmGeo, 24), LANDMARK_INK_MAT);
   gnomonArmInk.layers.set(1);
   gnomonArm.add(gnomonArmInk);
   const gnomonNoseGeo = new THREE.ConeGeometry(0.11, 0.32, 6);
@@ -2208,7 +2207,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const daisGroup = new THREE.Group();
   daisGroup.position.set(DAIS.x, daisY + 0.44, DAIS.z);
   daisGroup.rotation.y = daisAngle;
-  const daisInkMat = LANDMARK_INK_MAT;
   // The leaning post — a slim basalt upright at the outcrop's crown, leaning
   // gently toward the water, like a well frame left mid-sip.
   const daisPostGeo = new THREE.CylinderGeometry(0.13, 0.19, 1.3, 7);
@@ -2216,7 +2214,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const daisPost = new THREE.Mesh(daisPostGeo, mats.rock);
   daisPost.position.set(0, 0, 0.38);
   daisPost.rotation.x = 0.085;
-  const daisPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(daisPostGeo, 26), daisInkMat);
+  const daisPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(daisPostGeo, 26), LANDMARK_INK_MAT);
   daisPostInk.layers.set(1);
   daisPost.add(daisPostInk);
   daisGroup.add(daisPost);
@@ -2228,7 +2226,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const trough = new THREE.Mesh(troughGeo, mats.dark);
   trough.position.set(0, 1.24, 0.50);
   trough.rotation.x = 0.085;
-  const troughInk = new THREE.LineSegments(new THREE.EdgesGeometry(troughGeo, 22), daisInkMat);
+  const troughInk = new THREE.LineSegments(new THREE.EdgesGeometry(troughGeo, 22), LANDMARK_INK_MAT);
   troughInk.layers.set(1);
   trough.add(troughInk);
   daisGroup.add(trough);
@@ -2369,7 +2367,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // Stones: nine tapered basalt pillars on the rim, varied heights and slight
   // tilts so they read as wind-worn masonwork rather than a fence.
   const driftStoneMats = [];
-  const driftInkMat = LANDMARK_INK_MAT;
   for (let i = 0; i < 9; i++) {
     const az = (i / 9) * Math.PI * 2 + 0.28;
     const h = r.range(2.2, 4.5);
@@ -2383,7 +2380,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     stone.rotation.y = az;
     stone.rotation.z = r.range(-0.05, 0.05);
     stone.position.set(Math.sin(az) * 6.2, 0, Math.cos(az) * 6.2);
-    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), driftInkMat);
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(g, 28), LANDMARK_INK_MAT);
     ink.layers.set(1);
     stone.add(ink);
     driftGroup.add(stone);
@@ -2397,7 +2394,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const driftHearth = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.35, 5.0, 8), mats.rock.clone());
   driftHearth.geometry.translate(0, 2.5, 0);
   driftHearth.material.color.offsetHSL(0.0, 0.02, -0.02);
-  const driftHearthInk = new THREE.LineSegments(new THREE.EdgesGeometry(driftHearth.geometry, 28), driftInkMat);
+  const driftHearthInk = new THREE.LineSegments(new THREE.EdgesGeometry(driftHearth.geometry, 28), LANDMARK_INK_MAT);
   driftHearthInk.layers.set(1);
   driftHearth.add(driftHearthInk);
   driftGroup.add(driftHearth);
@@ -2456,7 +2453,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // The two pillars — tapered masonry with ink edges, one either side of an
   // open way. A warm emissive crawl from the base up catches the shimmer.
   const gatePillarMats = [];
-  const gateInkMat = LANDMARK_INK_MAT;
   const gatePillarGeo = new THREE.CylinderGeometry(0.78, 1.16, 4.9, 6);
   gatePillarGeo.translate(0, 2.45, 0);
   for (const side of [-1, 1]) {
@@ -2465,7 +2461,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const pillar = new THREE.Mesh(gatePillarGeo, mat);
     pillar.rotation.y = side * 0.12;
     pillar.position.set(0, 0, side * 2.35);
-    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(gatePillarGeo, 28), gateInkMat);
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(gatePillarGeo, 28), LANDMARK_INK_MAT);
     ink.layers.set(1);
     pillar.add(ink);
     gateGroup.add(pillar);
@@ -2480,14 +2476,14 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const gateLintel = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.15, 6.6), mats.rock.clone());
   gateLintel.geometry.translate(0, 4.9 + 0.575, 0);
   gateLintel.material.color.offsetHSL(0.0, 0.02, -0.03);
-  const gateLintelInk = new THREE.LineSegments(new THREE.EdgesGeometry(gateLintel.geometry, 26), gateInkMat);
+  const gateLintelInk = new THREE.LineSegments(new THREE.EdgesGeometry(gateLintel.geometry, 26), LANDMARK_INK_MAT);
   gateLintelInk.layers.set(1);
   gateLintel.add(gateLintelInk);
   gateGroup.add(gateLintel);
   const gateKeystone = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.45, 1.05), mats.rock.clone());
   gateKeystone.geometry.translate(0, 4.9 + 0.575, 0);
   gateKeystone.material.color.offsetHSL(0.0, 0.03, -0.05);
-  const gateKeystoneInk = new THREE.LineSegments(new THREE.EdgesGeometry(gateKeystone.geometry, 26), gateInkMat);
+  const gateKeystoneInk = new THREE.LineSegments(new THREE.EdgesGeometry(gateKeystone.geometry, 26), LANDMARK_INK_MAT);
   gateKeystoneInk.layers.set(1);
   gateKeystone.add(gateKeystoneInk);
   gateGroup.add(gateKeystone);
@@ -2549,7 +2545,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const shelterGroup = new THREE.Group();
   shelterGroup.position.set(SHELTER.x, shelterY + 0.17, SHELTER.z);
   shelterGroup.rotation.y = shelterAngle;
-  const shelterInkMat = LANDMARK_INK_MAT;
   // Timber posts — four leaning uprights, the front pair tilted outward toward
   // the road and the back pair raked gently back, like a canvas lean-to that
   // has been up on the road long enough to be settled in.
@@ -2560,7 +2555,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const post = new THREE.Mesh(shelterPostGeo, mats.woodLam);
     post.position.set(lx, 0, lz);
     post.rotation.x = front ? 0.10 : -0.06;
-    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(shelterPostGeo, 28), shelterInkMat);
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(shelterPostGeo, 28), LANDMARK_INK_MAT);
     ink.layers.set(1);
     post.add(ink);
     shelterGroup.add(post);
@@ -2573,7 +2568,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   shelterRoof.geometry.translate(0, 2.52, 0);
   shelterRoof.material.color.offsetHSL(0.03, 0.06, -0.16);
   shelterRoof.rotation.x = 0.10;
-  const shelterRoofInk = new THREE.LineSegments(new THREE.EdgesGeometry(shelterRoof.geometry, 24), shelterInkMat);
+  const shelterRoofInk = new THREE.LineSegments(new THREE.EdgesGeometry(shelterRoof.geometry, 24), LANDMARK_INK_MAT);
   shelterRoofInk.layers.set(1);
   shelterRoof.add(shelterRoofInk);
   shelterGroup.add(shelterRoof);
@@ -2582,14 +2577,14 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const crate1 = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.74, 0.74), mats.rust);
   crate1.position.set(1.05, 0.37, -0.45);
   crate1.rotation.y = 0.28;
-  const crate1Ink = new THREE.LineSegments(new THREE.EdgesGeometry(crate1.geometry, 24), shelterInkMat);
+  const crate1Ink = new THREE.LineSegments(new THREE.EdgesGeometry(crate1.geometry, 24), LANDMARK_INK_MAT);
   crate1Ink.layers.set(1);
   crate1.add(crate1Ink);
   shelterGroup.add(crate1);
   const crate2 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.55, 0.56), mats.hullDark);
   crate2.position.set(1.02, 1.015, -0.42);
   crate2.rotation.y = 0.62;
-  const crate2Ink = new THREE.LineSegments(new THREE.EdgesGeometry(crate2.geometry, 24), shelterInkMat);
+  const crate2Ink = new THREE.LineSegments(new THREE.EdgesGeometry(crate2.geometry, 24), LANDMARK_INK_MAT);
   crate2Ink.layers.set(1);
   crate2.add(crate2Ink);
   shelterGroup.add(crate2);
@@ -2608,7 +2603,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const lanternPostMat = mats.frame;
   const lanternPost = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.11, 2.15, 7), lanternPostMat);
   lanternPost.position.set(-1.30, 1.075, 2.18);
-  const lanternPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(lanternPost.geometry, 28), shelterInkMat);
+  const lanternPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(lanternPost.geometry, 28), LANDMARK_INK_MAT);
   lanternPostInk.layers.set(1);
   lanternPost.add(lanternPostInk);
   shelterGroup.add(lanternPost);
@@ -2677,14 +2672,13 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.cyl(4.1, 4.55, 0.22, 24, mats.base, WELL.x, wellY + 0.06, WELL.z, { angle: 60 });
   const wellGroup = new THREE.Group();
   wellGroup.position.set(WELL.x, wellY + 0.15, WELL.z);
-  const wellInkMat = LANDMARK_INK_MAT;
   // The shaft — a stone-lined cylinder open at the top, so the player can
   // look down the dark mouth and see the bucket hanging inside. A dark floor
   // disc sits near the bottom rim: a shallow well that has gone dry.
   const shaftGeo = new THREE.CylinderGeometry(1.42, 1.58, 1.35, 12, 1, true);
   shaftGeo.translate(0, 0.675, 0);
   const shaft = new THREE.Mesh(shaftGeo, mats.rock);
-  const shaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(shaftGeo, 26), wellInkMat);
+  const shaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(shaftGeo, 26), LANDMARK_INK_MAT);
   shaftInk.layers.set(1);
   shaft.add(shaftInk);
   wellGroup.add(shaft);
@@ -2700,7 +2694,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const wellRim = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.17, 6, 22), mats.base);
   wellRim.rotation.x = Math.PI / 2;
   wellRim.position.y = 1.38;
-  const wellRimInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellRim.geometry, 18), wellInkMat);
+  const wellRimInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellRim.geometry, 18), LANDMARK_INK_MAT);
   wellRimInk.layers.set(1);
   wellRim.add(wellRimInk);
   wellGroup.add(wellRim);
@@ -2712,14 +2706,14 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const wellPost = new THREE.Mesh(wellPostGeo, mats.woodLam);
   wellPost.position.set(0, 0, -1.85);
   wellPost.rotation.x = 0.07;
-  const wellPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellPostGeo, 26), wellInkMat);
+  const wellPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellPostGeo, 26), LANDMARK_INK_MAT);
   wellPostInk.layers.set(1);
   wellPost.add(wellPostInk);
   wellGroup.add(wellPost);
   const wellBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 2.3), mats.frame);
   wellBeam.geometry.translate(0, 0, 1.15);
   wellBeam.position.set(0, 3.28, -1.85);
-  const wellBeamInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellBeam.geometry, 24), wellInkMat);
+  const wellBeamInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellBeam.geometry, 24), LANDMARK_INK_MAT);
   wellBeamInk.layers.set(1);
   wellBeam.add(wellBeamInk);
   wellGroup.add(wellBeam);
@@ -2736,7 +2730,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // The bucket — a slim dark can at the rope's end, hanging over the mouth.
   const wellBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.21, 0.42, 9), mats.rust);
   wellBucket.position.set(0, 0.72, 0.30);
-  const wellBucketInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellBucket.geometry, 22), wellInkMat);
+  const wellBucketInk = new THREE.LineSegments(new THREE.EdgesGeometry(wellBucket.geometry, 22), LANDMARK_INK_MAT);
   wellBucketInk.layers.set(1);
   wellBucket.add(wellBucketInk);
   wellGroup.add(wellBucket);
@@ -2793,7 +2787,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const cragGroup = new THREE.Group();
   cragGroup.position.set(CRAG.x, cragY + 0.15, CRAG.z);
   cragGroup.rotation.y = cragAngle;
-  const cragInkMat = LANDMARK_INK_MAT;
   // The slab — a tall, slim pale rock face, raked a touch toward the road so it
   // reads as a leaning cliff, not a pillar. The pale tone is deliberately a
   // dust-rose, distinct from the basalt caps of every other landmark.
@@ -2803,7 +2796,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   cragSlab.material.color.setHex(0xe9d8c4);
   cragSlab.rotation.z = 0.07;
   cragSlab.rotation.x = 0.04;
-  const cragSlabInk = new THREE.LineSegments(new THREE.EdgesGeometry(cragGeo, 24), cragInkMat);
+  const cragSlabInk = new THREE.LineSegments(new THREE.EdgesGeometry(cragGeo, 24), LANDMARK_INK_MAT);
   cragSlabInk.layers.set(1);
   cragSlab.add(cragSlabInk);
   cragGroup.add(cragSlab);
@@ -2885,7 +2878,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const cairnGroup = new THREE.Group();
   cairnGroup.position.set(CAIRN.x, cairnY + 0.15, CAIRN.z);
   cairnGroup.rotation.y = cairnAngle;
-  const cairnInkMat = LANDMARK_INK_MAT;
   // A stack of five flat basalt slabs, each smaller and raked a touch off the
   // last, so the cairn leans and reads as stonework, not a pillar. The basalt
   // tone is deliberately darker than the crag's pale slab — the cairn is a
@@ -2911,7 +2903,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const slab = new THREE.Mesh(slabGeo, slabMat);
     slab.position.set(def.drop, cairnRimY, 0);
     slab.rotation.y = def.rotY;
-    const slabInk = new THREE.LineSegments(new THREE.EdgesGeometry(slabGeo, 24), cairnInkMat);
+    const slabInk = new THREE.LineSegments(new THREE.EdgesGeometry(slabGeo, 24), LANDMARK_INK_MAT);
     slabInk.layers.set(1);
     slab.add(slabInk);
     // The amber seam — a slim emissive glass line running the front face of
@@ -2986,14 +2978,13 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const hornGroup = new THREE.Group();
   hornGroup.position.set(HORN.x, hornY + 0.15, HORN.z);
   hornGroup.rotation.y = hornYaw;
-  const hornInkMat = LANDMARK_INK_MAT;
   // The post — a slender weathered shaft leaning a touch off true, the
   // horn's own weathered core, not a pillar.
   const hornPost = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.48, 6.4, 10), mats.frame);
   hornPost.position.set(0, 3.2, 0);
   hornPost.rotation.z = 0.045;
   hornPost.rotation.x = 0.02;
-  const hornPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(hornPost.geometry, 18), hornInkMat);
+  const hornPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(hornPost.geometry, 18), LANDMARK_INK_MAT);
   hornPostInk.layers.set(1);
   hornPost.add(hornPostInk);
   hornGroup.add(hornPost);
@@ -3012,7 +3003,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hornBell.rotation.x = -Math.PI / 2;
   hornBell.position.set(0, 6.7, 1.45);
   hornGroup.add(hornBell);
-  const hornBellInk = new THREE.LineSegments(new THREE.EdgesGeometry(hornBell.geometry, 18), hornInkMat);
+  const hornBellInk = new THREE.LineSegments(new THREE.EdgesGeometry(hornBell.geometry, 18), LANDMARK_INK_MAT);
   hornBellInk.layers.set(1);
   hornBell.add(hornBellInk);
   // The lip — a slim emissive ring at the bell's wide mouth, the one light
@@ -3086,7 +3077,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const harpGroup = new THREE.Group();
   harpGroup.position.set(HARP.x, harpY + 0.15, HARP.z);
   harpGroup.rotation.y = harpYaw;
-  const harpInkMat = LANDMARK_INK_MAT;
   // The two arms — slim weathered basalt shafts standing proud of the dais,
   // leaning a touch outward like two shoulders carrying the crossbar.
   const harpArms = [];
@@ -3094,7 +3084,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 5.0, 10), mats.frame);
     arm.position.set(side * 2.15, 2.5, 0);
     arm.rotation.z = side * -0.055;
-    const armInk = new THREE.LineSegments(new THREE.EdgesGeometry(arm.geometry, 18), harpInkMat);
+    const armInk = new THREE.LineSegments(new THREE.EdgesGeometry(arm.geometry, 18), LANDMARK_INK_MAT);
     armInk.layers.set(1);
     arm.add(armInk);
     harpArms.push(arm);
@@ -3104,7 +3094,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const harpCross = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 4.9, 8), mats.base);
   harpCross.rotation.z = Math.PI / 2;
   harpCross.position.set(0, 4.92, 0);
-  const harpCrossInk = new THREE.LineSegments(new THREE.EdgesGeometry(harpCross.geometry, 18), harpInkMat);
+  const harpCrossInk = new THREE.LineSegments(new THREE.EdgesGeometry(harpCross.geometry, 18), LANDMARK_INK_MAT);
   harpCrossInk.layers.set(1);
   harpCross.add(harpCrossInk);
   harpGroup.add(harpCross);
@@ -3218,7 +3208,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
   const bellGroup = new THREE.Group();
   bellGroup.position.set(BELL.x, bellY + 0.15, BELL.z);
-  const bellInkMat = LANDMARK_INK_MAT;
   // The tap stone — a short, flat-topped basalt slab at the bowl's centre,
   // the one surface the surveyor taps. A pale amber lip at its crown keeps
   // the stone readable in the dusk, like the lip ring on the horn.
@@ -3226,7 +3215,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   bellTap.material.color.setHex(0x54455e);
   bellTap.material.emissive.setHex(0xffb968).multiplyScalar(0.30);
   bellTap.position.y = 0.40;
-  const bellTapInk = new THREE.LineSegments(new THREE.EdgesGeometry(bellTap.geometry, 18), bellInkMat);
+  const bellTapInk = new THREE.LineSegments(new THREE.EdgesGeometry(bellTap.geometry, 18), LANDMARK_INK_MAT);
   bellTapInk.layers.set(1);
   bellTap.add(bellTapInk);
   bellGroup.add(bellTap);
@@ -3350,14 +3339,13 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
   const hearthGroup = new THREE.Group();
   hearthGroup.position.set(HEARTH.x, hearthY + 0.15, HEARTH.z);
-  const hearthInkMat = LANDMARK_INK_MAT;
   // The fire bowl — a low dark ring of stone around the ember bed, the one
   // proud edge the whole ring hangs on. A slim proud collar at the lip keeps
   // the bowl readable in the dusk, like the well's rim.
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 1.95, 0.42, 26, 1, true), mats.rock.clone());
   bowl.material.color.setHex(0x241c2e);
   bowl.position.y = 0.24;
-  const bowlInk = new THREE.LineSegments(new THREE.EdgesGeometry(bowl.geometry, 22), hearthInkMat);
+  const bowlInk = new THREE.LineSegments(new THREE.EdgesGeometry(bowl.geometry, 22), LANDMARK_INK_MAT);
   bowlInk.layers.set(1);
   bowl.add(bowlInk);
   hearthGroup.add(bowl);
@@ -3721,7 +3709,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.cyl(2.2, 2.6, 0.22, 26, mats.dark, KITE.x, kiteY + 0.06, KITE.z, { angle: 60 });
   const kiteGroup = new THREE.Group();
   kiteGroup.position.set(KITE.x, kiteY + 0.15, KITE.z);
-  const kiteInkMat = LANDMARK_INK_MAT;
   // The mast — a slim tapered pole with ink edges, leaning a touch so the
   // crown reads off-plumb, like the sunstalk's spine.
   const mastGeo = new THREE.CylinderGeometry(0.075, 0.19, 4.55, 8);
@@ -3730,7 +3717,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   mastMat.color.setHex(0x3e3349);
   const mast = new THREE.Mesh(mastGeo, mastMat);
   mast.rotation.z = 0.045;
-  const mastInk = new THREE.LineSegments(new THREE.EdgesGeometry(mastGeo, 20), kiteInkMat);
+  const mastInk = new THREE.LineSegments(new THREE.EdgesGeometry(mastGeo, 20), LANDMARK_INK_MAT);
   mastInk.layers.set(1);
   mast.add(mastInk);
   kiteGroup.add(mast);
@@ -3744,7 +3731,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // on the mast's true crown, not on the plumb axis.
   capRing.position.set(-0.20, 4.53, 0);
   capRing.rotation.x = Math.PI / 2;
-  const capInk = new THREE.LineSegments(new THREE.EdgesGeometry(capRing.geometry, 20), kiteInkMat);
+  const capInk = new THREE.LineSegments(new THREE.EdgesGeometry(capRing.geometry, 20), LANDMARK_INK_MAT);
   capInk.layers.set(1);
   capRing.add(capInk);
   kiteGroup.add(capRing);
@@ -3772,7 +3759,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   canopyMat.side = THREE.DoubleSide;
   const canopy = new THREE.Mesh(canopyGeo, canopyMat);
   canopy.rotation.x = 0.10;
-  const canopyInk = new THREE.LineSegments(new THREE.EdgesGeometry(canopyGeo, 28), kiteInkMat);
+  const canopyInk = new THREE.LineSegments(new THREE.EdgesGeometry(canopyGeo, 28), LANDMARK_INK_MAT);
   canopyInk.layers.set(1);
   canopy.add(canopyInk);
   canopyGroup.add(canopy);
@@ -3803,7 +3790,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const link = new THREE.Mesh(new THREE.BoxGeometry(0.34 - i * 0.035, 0.022, 0.54), linkMat);
     link.geometry.translate(0, 0, -0.26);
     linkGroup.add(link);
-    const ribbonInk = new THREE.LineSegments(new THREE.EdgesGeometry(link.geometry, 12), kiteInkMat);
+    const ribbonInk = new THREE.LineSegments(new THREE.EdgesGeometry(link.geometry, 12), LANDMARK_INK_MAT);
     ribbonInk.layers.set(1);
     link.add(ribbonInk);
     tailLinks.push({ group: linkGroup, link, mat: linkMat, phase: i * 0.9 });
@@ -3911,7 +3898,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.cyl(3.6, 4.0, 0.22, 26, mats.dark, STARWELL.x, starwellY + 0.06, STARWELL.z, { angle: 60 });
   const starwellGroup = new THREE.Group();
   starwellGroup.position.set(STARWELL.x, starwellY + 0.15, STARWELL.z);
-  const starwellInkMat = LANDMARK_INK_MAT;
   // The basin hull — a slim dark stone band open at the top, the one layer
   // the player cannot reach — just the hold the sky sits in. A wide,
   // shallow ring rather than a tall shaft, so the pool reads from standing
@@ -3921,7 +3907,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const shaftMat = mats.dark.clone();
   shaftMat.color.setHex(0x3a3145);
   const starwellShaft = new THREE.Mesh(starwellShaftGeo, shaftMat);
-  const starwellShaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(starwellShaftGeo, 24), starwellInkMat);
+  const starwellShaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(starwellShaftGeo, 24), LANDMARK_INK_MAT);
   starwellShaftInk.layers.set(1);
   starwellShaft.add(starwellShaftInk);
   starwellGroup.add(starwellShaft);
@@ -3962,7 +3948,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const starwellRim = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.12, 6, 30), starwellRimMat);
   starwellRim.rotation.x = Math.PI / 2;
   starwellRim.position.y = 0.58;
-  const starwellRimInk = new THREE.LineSegments(new THREE.EdgesGeometry(starwellRim.geometry, 18), starwellInkMat);
+  const starwellRimInk = new THREE.LineSegments(new THREE.EdgesGeometry(starwellRim.geometry, 18), LANDMARK_INK_MAT);
   starwellRimInk.layers.set(1);
   starwellRim.add(starwellRimInk);
   starwellGroup.add(starwellRim);
@@ -3981,7 +3967,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     prism.scale.set(0.55, 1.85, 0.55);
     prism.position.set(Math.sin(az) * 1.58, 0.72, Math.cos(az) * 1.58);
     prism.rotation.y = az;
-    const prismInk = new THREE.LineSegments(new THREE.EdgesGeometry(prismGeo, 12), starwellInkMat);
+    const prismInk = new THREE.LineSegments(new THREE.EdgesGeometry(prismGeo, 12), LANDMARK_INK_MAT);
     prismInk.layers.set(1);
     prism.add(prismInk);
     starwellGroup.add(prism);
@@ -4157,8 +4143,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hourCollar.rotation.x = Math.PI / 2;
   hourCollar.position.y = 1.27;
   hourGroup.add(hourCollar);
-  const hourInkMat = LANDMARK_INK_MAT;
-  const hourCollarInk = new THREE.LineSegments(new THREE.EdgesGeometry(hourCollar.geometry, 18), hourInkMat);
+  const hourCollarInk = new THREE.LineSegments(new THREE.EdgesGeometry(hourCollar.geometry, 18), LANDMARK_INK_MAT);
   hourCollarInk.layers.set(1);
   hourCollar.add(hourCollarInk);
   // The lower sand pile — a flattened amber mound in the bottom chamber.
