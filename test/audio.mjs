@@ -62,6 +62,7 @@ class MockCtx {
 globalThis.window = { AudioContext: MockCtx };
 const { Sound } = await import('../src/audio.js');
 const { SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS, AMBIENT_VOICE_DEFS } = await import('../src/ambientVoices.js');
+const { CUES } = await import('../src/cues.js');
 
 const camera = { position: { y: 2 }, matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
 const fresh = () => {
@@ -166,4 +167,22 @@ const everything = (active) => {
   assert.ok(s.ambientStats().voices.includes('orbit') && s.orbitHum, 'orbit hum builds in orbit');
 }
 
-console.log('audio: all ambient voice tests passed');
+// --- play() dispatches every cue through the CUES map -------------------------
+{
+  const names = Object.keys(CUES);
+  assert.equal(names.length, 89, `all 89 cue names are mapped (${names.length})`);
+  const s = fresh();
+  for (const name of names) {
+    for (const opts of [{}, { at: { x: 1, y: 0, z: 2 }, pitch: 1.1, freq: 440 }]) {
+      const before = s.ctx.nodes.length;
+      s.play(name, opts);
+      assert.ok(s.ctx.nodes.length > before + (opts.at ? 1 : 0), `cue ${name} builds its nodes`);
+    }
+  }
+  const before = s.ctx.nodes.length;
+  s.play('no-such-cue', { at: { x: 0, y: 0, z: 0 } });
+  s.play('toString');
+  assert.equal(s.ctx.nodes.length, before, 'unknown and inherited names build nothing');
+}
+
+console.log('audio: all ambient voice and cue tests passed');

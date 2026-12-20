@@ -117,7 +117,8 @@ src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight d
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
-src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX and cues, station/wind/cabin/suit/rover/thruster/EVA beds, synth pad; drives the lazy ambient voices
+src/audio.js      procedural Web Audio engine: reverb, footsteps, footstep and note playback, station/wind/cabin/suit/rover/thruster/EVA beds, synth pad; drives the lazy ambient voices and dispatches play() cues
+src/cues.js       one-shot sound cues: the CUES map from every play() name to its handler, plus the shared tone()/automate() helpers
 src/ambientVoices.js declarative tables (SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS) for every sky-body shimmer and landmark hum, plus the factory that builds a voice only while it is audible
 src/menu.js       title screen and pause menu
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
