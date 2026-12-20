@@ -2733,8 +2733,8 @@ function stepSimulation(dt, fadeDt, t) {
   }
 
   // Playable toys & Grand Finale spectacle
-  orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones });
-  circuit.update(dt, t, { aboard, mode: controls.mode, rover });
+  orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones, paused: controls.frozen });
+  circuit.update(dt, t, { aboard, mode: controls.mode, rover, paused: controls.frozen });
   echoShards.update(dt, t, { shuttle, aboard, spaceMix: sm });
   bell?.update(dt, t);
   // Surface landmarks are invisible (and unreachable) while aboard in orbit.
