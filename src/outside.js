@@ -1559,8 +1559,12 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   for (const bin of mesaBins) {
     if (!bin.length) continue;
     const merged = mergeGeometries(bin);
+    if (!merged) {
+      // Never drop mesas whose blockers stand: fall back to one mesh each.
+      for (const g of bin) mesasGroup.add(new THREE.Mesh(g, mats.mesaVertex));
+      continue;
+    }
     for (const g of bin) g.dispose();
-    if (!merged) continue;
     merged.computeBoundingSphere();
     mesasGroup.add(new THREE.Mesh(merged, mats.mesaVertex));
   }
