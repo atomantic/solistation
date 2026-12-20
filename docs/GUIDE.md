@@ -32,7 +32,7 @@ For a short overview see the [README](../README.md).
 | T | Transit between the pod and the *Shearwater* (on a pad) | | | |
 | O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
 | V | | | Toggle cockpit and chase view | |
-| Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
+| K | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
 | Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
@@ -68,7 +68,7 @@ mood return to Cruise and Standard, and the photo count starts over.
 The mission tracker guides you to the first drone, the west hall, the
 hologram and the north airlock. A diamond marks the target. An arrow shows
 which way to turn when the target is out of view. Press **J** to hide the
-tracker and automatic guide. A waypoint pinned in **Tab → Zones** takes
+tracker and automatic guide. A waypoint pinned in **K → Zones** takes
 priority. Select the same pin again to clear it.
 
 Operation Harmonic Dawn runs in seven chapters. The penultimate chapter,
@@ -390,7 +390,7 @@ Aim the center reticle at objects across both realms and press **E**:
   *Cruise*, *Overdrive*) in Engineering; trigger **Botanical Mist** in
   Hydroponics; and cycle the EVA airlock for a tethered spacewalk around the hull.
 
-Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
+Press **K** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
 gates, expedition milestones, and pinnable compass waypoints.
 

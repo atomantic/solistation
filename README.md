@@ -166,7 +166,7 @@ Any static file server works instead of `npm run dev` (for example
 | F | Take the pilot seat | | Dock, or leave the seat | Return to the airlock |
 | G | Catch a shooting star (reticle on its head) | Catch a shooting star | Catch a shooting star | Catch a shooting star |
 | L | | Headlights | Searchlight | Helmet lamp |
-| Tab | Field Survey Codex | Codex | Codex | Codex |
+| K | Field Survey Codex | Codex | Codex | Codex |
 | Esc | Pause menu | Pause menu | Pause menu | Pause menu |
 
 Gamepad and touch controls, the full key list, and a tour of everything in the

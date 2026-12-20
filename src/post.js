@@ -215,6 +215,23 @@ export class ToonPost {
     }
   }
 
+  // Compile scene programs against the render targets live frames use, so the
+  // program cache keys (which include output color space) match render().
+  compile() {
+    const { renderer, scene, camera } = this;
+    const prev = renderer.getRenderTarget();
+    const mask = camera.layers.mask;
+    camera.layers.set(0);
+    scene.overrideMaterial = this.normalMat;
+    renderer.setRenderTarget(this.normalRT);
+    renderer.compile(scene, camera);
+    scene.overrideMaterial = null;
+    camera.layers.mask = mask;
+    renderer.setRenderTarget(this.sceneRT);
+    renderer.compile(scene, camera);
+    renderer.setRenderTarget(prev);
+  }
+
   render(time) {
     const { renderer, scene, camera } = this;
     this.uniforms.uTime.value = time;

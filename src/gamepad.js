@@ -10,7 +10,7 @@ const COMMON = {
   2: 'KeyE', // X
   3: 'KeyF', // Y
   4: 'KeyQ', // LB
-  8: 'Tab', // View / Back
+  8: 'KeyK', // View / Back — Field Survey Codex
   10: 'Slash', // L3 — Mission Help fallback when the OS/Steam swallows Guide
   16: 'Slash', // W3C standard Guide / Home — Mission Help
   11: 'KeyG', // R3 — Starcatch

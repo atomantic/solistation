@@ -12,7 +12,7 @@ const CONTROL_ROWS = [
   ['Radar pulse', 'Q', 'LB'],
   ['Starcatch (reticle on comet head)', 'G', 'R3'],
   ['Lights · transit pad', 'L · T', 'RB'],
-  ['Field Survey Codex', 'Tab', 'View'],
+  ['Field Survey Codex', 'K', 'View'],
   ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓'],
   ['Photo mode · outside view', 'P · O', 'D-pad → ←'],
   ['Mission Help', '?', 'Guide · L3'],
