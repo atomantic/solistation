@@ -1,7 +1,9 @@
-// Pure-node tests for the lazy ambient voices in src/audio.js and
-// src/ambientVoices.js, against a minimal recording Web Audio mock: idle
-// beds stay bounded, every table voice engages and reports telemetry, and a
-// silent voice stops and disconnects its nodes.
+// Pure-node tests for src/audio.js, against a minimal recording Web Audio
+// mock: idle beds stay bounded, every table voice engages and reports
+// telemetry, and a silent voice stops and disconnects its nodes. The same
+// file also pins the pure offline synthesis layer (Sabine RT60, zone IR
+// impulse responses and footstep PCM) that those voices and beds are built
+// from — no mock needed, just the exported generators.
 import assert from 'node:assert/strict';
 
 function param(value) {
@@ -60,7 +62,14 @@ class MockCtx {
 }
 
 globalThis.window = { AudioContext: MockCtx };
-const { Sound } = await import('../src/audio.js');
+const {
+  Sound,
+  sabineRT60,
+  generateZoneIR,
+  generateFootstepSample,
+  ZONE_ACOUSTICS,
+  FOOTSTEP_SURFACES,
+} = await import('../src/audio.js');
 const { SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS, AMBIENT_VOICE_DEFS } = await import('../src/ambientVoices.js');
 const { CUES } = await import('../src/cues.js');
 
@@ -183,6 +192,119 @@ const everything = (active) => {
   s.play('no-such-cue', { at: { x: 0, y: 0, z: 0 } });
   s.play('toString');
   assert.equal(s.ctx.nodes.length, before, 'unknown and inherited names build nothing');
+}
+
+// --- synthesis: sabineRT60, zone IR and footstep PCM ─────────────────────────
+// The generators below are the offline bake that the static beds, the lazy
+// voices and the footstep bank all come from, so they carry the contract on
+// their own: finite output, documented lengths, documented peaks and
+// documented determinism — all with no mock involved.
+{
+  // Textbook Sabine closed form for a uniform-absorption room, clamped to
+  // [0.15, 2.2] seconds.
+  const dims = [18, 5.2, 16];
+  const [w, h, d] = dims;
+  const volume = w * h * d;
+  const surface = 2 * (w * h + w * d + h * d);
+  const reference = Math.min(2.2, Math.max(0.15, (0.161 * volume) / (surface * 0.12)));
+  assert.ok(Math.abs(sabineRT60(dims, 0.12) - reference) < 1e-9, 'sabineRT60 matches the closed form');
+
+  // Clamping holds at both ends.
+  assert.ok(sabineRT60([0.5, 0.5, 0.5], 0.5) >= 0.15, 'tiny rooms clamp to the minimum tail');
+  assert.ok(sabineRT60([60, 8, 60], 0.01) <= 2.2, 'large rooms clamp to the maximum tail');
+
+  // Physics: a bigger room rings longer, more absorption shortens the tail.
+  assert.ok(sabineRT60([30, 5.2, 16], 0.12) > sabineRT60(dims, 0.12), 'bigger room rings longer');
+  assert.ok(sabineRT60(dims, 0) > sabineRT60(dims, 0.3), 'more absorption shortens the tail');
+
+  // Absorption at zero is clamped rather than divided through — no NaN.
+  const zero = sabineRT60(dims, 0);
+  assert.ok(Number.isFinite(zero) && zero > 0, `zero absorption stays finite (${zero})`);
+}
+
+{
+  const acoustics = ZONE_ACOUSTICS.bay;
+  const sr = 48000;
+  const ir = generateZoneIR(acoustics, sr, 1001);
+  const preSamples = Math.round(ir.preDelay * sr);
+  const tailSamples = Math.round(ir.rt60 * sr);
+
+  assert.equal(ir.left.length, preSamples + tailSamples, 'buffer length is pre-delay + tail');
+  assert.equal(ir.right.length, ir.left.length, 'both channels share the length');
+
+  // The lead-in is exactly the pre-delay, and it is silent.
+  for (let i = 0; i < preSamples; i++) {
+    assert.equal(ir.left[i], 0, 'pre-delay is silent (left)');
+    assert.equal(ir.right[i], 0, 'pre-delay is silent (right)');
+  }
+
+  // Normalized to unit total energy per channel across the tail.
+  let eL = 0, eR = 0;
+  for (let i = preSamples; i < ir.left.length; i++) {
+    eL += ir.left[i] * ir.left[i];
+    eR += ir.right[i] * ir.right[i];
+  }
+  assert.ok(Math.abs(eL - 1) < 0.05, `left channel energy ~1 (${eL.toFixed(4)})`);
+  assert.ok(Math.abs(eR - 1) < 0.05, `right channel energy ~1 (${eR.toFixed(4)})`);
+
+  // Deterministic for a seed, decorrelated between channels.
+  const again = generateZoneIR(acoustics, sr, 1001);
+  assert.deepEqual(again.left, ir.left, 'same seed reproduces the left buffer');
+  assert.deepEqual(again.right, ir.right, 'same seed reproduces the right buffer');
+  assert.ok(again.left.some((v, i) => v !== again.right[i]), 'left and right are not identical');
+
+  // The tail is faded out at the end, not truncated mid-oscillation.
+  const peak = Math.max(...ir.left.map(Math.abs));
+  assert.ok(Math.abs(ir.left[ir.left.length - 1]) < 0.1 * peak, 'tail fades out');
+
+  // Every room the engine can instantiate actually builds a finite IR.
+  for (const [zone, ac] of Object.entries(ZONE_ACOUSTICS)) {
+    const zIr = generateZoneIR(ac, 8000, 7);
+    assert.ok(zIr.left.length > 0 && zIr.right.length === zIr.left.length, `${zone} builds a finite IR`);
+    for (let i = 0; i < zIr.left.length; i++) {
+      assert.ok(Number.isFinite(zIr.left[i]) && Number.isFinite(zIr.right[i]), `${zone} sample ${i} is finite`);
+    }
+  }
+}
+
+{
+  for (const surface of FOOTSTEP_SURFACES) {
+    const step = generateFootstepSample(surface, 'step', 0, 48000);
+    const land = generateFootstepSample(surface, 'land', 0, 48000);
+    assert.equal(step.length, Math.round(0.145 * 48000), `${surface} step length`);
+    assert.equal(land.length, Math.round(0.22 * 48000), `${surface} land length`);
+    const stepPeak = Math.max(...step.map(Math.abs));
+    const landPeak = Math.max(...land.map(Math.abs));
+    assert.ok(Math.abs(stepPeak - 0.78) < 0.03, `${surface} step peaks at ~0.78 (${stepPeak.toFixed(4)})`);
+    assert.ok(Math.abs(landPeak - 0.9) < 0.03, `${surface} land peaks at ~0.9 (${landPeak.toFixed(4)})`);
+  }
+
+  // Deterministic per (surface, kind, variant); variants diverge.
+  const stepA = generateFootstepSample('deck', 'step', 3, 48000);
+  const stepB = generateFootstepSample('deck', 'step', 3, 48000);
+  assert.deepEqual(stepA, stepB, 'same (surface, kind, variant) reproduces the buffer');
+  const v0 = generateFootstepSample('deck', 'step', 0, 48000);
+  const v1 = generateFootstepSample('deck', 'step', 1, 48000);
+  assert.ok(v0.some((v, i) => v !== v1[i]), 'different variants differ');
+
+  // Every surface is audibly distinct, and land differs from step.
+  for (let i = 0; i < FOOTSTEP_SURFACES.length; i++) {
+    for (let j = i + 1; j < FOOTSTEP_SURFACES.length; j++) {
+      const bufA = generateFootstepSample(FOOTSTEP_SURFACES[i], 'step', 0, 48000);
+      const bufB = generateFootstepSample(FOOTSTEP_SURFACES[j], 'step', 0, 48000);
+      let diff = 0;
+      for (let k = 0; k < bufA.length; k++) diff += Math.abs(bufA[k] - bufB[k]);
+      const meanDiff = diff / bufA.length;
+      assert.ok(meanDiff > 0.05, `${FOOTSTEP_SURFACES[i]} and ${FOOTSTEP_SURFACES[j]} are distinct (mean abs diff ${meanDiff.toFixed(4)})`);
+    }
+  }
+  const stepDeck = generateFootstepSample('deck', 'step', 0, 48000);
+  const landDeck = generateFootstepSample('deck', 'land', 0, 48000);
+  assert.ok(landDeck.slice(0, stepDeck.length).some((v, i) => v !== stepDeck[i]), 'land differs from step');
+
+  // An unknown surface falls back to the deck profile and its seed, matching
+  // playFootstep's `?? this._footsteps.deck` fallback.
+  assert.deepEqual(generateFootstepSample('no-such-surface', 'step', 0, 48000), stepDeck, 'unknown surface falls back to deck');
 }
 
 console.log('audio: all ambient voice and cue tests passed');
