@@ -1,0 +1,40 @@
+// Unit tests for loadSettings() validation of persisted settings.
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function resolve(spec, ctx, next) {
+    const root = ${JSON.stringify(new URL('../vendor/three/', import.meta.url).href)};
+    if (spec === 'three') return { url: root + 'three.module.min.js', shortCircuit: true };
+    if (spec.startsWith('three/addons/')) return { url: root + 'addons/' + spec.slice(13), shortCircuit: true };
+    return next(spec, ctx);
+  }
+`));
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+const { loadSettings, DEFAULTS } = await import('../src/ui.js');
+const KEY = 'lilac-frontier-settings-v1';
+const load = (v) => { store.set(KEY, typeof v === 'string' ? v : JSON.stringify(v)); return loadSettings(); };
+
+assert.equal(load({ steps: -1 }).steps, 2);
+assert.equal(load({ steps: 0 }).steps, 2);
+assert.equal(load({ steps: 3.6 }).steps, 4);
+assert.equal(load({ fov: 0 }).fov, 50);
+assert.equal(load({ fov: 180 }).fov, 100);
+assert.equal(load({ resolution: 0 }).resolution, 0.5);
+assert.equal(load({ resolution: 100 }).resolution, 1);
+assert.equal(load({ mode: 'fly' }).mode, DEFAULTS.mode);
+assert.equal(load({ mode: 'gaze' }).mode, 'gaze');
+assert.equal(load({ stationMood: 'invalid' }).stationMood, DEFAULTS.stationMood);
+assert.equal(load({ sun: null }).sun, DEFAULTS.sun);
+assert.equal(load({ pace: '3' }).pace, DEFAULTS.pace);
+assert.equal(load({ glow: 0.9, muted: true }).glow, 0.9);
+assert.equal(load({ muted: true }).muted, true);
+for (const bad of ['null', '42', '"x"', '[1,2]', '{oops']) {
+  assert.deepEqual(load(bad), { ...DEFAULTS }, `non-object ${bad} falls back to defaults`);
+}
+console.log('settings tests passed');
