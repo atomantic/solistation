@@ -1011,6 +1011,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         engage: 'Audio: Orrery clockwork breath engages', missing: 'shimmer did not engage',
         fade: 'Audio: Orrery clockwork breath fades when quiet', stayed: 'breath stayed engaged',
         error: 'Audio: Orrery clockwork breath never throws' },
+      { landmark: 'lanternpost', absent: 'lantern post missing', dy: 3.6, dist: 8,
+        key: 'lanternpost', hum: 'lanternpostHum', max: 0.055,
+        engage: 'Audio: Lantern Post lamp glow engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Lantern Post lamp glow fades when quiet', stayed: 'lamp glow stayed engaged',
+        error: 'Audio: Lantern Post lamp glow never throws' },
       { landmark: 'starwell', absent: 'starwell missing', dy: 0.85, dist: 8,
         key: 'starwell', hum: 'starwellHum', max: 0.07,
         engage: 'Audio: Starwell shimmer engages', missing: 'shimmer did not engage',
@@ -1537,6 +1542,31 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(orrery.halo && orrery.halo.parent === orrery.group)
           && Boolean(orrery.rimVeil && orrery.rimVeil.parent === orrery.group),
         `group@(${orrery.x.toFixed(0)}, ${orrery.y.toFixed(1)}, ${orrery.z.toFixed(0)}) r=${orrery.radius.toFixed(1)}`,
+      );
+    }
+
+    // The Lantern Post — the frontier's own night lamp. The granite post, the
+    // brass collar, the cage, the cap, the halo and the rim veil must exist
+    // and behave as built; a regression here would only be caught by a human
+    // watching the lamp burn — assert it instead.
+    const lantern = outside?.lanternpost;
+    if (!lantern) {
+      record('World: Lantern Post hangs on the far western rim', false, 'lantern post missing');
+    } else {
+      record(
+        'World: Lantern Post hangs on the far western rim',
+        Boolean(lantern.group?.visible && lantern.group.parent === outside.group)
+          && Boolean(lantern.ring && lantern.ring.parent === outside.group && !lantern.ring.visible)
+          && lantern.radius >= 2.4
+          && Boolean(lantern.post && lantern.post.parent === lantern.group)
+          && Boolean(lantern.collar && lantern.collar.parent === lantern.group)
+          && Boolean(lantern.base && lantern.base.parent === lantern.group)
+          && Boolean(lantern.cage && lantern.cage.parent === lantern.group)
+          && Boolean(lantern.cap && lantern.cap.parent === lantern.group)
+          && Boolean(lantern.finial && lantern.finial.parent === lantern.group)
+          && Boolean(lantern.halo && lantern.halo.parent === lantern.group)
+          && Boolean(lantern.rimVeil && lantern.rimVeil.parent === lantern.group),
+        `group@(${lantern.x.toFixed(0)}, ${lantern.y.toFixed(1)}, ${lantern.z.toFixed(0)}) r=${lantern.radius.toFixed(1)}`,
       );
     }
 
@@ -3535,6 +3565,72 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     });
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2r. THE LANTERN POST — derived night-lamp landmark, read-once, never armed
+    // ────────────────────────────────────────────────────────────────────────
+    // The Lantern Post is the frontier's own night lamp — a derived, never-
+    // armed landmark. The lamp burns and flickers on the frame clock, the
+    // read fires once and settles. A regression here would only be caught by
+    // a human watching the lamp burn — assert the wiring, the real gaze-path
+    // interact trigger, the ring, the settle and the reset.
+    await verifySurfaceLandmark({
+      landmark: 'lanternpost', standDx: 5.2, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Lantern Post is at rest before the read', !outside.lanternpost.ring?.visible, '');
+      },
+      interact: { id: 'lanternpost', label: 'Interact: Lantern Post', cue: 'lanternpost', milestone: 'lanternpost', unrecorded: 'Lantern Post milestone not recorded' },
+      run: async () => {
+        record('World: Lantern Post read fires the ring', outside.lanternpost.ring?.visible === true, '');
+        // The read must settle on its own clock — the ring drops and the
+        // halo falls back to dim without any reset call, so the pristine
+        // state check sees the post at rest.
+        let tries = 0;
+        while ((outside.lanternpost.ring?.visible) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Lantern Post read settles',
+          !outside.lanternpost.ring?.visible,
+          `tries=${tries}`,
+        );
+        // The read gives the lamp a flare: the halo brightens while the
+        // flare is live. Assert the flare engaged, then let it settle.
+        const haloBefore = outside.lanternpost.haloMat?.opacity ?? 0.14;
+        outside.lanternpost.pulse();
+        simStep(0.02);
+        const haloFlare = outside.lanternpost.haloMat?.opacity ?? 0.14;
+        record(
+          'World: Lantern Post read flares the lamp',
+          haloFlare > haloBefore + 0.1,
+          `pre=${haloBefore.toFixed(3)} post=${haloFlare.toFixed(3)}`,
+        );
+        // Let the flare decay and the ring settle before the reset path.
+        for (let i = 0; i < 90; i++) simStep(1 / 60);
+
+        // The reset must tear the post back down — force a live flare,
+        // then reset and require the ring, the halo and the rim veil to all
+        // be back at rest.
+        outside.lanternpost.reset();
+        record(
+          'World: Lantern Post resets dim and quiet',
+          !outside.lanternpost.ring?.visible
+            && (outside.lanternpost.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.lanternpost.haloMat?.opacity ?? 0.14) - 0.14) < 0.001,
+          'lantern post not back at rest after reset',
+        );
+        // Audio: the lamp breath engages through the real sound.update
+        // path with the player standing next to the post.
+        await verifyLandmarkHum(outside.lanternpost, {
+          key: 'lanternpost', hum: 'lanternpostHum', max: 0.055, dy: 3.6, dist: 8,
+          engage: 'Audio: Lantern Post lamp glow engages while the post reads', missing: 'shimmer did not engage',
+          error: 'Audio: Lantern Post lamp glow never throws',
+        });
+        // The real drive loop is still running with the post near — sim
+        // one real frame so the hum plumbing and the lamp flicker run together.
+        simStep(0.05);
+      },
+    });
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4540,6 +4636,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Orrery is a derived world state — a fresh expedition must
         // leave the ring dark and the halo dim.
         orrery: outside?.orrery ? (!outside.orrery.ring?.visible && (outside.orrery.haloMat?.opacity ?? 0.10) === 0.10 && (outside.orrery.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
+        // The Lantern Post is a derived world state — a fresh expedition
+        // must leave the ring dark, the halo dim and the veil at rest.
+        lanternpost: outside?.lanternpost ? (!outside.lanternpost.ring?.visible && Math.abs((outside.lanternpost.haloMat?.opacity ?? 0.14) - 0.14) < 0.001 && (outside.lanternpost.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,

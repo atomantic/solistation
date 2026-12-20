@@ -235,8 +235,9 @@ function completeChapterSix(c) {
   assert.ok(FRONTIER_MILESTONES.includes('roost'), 'roost is in the frontier pool');
   assert.ok(FRONTIER_MILESTONES.includes('compass'), 'compass is in the frontier pool');
   assert.ok(FRONTIER_MILESTONES.includes('orrery'), 'orrery is in the frontier pool');
+  assert.ok(FRONTIER_MILESTONES.includes('lanternpost'), 'lanternpost is in the frontier pool');
   assert.equal(t.label, `Log 5 of the ${FRONTIER_MILESTONES.length} frontier landmarks`);
-  assert.equal(FRONTIER_MILESTONES.length, 27, 'twenty-seven frontier landmarks');
+  assert.equal(FRONTIER_MILESTONES.length, 28, 'twenty-eight frontier landmarks');
   assert.equal(new Set(FRONTIER_MILESTONES).size, FRONTIER_MILESTONES.length, 'frontier milestones are unique');
   for (const k of FRONTIER_MILESTONES) assert.ok(MILESTONES[k], `frontier milestone ${k} is defined in codex MILESTONES`);
   assert.equal(t.progress, '0/5', 'starts at 0/5');

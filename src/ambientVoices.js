@@ -286,6 +286,11 @@ export const LANDMARK_HUM_DEFS = [
     osc(SINE, 246.94, 0.22, { sweep: [246.94, 26] }),
     osc(TRI, 493.88, 0.085, { detune: 4, sweep: [493.88, 42] }),
   ], [0.19, 96]),
+  // Lantern Post: a warm lamp breath held above the cage (F3 · F4).
+  landmark('lanternpost', 52, 0.055, [2.7, 52, 1.12], lowpass(620, 0.95, [620, 270]), [
+    osc(SINE, 174.61, 0.24, { sweep: [174.61, 24] }),
+    osc(TRI, 349.23, 0.085, { detune: 4, sweep: [349.23, 44] }),
+  ], [0.15, 88]),
 ];
 
 // --- Voices with bespoke drive logic in Sound.update().
