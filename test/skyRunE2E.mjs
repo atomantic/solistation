@@ -58,6 +58,23 @@ export async function runSkyRunE2E({ cdp, baseUrl, pageErrors }) {
   check(`Sky Run: ${COURSES.length} course cards render`, picker.cards === COURSES.length && picker.visible === COURSES.length, `${picker.cards} cards`);
   check('Sky Run: every card preview is painted', picker.painted === COURSES.length, `${picker.painted}/${COURSES.length}`);
 
+  // The picker covers the title screen, so trusted Tab presses wrap inside it (issue #165).
+  const tab = async (shift) => {
+    const base = { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9, modifiers: shift ? 8 : 0 };
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    return ev(`(() => { const a = document.activeElement; return { inFlight: document.getElementById('flight').contains(a), el: a.id || a.className }; })()`);
+  };
+  const [firstEl, lastEl] = await ev(`import('/src/focusTrap.js').then((m) => {
+    const f = m.focusableIn(document.getElementById('flight'));
+    f[f.length - 1].focus();
+    return [f[0], f[f.length - 1]].map((e) => e.id || e.className);
+  })`);
+  const fwd = await tab(false);
+  const back = await tab(true);
+  check('Sky Run: Tab wraps inside the picker without reaching the title or world',
+    fwd.inFlight && back.inFlight && fwd.el === firstEl && back.el === lastEl, `${firstEl}..${lastEl}: ${fwd.el}, ${back.el}`);
+
   // 2. Filters apply, persist, and clear.
   const filters = await ev(`(() => {
     const sr = window.__lilac.skyRun;

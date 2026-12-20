@@ -7,6 +7,7 @@ import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, pars
 import { Raceway } from './raceway.js';
 import { nearestInDirection } from './focusNav.js';
 import { clamp, lerp, rng } from './util.js';
+import { trapFocus, releaseFocus } from './focusTrap.js';
 
 const $ = id => document.getElementById(id);
 const FILTER_KEY = 'solistation-kite-filters';
@@ -545,7 +546,15 @@ export class SkyRun {
       this.camera.rotation.set(0, 0, 0);
       this.camera.fov = 46;
     }
-    if (title) { $('titleRun').focus(); return; }
+    if (title) {
+      releaseFocus($('flight'), { restore: false });
+      $('titleRun').focus();
+      return;
+    }
+    // The overlay covers the title screen, so Tab stays inside it; while
+    // racing the keydown handler below swallows keys, so a focused HUD
+    // button cannot be triggered by Space or Enter.
+    trapFocus($('flight'), { initial: false, returnTo: $('titleRun') });
     if (!this.panel.hidden) {
       this.syncSound();
       $('picker').hidden = !select;

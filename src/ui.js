@@ -2,6 +2,7 @@ import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES, ZONE_TITLES } from './codex.js';
 import { SYNTH_CHANNELS } from './toys.js';
 import { CIRCUIT_MEDALS } from './circuitMedal.js';
 import { getContextualNote } from './missions.js';
+import { trapFocus, releaseFocus } from './focusTrap.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
@@ -150,7 +151,10 @@ export function showFaultOverlay(title, detail, message = 'Reload the page to tr
     const copyBtn = byId('faultCopy');
     if (copyBtn) copyBtn.textContent = 'Copy details';
     const faultEl = byId('fault');
-    if (faultEl) faultEl.hidden = false;
+    if (faultEl) {
+      faultEl.hidden = false;
+      trapFocus(faultEl, { initial: byId('faultReload') });
+    }
   } catch {
     /* never throw from fault path */
   }
@@ -505,6 +509,27 @@ export class UI {
     );
   }
 
+  // Show or hide one of the four HUD modals, moving keyboard focus with it.
+  // Opening one hides the others, and the new one inherits their saved
+  // trigger, so closing it returns focus to whatever opened the first.
+  _setModal(el, open) {
+    const wasOpen = !el.hidden;
+    if (!open) {
+      el.hidden = true;
+      if (wasOpen) releaseFocus(el);
+      return;
+    }
+    let returnTo;
+    for (const m of [this.codexModal, this.synthModal, this.helpModal, this.finaleModal]) {
+      if (!m || m === el || m.hidden) continue;
+      m.hidden = true;
+      returnTo ??= releaseFocus(m, { restore: false }) ?? undefined;
+    }
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    el.hidden = false;
+    if (!wasOpen) trapFocus(el, { returnTo });
+  }
+
   _notifyModal() {
     this.handlers.onModalChange?.(this.hasOpenModal());
   }
@@ -584,15 +609,8 @@ export class UI {
     if (!this.synthModal) return;
     const open = force ?? this.synthModal.hidden;
     if (open && this.photoMode) this.togglePhotoMode(false);
-    if (open) {
-      if (this.codexModal) this.codexModal.hidden = true;
-      if (this.helpModal) this.helpModal.hidden = true;
-      if (this.finaleModal) this.finaleModal.hidden = true;
-      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    } else {
-      this._synthRef?.stop();
-    }
-    this.synthModal.hidden = !open;
+    if (!open) this._synthRef?.stop();
+    this._setModal(this.synthModal, open);
     if (open) this.updateSynthUI();
     this._notifyModal();
   }
@@ -603,13 +621,7 @@ export class UI {
     if (open && this.photoMode) this.togglePhotoMode(false);
     if (taskId) this._helpTaskId = taskId;
     else if (open) this._helpTaskId = null;
-    if (open) {
-      if (this.codexModal) this.codexModal.hidden = true;
-      if (this.synthModal) this.synthModal.hidden = true;
-      if (this.finaleModal) this.finaleModal.hidden = true;
-      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    }
-    this.helpModal.hidden = !open;
+    this._setModal(this.helpModal, open);
     if (open) this.handlers.onHelpOpen?.();
     this._notifyModal();
   }
@@ -758,13 +770,7 @@ export class UI {
     if (!this.finaleModal) return;
     const open = force ?? this.finaleModal.hidden;
     if (open && this.photoMode) this.togglePhotoMode(false);
-    if (open) {
-      if (this.codexModal) this.codexModal.hidden = true;
-      if (this.synthModal) this.synthModal.hidden = true;
-      if (this.helpModal) this.helpModal.hidden = true;
-      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    }
-    this.finaleModal.hidden = !open;
+    this._setModal(this.finaleModal, open);
     this._notifyModal();
   }
 
@@ -1268,13 +1274,7 @@ export class UI {
     if (!this.codexModal) return;
     const open = force ?? this.codexModal.hidden;
     if (open && this.photoMode) this.togglePhotoMode(false);
-    if (open) {
-      if (this.synthModal) this.synthModal.hidden = true;
-      if (this.helpModal) this.helpModal.hidden = true;
-      if (this.finaleModal) this.finaleModal.hidden = true;
-      if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-    }
-    this.codexModal.hidden = !open;
+    this._setModal(this.codexModal, open);
     this.handlers.onCodexToggle?.(open);
     this._notifyModal();
   }

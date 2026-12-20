@@ -2,6 +2,8 @@
 // rendering behind them. While either is open the body carries `menu-open`,
 // which the rest of the UI treats like an open modal.
 
+import { trapFocus, releaseFocus } from './focusTrap.js';
+
 const CONTROL_ROWS = [
   ['Move', 'W A S D', 'Left stick'],
   ['Look', 'Mouse', 'Right stick'],
@@ -18,6 +20,8 @@ const CONTROL_ROWS = [
   ['Mission Help', '?', 'Guide · L3'],
   ['Pause', 'Esc', 'Menu'],
 ];
+
+const MENU_ITEMS = 'button, a[href]';
 
 export class Menu {
   constructor(handlers) {
@@ -114,11 +118,14 @@ export class Menu {
     if (!this.titleEl) return;
     this._renderSave(save);
     this.titleEl.classList.remove('show-controls');
-    if (this.pauseEl) this.pauseEl.hidden = true;
+    if (this.pauseEl) {
+      this.pauseEl.hidden = true;
+      releaseFocus(this.pauseEl, { restore: false });
+    }
     this.titleEl.hidden = false;
     this.titleEl.classList.remove('leaving');
     this._sync();
-    (save ? this.continueBtn : this.newBtn).focus({ preventScroll: true });
+    trapFocus(this.titleEl, { initial: save ? this.continueBtn : this.newBtn, returnTo: null });
   }
 
   // Another tab changed the stored expedition while the title is open: redraw
@@ -153,6 +160,7 @@ export class Menu {
   hideTitle() {
     if (!this.titleOpen) return;
     this.titleEl.hidden = true;
+    releaseFocus(this.titleEl, { restore: false }); // the caller focuses the world
     this._sync();
   }
 
@@ -162,7 +170,8 @@ export class Menu {
     this.pauseEl.classList.remove('show-controls');
     document.getElementById('pauseControlsBtn')?.setAttribute('aria-expanded', 'false');
     this._sync();
-    if (on) document.getElementById('pauseResume')?.focus({ preventScroll: true });
+    if (on) trapFocus(this.pauseEl, { initial: document.getElementById('pauseResume') });
+    else releaseFocus(this.pauseEl);
   }
 
   toggleFullscreen() {
@@ -174,11 +183,11 @@ export class Menu {
     for (const btn of this.fullscreenBtns) (btn.querySelector('span') || btn).textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
   }
 
-  // Gamepad / keyboard focus stepping through the visible buttons of the open menu.
+  // Gamepad / keyboard focus stepping through the visible buttons and links of the open menu.
   moveFocus(dir) {
     const root = this.titleOpen ? this.titleEl : this.pauseOpen ? this.pauseEl : null;
     if (!root) return;
-    const items = [...root.querySelectorAll('button')].filter((b) => !b.hidden && !b.disabled && b.offsetParent !== null);
+    const items = [...root.querySelectorAll(MENU_ITEMS)].filter((b) => !b.hidden && !b.disabled && b.offsetParent !== null);
     if (!items.length) return;
     const idx = items.indexOf(document.activeElement);
     items[(idx + dir + items.length) % items.length].focus({ preventScroll: true });
@@ -187,7 +196,7 @@ export class Menu {
   activate() {
     const root = this.titleOpen ? this.titleEl : this.pauseOpen ? this.pauseEl : null;
     if (!root) return;
-    const el = root.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON'
+    const el = root.contains(document.activeElement) && document.activeElement.matches(MENU_ITEMS)
       ? document.activeElement
       : root.querySelector('button:not([hidden])');
     el?.click();

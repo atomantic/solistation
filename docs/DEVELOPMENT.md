@@ -122,6 +122,7 @@ src/audio.js      procedural Web Audio engine: reverb, footsteps, footstep and n
 src/cues.js       one-shot sound cues: the CUES map from every play() name to its handler, plus the shared tone()/automate() helpers
 src/ambientVoices.js declarative tables (SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS) for every sky-body shimmer and landmark hum, plus the factory that builds a voice only while it is audible
 src/menu.js       title screen and pause menu
+src/focusTrap.js  focus entry, Tab wrapping and focus return for modal overlays
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation
 src/kite.js       procedural racer geometry
