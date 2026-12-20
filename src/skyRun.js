@@ -224,6 +224,30 @@ export class SkyRun {
       const label = document.createElement('small');
       label.textContent = f.label;
       row.append(label);
+      // The long Style list lives in a drawer behind a one-line toggle.
+      let host = row;
+      if (f.key === 'twist') {
+        f.toggle = document.createElement('button');
+        f.toggle.type = 'button';
+        f.toggle.className = 'chip style-toggle';
+        f.toggle.setAttribute('aria-expanded', 'false');
+        f.toggle.setAttribute('aria-controls', 'styleDrawer');
+        host = document.createElement('div');
+        host.id = 'styleDrawer';
+        host.className = 'style-drawer';
+        host.hidden = true;
+        f.toggle.onclick = () => {
+          host.hidden = !host.hidden;
+          f.toggle.setAttribute('aria-expanded', String(!host.hidden));
+          this.applyFilters();
+        };
+        f.reset = document.createElement('button');
+        f.reset.type = 'button';
+        f.reset.className = 'chip';
+        f.reset.textContent = 'Clear filters';
+        f.reset.onclick = () => $('clearFilters').click();
+        row.append(f.toggle, f.reset);
+      }
       f.chips = f.options.map(([value, text]) => {
         const chip = document.createElement('button');
         chip.type = 'button';
@@ -235,10 +259,11 @@ export class SkyRun {
           try { localStorage.setItem(FILTER_KEY, JSON.stringify(this.filters)); } catch { /* session only */ }
           this.applyFilters();
         };
-        row.append(chip);
+        host.append(chip);
         return chip;
       });
       $('filters').append(row);
+      if (host !== row) $('filters').append(host);
     }
     $('clearFilters').onclick = () => {
       FILTERS.forEach(f => { this.filters[f.key] = 'all'; });
@@ -288,6 +313,12 @@ export class SkyRun {
         chip.querySelector('em').textContent = this.cards.filter(c => passes(c, f) && (value === 'all' || f.test(value, c))).length;
       });
     }
+    const tf = FILTERS.find(f => f.key === 'twist');
+    const active = this.filters.twist !== 'all';
+    const name = active ? TWISTS[this.filters.twist]?.name ?? this.filters.twist : 'All';
+    const count = this.cards.filter(c => passes(c, tf)).length;
+    tf.toggle.textContent = `Style: ${name} (${active ? this.cards.filter(c => passes(c)).length : count}) ${tf.toggle.getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
+    tf.reset.hidden = !FILTERS.some(f => this.filters[f.key] !== 'all');
     $('noMatch').hidden = shown > 0;
   }
 
