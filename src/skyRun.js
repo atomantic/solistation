@@ -47,10 +47,10 @@ const signed = (n, text = n) => (n >= 0 ? '+' : '') + text;
 const percent = ratio => Math.round((ratio - 1) * 100);
 const sink = (icon, px) => { icon.style.transform = 'translateY(' + px + 'px)'; };
 const turn = (icon, rad) => { icon.style.transform = 'rotate(' + rad + 'rad)'; };
-// The pace the twist leaves versus cruise as a percentage, the icon
-// optionally sinking further the more the twist bites.
-const rideGauge = (shift = true) => (r, icon, value) => {
-  const p = percent(r.ride);
+// A ratio (by default the pace the twist leaves versus cruise) as a
+// percentage, the icon optionally sinking further the more the twist bites.
+const rideGauge = (shift = true, ratio = r => r.ride) => (r, icon, value) => {
+  const p = percent(ratio(r));
   value.textContent = signed(p) + '%';
   if (shift) sink(icon, Math.abs(p) * .07);
 };
@@ -112,11 +112,7 @@ const TWIST_UI = {
     // The handling loss — the response rate under boost versus the crisp
     // classic kite: zero (crisp) when unboosted, a steep drop when the
     // kite is digging into the wind.
-    update: (r, icon, value) => {
-      const p = percent((r.boosting ? WEIGHT.heavy : 10) / 10);
-      value.textContent = signed(p) + '%';
-      sink(icon, Math.abs(p) * .07);
-    } } },
+    update: rideGauge(true, r => (r.boosting ? WEIGHT.heavy : 10) / 10) } },
   // Latch: every pass catches the line — the gauge is the pace versus
   // cruise, zero between gates and a steep drop while locked in.
   latch: { startCue: 'latch', cues: { perfect: cue('CATCH', 'latch'), clear: cue('CATCH', 'latch') },
@@ -663,10 +659,11 @@ export class SkyRun {
     this.twistUI = TWIST_UI[this.run.twist] ?? {};
     const { el, icon, label, value } = this.gauge, gauge = this.twistUI.gauge;
     if (gauge) {
-      el.style.setProperty('--tg-bg', gauge.bg ?? '#141232cc');
-      el.style.setProperty('--tg-accent', gauge.accent);
-      el.style.setProperty('--tg-label', gauge.labelColor ?? '#fff9eb');
-      el.style.setProperty('--tg-transition', gauge.transition ?? 'none');
+      // Unset theme keys fall back to the .twist-gauge defaults in styles.css.
+      for (const [prop, v] of [['--tg-bg', gauge.bg], ['--tg-accent', gauge.accent], ['--tg-label', gauge.labelColor], ['--tg-transition', gauge.transition]]) {
+        if (v) el.style.setProperty(prop, v);
+        else el.style.removeProperty(prop);
+      }
       icon.textContent = gauge.icon;
       label.textContent = gauge.label;
     }
