@@ -2384,14 +2384,15 @@ async function build() {
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 
-  // Precompile BOTH aboard light config AND orbital flight light config so no hitch occurs
+  // Precompile aboard, orbital flight and surface light configs against ToonPost's
+  // render targets (not the canvas) so cached programs match live frames.
   camera.position.copy(starship.arrival.pos);
   camera.rotation.set(-0.4, starship.arrival.yaw, 0, 'YXZ');
   camera.updateMatrixWorld(true);
   outside.skyRig.position.copy(camera.position);
   outside.setSpace(1);
   setRealm(camera.position.y);
-  renderer.compile(scene, camera);
+  post.compile();
 
   // Precompile orbital flight with shuttle visible at y = 2400
   const savedShipVis = ship.group.visible;
@@ -2399,13 +2400,15 @@ async function build() {
   camera.position.set(0, 2400, 60);
   camera.lookAt(0, ORBIT.y, 0);
   camera.updateMatrixWorld(true);
-  renderer.compile(scene, camera);
+  post.compile();
   ship.group.visible = savedShipVis;
 
   outside.setSpace(0);
   controls.update(0);
   outside.skyRig.position.copy(camera.position);
   setRealm(camera.position.y);
+  post.compile();
+  renderer.setRenderTarget(null);
 
   const speedrunCtx = () => ({
     scene, mats, screens,
