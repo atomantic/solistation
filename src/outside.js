@@ -6,139 +6,106 @@ const aw = AIRLOCK.x1 - AIRLOCK.x0;
 import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { moteTexture } from './textures.js';
+import { LANDMARKS } from './landmarks.js';
 
 export const PAD = { x: -4, z: -33, top: -2.25, r: 9 };
 
-// Expanding shimmer ring at the beacon base, fired on activation. Layer 1 so
-// the ring rides the same additive pass as the sky rig — layer 0 is the toon
-// terrain, and a plain additive ring there would look like a flat decal.
-function addBeaconPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.2, 44), ringMat);
+// Surface landmark pulses. Every ring and beam rides layer 1, the same additive
+// pass as the sky rig — layer 0 is the toon terrain, and a plain additive ring
+// there would look like a flat decal. Each landmark keeps its own hue so no two
+// signals read alike; the hues and sizes live at each landmark's call site.
+
+// A one-shot shimmer ring on the ground at (x, y + lift, z), fired by pulse():
+// it grows to (1 + grow) times its size over dur seconds while fading out from
+// opacity. Derived landmarks get only this — they are logged, never armed.
+function addRingPulse(group, x, y, z, { color, inner, outer, segs, lift, dur, grow, opacity, renderOrder }) {
+  const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, segs), ringMat);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.14, z);
+  ring.position.set(x, y + lift, z);
   ring.visible = false;
+  if (renderOrder !== undefined) ring.renderOrder = renderOrder;
   ring.layers.set(1);
   group.add(ring);
-  // Held signal: a slow additive pillar rising from the spire once the beacon
-  // is re-armed. A one-shot ring is an acknowledgment, not a signal — the
-  // beacon is a navigation landmark, so it should stay lit until a fresh
-  // expedition disarms it. Layer 1 like the ring so it rides the bloom pass.
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.95, 46, 10, 1, true), beamMat);
-  beam.position.set(x, y + 24.5, z);
-  beam.visible = false;
-  beam.layers.set(1);
-  group.add(beam);
   let t = 1;
-  const dur = 2.4;
-  let hold = 0;
-  let held = false;
-  let phase = 0;
   return {
     ring,
-    beam,
     pulse() { t = 0; ring.visible = true; },
-    // Hold the signal on (a re-arm) and hold it off (a fresh expedition). The
-    // hold is the world's persistent state — it is not derived from the ring
-    // or the audio.
-    hold(on) { held = Boolean(on); },
-    isHeld() { return held; },
-    // A fresh expedition: silence the ring, collapse the held beam, and drop
-    // the hold — the pristine boot state of the beacon.
     reset() {
-      held = false;
-      hold = 0;
       t = 1;
       ring.visible = false;
       ring.scale.setScalar(1);
       ringMat.opacity = 0;
+    },
+    update(dt) {
+      if (t < 1) {
+        t += dt / dur;
+        const u = Math.min(1, t);
+        ring.scale.setScalar(1 + u * grow);
+        ringMat.opacity = (1 - u) * opacity;
+        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
+      }
+    },
+  };
+}
+
+// A held signal: a slow additive pillar (an open cylinder centred lift above
+// y) that eases in over fade seconds once hold(true) is called and stays lit,
+// breathing (base + flicker) and swaying, until hold(false) or reset(). The
+// hold is the world's persistent state — it is not derived from the ring or
+// the audio — so a fresh expedition's reset() drops it back to dark.
+function addHeldBeam(group, x, y, z, { color, top, bottom, height, radial, lift, fade, base, flicker, flickerHz, sway, swayHz }) {
+  const beamMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(top, bottom, height, radial, 1, true), beamMat);
+  beam.position.set(x, y + lift, z);
+  beam.visible = false;
+  beam.layers.set(1);
+  group.add(beam);
+  let hold = 0;
+  let held = false;
+  let phase = 0;
+  return {
+    beam,
+    hold(on) { held = Boolean(on); },
+    isHeld() { return held; },
+    reset() {
+      held = false;
+      hold = 0;
       beam.visible = false;
       beamMat.opacity = 0;
       beam.scale.set(1, 1, 1);
     },
     update(dt) {
       phase += dt;
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.5);
-        ringMat.opacity = (1 - u) * 0.5;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
       const target = held ? 1 : 0;
-      hold = hold < target ? Math.min(target, hold + dt / 1.4) : Math.max(target, hold - dt / 1.4);
+      hold = hold < target ? Math.min(target, hold + dt / fade) : Math.max(target, hold - dt / fade);
       beam.visible = hold > 0.01;
-      beamMat.opacity = hold * (0.20 + 0.07 * Math.sin(phase * 2.1));
-      beam.scale.x = beam.scale.z = 1 + hold * 0.12 * Math.sin(phase * 1.7);
+      beamMat.opacity = hold * (base + flicker * Math.sin(phase * flickerHz));
+      beam.scale.x = beam.scale.z = 1 + hold * sway * Math.sin(phase * swayHz);
     },
   };
 }
 
-// Expanding shimmer ring at the lens base, fired on survey. Layer 1 so the ring
-// rides the same additive pass as the sky rig. The mint hue is deliberately
-// distinct from the beacon's gold pillar and the spire's cool-cyan pillar — the
-// Meridian Lens is the ridge's survey instrument, not a waymark.
-function addLensPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0x8dffe0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.55, 44), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.14, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  // Held signal: a soft additive pillar rising off the ridge once the
-  // surveyor aligns the lens — a persistent hold like the beacon's, so the
-  // ridge reads as an active survey post for the whole approach to the camp.
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0x8dffe0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.05, 34, 10, 1, true), beamMat);
-  beam.position.set(x, y + 20.5, z);
-  beam.visible = false;
-  beam.layers.set(1);
-  group.add(beam);
-  let t = 1;
-  const dur = 2.1;
-  let hold = 0;
-  let held = false;
-  let phase = 0;
+// An armed landmark's pulse: the one-shot ring on activation plus the held
+// beam that keeps the signal lit until a fresh expedition disarms it.
+function addHeldBeamPulse(group, x, y, z, { ring: ringOpts, beam: beamOpts }) {
+  const ring = addRingPulse(group, x, y, z, ringOpts);
+  const beam = addHeldBeam(group, x, y, z, beamOpts);
   return {
-    ring,
-    beam,
-    pulse() { t = 0; ring.visible = true; },
-    hold(on) { held = Boolean(on); },
-    isHeld() { return held; },
-    reset() {
-      held = false;
-      hold = 0;
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-      beam.visible = false;
-      beamMat.opacity = 0;
-      beam.scale.set(1, 1, 1);
-    },
-    update(dt) {
-      phase += dt;
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 4.6);
-        ringMat.opacity = (1 - u) * 0.42;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-      const target = held ? 1 : 0;
-      hold = hold < target ? Math.min(target, hold + dt / 1.4) : Math.max(target, hold - dt / 1.4);
-      beam.visible = hold > 0.01;
-      beamMat.opacity = hold * (0.16 + 0.05 * Math.sin(phase * 2.6));
-      beam.scale.x = beam.scale.z = 1 + hold * 0.10 * Math.sin(phase * 2.0);
-    },
+    ring: ring.ring,
+    beam: beam.beam,
+    pulse: ring.pulse,
+    hold: beam.hold,
+    isHeld: beam.isHeld,
+    reset() { beam.reset(); ring.reset(); },
+    update(dt) { ring.update(dt); beam.update(dt); },
   };
 }
 
-// Expanding "chord pulse" at the spire base, fired on resonance. Layer 1 so
-// the rings ride the same additive pass as the sky rig. Three rings in the
-// chorus's three voices (lilac, mint, gold) rise and fade one beat apart.
+// Expanding "chord pulse" at the spire base, fired on resonance. Three rings
+// in the chorus's three voices (lilac, mint, gold) rise and fade one beat
+// apart. Its held beam is a quieter, cooler counterpart to the beacon's gold
+// pillar, so the two landmarks read as different kinds of signal.
 function addChoirPulse(group, x, y, z) {
   const rings = [];
   const colors = [0xd4a6ff, 0x7fe3c8, 0xf5d27a];
@@ -153,37 +120,21 @@ function addChoirPulse(group, x, y, z) {
     group.add(m);
     rings.push({ mesh: m, mat });
   }
-  // Held signal: a slow additive beam rising from the spire once it is lit — a
-  // quieter, cooler counterpart to the beacon's gold pillar, so the two
-  // landmarks read as different kinds of signal.
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.25, 44, 12, 1, true), beamMat);
-  beam.position.set(x, y + 23.5, z);
-  beam.visible = false;
-  beam.layers.set(1);
-  group.add(beam);
+  const held = addHeldBeam(group, x, y, z, { color: 0x8ef4ff, top: 0.55, bottom: 1.25, height: 44, radial: 12, lift: 23.5, fade: 1.8, base: 0.18, flicker: 0.06, flickerHz: 1.9, sway: 0.15, swayHz: 1.55 });
   let t = 1;
   const dur = 2.2;
-  let hold = 0;
-  let held = false;
-  let phase = 0;
   return {
     rings,
-    beam,
+    beam: held.beam,
     pulse() { t = 0; rings.forEach((r) => { r.mesh.visible = true; }); },
-    hold(on) { held = Boolean(on); },
-    isHeld() { return held; },
+    hold: held.hold,
+    isHeld: held.isHeld,
     reset() {
-      held = false;
-      hold = 0;
+      held.reset();
       t = 1;
       rings.forEach((r) => { r.mesh.visible = false; r.mesh.scale.setScalar(1); r.mat.opacity = 0; });
-      beam.visible = false;
-      beamMat.opacity = 0;
-      beam.scale.set(1, 1, 1);
     },
     update(dt) {
-      phase += dt;
       if (t < 1) {
         t += dt / dur;
         const u = Math.min(1, t);
@@ -195,771 +146,7 @@ function addChoirPulse(group, x, y, z) {
         }
         if (u >= 1) { t = 1; rings.forEach((r) => { r.mesh.visible = false; r.mesh.scale.setScalar(1); r.mat.opacity = 0; }); }
       }
-      const target = held ? 1 : 0;
-      hold = hold < target ? Math.min(target, hold + dt / 1.8) : Math.max(target, hold - dt / 1.8);
-      beam.visible = hold > 0.01;
-      beamMat.opacity = hold * (0.18 + 0.06 * Math.sin(phase * 1.9));
-      beam.scale.x = beam.scale.z = 1 + hold * 0.15 * Math.sin(phase * 1.55);
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the vane base, fired when the surveyor
-// logs the wind. Layer 1 so the ring rides the same additive pass as the
-// other pulses. Deliberately distinct from the beacon's gold, the spire's
-// cyan and the lens's mint — the vane's signal is a soft peach. No held
-// beam: the vane is instrumented, not armed.
-function addWindPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.3, 40), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.14, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 1.7;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 4.2);
-        ringMat.opacity = (1 - u) * 0.45;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Driftstones, fired when the surveyor
-// rings the circle. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A pale lavender — distinct from the vane's peach whistle, the
-// lens's mint survey and the hollow's frost-cyan hold — for a circle of
-// stones that reads the drift rather than a signal. No held beam: the circle
-// is derived, not armed.
-function addDriftPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xd6bcff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.25, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.26, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.2;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.6);
-        ringMat.opacity = (1 - u) * 0.36;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Dusk Gate, fired when the surveyor
-// opens the way. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A warm amber — distinct from the driftstones' lavender ring
-// and the hollow's frost-cyan hold — for a standing-stone waymark rather than
-// a signal. No held beam: the gate is derived, not armed.
-function addGatePulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc478, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.5, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.28, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.3;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.4);
-        ringMat.opacity = (1 - u) * 0.40;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Wayside Shelter, fired when the
-// surveyor rests at the lean-to. Layer 1 so the ring rides the same additive
-// pass as the other pulses. A warm honey — distinct from the gate's amber,
-// the hollow's frost-cyan and the beacon's pale gold — for a lived-in roadside
-// rest rather than a waymark. No held beam: the shelter is derived, not armed.
-function addShelterPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.05, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.24, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.4;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.0);
-        ringMat.opacity = (1 - u) * 0.38;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Dry Well, fired when the surveyor
-// looks down the shaft. Layer 1 so the ring rides the same additive pass as
-// the other pulses. A cool deep teal — distinct from the shelter's honey, the
-// gate's amber, the lens's mint and the hollow's frost-cyan — for a dry
-// water source rather than a lit waymark. No held beam: the well is derived,
-// not armed.
-function addWellPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0x6fe3d0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.65, 2.15, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.24, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.2;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 4.4);
-        ringMat.opacity = (1 - u) * 0.36;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Pale Crag, fired when the surveyor
-// reads the quartz vein. Layer 1 so the ring rides the same additive pass as
-// the other pulses. A soft rose — distinct from the shelter's honey, the
-// well's teal and the gate's amber — for a pale rock face with a thin glassy
-// seam, not a lit waymark. No held beam: the crag is derived, not armed.
-function addCragPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd0e0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.25, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.24, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.3;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 4.8);
-        ringMat.opacity = (1 - u) * 0.40;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Amber Cairn, fired when the surveyor
-// reads the seam. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A warm amber — the same hue family as the Dusk Gate's ring,
-// but a thinner, brighter marker for a cairn of flat slabs rather than a
-// standing waymark. No held beam: the cairn is derived, not armed.
-function addCairnPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc46e, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.2, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.24, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.5;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.2);
-        ringMat.opacity = (1 - u) * 0.38;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Gale Horn, fired when the surveyor
-// rings the horn. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A bright pale mint-teal — distinct from the beacon's gold,
-// the spire's cool-cyan and the well's teal — so the gale reads as wind, not
-// a held signal. The ring is wider and slower than the small landmark pulses:
-// a gust, not a click. No held beam: the horn is derived, not armed.
-function addHornPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xa9e8d0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.65, 64), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.26, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.8;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 6.6);
-        ringMat.opacity = (1 - u) * 0.44;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Windharp, fired when the surveyor
-// plays the reeds. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A pale sky-blue — distinct from the horn's mint-teal, the
-// cairn's amber, the dial's pale gold and the lagoon's blue-teal — like the
-// reeds catching the sky instead of a held signal. The ring is wide and slow,
-// like the gale itself: a swell of reeds, not a click. No held beam: the
-// harp is derived, not armed.
-function addHarpPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xc9e3ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.85, 64), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.28, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 3.3;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 6.4);
-        ringMat.opacity = (1 - u) * 0.40;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Dust Bell, fired when the surveyor
-// taps the basin. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A dusty warm gold — distinct from the horn's mint-teal, the
-// cairn's amber and the dial's pale gold — for a bowl of fine dust rather
-// than a held signal. The ring is wide and slow, a breath of dust, not a click.
-// No held beam: the bell is derived, not armed.
-function addBellPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd8a8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.95, 64), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.30, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 3.0;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 6.0);
-        ringMat.opacity = (1 - u) * 0.38;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Hearth, fired when the surveyor
-// stokes the fire. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A warm ember gold — distinct from the bell's dusty gold,
-// the well's cool teal and the shelter's honey — for a cold campfire rather
-// than a held signal. The ring is wide and warm, a stoke not a click. No held
-// beam: the hearth is derived, not armed.
-function addHearthPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffc98a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.2, 56), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.26, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.4;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.5);
-        ringMat.opacity = (1 - u) * 0.34;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Sunstalk, fired when the surveyor
-// pinches the bloom. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A pale chartreuse gold — distinct from the hearth's ember
-// gold, the bell's dusty gold and the lagoon's pale blue — for a living
-// bloom rather than a held signal. The ring is a soft living ring, not a
-// waymark. No held beam: the sunstalk is derived, not armed.
-function addSunstalkPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xd7f0a2, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 2.1, 56), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.28, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.4;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.5);
-        ringMat.opacity = (1 - u) * 0.30;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Survey Kite, fired when the surveyor
-// hoists the kite. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A pale sky-cyan — distinct from the harp's sky-blue ring, the
-// beacon's gold and the lagoon's pale blue — for a flying thing rather than a
-// waymark. The ring sweeps out across the dais as the kite rises, not a held
-// signal. No held beam: the kite is derived, not armed.
-function addKitePulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xa9e9ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.3, 56), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.26, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.6;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.2);
-        ringMat.opacity = (1 - u) * 0.30;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Starwell, fired when the surveyor
-// looks into the well. Layer 1 so the ring rides the same additive pass as
-// the other pulses. A pale periwinkle — distinct from the well's cool teal,
-// the lagoon's pale blue and the kite's sky-cyan — for a basin that holds the
-// sky rather than a pool of water. The ring sweeps out across the dais as
-// the stars quiver, not a held signal. No held beam: the starwell is derived,
-// not armed.
-function addStarwellPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xc9b8ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.05, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.26, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.4;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.6);
-        ringMat.opacity = (1 - u) * 0.30;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Sage Tree, fired when the surveyor
-// stirs the crown. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A soft pale mint — distinct from the kite's cool sky-blue,
-// the sunstalk's chartreuse and the hourglass's amber — for a living crown
-// rather than a signal or a held hold. No held beam: the tree is derived,
-// never armed.
-function addTreePulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0x9fe0a8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.5, 56), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.22, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.8;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 4.9);
-        ringMat.opacity = (1 - u) * 0.30;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Hourglass, fired when the surveyor
-// reads the sand. Layer 1 so the ring rides the same additive pass as the
-// other pulses. A warm sand-amber — distinct from the hearth's ember gold,
-// the shelter's honey, the beacon's pale gold and the bell's dusty gold — for
-// a measuring instrument rather than a held signal. The ring is narrow and
-// warm, a read not a click. No held beam: the hourglass is derived, not armed.
-function addHourPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffa860, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.28, 1.82, 56), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.24, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.6;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.4);
-        ringMat.opacity = (1 - u) * 0.32;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Glowcap Ring, fired when the
-// surveyor wakes the caps. Layer 1 so the ring rides the same additive pass
-// as the other pulses. A pale teal-mint — distinct from the sage tree's mint,
-// the starwell's periwinkle, the sunstalk's chartreuse and the lagoon's pale
-// blue — for a ring of bioluminescent caps rather than a held signal. The
-// ring sweeps out across the dais as the caps flare, not a held beam.
-function addGlowcapPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.55, 2.05, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.24, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.5;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.2);
-        ringMat.opacity = (1 - u) * 0.32;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Stillwater Lagoon, fired when the
-// surveyor sips the still water. Layer 1 so the ring rides the same additive
-// pass as the other pulses. A pale blue-teal — distinct from the well's
-// cool teal and the gate's amber — for a mirror-still pool rather than a
-// lit waymark. The ring sweeps out across the water, so it spans the pool,
-// not just the dais. No held beam: the lagoon is derived, not armed.
-function addLagoonPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xc8f2f8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.35, 64), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.32, z);
-  ring.visible = false;
-  ring.renderOrder = 5; // draw over the water's translucent skin
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.6;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 7.0);
-        ringMat.opacity = (1 - u) * 0.5;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// One-shot expanding shimmer ring at the Sundial, fired when the surveyor
-// logs the sun. Layer 1 so the ring rides the same additive pass as the other
-// pulses. A pale gold — the same hue family as the lens's mint and the spire's
-// gold, but warmer and thinner, for a sundial rather than a lit waymark. No
-// held beam: the dial is derived, not armed.
-function addDialPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.45, 52), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.45, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  let t = 1;
-  const dur = 2.3;
-  return {
-    ring,
-    pulse() { t = 0; ring.visible = true; },
-    reset() {
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-    },
-    update(dt) {
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 4.8);
-        ringMat.opacity = (1 - u) * 0.40;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-    },
-  };
-}
-
-// The Hollow Spire pulse: a one-shot frost-cyan ring from the ruin's collar
-// plus a held signal pillar — a cold counterpart to the beacon's gold and the
-// lens's mint, for a derelict broken tower rather than an engineered waymark.
-// Layer 1 so both ride the bloom pass.
-function addHollowPulse(group, x, y, z) {
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(2.2, 2.9, 44), ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(x, y + 0.16, z);
-  ring.visible = false;
-  ring.layers.set(1);
-  group.add(ring);
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xa8dcff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.85, 34, 10, 1, true), beamMat);
-  beam.position.set(x, y + 18.5, z);
-  beam.visible = false;
-  beam.layers.set(1);
-  group.add(beam);
-  let t = 1;
-  const dur = 2.2;
-  let hold = 0;
-  let held = false;
-  let phase = 0;
-  return {
-    ring,
-    beam,
-    pulse() { t = 0; ring.visible = true; },
-    // Hold the signal on (an awakening) and off (a fresh expedition). The hold
-    // is the world's persistent state — not derived from the ring or the audio.
-    hold(on) { held = Boolean(on); },
-    isHeld() { return held; },
-    reset() {
-      held = false;
-      hold = 0;
-      t = 1;
-      ring.visible = false;
-      ring.scale.setScalar(1);
-      ringMat.opacity = 0;
-      beam.visible = false;
-      beamMat.opacity = 0;
-      beam.scale.set(1, 1, 1);
-    },
-    update(dt) {
-      phase += dt;
-      if (t < 1) {
-        t += dt / dur;
-        const u = Math.min(1, t);
-        ring.scale.setScalar(1 + u * 5.2);
-        ringMat.opacity = (1 - u) * 0.42;
-        if (u >= 1) { t = 1; ring.visible = false; ring.scale.setScalar(1); ringMat.opacity = 0; }
-      }
-      const target = held ? 1 : 0;
-      hold = hold < target ? Math.min(target, hold + dt / 1.4) : Math.max(target, hold - dt / 1.4);
-      beam.visible = hold > 0.01;
-      beamMat.opacity = hold * (0.15 + 0.055 * Math.sin(phase * 2.3));
-      beam.scale.x = beam.scale.z = 1 + hold * 0.10 * Math.sin(phase * 1.8);
+      held.update(dt);
     },
   };
 }
@@ -1746,7 +933,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   lensDaisRing.visible = false;
   group.add(lensDaisRing);
   blockers.push({ x: lens.x, z: lens.z, r: 2.2 });
-  const lensPulse = addLensPulse(group, lens.x, lensY, lens.z);
+  const lensPulse = addHeldBeamPulse(group, lens.x, lensY, lens.z, {
+    ring: { color: 0x8dffe0, inner: 2.0, outer: 2.55, segs: 44, lift: 0.14, dur: 2.1, grow: 4.6, opacity: 0.42 },
+    beam: { color: 0x8dffe0, top: 0.5, bottom: 1.05, height: 34, radial: 10, lift: 20.5, fade: 1.4, base: 0.16, flicker: 0.05, flickerHz: 2.6, sway: 0.10, swayHz: 2.0 },
+  });
 
   // The lens breathes on its own — the head sweeps slowly like an idle
   // meridian instrument, the collar brightens with the hold. A fresh expedition
@@ -1821,7 +1011,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   vaneHead.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(vaneHead);
   // The one-shot signal ring, fired when a wind reading is logged.
-  const windPulse = addWindPulse(group, windvane.x, windvaneY, windvane.z);
+  const windPulse = addRingPulse(group, windvane.x, windvaneY, windvane.z, { color: 0xffc27a, inner: 1.7, outer: 2.3, segs: 40, lift: 0.14, dur: 1.7, grow: 4.2, opacity: 0.45 });
   blockers.push({ x: windvane.x, z: windvane.z, r: 2.0 });
 
   // The vane always reads the wind: its head sweeps on a slow wobble around
@@ -1938,7 +1128,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   dialGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   dialInk.layers.set(1); gnomonArmInk.layers.set(1);
   group.add(dialGroup);
-  const dialPulse = addDialPulse(group, DIAL.x, dialY, DIAL.z);
+  const dialPulse = addRingPulse(group, DIAL.x, dialY, DIAL.z, { color: 0xffe2a8, inner: 1.9, outer: 2.45, segs: 52, lift: 0.45, dur: 2.3, grow: 4.8, opacity: 0.40 });
   // Keep the gnomon clear of the player's approach — the dial is a quiet
   // place to read the sun, not a walkable corridor.
   blockers.push({ x: DIAL.x, z: DIAL.z, r: 1.9 });
@@ -2124,7 +1314,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // The ripple emanates from the near rim — the cup's side of the pool — so the
   // wake visibly sweeps across the water toward the far shore.
   const RIM = { x: LAGOON.x + DAIS_DIR.x * 9.9, z: LAGOON.z + DAIS_DIR.z * 9.9 };
-  const lagoonPulse = addLagoonPulse(group, RIM.x, lagoonY, RIM.z);
+  // renderOrder 5 draws the ripple over the water's translucent skin.
+  const lagoonPulse = addRingPulse(group, RIM.x, lagoonY, RIM.z, { color: 0xc8f2f8, inner: 0.9, outer: 1.35, segs: 64, lift: 0.32, dur: 2.6, grow: 7.0, opacity: 0.5, renderOrder: 5 });
   // Keep the outcrop and its post clear of the player's approach — the
   // shore cup is a place to sip from, not a walkable corridor.
   blockers.push({ x: DAIS.x, z: DAIS.z, r: 1.35 });
@@ -2207,7 +1398,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hollowDais.visible = false;
   group.add(hollowDais);
   blockers.push({ x: HOLLOW.x, z: HOLLOW.z, r: 3.2 });
-  const hollowPulse = addHollowPulse(group, HOLLOW.x, hollowY, HOLLOW.z);
+  const hollowPulse = addHeldBeamPulse(group, HOLLOW.x, hollowY, HOLLOW.z, {
+    ring: { color: 0xa8dcff, inner: 2.2, outer: 2.9, segs: 44, lift: 0.16, dur: 2.2, grow: 5.2, opacity: 0.42 },
+    beam: { color: 0xa8dcff, top: 0.4, bottom: 0.85, height: 34, radial: 10, lift: 18.5, fade: 1.4, base: 0.15, flicker: 0.055, flickerHz: 2.3, sway: 0.10, swayHz: 1.8 },
+  });
 
   // The hollow wakes with the hold: the broken collar ring and the glass
   // sliver brighten slowly, like the lens, so the ruin reads as lit from the
@@ -2289,7 +1483,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   driftGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(driftGroup);
   blockers.push({ x: DRIFT.x, z: DRIFT.z, r: 1.7 });
-  const driftPulse = addDriftPulse(group, DRIFT.x, driftY, DRIFT.z);
+  const driftPulse = addRingPulse(group, DRIFT.x, driftY, DRIFT.z, { color: 0xd6bcff, inner: 1.7, outer: 2.25, segs: 52, lift: 0.26, dur: 2.2, grow: 5.6, opacity: 0.36 });
 
   // The circle reads the drift: a quiet shimmer creeps through the dais rim,
   // the hearth collar and the stones as the player nears — derived, never
@@ -2378,7 +1572,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   gateGroup.add(gateRim);
   gateGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(gateGroup);
-  const gatePulse = addGatePulse(group, GATE.x, gateY, GATE.z);
+  const gatePulse = addRingPulse(group, GATE.x, gateY, GATE.z, { color: 0xffc478, inner: 1.9, outer: 2.5, segs: 52, lift: 0.28, dur: 2.3, grow: 5.4, opacity: 0.40 });
 
   // The gate reads the dusk: a quiet shimmer creeps through the pillars, the
   // keystone, the collar and the dais rim as the player nears — derived,
@@ -2499,7 +1693,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   shelterGroup.add(shelterRim);
   shelterGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(shelterGroup);
-  const shelterPulse = addShelterPulse(group, SHELTER.x, shelterY, SHELTER.z);
+  const shelterPulse = addRingPulse(group, SHELTER.x, shelterY, SHELTER.z, { color: 0xffd166, inner: 1.55, outer: 2.05, segs: 52, lift: 0.24, dur: 2.4, grow: 5.0, opacity: 0.38 });
   // Keep each solid footprint clear of the player's approach — the lean-to
   // opens toward the road and the way is left walkable.
   const shelterLocal = (lx, lz) => ({ x: SHELTER.x + lx * Math.cos(shelterAngle) + lz * Math.sin(shelterAngle), z: SHELTER.z - lx * Math.sin(shelterAngle) + lz * Math.cos(shelterAngle) });
@@ -2619,7 +1813,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   wellGroup.add(wellRimVeil);
   wellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(wellGroup);
-  const wellPulse = addWellPulse(group, WELL.x, wellY, WELL.z);
+  const wellPulse = addRingPulse(group, WELL.x, wellY, WELL.z, { color: 0x6fe3d0, inner: 1.65, outer: 2.15, segs: 52, lift: 0.24, dur: 2.2, grow: 4.4, opacity: 0.36 });
   // Keep the shaft and the post clear of the player's approach — the well is
   // a cold dry place to look into, not a walkable corridor.
   blockers.push({ x: WELL.x, z: WELL.z, r: 1.55 });
@@ -2708,7 +1902,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   cragGroup.add(cragRim);
   cragGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(cragGroup);
-  const cragPulse = addCragPulse(group, CRAG.x, cragY, CRAG.z);
+  const cragPulse = addRingPulse(group, CRAG.x, cragY, CRAG.z, { color: 0xffd0e0, inner: 1.75, outer: 2.25, segs: 52, lift: 0.24, dur: 2.3, grow: 4.8, opacity: 0.40 });
   // Keep the slab and the shoulder clear of the player's approach — the crag is
   // a quiet place to look at, not a walkable corridor.
   blockers.push({ x: CRAG.x, z: CRAG.z, r: 1.9 });
@@ -2804,7 +1998,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   cairnGroup.add(cairnRim);
   cairnGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(cairnGroup);
-  const cairnPulse = addCairnPulse(group, CAIRN.x, cairnY, CAIRN.z);
+  const cairnPulse = addRingPulse(group, CAIRN.x, cairnY, CAIRN.z, { color: 0xffc46e, inner: 1.7, outer: 2.2, segs: 52, lift: 0.24, dur: 2.5, grow: 5.2, opacity: 0.38 });
   // Keep the slabs and the seam clear of the player's approach — the cairn is
   // a quiet place to look at, not a walkable corridor.
   blockers.push({ x: CAIRN.x, z: CAIRN.z, r: 1.8 });
@@ -2902,7 +2096,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hornGroup.add(hornRim);
   hornGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(hornGroup);
-  const hornPulse = addHornPulse(group, HORN.x, hornY, HORN.z);
+  const hornPulse = addRingPulse(group, HORN.x, hornY, HORN.z, { color: 0xa9e8d0, inner: 2.0, outer: 2.65, segs: 64, lift: 0.26, dur: 2.8, grow: 6.6, opacity: 0.44 });
   // Keep the post and the bell clear of the player's approach — the horn is
   // a quiet place to greet the wind, not a walkable corridor.
   blockers.push({ x: HORN.x, z: HORN.z, r: 1.9 });
@@ -3004,7 +2198,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   harpGroup.add(harpRim);
   harpGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   group.add(harpGroup);
-  const harpPulse = addHarpPulse(group, HARP.x, harpY, HARP.z);
+  const harpPulse = addRingPulse(group, HARP.x, harpY, HARP.z, { color: 0xc9e3ff, inner: 2.2, outer: 2.85, segs: 64, lift: 0.28, dur: 3.3, grow: 6.4, opacity: 0.40 });
   // Keep the arms and the crossbar clear of the player's approach — the harp
   // is a quiet place to greet the wind, not a walkable corridor.
   blockers.push({ x: HARP.x, z: HARP.z, r: 2.3 });
@@ -3126,7 +2320,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   bellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   for (const mote of bellMotes) mote.layers.set(1);
   group.add(bellGroup);
-  const bellPulse = addBellPulse(group, BELL.x, bellY, BELL.z);
+  const bellPulse = addRingPulse(group, BELL.x, bellY, BELL.z, { color: 0xffd8a8, inner: 2.2, outer: 2.95, segs: 64, lift: 0.30, dur: 3.0, grow: 6.0, opacity: 0.38 });
   // Keep the tap stone clear of the player's approach — the bell is a quiet
   // place to greet the wind, not a walkable corridor.
   blockers.push({ x: BELL.x, z: BELL.z, r: 1.55 });
@@ -3293,7 +2487,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hearthGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   for (const mote of embers) mote.layers.set(1);
   group.add(hearthGroup);
-  const hearthPulse = addHearthPulse(group, HEARTH.x, hearthY, HEARTH.z);
+  const hearthPulse = addRingPulse(group, HEARTH.x, hearthY, HEARTH.z, { color: 0xffc98a, inner: 1.6, outer: 2.2, segs: 56, lift: 0.26, dur: 2.4, grow: 5.5, opacity: 0.34 });
   // Keep the fire bowl clear of the player's approach — the hearth is a
   // quiet place to warm, not a walkable corridor.
   blockers.push({ x: HEARTH.x, z: HEARTH.z, r: 1.95 });
@@ -3489,7 +2683,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   sunstalkGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   for (const mote of pollen) mote.layers.set(1);
   group.add(sunstalkGroup);
-  const sunstalkPulse = addSunstalkPulse(group, SUNSTALK.x, sunstalkY, SUNSTALK.z);
+  const sunstalkPulse = addRingPulse(group, SUNSTALK.x, sunstalkY, SUNSTALK.z, { color: 0xd7f0a2, inner: 1.5, outer: 2.1, segs: 56, lift: 0.28, dur: 2.4, grow: 5.5, opacity: 0.30 });
   // Keep the stalk and bloom clear of the player's approach — the sunstalk
   // is a quiet thing to look at, not a walkable corridor.
   blockers.push({ x: SUNSTALK.x, z: SUNSTALK.z, r: 1.55 });
@@ -3689,7 +2883,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   kiteGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
   for (const mote of tailLinks) { if (mote.link.isMesh) mote.link.layers.set(0); }
   group.add(kiteGroup);
-  const kitePulse = addKitePulse(group, KITE.x, kiteY, KITE.z);
+  const kitePulse = addRingPulse(group, KITE.x, kiteY, KITE.z, { color: 0xa9e9ff, inner: 1.7, outer: 2.3, segs: 56, lift: 0.26, dur: 2.6, grow: 5.2, opacity: 0.30 });
   // Keep the mast and canopy clear of the player's approach — the kite is a
   // thing to greet the wind, not a walkable corridor.
   blockers.push({ x: KITE.x, z: KITE.z, r: 1.45 });
@@ -3882,7 +3076,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   for (const mote of starwellMotes) mote.layers.set(1);
   starwellHalo.layers.set(1);
   group.add(starwellGroup);
-  const starwellPulse = addStarwellPulse(group, STARWELL.x, starwellY, STARWELL.z);
+  const starwellPulse = addRingPulse(group, STARWELL.x, starwellY, STARWELL.z, { color: 0xc9b8ff, inner: 1.55, outer: 2.05, segs: 52, lift: 0.26, dur: 2.4, grow: 5.6, opacity: 0.30 });
   // Keep the basin and quartz prisms clear of the player's approach — the
   // starwell is a quiet thing to look into, not a walkable corridor.
   blockers.push({ x: STARWELL.x, z: STARWELL.z, r: 1.72 });
@@ -4076,7 +3270,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   for (const mote of hourMotes) mote.layers.set(1);
   hourHalo.layers.set(1);
   group.add(hourGroup);
-  const hourPulse = addHourPulse(group, HOURGLASS.x, hourglassY, HOURGLASS.z);
+  const hourPulse = addRingPulse(group, HOURGLASS.x, hourglassY, HOURGLASS.z, { color: 0xffa860, inner: 1.28, outer: 1.82, segs: 56, lift: 0.24, dur: 2.6, grow: 5.4, opacity: 0.32 });
   // Keep the instrument clear of the player's approach — the hourglass is a
   // quiet thing to read, not a walkable corridor.
   blockers.push({ x: HOURGLASS.x, z: HOURGLASS.z, r: 1.60 });
@@ -4278,7 +3472,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   for (const mote of leafMotes) mote.layers.set(1);
   treeHalo.layers.set(1);
   group.add(treeGroup);
-  const treePulse = addTreePulse(group, SAGE_TREE.x, sageY, SAGE_TREE.z);
+  const treePulse = addRingPulse(group, SAGE_TREE.x, sageY, SAGE_TREE.z, { color: 0x9fe0a8, inner: 1.9, outer: 2.5, segs: 56, lift: 0.22, dur: 2.8, grow: 4.9, opacity: 0.30 });
   // Keep the trunk and the crown clear of the player's approach — the sage
   // tree is a living thing to rest against, not a walkable corridor.
   blockers.push({ x: SAGE_TREE.x, z: SAGE_TREE.z, r: 1.72 });
@@ -4465,7 +3659,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   for (const mote of glowMotes) mote.layers.set(1);
   glowHalo.layers.set(1);
   group.add(glowGroup);
-  const glowPulse = addGlowcapPulse(group, GLOWCAP.x, glowcapY, GLOWCAP.z);
+  const glowPulse = addRingPulse(group, GLOWCAP.x, glowcapY, GLOWCAP.z, { color: 0x8ff0d8, inner: 1.55, outer: 2.05, segs: 52, lift: 0.24, dur: 2.5, grow: 5.2, opacity: 0.32 });
   // Keep the stump and the caps clear of the player's approach — the glowcap
   // ring is a quiet thing to wake, not a walkable corridor.
   blockers.push({ x: GLOWCAP.x, z: GLOWCAP.z, r: 1.9 });
@@ -4587,7 +3781,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   // Activation feedback: an expanding shimmer ring at the spire's base, fired
   // when the beacon is re-armed from the walk (see the main.js interactable).
-  const beaconPulse = addBeaconPulse(group, beacon.x, beaconY, beacon.z);
+  const beaconPulse = addHeldBeamPulse(group, beacon.x, beaconY, beacon.z, {
+    ring: { color: 0xffd9a0, inner: 2.6, outer: 3.2, segs: 44, lift: 0.14, dur: 2.4, grow: 5.5, opacity: 0.5 },
+    beam: { color: 0xffd9a0, top: 0.42, bottom: 0.95, height: 46, radial: 10, lift: 24.5, fade: 1.4, base: 0.20, flicker: 0.07, flickerHz: 2.1, sway: 0.12, swayHz: 1.7 },
+  });
 
   // --- plains sage: low toon shrubs scattered across the open ground
   // (non-collidable, so the walkways and the rover line stay untouched)
@@ -4717,7 +3914,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
 
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
-  return {
+  const world = {
     group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, setSurfaceFade, motes,
     blockers: blockers.map((o) => ({ y0: -20, y1: 80, ...o })),
     horizon: skyUniforms.uHorizon.value,
@@ -5103,4 +4300,12 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     },
     dishPivot,
   };
+  // Every surface landmark as a uniform descriptor (src/landmarks.js) paired
+  // with its handle, so main.js wires reset, interaction, shimmer and hum from
+  // one list. The named handles above stay for the speedrun and debug tools.
+  world.landmarks = LANDMARKS.map((def) => {
+    if (!world[def.key]) throw new Error(`landmark ${def.key} has no outside.${def.key} handle`);
+    return { ...def, obj: world[def.key] };
+  });
+  return world;
 }

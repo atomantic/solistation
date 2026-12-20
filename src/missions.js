@@ -2,16 +2,14 @@
 // Objectives evaluate dynamically from Codex state so players can explore freely
 // in any order while always having clear, motivating next goals and a grand finale.
 
-// The 24 roadside landmarks that ring the frontier road — the surveyor's
-// way of knowing the world. The Frontier Survey chapter asks the player to
-// log five of them before the finale can begin, which is what finally
-// makes the whole frontier a reason to walk.
-export const FRONTIER_MILESTONES = [
-  'ridge', 'spire', 'cavity', 'lens', 'windwatch', 'hollow', 'driftstones',
-  'duskgate', 'shelter', 'well', 'crag', 'cairn', 'dial', 'lagoon', 'horn',
-  'harp', 'dustbell', 'hearth', 'sunstalk', 'kite', 'starwell', 'hourglass',
-  'sagetree', 'glowcap',
-];
+import { LANDMARKS } from './landmarks.js';
+
+// The roadside landmarks that ring the frontier road — the surveyor's way of
+// knowing the world. The Frontier Survey chapter asks the player to log five
+// of them before the finale can begin, which is what finally makes the whole
+// frontier a reason to walk. Derived from the landmark table, so a new
+// landmark joins the survey (and its count) without a hand edit here.
+export const FRONTIER_MILESTONES = LANDMARKS.map((l) => l.milestone);
 
 export const CHAPTERS = [
   {
@@ -335,7 +333,7 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_survey',
-        label: 'Log 5 of the 24 frontier landmarks',
+        label: `Log 5 of the ${FRONTIER_MILESTONES.length} frontier landmarks`,
         check: (c) => FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length >= 5,
         progress: (c) => {
           const n = FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length;

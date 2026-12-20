@@ -3,7 +3,7 @@
 // the MissionManager evaluation engine. Runs on a real Codex, so the checks
 // also exercise the campaign/codex contract end to end.
 import assert from 'node:assert/strict';
-import { Codex } from '../src/codex.js';
+import { Codex, MILESTONES } from '../src/codex.js';
 import { CHAPTERS, FRONTIER_MILESTONES, getContextualNote, computeRank, MissionManager } from '../src/missions.js';
 
 // Run Codex against an in-memory storage shim — no real persistence, no
@@ -232,7 +232,10 @@ function completeChapterSix(c) {
   assert.ok(FRONTIER_MILESTONES.includes('hourglass'), 'hourglass is in the frontier pool');
   assert.ok(FRONTIER_MILESTONES.includes('sagetree'), 'sagetree is in the frontier pool');
   assert.ok(FRONTIER_MILESTONES.includes('glowcap'), 'glowcap is in the frontier pool');
-  assert.equal(t.label, 'Log 5 of the 24 frontier landmarks');
+  assert.equal(t.label, `Log 5 of the ${FRONTIER_MILESTONES.length} frontier landmarks`);
+  assert.equal(FRONTIER_MILESTONES.length, 24, 'twenty-four frontier landmarks');
+  assert.equal(new Set(FRONTIER_MILESTONES).size, FRONTIER_MILESTONES.length, 'frontier milestones are unique');
+  for (const k of FRONTIER_MILESTONES) assert.ok(MILESTONES[k], `frontier milestone ${k} is defined in codex MILESTONES`);
   assert.equal(t.progress, '0/5', 'starts at 0/5');
 
   for (const k of ['ridge', 'spire', 'cavity']) c.unlockMilestone(k);

@@ -4035,7 +4035,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // =========================================================================
     if (missions) {
       // Campaign: the Frontier Survey chapter is the pre-finale objective —
-      // the surveyor logs five of the twenty-three frontier landmark milestones,
+      // the surveyor logs five of the frontier landmark milestones,
       // so the task must be satisfied before the finale is ready.
       const ch6 = missions?.evaluate()?.chapters.find((c) => c.id === 'ch6');
       const surveyTask = ch6?.tasks.find((t) => t.id === 't_survey');
