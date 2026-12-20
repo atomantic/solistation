@@ -143,6 +143,7 @@ export function buildInteractiveHolo(podHoloGroup, r) {
 }
 
 const AX_X = new THREE.Vector3(1, 0, 0);
+const _cometVel = new THREE.Vector3();
 
 // Build cosmic sky vistas added directly to skyRig (Serath planetary ring, twin crescent moon, the Indigo Giant,
 // the Aurora, drifting toon cloud wisps, and occasional shooting stars).
@@ -242,6 +243,30 @@ export function buildCosmicSky(skyRig, r) {
   }
   surfaceVista.add(clouds);
 
+  // Shared scaffolding for the sky landmarks: one mesh on layer 1 (the additive
+  // sky pass), never frustum-culled, drawn behind the world. Bodies with a bob
+  // or spin rate (and a uTime uniform) are driven by a single loop in update().
+  const drifters = [];
+  function createSkyWorld({ mesh, uniforms, extras = [], position, parent = skyRig, bob, spin }) {
+    mesh.layers.set(1);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -2;
+    const group = new THREE.Group();
+    group.add(mesh, ...extras);
+    if (position) group.position.set(...position);
+    parent.add(group);
+    drifters.push({
+      uniforms,
+      group,
+      mesh,
+      baseY: group.position.y,
+      bobRate: bob ? bob[0] : 0,
+      bobAmp: bob ? bob[1] : 0,
+      spinRate: spin || 0,
+    });
+    return group;
+  }
+
   // Indigo Giant (Varrel): a second, larger world hangs in the high eastern
   // sky — deep indigo poles, wide violet and teal belts and a warm amber
   // polar belt, a faint tilted ring around it, slow drift and a gentle band shimmer. Built
@@ -290,20 +315,13 @@ export function buildCosmicSky(skyRig, r) {
   const giantRingMat = new THREE.MeshBasicMaterial({
     color: 0xf0d29a, transparent: true, opacity: 0.38, depthWrite: false, fog: false, side: THREE.DoubleSide,
   });
-  const giantGroup = new THREE.Group();
   const giantMesh = new THREE.Mesh(new THREE.SphereGeometry(118, 40, 28), giantMat);
-  giantMesh.layers.set(1);
-  giantMesh.frustumCulled = false;
-  giantMesh.renderOrder = -2;
   const giantRing = new THREE.Mesh(new THREE.RingGeometry(98, 178, 72), giantRingMat);
   giantRing.rotation.set(Math.PI / 2 + 0.42, 0, 0.18);
   giantRing.layers.set(1);
   giantRing.frustumCulled = false;
   giantRing.renderOrder = -1;
-  giantGroup.add(giantMesh, giantRing);
-  giantGroup.position.set(560, 430, -700);
-  skyRig.add(giantGroup);
-  const giantBaseY = giantGroup.position.y;
+  const giantGroup = createSkyWorld({ mesh: giantMesh, uniforms: giantUniforms, extras: [giantRing], position: [560, 430, -700], bob: [0.09, 4] });
 
   // The Lantern Dwarf: a small ember-lit dwarf planet hanging low in the
   // western sky, distinct in size and hue from the twin moon (48 r) and the
@@ -350,14 +368,7 @@ export function buildCosmicSky(skyRig, r) {
       }`,
   });
   const lanternMesh = new THREE.Mesh(new THREE.SphereGeometry(30, 30, 22), lanternMat);
-  lanternMesh.layers.set(1);
-  lanternMesh.frustumCulled = false;
-  lanternMesh.renderOrder = -2;
-  const lanternGroup = new THREE.Group();
-  lanternGroup.add(lanternMesh);
-  lanternGroup.position.set(-520, 168, -620);
-  skyRig.add(lanternGroup);
-  const lanternBaseY = lanternGroup.position.y;
+  const lanternGroup = createSkyWorld({ mesh: lanternMesh, uniforms: lanternUniforms, position: [-520, 168, -620], bob: [0.07, 4.2], spin: 0.018 });
 
   // The Frostmere: a pale frost world hanging low in the eastern sky — a
   // cool ice world that is neither the Indigo Giant (a wide banded gas giant
@@ -412,14 +423,7 @@ export function buildCosmicSky(skyRig, r) {
       }`,
   });
   const frostMesh = new THREE.Mesh(new THREE.SphereGeometry(24, 30, 22), frostMat);
-  frostMesh.layers.set(1);
-  frostMesh.frustumCulled = false;
-  frostMesh.renderOrder = -2;
-  const frostGroup = new THREE.Group();
-  frostGroup.add(frostMesh);
-  frostGroup.position.set(430, 118, -660);
-  skyRig.add(frostGroup);
-  const frostBaseY = frostGroup.position.y;
+  const frostGroup = createSkyWorld({ mesh: frostMesh, uniforms: frostUniforms, position: [430, 118, -660], bob: [0.085, 3.6], spin: 0.011 });
 
   // The Saltmere: a wide, pale salt world hanging low in the sky over the
   // outpost side of the frontier — a vast flat pan, not a crested
@@ -474,14 +478,7 @@ export function buildCosmicSky(skyRig, r) {
   });
   const saltMesh = new THREE.Mesh(new THREE.SphereGeometry(30, 30, 22), saltMat);
   saltMesh.scale.set(1.5, 0.85, 1.0);
-  saltMesh.layers.set(1);
-  saltMesh.frustumCulled = false;
-  saltMesh.renderOrder = -2;
-  const saltGroup = new THREE.Group();
-  saltGroup.add(saltMesh);
-  saltGroup.position.set(-260, 72, -670);
-  skyRig.add(saltGroup);
-  const saltBaseY = saltGroup.position.y;
+  const saltGroup = createSkyWorld({ mesh: saltMesh, uniforms: saltUniforms, position: [-260, 72, -670], bob: [0.075, 3.2], spin: 0.01 });
 
   // The Dunemere: a wide, flat arid world hanging low in the center sky over
   // the mesas — a vast ochre pan lit from the horizon, not a crested ice face
@@ -536,14 +533,7 @@ export function buildCosmicSky(skyRig, r) {
   });
   const duneMesh = new THREE.Mesh(new THREE.SphereGeometry(31, 30, 22), duneMat);
   duneMesh.scale.set(1.5, 0.82, 1.0);
-  duneMesh.layers.set(1);
-  duneMesh.frustumCulled = false;
-  duneMesh.renderOrder = -2;
-  const duneGroup = new THREE.Group();
-  duneGroup.add(duneMesh);
-  duneGroup.position.set(10, 84, -668);
-  skyRig.add(duneGroup);
-  const duneBaseY = duneGroup.position.y;
+  const duneGroup = createSkyWorld({ mesh: duneMesh, uniforms: duneUniforms, position: [10, 84, -668], bob: [0.078, 3.5], spin: 0.009 });
 
   // The Riftmere: a wide, dark rift world hanging low in the eastern low sky
   // over the mesas — a mostly-dark husk with a thin ember fissure crossing it
@@ -606,14 +596,7 @@ export function buildCosmicSky(skyRig, r) {
   });
   const riftMesh = new THREE.Mesh(new THREE.SphereGeometry(36, 30, 22), riftMat);
   riftMesh.scale.set(1.5, 0.84, 1.0);
-  riftMesh.layers.set(1);
-  riftMesh.frustumCulled = false;
-  riftMesh.renderOrder = -2;
-  const riftGroup = new THREE.Group();
-  riftGroup.add(riftMesh);
-  riftGroup.position.set(180, 96, -660);
-  skyRig.add(riftGroup);
-  const riftBaseY = riftGroup.position.y;
+  const riftGroup = createSkyWorld({ mesh: riftMesh, uniforms: riftUniforms, position: [180, 96, -660], bob: [0.082, 3.4], spin: 0.008 });
 
   // The Tidemere: a wide, calm teal tide world hanging low in the far eastern sky
   // beneath the Indigo Giant — a vast tide pan, not an ice face (the Frostmere), a
@@ -670,14 +653,7 @@ export function buildCosmicSky(skyRig, r) {
   });
   const tideMesh = new THREE.Mesh(new THREE.SphereGeometry(33, 30, 22), tideMat);
   tideMesh.scale.set(1.5, 0.78, 1.0);
-  tideMesh.layers.set(1);
-  tideMesh.frustumCulled = false;
-  tideMesh.renderOrder = -2;
-  const tideGroup = new THREE.Group();
-  tideGroup.add(tideMesh);
-  tideGroup.position.set(600, 104, -690);
-  skyRig.add(tideGroup);
-  const tideBaseY = tideGroup.position.y;
+  const tideGroup = createSkyWorld({ mesh: tideMesh, uniforms: tideUniforms, position: [600, 104, -690], bob: [0.076, 3.5], spin: 0.007 });
 
   // The Shardmere: a faceted crystal world hanging in the northwestern sky above
   // the western plains — a polyhedral glass body, not a squashed pan or an ice
@@ -743,14 +719,7 @@ export function buildCosmicSky(skyRig, r) {
   shardGeo.computeVertexNormals();
   const shardMesh = new THREE.Mesh(shardGeo, shardMat);
   shardMesh.scale.set(1.32, 0.9, 1.0);
-  shardMesh.layers.set(1);
-  shardMesh.frustumCulled = false;
-  shardMesh.renderOrder = -2;
-  const shardGroup = new THREE.Group();
-  shardGroup.add(shardMesh);
-  shardGroup.position.set(-380, 116, -672);
-  skyRig.add(shardGroup);
-  const shardBaseY = shardGroup.position.y;
+  const shardGroup = createSkyWorld({ mesh: shardMesh, uniforms: shardUniforms, position: [-380, 116, -672], bob: [0.074, 3.3], spin: 0.009 });
 
   // The Umbral Moon: a small dark moonlet orbiting the Indigo Giant (Varrel) —
   // a dark umber body with a thin warm rim where the light grazes it, distinct
@@ -804,12 +773,7 @@ export function buildCosmicSky(skyRig, r) {
       }`,
   });
   const umbralMesh = new THREE.Mesh(new THREE.SphereGeometry(16, 28, 20), umbralMat);
-  umbralMesh.layers.set(1);
-  umbralMesh.frustumCulled = false;
-  umbralMesh.renderOrder = -2;
-  const umbralGroup = new THREE.Group();
-  umbralGroup.add(umbralMesh);
-  giantGroup.add(umbralGroup);
+  const umbralGroup = createSkyWorld({ mesh: umbralMesh, uniforms: umbralUniforms, parent: giantGroup, spin: 0.02 });
   const umbralRadius = 16;
 
   // The Ringmere: a small, bright ringed pearl world hanging low in the far
@@ -863,9 +827,6 @@ export function buildCosmicSky(skyRig, r) {
       }`,
     });
   const ringmereMesh = new THREE.Mesh(new THREE.SphereGeometry(20, 30, 22), ringmereMat);
-  ringmereMesh.layers.set(1);
-  ringmereMesh.frustumCulled = false;
-  ringmereMesh.renderOrder = -2;
   // The ring: a broad flat band with a soft radial gradient and a thin gap,
   // tilting slightly so it reads as a ring seen edge-on at a low angle,
   // not a painted ellipse around the equator.
@@ -899,11 +860,7 @@ export function buildCosmicSky(skyRig, r) {
   ringmereRing.layers.set(1);
   ringmereRing.frustumCulled = false;
   ringmereRing.renderOrder = -1;
-  const ringmereGroup = new THREE.Group();
-  ringmereGroup.add(ringmereMesh, ringmereRing);
-  ringmereGroup.position.set(-640, 110, -650);
-  skyRig.add(ringmereGroup);
-  const ringmereBaseY = ringmereGroup.position.y;
+  const ringmereGroup = createSkyWorld({ mesh: ringmereMesh, uniforms: ringmereUniforms, extras: [ringmereRing], position: [-640, 110, -650], bob: [0.076, 3.4], spin: 0.009 });
   const ringmereRadius = 20;
 
   // The Vigil: a small dark beacon world hanging high in the eastern sky,
@@ -967,9 +924,6 @@ export function buildCosmicSky(skyRig, r) {
       }`,
   });
   const vigilMesh = new THREE.Mesh(new THREE.SphereGeometry(22, 30, 22), vigilMat);
-  vigilMesh.layers.set(1);
-  vigilMesh.frustumCulled = false;
-  vigilMesh.renderOrder = -2;
   // A warm halo that pulses with the sweep and rides the equator in step with
   // the beacon arc — the flash reads where the light actually is, sweeping
   // around the body as the arc does, never a glow floating above the poles the
@@ -986,11 +940,7 @@ export function buildCosmicSky(skyRig, r) {
   vigilHalo.layers.set(1);
   vigilHalo.frustumCulled = false;
   vigilHalo.renderOrder = -1;
-  const vigilGroup = new THREE.Group();
-  vigilGroup.add(vigilMesh, vigilHalo);
-  vigilGroup.position.set(140, 262, -680);
-  skyRig.add(vigilGroup);
-  const vigilBaseY = vigilGroup.position.y;
+  const vigilGroup = createSkyWorld({ mesh: vigilMesh, uniforms: vigilUniforms, extras: [vigilHalo], position: [140, 262, -680], bob: [0.077, 3.6], spin: 0.012 });
   const vigilRadius = 22;
 
   // The Stormmere: a turbulent storm world hanging high in the western sky
@@ -1076,14 +1026,7 @@ export function buildCosmicSky(skyRig, r) {
       }`,
   });
   const stormMesh = new THREE.Mesh(new THREE.SphereGeometry(46, 42, 30), stormMat);
-  stormMesh.layers.set(1);
-  stormMesh.frustumCulled = false;
-  stormMesh.renderOrder = -2;
-  const stormGroup = new THREE.Group();
-  stormGroup.add(stormMesh);
-  stormGroup.position.set(-280, 290, -690);
-  skyRig.add(stormGroup);
-  const stormBaseY = stormGroup.position.y;
+  const stormGroup = createSkyWorld({ mesh: stormMesh, uniforms: stormUniforms, position: [-280, 290, -690], bob: [0.074, 3.6], spin: 0.01 });
   const stormRadius = 46;
 
   // The Aurora: a living curtain of pale teal light draped across the high
@@ -1423,6 +1366,22 @@ export function buildCosmicSky(skyRig, r) {
     // shimmering tail crossing the high sky over an irregular sweep, never an
     // interaction.
     comet: { group: cometGroup, head: cometHead, tail: cometTail, core: cometCore, uniforms: cometUniforms, radius: 3 },
+    // Dusk-shimmer metadata for the sky bodies: the audio layer fades each
+    // body's hum in once the sun drops below duskStart, over duskSpan.
+    skyHums: [
+      { key: 'lantern', humKey: 'lantern', duskStart: 0.34, duskSpan: 0.24 },
+      { key: 'frostmere', humKey: 'frost', duskStart: 0.4, duskSpan: 0.28 },
+      { key: 'saltmere', humKey: 'salt', duskStart: 0.36, duskSpan: 0.26 },
+      { key: 'dunemere', humKey: 'dune', duskStart: 0.38, duskSpan: 0.28 },
+      { key: 'riftmere', humKey: 'rift', duskStart: 0.4, duskSpan: 0.3 },
+      { key: 'tidemere', humKey: 'tide', duskStart: 0.42, duskSpan: 0.3 },
+      { key: 'shardmere', humKey: 'shard', duskStart: 0.4, duskSpan: 0.28 },
+      { key: 'moonlet', humKey: 'umbral', duskStart: 0.44, duskSpan: 0.3 },
+      { key: 'ringmere', humKey: 'ringmere', duskStart: 0.4, duskSpan: 0.28 },
+      { key: 'vigil', humKey: 'vigil', duskStart: 0.46, duskSpan: 0.34 },
+      { key: 'aurora', humKey: 'aurora', duskStart: 0.5, duskSpan: 0.32 },
+      { key: 'stormmere', humKey: 'stormmere', duskStart: 0.42, duskSpan: 0.3 },
+    ],
     cometState() {
       return {
         active: cometState.active,
@@ -1436,53 +1395,27 @@ export function buildCosmicSky(skyRig, r) {
     resetComet,
     update(dt, t, spaceMix, sunHeight, opts = {}) {
       if (opts.onMeteor) boundOnMeteor = opts.onMeteor;
-      giantUniforms.uTime.value = t;
-      giantGroup.position.y = giantBaseY + Math.sin(t * 0.09) * 4;
-      lanternUniforms.uTime.value = t;
-      lanternGroup.position.y = lanternBaseY + Math.sin(t * 0.07) * 4.2;
-      lanternMesh.rotation.y = t * 0.018;
-      frostUniforms.uTime.value = t;
-      frostGroup.position.y = frostBaseY + Math.sin(t * 0.085) * 3.6;
-      frostMesh.rotation.y = t * 0.011;
-      saltUniforms.uTime.value = t;
-      saltGroup.position.y = saltBaseY + Math.sin(t * 0.075) * 3.2;
-      saltMesh.rotation.y = t * 0.010;
-      duneUniforms.uTime.value = t;
-      duneGroup.position.y = duneBaseY + Math.sin(t * 0.078) * 3.5;
-      duneMesh.rotation.y = t * 0.009;
-      riftUniforms.uTime.value = t;
-      riftGroup.position.y = riftBaseY + Math.sin(t * 0.082) * 3.4;
-      riftMesh.rotation.y = t * 0.008;
-      tideUniforms.uTime.value = t;
-      tideGroup.position.y = tideBaseY + Math.sin(t * 0.076) * 3.5;
-      tideMesh.rotation.y = t * 0.007;
-      shardUniforms.uTime.value = t;
-      shardGroup.position.y = shardBaseY + Math.sin(t * 0.074) * 3.3;
-      shardMesh.rotation.y = t * 0.009;
+      for (const d of drifters) {
+        d.uniforms.uTime.value = t;
+        if (d.bobAmp) d.group.position.y = d.baseY + Math.sin(t * d.bobRate) * d.bobAmp;
+        if (d.spinRate) d.mesh.rotation.y = t * d.spinRate;
+      }
       // The Umbral Moon orbits the Giant on a slow circle high over its crest
       // — sweeping across the giant's shoulder and vanishing behind its silhouette
       // — and self-rotates very slowly like the rest of the sky landmarks.
-      umbralUniforms.uTime.value = t;
       const umbralAngle = t * 0.042 + 2.3;
       umbralGroup.position.set(
         Math.cos(umbralAngle) * 170,
         135,
         Math.sin(umbralAngle) * 170,
       );
-      umbralMesh.rotation.y = t * 0.02;
       // The Ringmere: slow drift and a very slow self-rotation like the rest
       // of the sky landmarks, the ring's shimmer riding the same clock.
-      ringmereUniforms.uTime.value = t;
       ringmereRingUniforms.uTime.value = t;
-      ringmereGroup.position.y = ringmereBaseY + Math.sin(t * 0.076) * 3.4;
-      ringmereMesh.rotation.y = t * 0.009;
       ringmereRing.rotation.z = t * 0.011;
       // The Vigil: slow drift and a very slow self-rotation like the rest of
       // the sky landmarks — the sweeping beacon arc is carried by the shader,
       // not by the mesh rotation.
-      vigilUniforms.uTime.value = t;
-      vigilGroup.position.y = vigilBaseY + Math.sin(t * 0.077) * 3.6;
-      vigilMesh.rotation.y = t * 0.012;
       // The halo breathes with the sweep and reads brighter in the dusk, the
       // same rule the Ember Comet follows — and it rides the equator in step
       // with the arc, so the flash reads where the beacon light actually is.
@@ -1497,9 +1430,6 @@ export function buildCosmicSky(skyRig, r) {
       // The Stormmere: slow drift and a very slow self-rotation — the
       // storm reads as a body with weather, never a painted pan. Derived
       // from the live clock, never a stored hold.
-      stormUniforms.uTime.value = t;
-      stormGroup.position.y = stormBaseY + Math.sin(t * 0.074) * 3.6;
-      stormMesh.rotation.y = t * 0.010;
 
       // The Aurora: slow clock and a dusk-derived veil — the curtain breathes
       // and drifts across the high sky, never a stored hold, brightest deep in
@@ -1551,8 +1481,8 @@ export function buildCosmicSky(skyRig, r) {
           cometHead.material.opacity = fade * 0.85 * dayDim * (1 - spaceMix * 0.3);
           cometHead.scale.setScalar(26 + fade * 18);
           cometGroup.position.lerpVectors(cometState.start, cometState.end, u);
-          const vel = new THREE.Vector3().subVectors(cometState.end, cometState.start).normalize();
-          cometGroup.quaternion.setFromUnitVectors(AX_X, vel);
+          _cometVel.subVectors(cometState.end, cometState.start).normalize();
+          cometGroup.quaternion.setFromUnitVectors(AX_X, _cometVel);
         }
       }
       cometGroup.visible = cometState.active;

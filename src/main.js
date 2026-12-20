@@ -3160,16 +3160,6 @@ function loop(now) {
         cavityHum = { x: outside.cavity.x, y: outside.cavity.y + 2, z: outside.cavity.z, active: true, dist: d, res: outside.cavity.resonance };
       }
     }
-    // The Lantern Dwarf — a faint ember glimmer in the western sky that rises
-    // with the dusk and fades as the sun climbs, so the west horizon reads as
-    // lit before the sun sets. A derived state from the sun, like the cavity —
-    // no stored hold, and no proximity gate: the dwarf is a sky landmark,
-    // ahead of the whole frontier. Not heard while aboard or over an orbiting flight.
-    let lanternHum = null;
-    if (!aboard && life?.cosmicSky?.lantern && settings.sun < 0.34) {
-      const fade = clamp((0.34 - settings.sun) / 0.24, 0, 1);
-      lanternHum = { active: true, fade };
-    }
     // The Ember Comet — a slow ember world crossing the high sky, reading
     // brighter as the dusk deepens. A derived state from the arc, like the
     // Lantern Dwarf — no stored hold, and no proximity gate: the whole sky
@@ -3180,115 +3170,6 @@ function loop(now) {
       if (cs?.active && cs.fade > 0.05) {
         cometHum = { active: true, fade: cs.fade };
       }
-    }
-    // The Frostmere — a pale frost world in the low eastern sky, reading
-    // colder and brighter as the dusk deepens, so the east horizon answers the
-    // low sun. A derived state from the sun, like the Lantern Dwarf — no stored
-    // hold, and no proximity gate: a sky landmark ahead of the whole frontier.
-    // Not heard while aboard.
-    let frostHum = null;
-    if (!aboard && life?.cosmicSky?.frostmere && settings.sun < 0.40) {
-      const fade = clamp((0.40 - settings.sun) / 0.28, 0, 1);
-      frostHum = { active: true, fade };
-    }
-    // The Saltmere — a wide pale salt world hanging low in the sky over the
-    // outpost side of the frontier, reading brighter as the dusk deepens, so the
-    // low sky answers the low sun. A derived state from the sun, like the
-    // Frostmere — no stored hold, and no proximity gate: a sky landmark. Not
-    // heard while aboard.
-    let saltHum = null;
-    if (!aboard && life?.cosmicSky?.saltmere && settings.sun < 0.36) {
-      const fade = clamp((0.36 - settings.sun) / 0.26, 0, 1);
-      saltHum = { active: true, fade };
-    }
-    // The Dunemere — a wide ochre pan hanging low in the center sky over the
-    // mesas, reading warmer and brighter as the dusk deepens, so the low sky
-    // over the road answers the low sun. A derived state from the sun, like the
-    // Saltmere — no stored hold, and no proximity gate: a sky landmark. Not
-    // heard while aboard.
-    let duneHum = null;
-    if (!aboard && life?.cosmicSky?.dunemere && settings.sun < 0.38) {
-      const fade = clamp((0.38 - settings.sun) / 0.28, 0, 1);
-      duneHum = { active: true, fade };
-    }
-    // The Riftmere — a wide, dark rift world hanging low in the eastern low
-    // sky over the mesas, reading deeper and brighter as the dusk deepens, so
-    // the eastern sky answers the low sun. A derived state from the sun, like
-    // the Dunemere — no stored hold, and no proximity gate: a sky landmark. Not
-    // heard while aboard.
-    let riftHum = null;
-    if (!aboard && life?.cosmicSky?.riftmere && settings.sun < 0.40) {
-      const fade = clamp((0.40 - settings.sun) / 0.30, 0, 1);
-      riftHum = { active: true, fade };
-    }
-    // The Tidemere — a wide, calm teal tide world hanging low in the far
-    // eastern sky beneath the Giant, reading brighter as the dusk deepens, so
-    // the eastern sky answers the low sun. A derived state from the sun, like
-    // the Riftmere — no stored hold, and no proximity gate: a sky landmark. Not
-    // heard while aboard.
-    let tideHum = null;
-    if (!aboard && life?.cosmicSky?.tidemere && settings.sun < 0.42) {
-      const fade = clamp((0.42 - settings.sun) / 0.30, 0, 1);
-      tideHum = { active: true, fade };
-    }
-    // The Shardmere — a faceted crystal world hanging in the northwestern sky
-    // above the western plains, reading brighter as the dusk deepens, so the
-    // western sky answers the low sun. A derived state from the sun, like the
-    // Tidemere — no stored hold, and no proximity gate: a sky landmark. Not
-    // heard while aboard.
-    let shardHum = null;
-    if (!aboard && life?.cosmicSky?.shardmere && settings.sun < 0.40) {
-      const fade = clamp((0.40 - settings.sun) / 0.28, 0, 1);
-      shardHum = { active: true, fade };
-    }
-    // The Umbral Moon — a small dark moonlet orbiting the Indigo Giant, reading
-    // brighter as the rim catches the light as the dusk deepens, so the orbit
-    // reads as lit from beyond the horizon. A derived state from the sun, like
-    // the Tidemere — no stored hold, and no proximity gate: a sky landmark. Not
-    // heard while aboard.
-    let umbralHum = null;
-    if (!aboard && life?.cosmicSky?.moonlet && settings.sun < 0.44) {
-      const fade = clamp((0.44 - settings.sun) / 0.30, 0, 1);
-      umbralHum = { active: true, fade };
-    }
-    // The Ringmere — a small bright ringed pearl world hanging low in the far
-    // western sky, reading brighter as the dusk deepens, so the west horizon
-    // answers the low sun. A derived state from the sun, like the Shardmere —
-    // no stored hold, and no proximity gate: a sky landmark ahead of the whole
-    // frontier. Not heard while aboard.
-    let ringmereHum = null;
-    if (!aboard && life?.cosmicSky?.ringmere && settings.sun < 0.40) {
-      const fade = clamp((0.40 - settings.sun) / 0.28, 0, 1);
-      ringmereHum = { active: true, fade };
-    }
-    // The Vigil — a dark beacon world high in the eastern sky, reading brighter
-    // as the dusk deepens, so the eastern high sky answers the low sun. A
-    // derived state from the sun, like the Umbral Moon — no stored hold, and no
-    // proximity gate: a sky landmark. Not heard while aboard.
-    let vigilHum = null;
-    if (!aboard && life?.cosmicSky?.vigil && settings.sun < 0.46) {
-      const fade = clamp((0.46 - settings.sun) / 0.34, 0, 1);
-      vigilHum = { active: true, fade };
-    }
-    // The Aurora — a living veil of teal light draped across the high sky,
-    // reading brighter as the dusk deepens, so the whole high sky answers the
-    // low sun like the pans but wider. A derived state from the sun, like the
-    // Vigil — no stored hold, and no proximity gate: a sky landmark ahead of
-    // the whole frontier. Not heard while aboard.
-    let auroraHum = null;
-    if (!aboard && life?.cosmicSky?.aurora && settings.sun < 0.50) {
-      const fade = clamp((0.50 - settings.sun) / 0.32, 0, 1);
-      auroraHum = { active: true, fade };
-    }
-    // The Stormmere — a turbulent storm world hanging high in the western
-    // sky, reading thicker as the dusk deepens, so the western high sky
-    // answers the low sun like the pans but rougher. A derived state from the
-    // sun, like the Vigil — no stored hold, and no proximity gate: a sky
-    // landmark ahead of the whole western frontier. Not heard while aboard.
-    let stormmereHum = null;
-    if (!aboard && life?.cosmicSky?.stormmere && settings.sun < 0.42) {
-      const fade = clamp((0.42 - settings.sun) / 0.30, 0, 1);
-      stormmereHum = { active: true, fade };
     }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
@@ -3494,7 +3375,19 @@ function loop(now) {
         glowcapHum = { x: outside.glowcap.x, y: outside.glowcap.y + 1.15, z: outside.glowcap.z, active: true, dist: d };
       }
     }
+    // Dusk shimmer for each sky body: a derived state from the sun (no stored
+    // hold, no proximity gate), faded in as the sun sinks below the body's
+    // threshold. Not heard while aboard.
+    const skyHumPayloads = {};
+    if (!aboard && life?.cosmicSky) {
+      for (const { key, humKey, duskStart, duskSpan } of life.cosmicSky.skyHums) {
+        if (life.cosmicSky[key] && settings.sun < duskStart) {
+          skyHumPayloads[humKey] = { active: true, fade: clamp((duskStart - settings.sun) / duskSpan, 0, 1) };
+        }
+      }
+    }
     sound.update({
+      ...skyHumPayloads,
       zone: controls.zone,
       camera,
       rover,
@@ -3509,21 +3402,9 @@ function loop(now) {
       spire: spireHum,
       lens: lensHum,
       cavity: cavityHum,
-      lantern: lanternHum,
       vane: vaneHum,
       lagoon: lagoonHum,
       comet: cometHum,
-      frost: frostHum,
-      salt: saltHum,
-      dune: duneHum,
-      rift: riftHum,
-      tide: tideHum,
-      shard: shardHum,
-      umbral: umbralHum,
-      ringmere: ringmereHum,
-      vigil: vigilHum,
-      aurora: auroraHum,
-      stormmere: stormmereHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,
