@@ -470,6 +470,18 @@ const MOTH_ROOST = { x: -160.0, z: -150.0, r: 2.6 };
 // once and the survey logs it once, never stored. Declared at module scope
 // so the placement loops in buildOutside share one source of truth for it.
 const COMPASS = { x: -202.0, z: -178.0, r: 2.6 };
+// The Orrery: a small mechanical planetarium on the open western plains,
+// out past the survey kite — the frontier's own small sky. A slim granite
+// pillar carrying a brass head, a faint warm sun bead at its heart and three
+// toon-shaded planets on slim arms that sweep around it, each planet at its
+// own speed and phase. Set apart from the Compass (a needle that points), the
+// Hourglass (a clock), the Starwell (a pool that holds the sky) and the
+// Sage Tree (a crown that holds shade): the one landmark that keeps its own
+// little world in the air. A derived, never-armed landmark: the arms orbit on
+// their own clock, the read fires once and the survey logs it once, never
+// stored. Declared at module scope so the placement loops in buildOutside
+// share one source of truth for it.
+const ORRERY = { x: -95.0, z: -100.0, r: 2.6 };
 // The five earliest roadside landmarks: the Signal Ridge beacon, the Choir
 // Spire, the resonant cavity, the Meridian Lens and the Windvane. `r` is each
 // one's dais radius.
@@ -517,6 +529,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'glowcap', ...GLOWCAP, mesa: 26, scatter: 21, sage: 19 },
   { name: 'roost', ...MOTH_ROOST, mesa: 24, scatter: 20, sage: 18 },
   { name: 'compass', ...COMPASS, mesa: 24, scatter: 20, sage: 18 },
+  { name: 'orrery', ...ORRERY, mesa: 24, scatter: 20, sage: 18 },
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
@@ -4230,6 +4243,180 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     compassHalo.scale.set(1.32, 1.32, 1);
   };
 
+  // --- The Orrery: a small mechanical planetarium on the open western plains,
+  // out past the Survey Kite — the frontier's own small sky. A slim granite
+  // pillar carrying a brass head, a faint warm sun bead at its heart and
+  // three toon-shaded planets on slim arms that sweep around it, each planet
+  // at its own speed and phase, so the instrument is alive wherever the
+  // player walks, not just at the landmark. A soft warm halo and a faint
+  // amber rim veil at the base, the read fires once as a one-shot ring.
+  // Distinct from the Compass (a needle that points), the Hourglass (a
+  // clock), the Starwell (a pool holding the sky) and the Sage Tree (a
+  // crown holding shade): the one landmark that keeps its own little world
+  // in the air. A derived, never-armed landmark: the arms orbit on their
+  // own clock, the read fires once and the survey logs it once, never stored.
+  const orreryY = groundHeight(ORRERY.x, ORRERY.z);
+  // Dais plate (merged into the static props so it shares one draw call) — a
+  // thin dark stone disc at ground level, so the pillar stands on the plains
+  // rather than floating above them.
+  pb.cyl(2.45, 2.85, 0.26, 22, mats.dark, ORRERY.x, orreryY + 0.09, ORRERY.z, { angle: 60 });
+  const orreryGroup = new THREE.Group();
+  orreryGroup.position.set(ORRERY.x, orreryY + 0.20, ORRERY.z);
+  const orreryInkMat = new THREE.LineBasicMaterial({ color: 0x241a12 });
+  // The granite pillar — a slim tapered stone column. Inked like the other
+  // rooted props.
+  const orreryPostGeo = new THREE.CylinderGeometry(0.30, 0.46, 2.30, 12);
+  orreryPostGeo.translate(0, 1.15, 0);
+  const orreryPostMat = mats.dark.clone();
+  orreryPostMat.color.setHex(0x4c4458);
+  orreryPostMat.emissive.setHex(0x17121c).multiplyScalar(0.30);
+  const orreryPost = new THREE.Mesh(orreryPostGeo, orreryPostMat);
+  const orreryPostInk = new THREE.LineSegments(new THREE.EdgesGeometry(orreryPostGeo, 24), orreryInkMat);
+  orreryPostInk.layers.set(1);
+  orreryPost.add(orreryPostInk);
+  orreryGroup.add(orreryPost);
+  // A brass collar band at the foot of the pillar — the instrument's fitting.
+  const orreryCollarGeo = new THREE.CylinderGeometry(0.54, 0.62, 0.36, 14);
+  orreryCollarGeo.translate(0, 0.30, 0);
+  const orreryCollarMat = mats.base.clone();
+  orreryCollarMat.color.setHex(0x8a6a3c);
+  orreryCollarMat.emissive.setHex(0x4a3412).multiplyScalar(0.32);
+  const orreryCollar = new THREE.Mesh(orreryCollarGeo, orreryCollarMat);
+  orreryGroup.add(orreryCollar);
+  // The brass head — a slim equator plate carrying the sun bead above it.
+  const orreryHeadGeo = new THREE.CylinderGeometry(0.70, 0.70, 0.12, 22);
+  orreryHeadGeo.translate(0, 2.36, 0);
+  const orreryHeadMat = mats.base.clone();
+  orreryHeadMat.color.setHex(0xbf8f4e);
+  orreryHeadMat.emissive.setHex(0x40280c).multiplyScalar(0.30);
+  const orreryHead = new THREE.Mesh(orreryHeadGeo, orreryHeadMat);
+  const orreryHeadInk = new THREE.LineSegments(new THREE.EdgesGeometry(orreryHeadGeo, 24), orreryInkMat);
+  orreryHeadInk.layers.set(1);
+  orreryHead.add(orreryHeadInk);
+  orreryGroup.add(orreryHead);
+  // A brass bezel ring hugging the head's rim — the instrument's own fitting.
+  const orreryBezelGeo = new THREE.TorusGeometry(0.70, 0.055, 6, 28);
+  orreryBezelGeo.rotateX(Math.PI / 2);
+  orreryBezelGeo.translate(0, 2.42, 0);
+  const orreryBezelMat = mats.base.clone();
+  orreryBezelMat.color.setHex(0xcaa25c);
+  orreryBezelMat.emissive.setHex(0x40280c).multiplyScalar(0.42);
+  const orreryBezel = new THREE.Mesh(orreryBezelGeo, orreryBezelMat);
+  orreryGroup.add(orreryBezel);
+  // The sun bead — a small warm sphere at the heart of the instrument,
+  // mounted just above the head and always lit.
+  const orrerySunGeo = new THREE.SphereGeometry(0.20, 16, 12);
+  orrerySunGeo.translate(0, 2.66, 0);
+  const orrerySunMat = mats.base.clone();
+  orrerySunMat.color.setHex(0xffd9a0);
+  orrerySunMat.emissive.setHex(0xffb45c).multiplyScalar(0.55);
+  const orrerySun = new THREE.Mesh(orrerySunGeo, orrerySunMat);
+  orreryGroup.add(orrerySun);
+  // A soft warm halo above the sun — the frontier's own small sky.
+  const orreryHaloTex = moteTexture();
+  const orreryHaloMat = new THREE.SpriteMaterial({ map: orreryHaloTex, color: 0xffcf8a, transparent: true, opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending });
+  const orreryHalo = new THREE.Sprite(orreryHaloMat);
+  orreryHalo.layers.set(1);
+  orreryHalo.position.set(0, 2.82, 0);
+  orreryHalo.scale.set(1.25, 1.25, 1);
+  orreryGroup.add(orreryHalo);
+  // A faint warm rim veil hugging the dais edge.
+  const orreryRimMat = mats.light.clone();
+  orreryRimMat.transparent = true;
+  orreryRimMat.opacity = 0.12;
+  orreryRimMat.color.setHex(0xe0b06a);
+  const orreryRim = new THREE.Mesh(new THREE.TorusGeometry(2.62, 0.06, 6, 46), orreryRimMat);
+  orreryRim.rotation.x = Math.PI / 2;
+  orreryRim.position.y = 0.08;
+  orreryGroup.add(orreryRim);
+  // Three planet arms — each a slim brass rod from the sun bead out to a
+  // toon-shaded world of its own, on its own speed, phase and tilt, so the
+  // instrument reads as a living solar system rather than a clock.
+  const armRodGeo = new THREE.BoxGeometry(1.55, 0.05, 0.05);
+  armRodGeo.translate(0.85, 0, 0); // spans 0.075 to 1.625 from the sun bead
+  const armRodMat = mats.base.clone();
+  armRodMat.color.setHex(0xe6b96a);
+  armRodMat.emissive.setHex(0x5a3a10).multiplyScalar(0.50);
+  const planetSpecs = [
+    { r: 0.13, orbit: 1.18, speed: 0.55, phase: 0.0, tilt: 0.10, color: 0x6ee7d8, emissive: 0x1a5a4c, y: 0 },
+    { r: 0.16, orbit: 1.42, speed: 0.36, phase: 2.1, tilt: -0.07, color: 0xc9a8ff, emissive: 0x3a2560, y: 0.06 },
+    { r: 0.19, orbit: 1.66, speed: 0.26, phase: 4.2, tilt: 0.05, color: 0xffb066, emissive: 0x6a3410, y: -0.05 },
+  ];
+  const arms = [];
+  for (const spec of planetSpecs) {
+    const arm = new THREE.Group();
+    arm.position.set(0, 2.66 + spec.y, 0);
+    arm.rotation.x = spec.tilt;
+    const rod = new THREE.Mesh(armRodGeo, armRodMat);
+    // The rod spans 0.075..1.625 from the sun bead; scale so the tip lands
+    // exactly on the planet's own orbit radius.
+    rod.scale.x = spec.orbit / 1.625;
+    arm.add(rod);
+    const planetGeo = new THREE.SphereGeometry(spec.r, 14, 10);
+    const planetMat = mats.base.clone();
+    planetMat.color.setHex(spec.color);
+    planetMat.emissive.setHex(spec.emissive).multiplyScalar(0.55);
+    const planet = new THREE.Mesh(planetGeo, planetMat);
+    planet.position.set(spec.orbit, 0, 0);
+    arm.add(planet);
+    arm.userData = { speed: spec.speed, phase: spec.phase, tilt: spec.tilt, angle: spec.phase, startAngle: spec.phase };
+    orreryGroup.add(arm);
+    arms.push(arm);
+  }
+  setLandmarkLayers(orreryGroup);
+  landmarkParts.push([orreryGroup, []]);
+  orreryHalo.layers.set(1);
+  group.add(orreryGroup);
+  const orreryPulse = addRingPulse(group, ORRERY.x, orreryY, ORRERY.z, { color: 0xe0b06a, inner: 1.55, outer: 2.05, segs: 52, lift: 0.24, dur: 2.5, grow: 5.2, opacity: 0.32 });
+  // Keep the pillar and the head clear of the player's approach — a quiet
+  // place to read the sky, not a walkable corridor.
+  blockers.push({ x: ORRERY.x, z: ORRERY.z, r: 1.9 });
+
+  // The arms orbit on their own clock — derived, never stored — and the read
+  // fires once: a ring plus a flare that settles on its own clock.
+  let orreryFlare = 0;
+  let orreryTime = 0;
+  const updateOrrery = (dt, shimmer = 0) => {
+    orreryPulse.update(dt);
+    orreryTime += dt;
+    orreryFlare = Math.max(0, orreryFlare - dt);
+    const target = clamp(shimmer, 0, 1);
+    const flareOn = orreryFlare > 0;
+    // The arms always orbit; the read gives the system a turn around, so the
+    // instrument visibly spins up and then lets the orbit ease back down.
+    const spin = flareOn ? 6.0 : 1.0;
+    for (const arm of arms) {
+      const u = arm.userData;
+      u.angle += u.speed * spin * dt;
+      arm.rotation.y = u.angle;
+      arm.rotation.x = u.tilt + Math.sin(orreryTime * 0.42 + u.phase) * 0.05;
+    }
+    const haloScale = 1.25 + target * 0.34;
+    orreryHalo.scale.set(haloScale, haloScale, 1);
+    orreryRimMat.opacity = 0.12 + target * 0.30;
+    orreryHaloMat.opacity = 0.10 + target * 0.20 + 0.028 * Math.sin(orreryTime * 2.3);
+    orrerySunMat.emissive.setHex(0xffb45c).multiplyScalar(0.55 + target * 0.45 + (flareOn ? 0.55 : 0));
+  };
+  const pulseOrrery = () => {
+    orreryPulse.pulse();
+    orreryFlare = 1.1;
+  };
+  const resetOrrery = () => {
+    orreryPulse.reset?.();
+    orreryTime = 0;
+    orreryFlare = 0;
+    orreryRimMat.opacity = 0.12;
+    orreryHaloMat.opacity = 0.10;
+    orreryHalo.scale.set(1.25, 1.25, 1);
+    orrerySunMat.emissive.setHex(0xffb45c).multiplyScalar(0.55);
+    for (const arm of arms) {
+      const u = arm.userData;
+      u.angle = u.startAngle;
+      arm.rotation.y = u.startAngle;
+      arm.rotation.x = u.tilt;
+    }
+  };
+
   // --- crystal fields and boulders
   const crystals = [];
   for (let i = 0; i < 46; i++) {
@@ -4776,6 +4963,25 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       pulse: pulseCompass,
       reset: resetCompass,
       update: updateCompass,
+    },
+    orrery: {
+      x: ORRERY.x, y: orreryY, z: ORRERY.z,
+      radius: ORRERY.r,
+      group: orreryGroup,
+      post: orreryPost,
+      collar: orreryCollar,
+      head: orreryHead,
+      sun: orrerySun,
+      sunMat: orrerySunMat,
+      arms: arms,
+      halo: orreryHalo,
+      haloMat: orreryHaloMat,
+      rimVeil: orreryRim,
+      rimVeilMat: orreryRimMat,
+      ring: orreryPulse.ring,
+      pulse: pulseOrrery,
+      reset: resetOrrery,
+      update: updateOrrery,
     },
     lagoon: {
       x: LAGOON.x, y: lagoonY, z: LAGOON.z,

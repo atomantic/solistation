@@ -297,6 +297,17 @@ export const LANDMARKS = [
     hum: { key: 'compass', y: 3.3 },
   },
   {
+    key: 'orrery', milestone: 'orrery', persistent: false, update: ['shimmer'],
+    shimmer: { range: 52 },
+    interact: {
+      id: 'orrery', y: 2.95, radius: 2.6, maxDist: 11,
+      label: 'READ THE ORRERY', action: 'READ', cue: 'orrery', gain: 0.85,
+      flashNew: 'The Orrery settles — the frontier keeps its own small sky.',
+      flashRepeat: 'The Orrery keeps the same sky.',
+    },
+    hum: { key: 'orrery', y: 2.9 },
+  },
+  {
     key: 'dial', milestone: 'dial', persistent: false, update: ['shimmer', 'sun'],
     shimmer: { range: 52 },
     interact: {

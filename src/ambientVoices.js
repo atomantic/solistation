@@ -281,6 +281,11 @@ export const LANDMARK_HUM_DEFS = [
     osc(SINE, 146.83, 0.22, { sweep: [146.83, 22] }),
     osc(TRI, 220.0, 0.085, { detune: 4, sweep: [220.0, 40] }),
   ], [0.17, 110]),
+  // Orrery: a soft clockwork breath held over the head (B3 · B4).
+  landmark('orrery', 52, 0.058, [2.7, 52, 1.12], lowpass(700, 0.95, [700, 300]), [
+    osc(SINE, 246.94, 0.22, { sweep: [246.94, 26] }),
+    osc(TRI, 493.88, 0.085, { detune: 4, sweep: [493.88, 42] }),
+  ], [0.19, 96]),
 ];
 
 // --- Voices with bespoke drive logic in Sound.update().

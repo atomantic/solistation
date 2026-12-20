@@ -1006,6 +1006,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         engage: 'Audio: Compass brass read engages', missing: 'shimmer did not engage',
         fade: 'Audio: Compass brass read fades when quiet', stayed: 'shimmer stayed engaged',
         error: 'Audio: Compass brass read never throws' },
+      { landmark: 'orrery', absent: 'orrery missing', dy: 2.9, dist: 8,
+        key: 'orrery', hum: 'orreryHum', max: 0.058,
+        engage: 'Audio: Orrery clockwork breath engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Orrery clockwork breath fades when quiet', stayed: 'breath stayed engaged',
+        error: 'Audio: Orrery clockwork breath never throws' },
       { landmark: 'starwell', absent: 'starwell missing', dy: 0.85, dist: 8,
         key: 'starwell', hum: 'starwellHum', max: 0.07,
         engage: 'Audio: Starwell shimmer engages', missing: 'shimmer did not engage',
@@ -1506,6 +1511,32 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(compass.halo && compass.halo.parent === compass.group)
           && Boolean(compass.rimVeil && compass.rimVeil.parent === compass.group),
         `group@(${compass.x.toFixed(0)}, ${compass.y.toFixed(1)}, ${compass.z.toFixed(0)}) r=${compass.radius.toFixed(1)}`,
+      );
+    }
+
+    // The Orrery — the frontier's own small sky. The granite pillar, the brass
+    // head, the sun bead, the three arms and the rim veil must exist and
+    // behave as built; a regression here would only be caught by a human
+    // looking at the planets — assert it instead.
+    const orrery = outside?.orrery;
+    if (!orrery) {
+      record('World: Orrery hangs on the western plains', false, 'orrery missing');
+    } else {
+      record(
+        'World: Orrery hangs on the western plains',
+        Boolean(orrery.group?.visible && orrery.group.parent === outside.group)
+          && Boolean(orrery.ring && orrery.ring.parent === outside.group && !orrery.ring.visible)
+          && orrery.radius >= 2.4
+          && Boolean(orrery.post && orrery.post.parent === orrery.group)
+          && Boolean(orrery.collar && orrery.collar.parent === orrery.group)
+          && Boolean(orrery.head && orrery.head.parent === orrery.group)
+          && Boolean(orrery.sun && orrery.sun.parent === orrery.group)
+          && Array.isArray(orrery.arms) && orrery.arms.length === 3
+          && orrery.arms.every((a) => a && a.parent === orrery.group)
+          && orrery.arms.every((a) => Array.isArray(a.children) && a.children.length === 2)
+          && Boolean(orrery.halo && orrery.halo.parent === orrery.group)
+          && Boolean(orrery.rimVeil && orrery.rimVeil.parent === orrery.group),
+        `group@(${orrery.x.toFixed(0)}, ${orrery.y.toFixed(1)}, ${orrery.z.toFixed(0)}) r=${orrery.radius.toFixed(1)}`,
       );
     }
 
@@ -3431,6 +3462,79 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     });
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2q. THE ORRERY — derived clockwork landmark, read-once, never armed
+    // ────────────────────────────────────────────────────────────────────────
+    // The Orrery is the frontier's own small sky — a derived, never-armed
+    // landmark. The arms orbit on the frame clock, the sun breathes with
+    // proximity and the read fires once and settles. A regression here would
+    // only be caught by a human watching the planets sweep — assert the
+    // wiring, the real gaze-path interact trigger, the ring, the settle and
+    // the reset.
+    await verifySurfaceLandmark({
+      landmark: 'orrery', standDx: 5.2, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Orrery is at rest before the read', !outside.orrery.ring?.visible, '');
+      },
+      interact: { id: 'orrery', label: 'Interact: Orrery', cue: 'orrery', milestone: 'orrery', unrecorded: 'Orrery milestone not recorded' },
+      run: async () => {
+        record('World: Orrery read fires the ring', outside.orrery.ring?.visible === true, '');
+        // The read must settle on its own clock — the ring drops and the
+        // halo falls back to dim without any reset call, so the pristine
+        // state check sees the orrery at rest.
+        let tries = 0;
+        while ((outside.orrery.ring?.visible) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Orrery read settles',
+          !outside.orrery.ring?.visible,
+          `tries=${tries}`,
+        );
+        // The read gives the system a turn around: the first arm's yaw must
+        // advance — a regression here would only be caught by a human
+        // watching the planets sweep.
+        const angleBefore = outside.orrery.arms?.[0]?.rotation?.y;
+        outside.orrery.pulse();
+        simStep(0.03);
+        const angleAfter = outside.orrery.arms?.[0]?.rotation?.y;
+        record(
+          'World: Orrery read spins the arms',
+          Number.isFinite(angleAfter) && angleAfter - angleBefore > 0.01,
+          `Δyaw=${(angleAfter - angleBefore).toFixed(3)}`,
+        );
+
+        // The reset must tear the orrery back down — force a live flare,
+        // then reset and require the ring, the halo and the rim veil to all
+        // be back at rest.
+        simStep(0.03);
+        outside.orrery.reset();
+        record(
+          'World: Orrery resets dim and quiet',
+          !outside.orrery.ring?.visible
+            && (outside.orrery.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.orrery.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+          'orrery not back at rest after reset',
+        );
+        // The arms must be back at their rest angles after the reset.
+        record(
+          'World: Orrery arms settle onto rest',
+          outside.orrery.arms?.every((a) => Number.isFinite(a.rotation?.y) && Math.abs(a.rotation.y - a.userData?.startAngle) < 0.001),
+          'arms not at rest after reset',
+        );
+        // Audio: the clockwork breath engages through the real sound.update
+        // path with the player standing next to the orrery.
+        await verifyLandmarkHum(outside.orrery, {
+          key: 'orrery', hum: 'orreryHum', max: 0.058, dy: 2.9, dist: 8,
+          engage: 'Audio: Orrery clockwork breath engages while the orrery reads', missing: 'shimmer did not engage',
+          error: 'Audio: Orrery clockwork breath never throws',
+        });
+        // The real drive loop is still running with the orrery near — sim
+        // one real frame so the hum plumbing and the arms run together.
+        simStep(0.05);
+      },
+    });
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4433,6 +4537,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Compass is a derived world state — a fresh expedition must
         // leave the ring dark and the halo dim.
         compass: outside?.compass ? (!outside.compass.ring?.visible && (outside.compass.haloMat?.opacity ?? 0.09) === 0.09 && (outside.compass.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
+        // The Orrery is a derived world state — a fresh expedition must
+        // leave the ring dark and the halo dim.
+        orrery: outside?.orrery ? (!outside.orrery.ring?.visible && (outside.orrery.haloMat?.opacity ?? 0.10) === 0.10 && (outside.orrery.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
