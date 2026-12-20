@@ -6,8 +6,131 @@ const aw = AIRLOCK.x1 - AIRLOCK.x0;
 import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { moteTexture } from './textures.js';
+import { mergeGeometries } from './builder.js';
 
 export const PAD = { x: -4, z: -33, top: -2.25, r: 9 };
+
+// One ink material shared by every landmark outline in the house ink colour.
+const LANDMARK_INK_MAT = new THREE.LineBasicMaterial({ color: 0x241c2e });
+
+// Every Object3D the outside API hands out (directly, in an array, or as a
+// field of an entry such as { mesh, mat }). Callers and the speedrun inspect
+// these individually, so the merge passes never fold them away.
+function referencedObjects(api) {
+  const out = new Set();
+  const visit = (v, depth) => {
+    if (!v || typeof v !== 'object' || depth > 6) return;
+    if (v.isObject3D) { out.add(v); return; }
+    if (v.isMaterial || v.isTexture || v.isBufferGeometry) return;
+    for (const x of Array.isArray(v) ? v : Object.values(v)) visit(x, depth + 1);
+  };
+  visit(api, 0);
+  return out;
+}
+
+// Detaches merged parts and frees their geometry. A geometry can be shared
+// between parts (one prism shape for many), so it is only freed once nothing
+// left under the landmark still draws it.
+function removeParts(root, parts) {
+  const geometries = new Set(parts.map((o) => o.geometry));
+  for (const o of parts) o.removeFromParent();
+  root.traverse((o) => { if (o.geometry) geometries.delete(o.geometry); });
+  for (const g of geometries) g.dispose();
+}
+
+// True when `o` and every ancestor up to `root` are visible and none of them
+// is animated, toggled or handed out (listed in `pinned`).
+function isFixedPart(o, root, pinned) {
+  for (let p = o; p && p !== root; p = p.parent) {
+    if (pinned.has(p) || !p.visible) return false;
+  }
+  return true;
+}
+
+// Folds a landmark's static meshes that share a material (and layer and draw
+// order) into one merged mesh, baked into root space.
+function mergeStaticMeshes(root, pinned) {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const bins = new Map();
+  root.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+    if (o.children.length || !isFixedPart(o, root, pinned)) return;
+    // mergeGeometries needs one attribute layout, so the layout is part of the key.
+    const layout = Object.entries(o.geometry.attributes).map(([n, a]) => `${n}:${a.itemSize}:${a.array.constructor.name}`).sort().join(',');
+    const key = `${o.material.uuid}|${o.layers.mask}|${o.renderOrder}|${o.geometry.index ? 'i' : 'n'}|${layout}`;
+    if (!bins.has(key)) bins.set(key, []);
+    bins.get(key).push(o);
+  });
+  const m = new THREE.Matrix4();
+  for (const list of bins.values()) {
+    if (list.length < 2) continue;
+    const baked = list.map((o) => {
+      m.multiplyMatrices(toRoot, o.matrixWorld);
+      return o.geometry.clone().applyMatrix4(m);
+    });
+    const merged = mergeGeometries(baked);
+    for (const g of baked) g.dispose();
+    if (!merged) continue; // incompatible layouts: leave the originals in place
+    removeParts(root, list);
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, list[0].material);
+    mesh.layers.mask = list[0].layers.mask;
+    mesh.renderOrder = list[0].renderOrder;
+    root.add(mesh);
+  }
+}
+
+// Collapses each landmark's static ink and static meshes into a few merged
+// draw calls. `parts` holds [root, movingParts] pairs; anything the API hands
+// out is kept as its own object.
+function mergeLandmarks(parts, api) {
+  const referenced = referencedObjects(api);
+  for (const [root, moving] of parts) {
+    // Handed-out parts stay their own objects, but they hold still, so the
+    // ink on them can still be folded into the landmark's merged ink.
+    mergeStaticInk(root, new Set(moving));
+    const pinned = new Set([...referenced, ...moving]);
+    pinned.delete(root);
+    mergeStaticMeshes(root, pinned);
+  }
+}
+
+// Opaque landmark meshes go on layer 0 so they feed the normal/depth pass
+// that draws outlines; translucent ones (glass bulbs, rim veils) go on layer 1
+// so they skip that pass and never stamp outlines over what lies behind them.
+function setLandmarkLayers(root) {
+  root.traverse((o) => { if (o.isMesh) o.layers.set(o.material?.transparent ? 1 : 0); });
+}
+
+// Folds the ink LineSegments under `root` into one merged LineSegments per
+// material, baked into root space, so a landmark's outlines cost one draw
+// call instead of one per part. Ink riding a pinned (animated or toggled)
+// part stays where it is so it keeps following that part.
+function mergeStaticInk(root, pinned) {
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const inks = [];
+  root.traverse((o) => { if (o.isLineSegments) inks.push(o); });
+  const bins = new Map();
+  const m = new THREE.Matrix4();
+  for (const ink of inks) {
+    if (!isFixedPart(ink, root, pinned)) continue;
+    m.multiplyMatrices(toRoot, ink.matrixWorld);
+    if (!bins.has(ink.material)) bins.set(ink.material, []);
+    bins.get(ink.material).push({ ink, geometry: ink.geometry.clone().applyMatrix4(m) });
+  }
+  for (const [material, list] of bins) {
+    const merged = mergeGeometries(list.map((e) => e.geometry));
+    for (const e of list) e.geometry.dispose();
+    if (!merged) continue; // leave the originals in place
+    removeParts(root, list.map((e) => e.ink));
+    merged.computeBoundingSphere();
+    const lines = new THREE.LineSegments(merged, material);
+    lines.layers.set(1); // ink never feeds the normal/depth pass
+    root.add(lines);
+  }
+}
 
 // Expanding shimmer ring at the beacon base, fired on activation. Layer 1 so
 // the ring rides the same additive pass as the sky rig — layer 0 is the toon
@@ -1208,6 +1331,9 @@ const HOLLOW_DAIS_LIT = new THREE.Color(0xe8f8ff);
 
 export function buildOutside(scene, { mats, rng: r, props }) {
   const group = new THREE.Group();
+  // [root, movingParts] for each landmark; their static parts are merged
+  // once the whole surface (and its API) is built.
+  const landmarkParts = [];
 
   // circular curved planetary terrain cap (eliminates square flat-plane horizon in space!)
   const maxRad = 1200, rings = 72, segs = 96;
@@ -1384,6 +1510,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     return best;
   };
   const blockers = [];
+  const mesaBins = [[], [], [], []];
   const placeMesa = (m, x, z, scale = 1) => {
     const foot = m.userData.foot * Math.max(m.scale.x, m.scale.z);
     if (Math.hypot(x - camp.x, z - camp.z) < foot + 28 || distToRoad(x, z) < foot + 10) return;
@@ -1406,7 +1533,11 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     if (clearSagetree(x, z, 26)) return; // keep the sage tree clear
     if (clearGlowcap(x, z, 26)) return; // keep the glowcap ring clear
     m.position.set(x, groundHeight(x, z) + (m.userData.h * m.scale.y) / 2 - 0.6 * scale, z);
-    mesasGroup.add(m);
+    // Bake the placement into the geometry and bin it by quadrant; the bins
+    // are merged below, so the mesa field costs four draw calls, not one per mesa.
+    m.updateMatrix();
+    m.geometry.applyMatrix4(m.matrix);
+    mesaBins[(x >= 0 ? 1 : 0) + (z >= 0 ? 2 : 0)].push(m.geometry);
     blockers.push({ x, z, r: foot });
   };
   for (let i = 0; i < 34; i++) {
@@ -1424,6 +1555,14 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const m = makeMesa(r, 200 + i, mats.mesaVertex, r.chance(0.5) ? 0xeaa8d8 : 0xe6b4e2);
     m.scale.set(r.range(1.5, 4), r.range(1, 2.5), r.range(1.5, 4));
     placeMesa(m, Math.sin(a) * dist, Math.cos(a) * dist, 1.6);
+  }
+  for (const bin of mesaBins) {
+    if (!bin.length) continue;
+    const merged = mergeGeometries(bin);
+    for (const g of bin) g.dispose();
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    mesasGroup.add(new THREE.Mesh(merged, mats.mesaVertex));
   }
 
   // --- a road out to the mining camp, with beacons
@@ -1483,7 +1622,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   spireGroup.position.set(spire.x, spireY, spire.z);
   // Sparse ink edges so the spires read as outlined toon geometry
   const addInk = (mesh) => {
-    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 24), LANDMARK_INK_MAT);
     ink.layers.set(1);
     mesh.add(ink);
   };
@@ -1517,7 +1656,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   daisRing.rotation.x = Math.PI / 2;
   daisRing.position.y = 0.95;
   spireGroup.add(daisRing);
-  spireGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(spireGroup);
+  landmarkParts.push([spireGroup, []]);
   group.add(spireGroup);
   blockers.push({ x: spire.x, z: spire.z, r: 3.4 });
   const choirPulse = addChoirPulse(group, spire.x, spireY, spire.z);
@@ -1583,7 +1723,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const ch = 2.3 + (i % 2) * 0.9;
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, ch, 7), cavityCrystal);
     cone.geometry.translate(0, ch / 2, 0);
-    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(cone.geometry, 30), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+    const ink = new THREE.LineSegments(new THREE.EdgesGeometry(cone.geometry, 30), LANDMARK_INK_MAT);
     ink.layers.set(1);
     cone.add(ink);
     const holder = new THREE.Group();
@@ -1604,7 +1744,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const cavityTip = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 0.62, 8), tipMat);
   cavityTip.position.set(0, 0.68 + 2.3 + 0.31, 0);
   cavityGroup.add(cavityTip);
-  const emitterInk = new THREE.LineSegments(new THREE.EdgesGeometry(cavityShaft.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  const emitterInk = new THREE.LineSegments(new THREE.EdgesGeometry(cavityShaft.geometry, 24), LANDMARK_INK_MAT);
   emitterInk.layers.set(1);
   cavityShaft.add(emitterInk);
   // Additive pool of light at the emitter base, riding the bloom pass.
@@ -1623,7 +1763,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   cavityBeam.visible = false;
   cavityBeam.layers.set(1);
   cavityGroup.add(cavityBeam);
-  cavityGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(cavityGroup);
+  landmarkParts.push([cavityGroup, [pool, cavityBeam]]);
   pool.layers.set(1); cavityBeam.layers.set(1); emitterInk.layers.set(1);
   group.add(cavityGroup);
   // One-shot expanding ring on listen — violet, rising off the collar like
@@ -1713,7 +1854,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const lensDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.24, 22), lensGlass);
   const lensRimMesh = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.13, 6, 30), lensRim);
   lensRimMesh.rotation.x = Math.PI / 2;
-  const lensInk = new THREE.LineSegments(new THREE.EdgesGeometry(lensDisc.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  const lensInk = new THREE.LineSegments(new THREE.EdgesGeometry(lensDisc.geometry, 24), LANDMARK_INK_MAT);
   lensInk.layers.set(1);
   lensDisc.add(lensInk);
   lensGroup.add(lensRimMesh, lensDisc);
@@ -1783,7 +1924,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const arm = new THREE.Mesh(armGeo, mats.frame);
   arm.position.set(0.75, 0, 0);
   vaneHead.add(arm);
-  const armInk = new THREE.LineSegments(new THREE.EdgesGeometry(armGeo, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  const armInk = new THREE.LineSegments(new THREE.EdgesGeometry(armGeo, 24), LANDMARK_INK_MAT);
   armInk.layers.set(1);
   arm.add(armInk);
   const noseGeo = new THREE.ConeGeometry(0.24, 0.72, 6);
@@ -1795,11 +1936,12 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const tail = new THREE.Mesh(tailGeo, mats.wall2);
   tail.position.set(-0.62, 0, 0);
   vaneHead.add(tail);
-  const tailInk = new THREE.LineSegments(new THREE.EdgesGeometry(tailGeo, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  const tailInk = new THREE.LineSegments(new THREE.EdgesGeometry(tailGeo, 24), LANDMARK_INK_MAT);
   tailInk.layers.set(1);
   tail.add(tailInk);
   vaneHead.rotation.y = windYaw;
-  vaneHead.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(vaneHead);
+  landmarkParts.push([vaneHead, []]);
   group.add(vaneHead);
   // The one-shot signal ring, fired when a wind reading is logged.
   const windPulse = addWindPulse(group, windvane.x, windvaneY, windvane.z);
@@ -1852,23 +1994,26 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   dialFaceMat.color.setHex(0xece0c4);
   const dialFace = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.52, 0.16, 28), dialFaceMat);
   dialFace.position.y = 0.42 + 2.35 + 0.08;
-  const dialInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const dialInkMat = LANDMARK_INK_MAT;
   const dialInk = new THREE.LineSegments(new THREE.EdgesGeometry(dialFace.geometry, 24), dialInkMat);
   dialInk.layers.set(1);
   dialFace.add(dialInk);
   dialGroup.add(dialFace);
   // Twelve hour ticks around the rim — a real dial, not a blank disc. Each
   // tick is a slim box standing on the face, raked radially.
-  const dialTicks = [];
+  // The ticks never move, so they are baked into one mesh (one draw call).
   const tickMat = mats.dark.clone();
+  const tickGeos = [];
   for (let i = 0; i < 12; i++) {
     const az = (i / 12) * Math.PI * 2;
-    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.09, 0.26), tickMat);
-    tick.position.set(Math.sin(az) * 1.28, dialFace.position.y + 0.13, Math.cos(az) * 1.28);
-    tick.rotation.y = az;
-    dialGroup.add(tick);
-    dialTicks.push(tick);
+    const g = new THREE.BoxGeometry(0.075, 0.09, 0.26);
+    g.rotateY(az);
+    g.translate(Math.sin(az) * 1.28, dialFace.position.y + 0.13, Math.cos(az) * 1.28);
+    tickGeos.push(g);
   }
+  const dialTicks = new THREE.Mesh(mergeGeometries(tickGeos), tickMat);
+  for (const g of tickGeos) g.dispose();
+  dialGroup.add(dialTicks);
   // The warm collar band at the foot of the dial face — a thin glass line
   // that brightens with the proximity shimmer, the dial's own light.
   const dialBandMat = new THREE.MeshBasicMaterial({ color: 0xffca6a, transparent: true, opacity: 0.28 });
@@ -1916,7 +2061,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   dialShadow.position.y = -0.015;
   gnomonGroup.add(dialShadow);
   dialGroup.add(gnomonGroup);
-  dialGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(dialGroup);
+  landmarkParts.push([dialGroup, [gnomonGroup]]);
   dialInk.layers.set(1); gnomonArmInk.layers.set(1);
   group.add(dialGroup);
   const dialPulse = addDialPulse(group, DIAL.x, dialY, DIAL.z);
@@ -2062,7 +2208,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const daisGroup = new THREE.Group();
   daisGroup.position.set(DAIS.x, daisY + 0.44, DAIS.z);
   daisGroup.rotation.y = daisAngle;
-  const daisInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const daisInkMat = LANDMARK_INK_MAT;
   // The leaning post — a slim basalt upright at the outcrop's crown, leaning
   // gently toward the water, like a well frame left mid-sip.
   const daisPostGeo = new THREE.CylinderGeometry(0.13, 0.19, 1.3, 7);
@@ -2100,7 +2246,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   daisRim.rotation.x = Math.PI / 2;
   daisRim.position.y = -0.42;
   daisGroup.add(daisRim);
-  daisGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(daisGroup);
+  landmarkParts.push([daisGroup, []]);
   group.add(daisGroup);
   // The ripple emanates from the near rim — the cup's side of the pool — so the
   // wake visibly sweeps across the water toward the far shore.
@@ -2155,7 +2302,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hollowShaft.rotation.x = 0.05;
   const hollowShaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 1.18, 6.4, 10), mats.rock);
   hollowShaftMesh.position.y = 3.2;
-  const hollowShaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(hollowShaftMesh.geometry, 30), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  const hollowShaftInk = new THREE.LineSegments(new THREE.EdgesGeometry(hollowShaftMesh.geometry, 30), LANDMARK_INK_MAT);
   hollowShaftInk.layers.set(1);
   hollowShaftMesh.add(hollowShaftInk);
   hollowShaft.add(hollowShaftMesh);
@@ -2165,11 +2312,12 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hollowCollar.rotation.x = Math.PI / 2;
   hollowCollar.rotation.z = 0.55;
   hollowCollar.position.y = 1.02;
-  const hollowCollarInk = new THREE.LineSegments(new THREE.EdgesGeometry(hollowCollar.geometry, 24), new THREE.LineBasicMaterial({ color: 0x241c2e }));
+  const hollowCollarInk = new THREE.LineSegments(new THREE.EdgesGeometry(hollowCollar.geometry, 24), LANDMARK_INK_MAT);
   hollowCollarInk.layers.set(1);
   hollowCollar.add(hollowCollarInk);
   hollowShaft.add(hollowCollar);
-  hollowShaft.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(hollowShaft);
+  landmarkParts.push([hollowShaft, []]);
   group.add(hollowShaft);
   // The sliver of frost-cyan glass the tower broke on — a thin disc lying
   // against the shaft base, hidden by the broken parapet. It lights with the hold.
@@ -2221,7 +2369,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // Stones: nine tapered basalt pillars on the rim, varied heights and slight
   // tilts so they read as wind-worn masonwork rather than a fence.
   const driftStoneMats = [];
-  const driftInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const driftInkMat = LANDMARK_INK_MAT;
   for (let i = 0; i < 9; i++) {
     const az = (i / 9) * Math.PI * 2 + 0.28;
     const h = r.range(2.2, 4.5);
@@ -2267,7 +2415,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   driftRim.rotation.x = Math.PI / 2;
   driftRim.position.y = 0.02;
   driftGroup.add(driftRim);
-  driftGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(driftGroup);
+  landmarkParts.push([driftGroup, []]);
   group.add(driftGroup);
   blockers.push({ x: DRIFT.x, z: DRIFT.z, r: 1.7 });
   const driftPulse = addDriftPulse(group, DRIFT.x, driftY, DRIFT.z);
@@ -2307,7 +2456,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // The two pillars — tapered masonry with ink edges, one either side of an
   // open way. A warm emissive crawl from the base up catches the shimmer.
   const gatePillarMats = [];
-  const gateInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const gateInkMat = LANDMARK_INK_MAT;
   const gatePillarGeo = new THREE.CylinderGeometry(0.78, 1.16, 4.9, 6);
   gatePillarGeo.translate(0, 2.45, 0);
   for (const side of [-1, 1]) {
@@ -2357,7 +2506,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   gateRim.rotation.x = Math.PI / 2;
   gateRim.position.y = 0.06;
   gateGroup.add(gateRim);
-  gateGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(gateGroup);
+  landmarkParts.push([gateGroup, []]);
   group.add(gateGroup);
   const gatePulse = addGatePulse(group, GATE.x, gateY, GATE.z);
 
@@ -2399,7 +2549,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const shelterGroup = new THREE.Group();
   shelterGroup.position.set(SHELTER.x, shelterY + 0.17, SHELTER.z);
   shelterGroup.rotation.y = shelterAngle;
-  const shelterInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const shelterInkMat = LANDMARK_INK_MAT;
   // Timber posts — four leaning uprights, the front pair tilted outward toward
   // the road and the back pair raked gently back, like a canvas lean-to that
   // has been up on the road long enough to be settled in.
@@ -2478,7 +2628,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   shelterRim.rotation.x = Math.PI / 2;
   shelterRim.position.y = 0.08;
   shelterGroup.add(shelterRim);
-  shelterGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(shelterGroup);
+  landmarkParts.push([shelterGroup, []]);
   group.add(shelterGroup);
   const shelterPulse = addShelterPulse(group, SHELTER.x, shelterY, SHELTER.z);
   // Keep each solid footprint clear of the player's approach — the lean-to
@@ -2526,7 +2677,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.cyl(4.1, 4.55, 0.22, 24, mats.base, WELL.x, wellY + 0.06, WELL.z, { angle: 60 });
   const wellGroup = new THREE.Group();
   wellGroup.position.set(WELL.x, wellY + 0.15, WELL.z);
-  const wellInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const wellInkMat = LANDMARK_INK_MAT;
   // The shaft — a stone-lined cylinder open at the top, so the player can
   // look down the dark mouth and see the bucket hanging inside. A dark floor
   // disc sits near the bottom rim: a shallow well that has gone dry.
@@ -2598,7 +2749,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   wellRimVeil.rotation.x = Math.PI / 2;
   wellRimVeil.position.y = 0.1;
   wellGroup.add(wellRimVeil);
-  wellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(wellGroup);
+  landmarkParts.push([wellGroup, []]);
   group.add(wellGroup);
   const wellPulse = addWellPulse(group, WELL.x, wellY, WELL.z);
   // Keep the shaft and the post clear of the player's approach — the well is
@@ -2641,7 +2793,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const cragGroup = new THREE.Group();
   cragGroup.position.set(CRAG.x, cragY + 0.15, CRAG.z);
   cragGroup.rotation.y = cragAngle;
-  const cragInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const cragInkMat = LANDMARK_INK_MAT;
   // The slab — a tall, slim pale rock face, raked a touch toward the road so it
   // reads as a leaning cliff, not a pillar. The pale tone is deliberately a
   // dust-rose, distinct from the basalt caps of every other landmark.
@@ -2687,7 +2839,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   cragRim.rotation.x = Math.PI / 2;
   cragRim.position.y = 0.08;
   cragGroup.add(cragRim);
-  cragGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(cragGroup);
+  landmarkParts.push([cragGroup, []]);
   group.add(cragGroup);
   const cragPulse = addCragPulse(group, CRAG.x, cragY, CRAG.z);
   // Keep the slab and the shoulder clear of the player's approach — the crag is
@@ -2732,7 +2885,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const cairnGroup = new THREE.Group();
   cairnGroup.position.set(CAIRN.x, cairnY + 0.15, CAIRN.z);
   cairnGroup.rotation.y = cairnAngle;
-  const cairnInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const cairnInkMat = LANDMARK_INK_MAT;
   // A stack of five flat basalt slabs, each smaller and raked a touch off the
   // last, so the cairn leans and reads as stonework, not a pillar. The basalt
   // tone is deliberately darker than the crag's pale slab — the cairn is a
@@ -2783,7 +2936,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   cairnRim.rotation.x = Math.PI / 2;
   cairnRim.position.y = 0.08;
   cairnGroup.add(cairnRim);
-  cairnGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(cairnGroup);
+  landmarkParts.push([cairnGroup, []]);
   group.add(cairnGroup);
   const cairnPulse = addCairnPulse(group, CAIRN.x, cairnY, CAIRN.z);
   // Keep the slabs and the seam clear of the player's approach — the cairn is
@@ -2832,7 +2986,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const hornGroup = new THREE.Group();
   hornGroup.position.set(HORN.x, hornY + 0.15, HORN.z);
   hornGroup.rotation.y = hornYaw;
-  const hornInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const hornInkMat = LANDMARK_INK_MAT;
   // The post — a slender weathered shaft leaning a touch off true, the
   // horn's own weathered core, not a pillar.
   const hornPost = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.48, 6.4, 10), mats.frame);
@@ -2881,7 +3035,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hornRim.rotation.x = Math.PI / 2;
   hornRim.position.y = 0.08;
   hornGroup.add(hornRim);
-  hornGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(hornGroup);
+  landmarkParts.push([hornGroup, []]);
   group.add(hornGroup);
   const hornPulse = addHornPulse(group, HORN.x, hornY, HORN.z);
   // Keep the post and the bell clear of the player's approach — the horn is
@@ -2931,7 +3086,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const harpGroup = new THREE.Group();
   harpGroup.position.set(HARP.x, harpY + 0.15, HARP.z);
   harpGroup.rotation.y = harpYaw;
-  const harpInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const harpInkMat = LANDMARK_INK_MAT;
   // The two arms — slim weathered basalt shafts standing proud of the dais,
   // leaning a touch outward like two shoulders carrying the crossbar.
   const harpArms = [];
@@ -2983,7 +3138,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   harpRim.rotation.x = Math.PI / 2;
   harpRim.position.y = 0.08;
   harpGroup.add(harpRim);
-  harpGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(harpGroup);
+  landmarkParts.push([harpGroup, [...reeds.map((r) => r.mesh)]]);
   group.add(harpGroup);
   const harpPulse = addHarpPulse(group, HARP.x, harpY, HARP.z);
   // Keep the arms and the crossbar clear of the player's approach — the harp
@@ -3062,7 +3218,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
   const bellGroup = new THREE.Group();
   bellGroup.position.set(BELL.x, bellY + 0.15, BELL.z);
-  const bellInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const bellInkMat = LANDMARK_INK_MAT;
   // The tap stone — a short, flat-topped basalt slab at the bowl's centre,
   // the one surface the surveyor taps. A pale amber lip at its crown keeps
   // the stone readable in the dusk, like the lip ring on the horn.
@@ -3104,7 +3260,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     bellGroup.add(mote);
     bellMotes.push(mote);
   }
-  bellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(bellGroup);
+  landmarkParts.push([bellGroup, []]);
   for (const mote of bellMotes) mote.layers.set(1);
   group.add(bellGroup);
   const bellPulse = addBellPulse(group, BELL.x, bellY, BELL.z);
@@ -3193,7 +3350,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
   const hearthGroup = new THREE.Group();
   hearthGroup.position.set(HEARTH.x, hearthY + 0.15, HEARTH.z);
-  const hearthInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const hearthInkMat = LANDMARK_INK_MAT;
   // The fire bowl — a low dark ring of stone around the ember bed, the one
   // proud edge the whole ring hangs on. A slim proud collar at the lip keeps
   // the bowl readable in the dusk, like the well's rim.
@@ -3271,7 +3428,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     hearthGroup.add(mote);
     embers.push(mote);
   }
-  hearthGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(hearthGroup);
+  landmarkParts.push([hearthGroup, [...tongues]]);
   for (const mote of embers) mote.layers.set(1);
   group.add(hearthGroup);
   const hearthPulse = addHearthPulse(group, HEARTH.x, hearthY, HEARTH.z);
@@ -3467,7 +3625,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     sunstalkGroup.add(mote);
     pollen.push(mote);
   }
-  sunstalkGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(sunstalkGroup);
+  landmarkParts.push([sunstalkGroup, [bloom]]);
   for (const mote of pollen) mote.layers.set(1);
   group.add(sunstalkGroup);
   const sunstalkPulse = addSunstalkPulse(group, SUNSTALK.x, sunstalkY, SUNSTALK.z);
@@ -3562,7 +3721,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.cyl(2.2, 2.6, 0.22, 26, mats.dark, KITE.x, kiteY + 0.06, KITE.z, { angle: 60 });
   const kiteGroup = new THREE.Group();
   kiteGroup.position.set(KITE.x, kiteY + 0.15, KITE.z);
-  const kiteInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const kiteInkMat = LANDMARK_INK_MAT;
   // The mast — a slim tapered pole with ink edges, leaning a touch so the
   // crown reads off-plumb, like the sunstalk's spine.
   const mastGeo = new THREE.CylinderGeometry(0.075, 0.19, 4.55, 8);
@@ -3667,7 +3826,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   kiteRim.rotation.x = Math.PI / 2;
   kiteRim.position.y = 0.06;
   kiteGroup.add(kiteRim);
-  kiteGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(kiteGroup);
+  landmarkParts.push([kiteGroup, [canopyGroup, ...tailLinks.map((l) => l.group)]]);
   for (const mote of tailLinks) { if (mote.link.isMesh) mote.link.layers.set(0); }
   group.add(kiteGroup);
   const kitePulse = addKitePulse(group, KITE.x, kiteY, KITE.z);
@@ -3751,7 +3911,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.cyl(3.6, 4.0, 0.22, 26, mats.dark, STARWELL.x, starwellY + 0.06, STARWELL.z, { angle: 60 });
   const starwellGroup = new THREE.Group();
   starwellGroup.position.set(STARWELL.x, starwellY + 0.15, STARWELL.z);
-  const starwellInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const starwellInkMat = LANDMARK_INK_MAT;
   // The basin hull — a slim dark stone band open at the top, the one layer
   // the player cannot reach — just the hold the sky sits in. A wide,
   // shallow ring rather than a tall shaft, so the pool reads from standing
@@ -3775,6 +3935,12 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   starwellGroup.add(starwellSky);
   // A small pool of star motes on the sky pool — pale sparks twinkling on
   // the glass, the one light the well gives back. Additive, layer 1.
+  // The stars sit inside a 1.5 m basin that is only seen up close, so they
+  // live in their own group, shown only while the well shimmers with
+  // proximity (within 52 m) — 26 sprites that cost nothing from afar.
+  const starwellStarsGroup = new THREE.Group();
+  starwellStarsGroup.visible = false;
+  starwellGroup.add(starwellStarsGroup);
   const starwellStars = [];
   for (let i = 0; i < 26; i++) {
     const az = (i / 26) * Math.PI * 2 + (i % 3) * 0.19;
@@ -3784,7 +3950,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     star.layers.set(1);
     star.position.set(Math.sin(az) * rr, 0.46, Math.cos(az) * rr);
     star.scale.set(0.14 + (i % 3) * 0.05, 0.14 + (i % 3) * 0.05, 1);
-    starwellGroup.add(star);
+    starwellStarsGroup.add(star);
     starwellStars.push({ sprite: star, mat: starMat, phase: i * 1.27 });
   }
   // The rim — a proud torus at the basin's lip, the well's one proud edge,
@@ -3858,7 +4024,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     starwellGroup.add(mote);
     starwellMotes.push(mote);
   }
-  starwellGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(starwellGroup);
+  landmarkParts.push([starwellGroup, []]);
   for (const star of starwellStars) star.sprite.layers.set(1);
   for (const mote of starwellMotes) mote.layers.set(1);
   starwellHalo.layers.set(1);
@@ -3878,6 +4045,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     starwellTime += dt;
     const target = clamp(shimmer, 0, 1);
     starwellGlow = damp(starwellGlow, target, 2.2, dt);
+    starwellStarsGroup.visible = starwellGlow > 0.001;
     starwellRimVeilMat.opacity = 0.12 + starwellGlow * 0.40;
     starwellRimMat.emissive.setHex(0xa9c8ff).multiplyScalar(0.28 + starwellGlow * 0.58);
     starwellHaloMat.opacity = 0.10 + starwellGlow * 0.22 + 0.045 * Math.sin(starwellTime * 7.3);
@@ -3920,6 +4088,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     starwellPulse.reset?.();
     starwellGlow = 0;
     starwellTime = 0;
+    starwellStarsGroup.visible = false;
     starwellRimVeilMat.opacity = 0.12;
     starwellRimMat.emissive.setHex(0xa9c8ff).multiplyScalar(0.28);
     starwellHaloMat.opacity = 0.10;
@@ -3988,7 +4157,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   hourCollar.rotation.x = Math.PI / 2;
   hourCollar.position.y = 1.27;
   hourGroup.add(hourCollar);
-  const hourInkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  const hourInkMat = LANDMARK_INK_MAT;
   const hourCollarInk = new THREE.LineSegments(new THREE.EdgesGeometry(hourCollar.geometry, 18), hourInkMat);
   hourCollarInk.layers.set(1);
   hourCollar.add(hourCollarInk);
@@ -4053,7 +4222,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     hourGroup.add(mote);
     hourMotes.push(mote);
   }
-  hourGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(hourGroup);
+  landmarkParts.push([hourGroup, [hourSandLower, hourSandUpper]]);
   for (const mote of hourMotes) mote.layers.set(1);
   hourHalo.layers.set(1);
   group.add(hourGroup);
@@ -4255,7 +4425,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     treeGroup.add(mote);
     leafMotes.push(mote);
   }
-  treeGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(treeGroup);
+  landmarkParts.push([treeGroup, [treeCanopy]]);
   for (const mote of leafMotes) mote.layers.set(1);
   treeHalo.layers.set(1);
   group.add(treeGroup);
@@ -4442,7 +4613,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     glowGroup.add(mote);
     glowMotes.push(mote);
   }
-  glowGroup.traverse((o) => { if (o.isMesh) o.layers.set(0); });
+  setLandmarkLayers(glowGroup);
+  landmarkParts.push([glowGroup, []]);
   for (const mote of glowMotes) mote.layers.set(1);
   glowHalo.layers.set(1);
   group.add(glowGroup);
@@ -4756,7 +4928,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   }
 
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
-  return {
+  const api = {
     group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, setSurfaceFade, motes,
     blockers: blockers.map((o) => ({ y0: -20, y1: 80, ...o })),
     horizon: skyUniforms.uHorizon.value,
@@ -5142,4 +5314,6 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     },
     dishPivot,
   };
+  mergeLandmarks(landmarkParts, api);
+  return api;
 }

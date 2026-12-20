@@ -147,3 +147,12 @@ vendor/three/     bundled three.js 0.170 (MIT)
   so `npm test` keeps covering the whole world.
 - CI renders on a software GPU about ten times slower than a laptop, so never
   bound a test wait by wall-clock time; bound it by simulation steps instead.
+- Every layer-0 mesh is drawn twice a frame (the normal/depth pass and the lit
+  pass), so keep draw calls down. `Builder.finish()` merges per material and
+  frustum culls by default. A surface landmark in `src/outside.js` calls
+  `setLandmarkLayers(group)` (translucent parts go to layer 1, out of the
+  outline pass) and registers `landmarkParts.push([group, movingParts])`.
+  Once the surface is built, its static ink and its static meshes that share a
+  material are merged. List every part that an update moves, scales or hides
+  in `movingParts`, or it is frozen into the merge. Objects handed out by the
+  `buildOutside()` return value are never merged away.

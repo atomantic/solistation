@@ -251,7 +251,11 @@ export class Builder {
     return g;
   }
 
-  finish(parent, { layer = 0 } = {}) {
+  // Merged meshes and their ink keep frustum culling on by default: a merged
+  // group's bounding sphere spans all of its parts, so this only skips a
+  // group that is wholly out of view (e.g. the station behind the player).
+  // Pass { frustumCulled: false } for geometry displaced in a vertex shader.
+  finish(parent, { layer = 0, frustumCulled = true } = {}) {
     const group = new THREE.Group();
     for (const [key, list] of this.groups) {
       const material = key.flat ? key.material : key;
@@ -265,8 +269,9 @@ export class Builder {
         continue;
       }
       const mesh = new THREE.Mesh(merged, material);
+      merged.computeBoundingSphere();
       mesh.layers.set(layer);
-      mesh.frustumCulled = false;
+      mesh.frustumCulled = frustumCulled;
       group.add(mesh);
       for (const g of list) g.dispose();
     }
@@ -277,8 +282,9 @@ export class Builder {
         for (const g of this.ink) g.dispose();
       } else {
         const lines = new THREE.LineSegments(merged, new THREE.LineBasicMaterial({ color: this.inkColor }));
+        merged.computeBoundingSphere();
         lines.layers.set(1); // excluded from the normal/depth pass
-        lines.frustumCulled = false;
+        lines.frustumCulled = frustumCulled;
         group.add(lines);
         for (const g of this.ink) g.dispose();
       }

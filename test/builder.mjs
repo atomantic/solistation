@@ -10,7 +10,7 @@ registerHooks({
   },
 });
 const THREE = await import('three');
-const { mergeGeometries } = await import('../src/builder.js');
+const { mergeGeometries, Builder } = await import('../src/builder.js');
 
 assert.equal(mergeGeometries([]), null, 'empty input');
 assert.equal(mergeGeometries(null), null, 'non-array input');
@@ -68,6 +68,27 @@ try {
   assert.equal(mergeGeometries([new THREE.BoxGeometry(), f64]), null, 'array type differs');
 } finally {
   console.error = origError;
+}
+
+// Builder.finish(): merged meshes and ink are frustum culled by default, with
+// bounding spheres ready, and callers can opt out.
+{
+  const mat = new THREE.MeshBasicMaterial();
+  const b = new Builder();
+  b.box(1, 1, 1, mat, 10, 0, 0);
+  b.box(1, 1, 1, mat, -10, 0, 0);
+  const group = b.finish(new THREE.Group());
+  assert.equal(group.children.length, 2, 'one merged mesh plus one ink LineSegments');
+  for (const o of group.children) {
+    assert.equal(o.frustumCulled, true, `${o.type} is frustum culled by default`);
+    assert.ok(o.geometry.boundingSphere, `${o.type} has a bounding sphere`);
+    assert.ok(o.geometry.boundingSphere.radius >= 10, 'bounding sphere spans every merged part');
+  }
+  const ob = new Builder();
+  ob.box(1, 1, 1, mat, 0, 0, 0);
+  for (const o of ob.finish(new THREE.Group(), { frustumCulled: false }).children) {
+    assert.equal(o.frustumCulled, false, `${o.type} honours frustumCulled: false`);
+  }
 }
 
 console.log('builder tests passed');
