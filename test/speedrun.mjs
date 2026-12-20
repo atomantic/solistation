@@ -67,14 +67,26 @@ function startServer() {
     if (file !== ROOT && !file.startsWith(ROOT + sep)) return fail(403, 'Forbidden');
     let st;
     try { st = statSync(file); } catch { return fail(404, 'Not found'); }
+    if (!st.isFile()) return fail(404, 'Not found');
     res.writeHead(200, {
       'Content-Type': MIME[extname(file).toLowerCase()] || 'application/octet-stream',
       'Content-Length': st.size,
       'Cache-Control': 'no-store',
     });
-    createReadStream(file).pipe(res);
+    const stream = createReadStream(file);
+    stream.on('error', () => {
+      httpErrors.push(`500 ${path}`);
+      res.destroy();
+    });
+    stream.pipe(res);
   });
-  return new Promise((res) => srv.listen(0, '127.0.0.1', () => res({ srv, port: srv.address().port, httpErrors })));
+  return new Promise((res, rej) => {
+    srv.once('error', rej);
+    srv.listen(0, '127.0.0.1', () => {
+      srv.removeListener('error', rej);
+      res({ srv, port: srv.address().port, httpErrors });
+    });
+  });
 }
 
 function connectCDP(wsUrl) {
@@ -83,11 +95,20 @@ function connectCDP(wsUrl) {
     let nextId = 0;
     const pending = new Map();
     const listeners = new Map();
+    let opened = false;
+    // Reject every in-flight command so a dead socket fails fast instead of hanging.
+    const failPending = (reason) => {
+      const err = new Error(reason);
+      for (const { rej } of pending.values()) rej(err);
+      pending.clear();
+    };
 
     ws.addEventListener('open', () => {
+      opened = true;
       resolveConn({
         send(method, params = {}) {
           return new Promise((res, rej) => {
+            if (ws.readyState !== WebSocket.OPEN) return rej(new Error(`CDP connection is closed (${method})`));
             const id = ++nextId;
             pending.set(id, { res, rej });
             ws.send(JSON.stringify({ id, method, params }));
@@ -102,7 +123,14 @@ function connectCDP(wsUrl) {
         },
       });
     });
-    ws.addEventListener('error', (err) => rejectConn(err));
+    ws.addEventListener('error', (err) => {
+      if (!opened) rejectConn(err);
+      else failPending('CDP WebSocket error');
+    });
+    ws.addEventListener('close', () => {
+      if (!opened) rejectConn(new Error('CDP WebSocket closed before opening'));
+      failPending('CDP WebSocket closed (Chrome crashed or the page target went away)');
+    });
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data);
       if (msg.id && pending.has(msg.id)) {
@@ -151,11 +179,35 @@ async function main() {
     'about:blank',
   ];
 
-  const chrome = spawn(chromeBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  const chrome = spawn(chromeBin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   const chromeExited = new Promise((res) => chrome.once('exit', res));
   let cdp = null;
+  // Bounded stderr tail kept for diagnostics once the DevTools banner has been seen.
+  let stderrTail = '';
+  chrome.stderr.on('data', (chunk) => { stderrTail = (stderrTail + chunk).slice(-4000); });
+  let chromeGone = false;
+  // Fails fast when Chrome dies mid-run; the noop catch avoids an unhandled rejection after cleanup.
+  const chromeDied = chromeExited.then((code) => {
+    if (chromeGone) return new Promise(() => {});
+    throw new Error(`Chrome exited unexpectedly (code ${code}).\n${stderrTail}`);
+  });
+  chromeDied.catch(() => {});
+  const guard = (p) => Promise.race([p, chromeDied]);
 
-  const cleanup = async () => {
+  let cleanupPromise = null;
+  const cleanup = () => (cleanupPromise ??= doCleanup());
+  const onSignal = (sig, code) => {
+    cleanup().finally(() => process.exit(code));
+  };
+  const onSigint = () => onSignal('SIGINT', 130);
+  const onSigterm = () => onSignal('SIGTERM', 143);
+  process.once('SIGINT', onSigint);
+  process.once('SIGTERM', onSigterm);
+
+  const doCleanup = async () => {
+    chromeGone = true;
+    process.removeListener('SIGINT', onSigint);
+    process.removeListener('SIGTERM', onSigterm);
     if (cdp) cdp.close();
     if (chrome.exitCode === null) {
       chrome.kill('SIGTERM');
@@ -188,13 +240,21 @@ async function main() {
     const dbgPort = new URL(devToolsWs).port;
     let pageTarget = null;
     for (let i = 0; i < 30 && !pageTarget; i++) {
-      const list = await (await fetch(`http://127.0.0.1:${dbgPort}/json/list`)).json();
-      pageTarget = list.find((t) => t.type === 'page' && t.url.startsWith('about:blank'));
+      try {
+        const resp = await guard(fetch(`http://127.0.0.1:${dbgPort}/json/list`));
+        if (resp.ok) {
+          const list = await resp.json();
+          pageTarget = list.find((t) => t.type === 'page' && t.url.startsWith('about:blank'));
+        }
+      } catch (err) {
+        if (/Chrome exited/.test(err?.message)) throw err;
+        // Transient DevTools startup error: retry within the attempt budget.
+      }
       if (!pageTarget) await new Promise((r) => setTimeout(r, 100));
     }
     if (!pageTarget) throw new Error('Could not find the blank Chrome page target');
 
-    cdp = await connectCDP(pageTarget.webSocketDebuggerUrl);
+    cdp = await guard(connectCDP(pageTarget.webSocketDebuggerUrl));
     if (SCREENSHOT_DIR) mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
     // Listeners attach before the domains are enabled: enabling Runtime and Log
@@ -233,10 +293,10 @@ async function main() {
     const LOAD_MS = Number(process.env.SPEEDRUN_LOAD_MS) || 120000;
     let ready = false;
     while (Date.now() - loadStart < LOAD_MS) {
-      const res = await cdp.send('Runtime.evaluate', {
+      const res = await guard(cdp.send('Runtime.evaluate', {
         expression: 'Boolean(window.__lilac && typeof window.__lilac.runSpeedrun === "function")',
         returnByValue: true,
-      });
+      }));
       if (res.result?.value) { ready = true; break; }
       if (pageErrors.length) break;
       await new Promise((r) => setTimeout(r, 200));
@@ -251,10 +311,18 @@ async function main() {
       awaitPromise: true,
       returnByValue: true,
     });
-    const timeoutPromise = new Promise((_, rej) =>
-      setTimeout(() => rej(new Error(`Speedrun timed out after ${TIMEOUT_MS}ms`)), TIMEOUT_MS),
-    );
-    const evalRes = await Promise.race([evalPromise, timeoutPromise]);
+    let timeoutTimer;
+    const timeoutPromise = new Promise((_, rej) => {
+      timeoutTimer = setTimeout(() => rej(new Error(`Speedrun timed out after ${TIMEOUT_MS}ms`)), TIMEOUT_MS);
+    });
+    evalPromise.catch(() => {});
+    timeoutPromise.catch(() => {});
+    let evalRes;
+    try {
+      evalRes = await guard(Promise.race([evalPromise, timeoutPromise]));
+    } finally {
+      clearTimeout(timeoutTimer);
+    }
     const report = evalRes.result?.value;
     if (!report || !Array.isArray(report.checks)) {
       throw new Error(`Speedrun did not return a valid report: ${JSON.stringify(evalRes)}`);
