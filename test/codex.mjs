@@ -284,6 +284,8 @@ process.on('exit', () => clearStorage());
   assert.equal(r.roverBestSec, 13, 'best stored rounded');
   assert.equal(lap.medal.id, 'gold', 'medal judged on rounded time');
   assert.ok(r.circuitMedals.has('gold'));
+}
+
 // --- corrupted persisted payloads fall back to defaults ----------------------
 {
   const reload = (raw) => {
