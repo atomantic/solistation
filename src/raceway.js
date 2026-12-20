@@ -51,11 +51,57 @@ function lampPosts(b, r, m) {
   }
 }
 
-function floor(b, r, m, litter = m.rock, accent = m.cap) {
-  b.box(320, 1, 320, m.water, 0, -50, -160, { ink: false });
-  for (let j = 0; j < 200; j++) {
-    b.box(r.range(1, 13), .1, r.range(.2, .8), j % 5 ? litter : accent, r.range(-80, 80), -49.46, -r.next() * 320, { ink: false });
+// The slab every kit stands on.
+function slab(b, material) {
+  b.box(320, 1, 320, material, 0, -50, -160, { ink: false });
+}
+
+const span = (r, v) => (Array.isArray(v) ? r.range(v[0], v[1]) : v);
+
+// A floor slab strewn with litter. `spec` is either flat/tilted streaks
+// { n, mix: [every, a, b], w, h = .1, d, x, y = -49.46, rot: [axis, lo, hi] }
+// (w/h/d are numbers or [lo, hi]; y is a number or [base, lo, hi]; every
+// `every`-th box takes material b) or fine ticks with a dot at the tip
+// { n, w, lift: [lo, hi], dot: [w, h, d] }. The order of random draws is part
+// of each course's seeded look, so keep it as is.
+function groundLitter(b, r, m, spec, base = m.dark) {
+  slab(b, base);
+  const { n, mix, w, h = .1, d, x = 86, y = -49.46, rot, lift, dot } = spec;
+  for (let j = 0; j < n; j++) {
+    if (dot) {
+      const y0 = -50 + r.range(.2, 1.5);
+      b.box(span(r, w), r.range(2.5, 6.5), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
+        r.range(-x, x), y0 + r.range(lift[0], lift[1]), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
+      b.box(dot[0], dot[1], dot[2], j % 4 ? m.crystal : m.streak,
+        r.range(-x, x), y0 + r.range(0, 2.4), -r.next() * 320, { ink: false });
+      continue;
+    }
+    const [every, a, c] = mix;
+    const bw = span(r, w), bh = span(r, h), bd = span(r, d);
+    const px = r.range(-x, x);
+    const py = Array.isArray(y) ? y[0] + r.range(y[1], y[2]) : y;
+    const pz = -r.next() * 320;
+    b.box(bw, bh, bd, j % every ? m[a] : m[c], px, py, pz, { ink: false, ...(rot && { [rot[0]]: r.range(rot[1], rot[2]) }) });
   }
+}
+
+// A field of masts either side of the open lane (|x| >= 46): each gets a
+// tapered spine and its kit's own ornament, then the lamp posts and floor.
+// `o` holds count, top/w ranges, spine [radiusTop, radiusBottom, length,
+// sides, material] and the floor litter spec.
+function mastField(b, r, m, o, decorate) {
+  const { count = 12, top: topRange, w: wRange, spine = [.32, .58, 100, 6, 'dark'], floor: litter } = o;
+  const [rt, rb, len, sides, mat] = spine;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < count; i++) {
+      const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(topRange[0], topRange[1]);
+      const w = r.range(wRange[0], wRange[1]);
+      b.cyl(w * rt, w * rb, top + len, sides, m[mat], x, (top - len) / 2, z, { ink: false });
+      decorate({ x, z, top, w, i, side });
+    }
+  }
+  lampPosts(b, r, m);
+  groundLitter(b, r, m, litter);
 }
 
 const KITS = {
@@ -76,7 +122,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    floor(b, r, m);
+    groundLitter(b, r, m, { n: 200, mix: [5, 'rock', 'cap'], w: [1, 13], d: [.2, .8], x: 80 }, m.water);
   },
   // Gale: floating islands at every height over a sea of cloud, with
   // pennant masts that show which way the wind is pulling.
@@ -98,7 +144,7 @@ const KITS = {
       }
     }
     // A cloud sea: overlapping lumpy billows over a pale base.
-    b.box(320, 1, 320, m.cap, 0, -50, -160, { ink: false });
+    slab(b, m.cap);
     for (let j = 0; j < 160; j++) {
       const g = new THREE.IcosahedronGeometry(r.range(6, 15), 1).scale(r.range(1.2, 2), r.range(.5, .8), 1);
       g.translate(r.range(-130, 130), -50 + r.range(0, 4), -r.next() * 320);
@@ -125,7 +171,7 @@ const KITS = {
       g.translate(x, -46 + s * .3, z);
       b.add(g, i % 2 ? m.rock : m.cap, { ink: false });
     }
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
+    slab(b, m.dark);
   },
   // Blackout: a skyline of tall dark masts with lit window bands and beacon
   // lamps, the only light along the night lane.
@@ -145,7 +191,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    floor(b, r, m, m.dark, m.light);
+    groundLitter(b, r, m, { n: 200, mix: [5, 'dark', 'light'], w: [1, 13], d: [.2, .8], x: 80 }, m.water);
   },
   // Pulse: slender beacon masts with a single bright cap each, rising over a
   // dark floor ringed with faint light panels — the breathing ring's own
@@ -166,10 +212,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 140; j++) {
-      b.box(r.range(1.5, 9), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.5, .5) });
-    }
+    groundLitter(b, r, m, { n: 140, mix: [4, 'streak', 'light'], w: [1.5, 9], d: [.2, .6], x: 85, rot: ['rotY', -.5, .5] });
   },
   // Surge: stacked cantilevered slabs perched on slender masts over a floor
   // of racing light streaks — the surging pace made visible, distinct from
@@ -190,10 +233,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 150; j++) {
-      b.box(r.range(2, 12), .1, r.range(.2, .6), j % 4 ? m.streak : m.crystal, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
-    }
+    groundLitter(b, r, m, { n: 150, mix: [4, 'streak', 'crystal'], w: [2, 12], d: [.2, .6], x: 85, rot: ['rotY', -.6, .6] });
   },
   // Reversal: mirrored slab platforms floating in the sky over a polished
   // floor — one thin slab with a bright polished cap and a tiny beacon per
@@ -214,10 +254,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 160; j++) {
-      b.box(r.range(2, 11), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-88, 88), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
-    }
+    groundLitter(b, r, m, { n: 160, mix: [4, 'streak', 'light'], w: [2, 11], d: [.2, .6], x: 88, rot: ['rotY', -.6, .6] });
   },
   // Downdraft: hanging funnels — slender masts carrying dark cone-shaped
   // funnels that flare down, with a bright throat ring and falling light
@@ -242,11 +279,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.1), r.range(3, 15), r.range(.2, .6), j % 4 ? m.streak : m.light,
-        r.range(-90, 90), -49 + r.range(0, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
-    }
+    groundLitter(b, r, m, { n: 180, mix: [4, 'streak', 'light'], w: [.4, 1.1], h: [3, 15], d: [.2, .6], x: 90, y: [-49, 0, 1.4], rot: ['rotZ', -.06, .06] });
   },
   // Echo: slender masts carrying stacked concentric echo rings that
   // step down the mast — the stored command replayed as a shelf of glowing
@@ -269,10 +302,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 160; j++) {
-      b.box(r.range(2, 10), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.6, .6) });
-    }
+    groundLitter(b, r, m, { n: 160, mix: [4, 'streak', 'light'], w: [2, 10], d: [.2, .6], x: 85, rot: ['rotY', -.6, .6] });
   },
   // Static: slender dark antennas carrying short crackling arc segments over
   // a dark floor of thin vertical bars — the buzzing field made visible,
@@ -280,23 +310,15 @@ const KITS = {
   // funnels' cones. Like Echoes there is no windowed skyline; like Downdraft
   // the masses stay calm; the bars read as crackle, not spires.
   static(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 15; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-14, 54);
-        const w = r.range(1.1, 2.1);
-        b.cyl(w * .42, w * .62, top + 110, 5, m.rock, x, (top - 110) / 2, z, { ink: false });
-        // a crackling arc: two short stubs straddling the tip, like a buzz
-        b.box(.3, .3, 1.8, m.crystal, x + r.range(-2.4, 2.4), top + 1.1, z + r.range(-2.4, 2.4), { rotX: r.range(-.5, .5), ink: false });
-        b.box(.3, .3, 1.3, m.light, x + r.range(-2.4, 2.4), top + 2.6, z + r.range(-2.4, 2.4), { rotX: r.range(-.5, .5), ink: false });
-        b.box(1.3, 1.3, 1.3, m.crystal, x, top + 4.0, z, { rotY: r.range(-.6, .6), ink: false });
-      }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 170; j++) {
-      b.box(r.range(.5, 1.1), r.range(3, 12), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.2, .2) });
-    }
+    mastField(b, r, m, {
+      count: 15, top: [-14, 54], w: [1.1, 2.1], spine: [.42, .62, 110, 5, 'rock'],
+      floor: { n: 170, mix: [4, 'streak', 'crystal'], w: [.5, 1.1], h: [3, 12], d: [.2, .6], x: 88, y: [-50, .2, 1.4], rot: ['rotZ', -.2, .2] },
+    }, ({ x, z, top }) => {
+      // a crackling arc: two short stubs straddling the tip, like a buzz
+      b.box(.3, .3, 1.8, m.crystal, x + r.range(-2.4, 2.4), top + 1.1, z + r.range(-2.4, 2.4), { rotX: r.range(-.5, .5), ink: false });
+      b.box(.3, .3, 1.3, m.light, x + r.range(-2.4, 2.4), top + 2.6, z + r.range(-2.4, 2.4), { rotX: r.range(-.5, .5), ink: false });
+      b.box(1.3, 1.3, 1.3, m.crystal, x, top + 4.0, z, { rotY: r.range(-.6, .6), ink: false });
+    });
   },
   // Fray: slender masts carrying fine hanging threads — a swarm of thin
   // vertical strands with a tiny bright knot at the tip, over a dark floor
@@ -304,25 +326,17 @@ const KITS = {
   // there is no windowed skyline, but the masses carry no arcs: the threads
   // themselves are the decoration, hanging slack under the tip.
   frays(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 13; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-10, 44);
-        const w = r.range(1.6, 3.2);
-        b.cyl(w * .28, w * .46, top + 100, 5, m.dark, x, (top - 100) / 2, z, { ink: false });
-        for (let k = 0; k < 3; k++) {
-          const sx = x + r.range(-2.6, 2.6), sz = z + r.range(-2.6, 2.6);
-          const len = r.range(6, 17);
-          b.box(.18, len, .18, k % 2 ? m.crystal : m.light, sx, top - 1 - len / 2, sz, { rotX: r.range(-.12, .12), rotZ: r.range(-.12, .12), ink: false });
-        }
-        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 1.2, z, { ink: false });
+    mastField(b, r, m, {
+      count: 13, top: [-10, 44], w: [1.6, 3.2], spine: [.28, .46, 100, 5, 'dark'],
+      floor: { n: 180, mix: [4, 'streak', 'light'], w: [.3, .75], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.4], rot: ['rotZ', -.2, .2] },
+    }, ({ x, z, top }) => {
+      for (let k = 0; k < 3; k++) {
+        const sx = x + r.range(-2.6, 2.6), sz = z + r.range(-2.6, 2.6);
+        const len = r.range(6, 17);
+        b.box(.18, len, .18, k % 2 ? m.crystal : m.light, sx, top - 1 - len / 2, sz, { rotX: r.range(-.12, .12), rotZ: r.range(-.12, .12), ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.3, .75), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.light,
-        r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(-.2, .2) });
-    }
+      b.box(1.1, 1.1, 1.1, m.crystal, x, top + 1.2, z, { ink: false });
+    });
   },
   // Tether: slender mooring masts carrying a transverse taut bar across the
   // top with a small hanging buoy pod beneath — the harness made visible —
@@ -330,25 +344,16 @@ const KITS = {
   // is no windowed skyline; the masses stay calm; the taut bar and pod are
   // the decoration, so the masts read as moorings rather than threads.
   tethers(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 13; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(1.6, 3.0);
-        b.cyl(w * .30, w * .5, top + 96, 5, m.dark, x, (top - 96) / 2, z, { ink: false });
-        // A transverse taut bar across the top, with a tiny bright float.
-        b.box(w * 2.6, .55, .55, m.cap, x, top + .4, z, { rotY: r.range(-.18, .18), ink: false });
-        b.cyl(.16, .16, 2.6, 5, m.dark, x + r.range(-w, w), top - 2.2, z, { ink: false });
-        b.box(.8, .8, .8, i % 2 ? m.crystal : m.light, x + r.range(-w, w), top - 4.1, z, { ink: false });
-        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 1.6, z, { rotY: r.range(-.6, .6), ink: false });
-      }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      const len = r.range(4, 16);
-      b.box(len, .1, r.range(.2, .6), j % 4 ? m.streak : m.light,
-        r.range(-88, 88), -50 + r.range(.2, 1.3), -r.next() * 320, { ink: false, rotY: r.range(-.22, .22) });
-    }
+    mastField(b, r, m, {
+      count: 13, top: [-8, 46], w: [1.6, 3.0], spine: [.30, .5, 96, 5, 'dark'],
+      floor: { n: 180, mix: [4, 'streak', 'light'], w: [4, 16], d: [.2, .6], x: 88, y: [-50, .2, 1.3], rot: ['rotY', -.22, .22] },
+    }, ({ x, z, top, w, i }) => {
+      // A transverse taut bar across the top, with a tiny bright float.
+      b.box(w * 2.6, .55, .55, m.cap, x, top + .4, z, { rotY: r.range(-.18, .18), ink: false });
+      b.cyl(.16, .16, 2.6, 5, m.dark, x + r.range(-w, w), top - 2.2, z, { ink: false });
+      b.box(.8, .8, .8, i % 2 ? m.crystal : m.light, x + r.range(-w, w), top - 4.1, z, { ink: false });
+      b.box(1.0, 1.0, 1.0, m.crystal, x, top + 1.6, z, { rotY: r.range(-.6, .6), ink: false });
+    });
   },
   // Thermal: slender masts carrying a rising shaft of light — a bright core
   // running up the spine with a small twin-fin arrowhead at the tip — over a
@@ -356,29 +361,21 @@ const KITS = {
   // windowed skyline and like Beacons the masses stay calm, but the current
   // itself is the decoration: the masses rise instead of fall.
   thermals(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(26, 62);
-        const w = r.range(2.0, 3.6);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A bright core running up the spine of the mast.
-        b.box(w * .34, top + 66, w * .34, i % 2 ? m.light : m.crystal, x, (top - 66) / 2 + 18, z, { ink: false });
-        // A twin-fin arrowhead at the tip, pointing up the current.
-        b.box(w * 1.6, .5, .5, m.cap, x, top + 2.0, z, { rotZ: .46, ink: false });
-        b.box(w * 1.6, .5, .5, m.cap, x, top + 2.0, z, { rotZ: -.46, ink: false });
-        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 5.2, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(6, 15), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 16), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [26, 62], w: [2.0, 3.6],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [3, 14], d: [.2, .6], x: 88, y: [-50, .2, 1.5], rot: ['rotZ', -.06, .06] },
+    }, ({ x, z, top, w, i }) => {
+      // A bright core running up the spine of the mast.
+      b.box(w * .34, top + 66, w * .34, i % 2 ? m.light : m.crystal, x, (top - 66) / 2 + 18, z, { ink: false });
+      // A twin-fin arrowhead at the tip, pointing up the current.
+      b.box(w * 1.6, .5, .5, m.cap, x, top + 2.0, z, { rotZ: .46, ink: false });
+      b.box(w * 1.6, .5, .5, m.cap, x, top + 2.0, z, { rotZ: -.46, ink: false });
+      b.box(1.0, 1.0, 1.0, m.crystal, x, top + 5.2, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(6, 15), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 16), z + r.range(-2.5, 2.5), { ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(3, 14), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
-    }
+    });
   },
   // Drain: slender mooring masts carrying a depleting shaft of light — a
   // bright core running the spine with a small downward nozzle at the tip —
@@ -387,29 +384,21 @@ const KITS = {
   // itself reads as draining: the shaft runs down rather than up, and the
   // light beneath the tip falls rather than rises.
   drains(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(2.0, 3.4);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A bright core running the length of the spine, narrowing toward the tip.
-        b.cyl(.4, w * .34, top + 66, 5, i % 2 ? m.light : m.crystal, x, (top - 66) / 2 + 16, z, { ink: false });
-        // A small downward nozzle at the tip, reading the tank running dry.
-        b.box(w * 1.7, .5, .5, m.cap, x, top + 1.0, z, { rotZ: .46, ink: false });
-        b.box(w * 1.7, .5, .5, m.cap, x, top + 1.0, z, { rotZ: -.46, ink: false });
-        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 3.4, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [2.0, 3.4],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [3, 13], d: [.2, .6], x: 88, y: [-50, .2, 1.5], rot: ['rotZ', -.06, .06] },
+    }, ({ x, z, top, w, i }) => {
+      // A bright core running the length of the spine, narrowing toward the tip.
+      b.cyl(.4, w * .34, top + 66, 5, i % 2 ? m.light : m.crystal, x, (top - 66) / 2 + 16, z, { ink: false });
+      // A small downward nozzle at the tip, reading the tank running dry.
+      b.box(w * 1.7, .5, .5, m.cap, x, top + 1.0, z, { rotZ: .46, ink: false });
+      b.box(w * 1.7, .5, .5, m.cap, x, top + 1.0, z, { rotZ: -.46, ink: false });
+      b.box(1.0, 1.0, 1.0, m.crystal, x, top + 3.4, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(3, 13), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.06, .06) });
-    }
+    });
   },
   // Heat: slender masts carrying a stacked chain of glowing cells — a
   // bright segmented ladder down the spine with a small fanning flare at
@@ -419,33 +408,25 @@ const KITS = {
   // rising shaft, Heat carries a ladder of light cells, so the streak the
   // kite builds is visible at a glance rather than the current itself.
   heats(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A bright segmented ladder of chain cells running down the spine.
-        const cells = 3 + Math.floor(r.next() * 3);
-        for (let k = 0; k < cells; k++) {
-          const cy = top - r.range(6, 40);
-          b.box(w * .74, r.range(2.4, 4.4), w * .74, k % 2 ? m.crystal : m.light, x, cy, z, { ink: false });
-        }
-        // A small fanning flare at the tip, like heat rising off the collar.
-        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.1, z, { rotZ: .46, ink: false });
-        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.1, z, { rotZ: -.46, ink: false });
-        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.9, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [3, 13], d: [.2, .55], x: 88, y: [-50, .2, 1.5], rot: ['rotZ', -.05, .05] },
+    }, ({ x, z, top, w }) => {
+      // A bright segmented ladder of chain cells running down the spine.
+      const cells = 3 + Math.floor(r.next() * 3);
+      for (let k = 0; k < cells; k++) {
+        const cy = top - r.range(6, 40);
+        b.box(w * .74, r.range(2.4, 4.4), w * .74, k % 2 ? m.crystal : m.light, x, cy, z, { ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(3, 13), r.range(.2, .55), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
-    }
+      // A small fanning flare at the tip, like heat rising off the collar.
+      b.box(w * 1.9, .5, .5, m.cap, x, top + 1.1, z, { rotZ: .46, ink: false });
+      b.box(w * 1.9, .5, .5, m.cap, x, top + 1.1, z, { rotZ: -.46, ink: false });
+      b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.9, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+      }
+    });
   },
   // Crescendo: slender masts carrying a rising staircase of light steps —
   // bright boxes stepping up the spine and growing wider toward the tip —
@@ -456,35 +437,27 @@ const KITS = {
   // ascent, so the kite's own build-up is visible in the scenery rather than
   // the streak itself.
   stairs(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A rising staircase of light steps up the spine, wider and brighter
-        // toward the tip — the crescendo itself.
-        const steps = 4 + Math.floor(r.next() * 3);
-        for (let k = 0; k < steps; k++) {
-          const sy = top - r.range(8, 42);
-          const sw = w * (.68 + k * .12);
-          b.box(sw, r.range(2.2, 3.6), sw, k % 2 ? m.crystal : m.light, x, sy, z, { ink: false });
-        }
-        // A small forward-leaning crest at the tip — the kite running hot.
-        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.2, z, { rotZ: .44, ink: false });
-        b.box(w * 1.9, .5, .5, m.cap, x, top + 1.2, z, { rotZ: -.44, ink: false });
-        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.9, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.5], rot: ['rotX', -.32, .32] },
+    }, ({ x, z, top, w }) => {
+      // A rising staircase of light steps up the spine, wider and brighter
+      // toward the tip — the crescendo itself.
+      const steps = 4 + Math.floor(r.next() * 3);
+      for (let k = 0; k < steps; k++) {
+        const sy = top - r.range(8, 42);
+        const sw = w * (.68 + k * .12);
+        b.box(sw, r.range(2.2, 3.6), sw, k % 2 ? m.crystal : m.light, x, sy, z, { ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
-    }
+      // A small forward-leaning crest at the tip — the kite running hot.
+      b.box(w * 1.9, .5, .5, m.cap, x, top + 1.2, z, { rotZ: .44, ink: false });
+      b.box(w * 1.9, .5, .5, m.cap, x, top + 1.2, z, { rotZ: -.44, ink: false });
+      b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.9, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+      }
+    });
   },
   // Swell: slender masts carrying a rolling swell — a series of bright crest
   // slabs stepping up and down the spine like a wave cresting — over a dark
@@ -495,36 +468,28 @@ const KITS = {
   // slabs breathing the wave up and down, so the motion the gates ride is
   // legible at a glance rather than the streak itself.
   swells(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A rolling swell up the spine — bright crest slabs stepping up and
-        // down like a wave cresting, alternating in height and width.
-        const crests = 4 + Math.floor(r.next() * 3);
-        for (let k = 0; k < crests; k++) {
-          const sy = top - r.range(6, 40);
-          const lift = Math.sin(k * 1.35 + r.next() * .8) * 3.2;
-          const sw = w * (1.0 + k * .14);
-          b.box(sw, r.range(1.4, 2.4), sw * 1.35, k % 2 ? m.crystal : m.light, x, sy + lift, z, { rotZ: lift * .05, ink: false });
-        }
-        // A small crest at the tip — the kite cresting the wave.
-        b.box(w * 2.0, .5, .5, m.cap, x, top + 1.1, z, { rotZ: .42, ink: false });
-        b.box(w * 2.0, .5, .5, m.cap, x, top + 1.1, z, { rotZ: -.42, ink: false });
-        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.8, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.5], rot: ['rotX', -.32, .32] },
+    }, ({ x, z, top, w }) => {
+      // A rolling swell up the spine — bright crest slabs stepping up and
+      // down like a wave cresting, alternating in height and width.
+      const crests = 4 + Math.floor(r.next() * 3);
+      for (let k = 0; k < crests; k++) {
+        const sy = top - r.range(6, 40);
+        const lift = Math.sin(k * 1.35 + r.next() * .8) * 3.2;
+        const sw = w * (1.0 + k * .14);
+        b.box(sw, r.range(1.4, 2.4), sw * 1.35, k % 2 ? m.crystal : m.light, x, sy + lift, z, { rotZ: lift * .05, ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
-    }
+      // A small crest at the tip — the kite cresting the wave.
+      b.box(w * 2.0, .5, .5, m.cap, x, top + 1.1, z, { rotZ: .42, ink: false });
+      b.box(w * 2.0, .5, .5, m.cap, x, top + 1.1, z, { rotZ: -.42, ink: false });
+      b.box(1.1, 1.1, 1.1, m.crystal, x, top + 2.8, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+      }
+    });
   },
   // Gyre: slender masts carrying a spiralling staircase — bright slabs
   // stepping up the spine, each rotated a little farther about the mast than
@@ -534,35 +499,27 @@ const KITS = {
   // here the slabs turn like a ratchet around the spine, so the kite's own
   // rotation is the decoration rather than the streak itself.
   gyres(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A spiralling staircase of slabs climbing the spine, each rotated
-        // further around the mast than the last — the spool's own wind.
-        const rungs = 5 + Math.floor(r.next() * 3);
-        for (let k = 0; k < rungs; k++) {
-          const sy = top - r.range(7, 42);
-          const spin = k * 1.15 + r.next() * .4;
-          const sw = w * (.74 + k * .1);
-          b.box(sw, r.range(1.7, 2.6), sw * 2.2, k % 2 ? m.crystal : m.light, x, sy, z, { rotY: spin, ink: false });
-        }
-        // A small spinning wheel cap at the tip — the field turning.
-        b.cyl(w * .9, w * .9, .72, 8, m.cap, x, top + 1.5, z, { rotX: Math.PI / 2, ink: false });
-        b.box(1.0, 1.0, 1.0, m.crystal, x, top + 3.3, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.5], rot: ['rotX', -.32, .32] },
+    }, ({ x, z, top, w }) => {
+      // A spiralling staircase of slabs climbing the spine, each rotated
+      // further around the mast than the last — the spool's own wind.
+      const rungs = 5 + Math.floor(r.next() * 3);
+      for (let k = 0; k < rungs; k++) {
+        const sy = top - r.range(7, 42);
+        const spin = k * 1.15 + r.next() * .4;
+        const sw = w * (.74 + k * .1);
+        b.box(sw, r.range(1.7, 2.6), sw * 2.2, k % 2 ? m.crystal : m.light, x, sy, z, { rotY: spin, ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
-    }
+      // A small spinning wheel cap at the tip — the field turning.
+      b.cyl(w * .9, w * .9, .72, 8, m.cap, x, top + 1.5, z, { rotX: Math.PI / 2, ink: false });
+      b.box(1.0, 1.0, 1.0, m.crystal, x, top + 3.3, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
+      }
+    });
   },
   // Stall: slender masts carrying a drooping windsock — a short crank arm
   // toward the lane with a tapered sock hanging dead down, like a flag with
@@ -573,33 +530,25 @@ const KITS = {
   // not the tank running dry) — here the sock stands still and the floor
   // streaks do not lean, so the whole canyon reads as a held breath.
   stalls(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A short crank arm toward the lane, carrying the drooping sock.
-        const dir = side > 0 ? -1 : 1;
-        const arm = w * 2.0;
-        b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
-        // The drooping sock — a tapered cone hanging dead down from the
-        // arm's tip, swinging nowhere, like a flag with no wind at all.
-        const tipX = x + dir * arm * .9;
-        b.cyl(.64, .16, 3.4, 6, i % 2 ? m.crystal : m.light, tipX, top - 1.7, z, { ink: false });
-        // A small ball cap on the spine — the sock's own mooring.
-        b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.5] },
+    }, ({ x, z, top, w, i, side }) => {
+      // A short crank arm toward the lane, carrying the drooping sock.
+      const dir = side > 0 ? -1 : 1;
+      const arm = w * 2.0;
+      b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
+      // The drooping sock — a tapered cone hanging dead down from the
+      // arm's tip, swinging nowhere, like a flag with no wind at all.
+      const tipX = x + dir * arm * .9;
+      b.cyl(.64, .16, 3.4, 6, i % 2 ? m.crystal : m.light, tipX, top - 1.7, z, { ink: false });
+      // A small ball cap on the spine — the sock's own mooring.
+      b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false });
-    }
+    });
   },
   // Snag: slender masts carrying a taut line with a small ring at the
   // tip — the kite's line catching on a spur, like a lasso caught on a
@@ -610,37 +559,29 @@ const KITS = {
   // taut, but it is a catch — the ring at the tip is the snag itself,
   // not the load.
   snags(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A short crank arm toward the lane, carrying the taut line.
-        const dir = side > 0 ? -1 : 1;
-        const arm = w * 2.0;
-        b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
-        // The taut line — a thin strand dropping off the arm's tip.
-        const tipX = x + dir * arm * .9;
-        b.cyl(.055, .055, 3.2, 4, m.light, tipX, top - 1.45, z, { rotZ: dir * .07, ink: false });
-        // The ring at the line's end — the snag itself, a mooring catching
-        // the kite's own line, hanging taut at the bottom of the strand.
-        const ring = new THREE.TorusGeometry(.95, .16, 5, 12).rotateY(Math.PI / 2);
-        ring.translate(tipX, top - 3.6, z);
-        b.add(ring, i % 2 ? m.crystal : m.cap, { ink: false });
-        // A small mooring cap on the spine — the line's own anchor.
-        b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.5], rot: ['rotX', -.32, .32] },
+    }, ({ x, z, top, w, i, side }) => {
+      // A short crank arm toward the lane, carrying the taut line.
+      const dir = side > 0 ? -1 : 1;
+      const arm = w * 2.0;
+      b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
+      // The taut line — a thin strand dropping off the arm's tip.
+      const tipX = x + dir * arm * .9;
+      b.cyl(.055, .055, 3.2, 4, m.light, tipX, top - 1.45, z, { rotZ: dir * .07, ink: false });
+      // The ring at the line's end — the snag itself, a mooring catching
+      // the kite's own line, hanging taut at the bottom of the strand.
+      const ring = new THREE.TorusGeometry(.95, .16, 5, 12).rotateY(Math.PI / 2);
+      ring.translate(tipX, top - 3.6, z);
+      b.add(ring, i % 2 ? m.crystal : m.cap, { ink: false });
+      // A small mooring cap on the spine — the line's own anchor.
+      b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotX: r.range(-.32, .32) });
-    }
+    });
   },
   // Knot: slender masts carrying a taut line with a fat braided knot at
   // the tip — the kite's own line tangled caught on the nearest spur — over
@@ -650,39 +591,31 @@ const KITS = {
   // flag with no lift to stream it): the line here is straight and held,
   // and the knot at the tip is fat and braided, not a ring.
   knots(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // A short crank arm toward the lane, carrying the taut line.
-        const dir = side > 0 ? -1 : 1;
-        const arm = w * 2.0;
-        b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
-        // The taut line — a thin strand dropping off the arm's tip.
-        const tipX = x + dir * arm * .9;
-        b.cyl(.055, .055, 3.4, 4, m.light, tipX, top - 1.5, z, { rotZ: dir * .07, ink: false });
-        // The knot at the line's end — a fat braided bundle, three crossed
-        // rings like a rope twisted tight, hanging at the bottom of the strand.
-        for (let k = 0; k < 3; k++) {
-          const ring = new THREE.TorusGeometry(.62 - k * .13, .15, 5, 11).rotateY(Math.PI / 2).rotateZ(k * 1.05);
-          ring.translate(tipX, top - 3.85 - k * .34, z);
-          b.add(ring, i % 2 ? m.crystal : m.cap, { ink: false });
-        }
-        // A small mooring cap on the spine — the line's own anchor.
-        b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.16, .16) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.5], rot: ['rotZ', -.14, .14] },
+    }, ({ x, z, top, w, i, side }) => {
+      // A short crank arm toward the lane, carrying the taut line.
+      const dir = side > 0 ? -1 : 1;
+      const arm = w * 2.0;
+      b.box(arm, .42, .42, m.dark, x + dir * arm * .45, top + .4, z, { ink: false });
+      // The taut line — a thin strand dropping off the arm's tip.
+      const tipX = x + dir * arm * .9;
+      b.cyl(.055, .055, 3.4, 4, m.light, tipX, top - 1.5, z, { rotZ: dir * .07, ink: false });
+      // The knot at the line's end — a fat braided bundle, three crossed
+      // rings like a rope twisted tight, hanging at the bottom of the strand.
+      for (let k = 0; k < 3; k++) {
+        const ring = new THREE.TorusGeometry(.62 - k * .13, .15, 5, 11).rotateY(Math.PI / 2).rotateZ(k * 1.05);
+        ring.translate(tipX, top - 3.85 - k * .34, z);
+        b.add(ring, i % 2 ? m.crystal : m.cap, { ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.14, .14) });
-    }
+      // A small mooring cap on the spine — the line's own anchor.
+      b.box(1.0, 1.0, 1.0, m.cap, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.16, .16) });
+      }
+    });
   },
   // Spark: slender masts carrying a flare at the tip — a bright orb with a
   // radiating fan of spark shards — over a dark floor of fine rising sparks,
@@ -692,34 +625,26 @@ const KITS = {
   // core with six radiating shards, the one-shot burst, never a steady
   // ascent.
   sparks(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 48);
-        const w = r.range(1.8, 3.0);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The flare core — a bright orb at the tip.
-        b.box(1.5, 1.5, 1.5, m.crystal, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
-        // Six radiating spark shards — the burst, the one-shot of the course.
-        for (let k = 0; k < 6; k++) {
-          const a = k / 6 * Math.PI * 2 + .26 * Math.sin(k * 1.7);
-          b.box(.34, r.range(2.0, 4.4), .34, k % 2 ? m.light : m.streak,
-            x + Math.cos(a) * 1.9, top + 2.1 + Math.sin(a) * 1.9, z + r.range(-.6, .6),
-            { rotZ: a - Math.PI / 2, ink: false });
-        }
-        // A small mooring cap on the spine — the flare's own anchor.
-        b.box(1.0, 1.0, 1.0, m.cap, x, top + .05, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.16, .16) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 48], w: [1.8, 3.0],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [2.5, 11], d: [.2, .5], x: 88, y: [-50, .2, 1.5], rot: ['rotZ', -.14, .14] },
+    }, ({ x, z, top, w }) => {
+      // The flare core — a bright orb at the tip.
+      b.box(1.5, 1.5, 1.5, m.crystal, x, top + 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+      // Six radiating spark shards — the burst, the one-shot of the course.
+      for (let k = 0; k < 6; k++) {
+        const a = k / 6 * Math.PI * 2 + .26 * Math.sin(k * 1.7);
+        b.box(.34, r.range(2.0, 4.4), .34, k % 2 ? m.light : m.streak,
+          x + Math.cos(a) * 1.9, top + 2.1 + Math.sin(a) * 1.9, z + r.range(-.6, .6),
+          { rotZ: a - Math.PI / 2, ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(2.5, 11), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.14, .14) });
-    }
+      // A small mooring cap on the spine — the flare's own anchor.
+      b.box(1.0, 1.0, 1.0, m.cap, x, top + .05, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.45, r.range(5, 14), .45, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(2, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.16, .16) });
+      }
+    });
   },
   // Dive: slender masts carrying a wide, steep dive wing at the tip — a
   // shelf sloping down toward the finish — over a dark floor of fine
@@ -727,28 +652,20 @@ const KITS = {
   // funnels' down-flaring cones and from thermals' rising cores: this one
   // leans and keeps falling, never a rising current or a cone throat.
   dives(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(2.0, 3.4);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The dive wing — a wide shelf sloping steeply down off the spine.
-        b.box(w * 4.4, .6, .6, i % 2 ? m.cap : m.light, x, top + 2.2, z, { rotZ: .46, ink: false });
-        b.box(w * 4.4, .6, .6, i % 2 ? m.cap : m.light, x, top - .4, z, { rotZ: -.46, ink: false });
-        // A small nadir fin at the tip, the kite's own dive line.
-        b.box(1.1, 1.1, 1.1, m.crystal, x, top + 3.6, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(.28, .55) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [2.0, 3.4],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.4, 1.0], h: [3, 14], d: [.2, .6], x: 88, y: [-50, .2, 1.5], rot: ['rotZ', .18, .5] },
+    }, ({ x, z, top, w, i }) => {
+      // The dive wing — a wide shelf sloping steeply down off the spine.
+      b.box(w * 4.4, .6, .6, i % 2 ? m.cap : m.light, x, top + 2.2, z, { rotZ: .46, ink: false });
+      b.box(w * 4.4, .6, .6, i % 2 ? m.cap : m.light, x, top - .4, z, { rotZ: -.46, ink: false });
+      // A small nadir fin at the tip, the kite's own dive line.
+      b.box(1.1, 1.1, 1.1, m.crystal, x, top + 3.6, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(.28, .55) });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.4, 1.0), r.range(3, 14), r.range(.2, .6), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(.18, .5) });
-    }
+    });
   },
   // Weight: slender masts carrying a heavy ballast slab — a wide, low
   // weight block balanced on the spine like a counterweight, with a small
@@ -757,30 +674,22 @@ const KITS = {
   // block) and from surges' stacked cantilevers (a rising ladder, not one
   // low mass): here the mast carries ONE heavy load, and it does not move.
   weights(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(1.8, 3.2);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The ballast slab — one wide, low mass balanced on the spine.
-        b.box(w * 4.2, w * .78, w * 1.9, i % 2 ? m.cap : m.rock, x, top + 1.1, z, { rotY: r.range(-.22, .22), ink: false });
-        // A small bright collar riding the top of the slab — the load's own anchor.
-        b.box(w * 1.1, .5, w * .52, m.light, x, top + w * .78 + .55, z, { ink: false });
-        // The mooring pod — a small heavy hanging block beneath the mast,
-        // like the ballast's own counter-weight.
-        b.box(.9, .9, .9, m.crystal, x, top - w * .62 - 2.1, z, { rotY: r.range(-.6, .6), ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 12), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(.02, .08) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [1.8, 3.2],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.5, 1.3], h: [2.5, 11], d: [.2, .55], x: 88, y: [-50, .2, 1.4], rot: ['rotZ', .02, .1] },
+    }, ({ x, z, top, w, i }) => {
+      // The ballast slab — one wide, low mass balanced on the spine.
+      b.box(w * 4.2, w * .78, w * 1.9, i % 2 ? m.cap : m.rock, x, top + 1.1, z, { rotY: r.range(-.22, .22), ink: false });
+      // A small bright collar riding the top of the slab — the load's own anchor.
+      b.box(w * 1.1, .5, w * .52, m.light, x, top + w * .78 + .55, z, { ink: false });
+      // The mooring pod — a small heavy hanging block beneath the mast,
+      // like the ballast's own counter-weight.
+      b.box(.9, .9, .9, m.crystal, x, top - w * .62 - 2.1, z, { rotY: r.range(-.6, .6), ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 12), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 14), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(.02, .08) });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.5, 1.3), r.range(2.5, 11), r.range(.2, .55), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotZ: r.range(.02, .1) });
-    }
+    });
   },
   // Latch: slender masts carrying a short crank arm with a latch jaw at
   // the tip — a bar sweeping off the spine with two clamped jaws at the
@@ -790,30 +699,22 @@ const KITS = {
   // taut line (a single line with a ring, never a jaw): here the mast
   // carries a ratchet jaw, and it does not move.
   latches(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(2.0, 3.2);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The crank arm — a short sweep off the spine toward the lane.
-        b.box(w * 2.6, .62, .62, i % 2 ? m.cap : m.light, x + side * -w * .9, top + 2.4, z, { rotY: r.range(-.2, .2), ink: false });
-        // The latch jaw — two short jaws clamped at the arm's tip.
-        b.box(.7, 1.15, 1.15, i % 2 ? m.crystal : m.light, x + side * -w * 2.25, top + 2.4, z, { rotZ: side * .5, ink: false });
-        b.box(.7, 1.15, .55, i % 2 ? m.crystal : m.light, x + side * -w * 2.25, top + 2.4, z + .8, { rotZ: side * .5, ink: false });
-        // A small mooring cap on the spine — the catch's own anchor.
-        b.box(w * .85, .55, w * .5, m.cap, x, top - .6, z, { ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [2.0, 3.2],
+      floor: { n: 180, mix: [4, 'streak', 'crystal'], w: [.5, 1.4], h: [2.5, 12], d: [.2, .5], x: 88, y: [-50, .2, 1.5], rot: ['rotZ', -.03, .03] },
+    }, ({ x, z, top, w, i, side }) => {
+      // The crank arm — a short sweep off the spine toward the lane.
+      b.box(w * 2.6, .62, .62, i % 2 ? m.cap : m.light, x + side * -w * .9, top + 2.4, z, { rotY: r.range(-.2, .2), ink: false });
+      // The latch jaw — two short jaws clamped at the arm's tip.
+      b.box(.7, 1.15, 1.15, i % 2 ? m.crystal : m.light, x + side * -w * 2.25, top + 2.4, z, { rotZ: side * .5, ink: false });
+      b.box(.7, 1.15, .55, i % 2 ? m.crystal : m.light, x + side * -w * 2.25, top + 2.4, z + .8, { rotZ: side * .5, ink: false });
+      // A small mooring cap on the spine — the catch's own anchor.
+      b.box(w * .85, .55, w * .5, m.cap, x, top - .6, z, { ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      b.box(r.range(.5, 1.4), r.range(2.5, 12), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-88, 88), -50 + r.range(.2, 1.5), -r.next() * 320, { ink: false, rotZ: r.range(-.03, .03) });
-    }
+    });
   },
   // Beat: slender masts carrying a short crank arm with a plumb bob
   // swinging beneath the tip — a swinging metronome, the wind rhythm
@@ -823,31 +724,23 @@ const KITS = {
   // braid (a knot, never a plumb): here the arm carries a pendulum, and it
   // does not move.
   beats(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(2.0, 3.2);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The crank arm — a short sweep off the spine toward the lane.
-        b.box(w * 2.6, .62, .62, i % 2 ? m.cap : m.light, x + side * -w * .9, top + 2.4, z, { rotY: r.range(-.2, .2), ink: false });
-        // The plumb line and bob — a hanging pendulum at the arm's tip.
-        const tipX = x + side * -w * 2.1;
-        b.box(.32, r.range(4, 9), .32, i % 2 ? m.light : m.streak, tipX, top + 1.4, z, { ink: false });
-        b.box(1.25, .95, .95, i % 2 ? m.crystal : m.cap, tipX, top + .05, z, { rotZ: side * .5, ink: false });
-        // A small mooring cap on the spine — the pendulum's own anchor.
-        b.box(w * .85, .55, w * .5, m.cap, x, top - .6, z, { ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [2.0, 3.2],
+      floor: { n: 170, mix: [4, 'streak', 'crystal'], w: [2.2, 6.5], h: .28, d: [.2, .5], x: 86, y: [-50, .2, 1.4], rot: ['rotY', -.2, .2] },
+    }, ({ x, z, top, w, i, side }) => {
+      // The crank arm — a short sweep off the spine toward the lane.
+      b.box(w * 2.6, .62, .62, i % 2 ? m.cap : m.light, x + side * -w * .9, top + 2.4, z, { rotY: r.range(-.2, .2), ink: false });
+      // The plumb line and bob — a hanging pendulum at the arm's tip.
+      const tipX = x + side * -w * 2.1;
+      b.box(.32, r.range(4, 9), .32, i % 2 ? m.light : m.streak, tipX, top + 1.4, z, { ink: false });
+      b.box(1.25, .95, .95, i % 2 ? m.crystal : m.cap, tipX, top + .05, z, { rotZ: side * .5, ink: false });
+      // A small mooring cap on the spine — the pendulum's own anchor.
+      b.box(w * .85, .55, w * .5, m.cap, x, top - .6, z, { ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 170; j++) {
-      b.box(r.range(2.2, 6.5), .28, r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-86, 86), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotY: r.range(-.2, .2) });
-    }
+    });
   },
   // Spring: slender masts carrying a tight coil wrapped around the spine —
   // the harness's stretch made visible — over a dark floor of fine coiled
@@ -856,32 +749,24 @@ const KITS = {
   // frays' anchored weave (a ladder of knots): here the coil is the whole
   // mast, never an arm and never a flag, and it does not stretch.
   springs(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(2.0, 3.2);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The coil — a helix of short rotated segments wrapped around the
-        // spine, the harness made visible — never an arm, never a flag.
-        const coils = 6;
-        for (let k = 0; k < coils; k++) {
-          const y = top - w * .85 - k * (w * .68);
-          b.box(w * 1.3, .4, w * 1.3, k % 2 ? m.cap : m.light, x, y, z, { rotY: k % 2 ? .42 : -.42, ink: false });
-        }
-        // A bright hook at the tip — the harness' own anchor.
-        b.box(w * .9, .62, w * .5, m.crystal, x, top - w * .3, z, { ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [2.0, 3.2],
+      floor: { n: 170, mix: [4, 'streak', 'crystal'], w: [2.2, 6.5], h: .28, d: [.2, .5], x: 86, y: [-50, .2, 1.4], rot: ['rotY', -.2, .2] },
+    }, ({ x, z, top, w }) => {
+      // The coil — a helix of short rotated segments wrapped around the
+      // spine, the harness made visible — never an arm, never a flag.
+      const coils = 6;
+      for (let k = 0; k < coils; k++) {
+        const y = top - w * .85 - k * (w * .68);
+        b.box(w * 1.3, .4, w * 1.3, k % 2 ? m.cap : m.light, x, y, z, { rotY: k % 2 ? .42 : -.42, ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 170; j++) {
-      b.box(r.range(2.2, 6.5), .28, r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-86, 86), -50 + r.range(.2, 1.4), -r.next() * 320, { ink: false, rotY: r.range(-.2, .2) });
-    }
+      // A bright hook at the tip — the harness' own anchor.
+      b.box(w * .9, .62, w * .5, m.crystal, x, top - w * .3, z, { ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
+      }
+    });
   },
   // Siphon: slender masts carrying a wide reservoir dish hugging the spine,
   // a fine wick dripping from its lip, over a dark floor of fine drip
@@ -893,33 +778,21 @@ const KITS = {
   // never a reservoir): here the dish is an open reservoir, never a band
   // and never a tube, and it does not hold — it carries, opening downward.
   siphons(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(2.0, 3.2);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The reservoir — a wide flat-brimmed dish hugging the spine,
-        // the charge the line drains held open overhead.
-        b.cyl(w * 1.35, w * 1.05, .9, 10, i % 2 ? m.cap : m.light, x, top - .4, z, { ink: false });
-        b.cyl(w * 1.42, w * 1.18, .9, 10, m.crystal, x, top - 1.15, z, { ink: false });
-        // A fine wick dripping from the lip — the charge leaving the dish.
-        b.box(.42, r.range(4, 9), .42, m.crystal, x, top - w * .85 - 2.4, z, { ink: false, rotZ: r.range(-.12, .12) });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [2.0, 3.2],
+      floor: { n: 180, w: [.42, .8], lift: [1, 3.5], dot: [.5, .5, .28] },
+    }, ({ x, z, top, w, i }) => {
+      // The reservoir — a wide flat-brimmed dish hugging the spine,
+      // the charge the line drains held open overhead.
+      b.cyl(w * 1.35, w * 1.05, .9, 10, i % 2 ? m.cap : m.light, x, top - .4, z, { ink: false });
+      b.cyl(w * 1.42, w * 1.18, .9, 10, m.crystal, x, top - 1.15, z, { ink: false });
+      // A fine wick dripping from the lip — the charge leaving the dish.
+      b.box(.42, r.range(4, 9), .42, m.crystal, x, top - w * .85 - 2.4, z, { ink: false, rotZ: r.range(-.12, .12) });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 180; j++) {
-      // A fine drip — a thin vertical streak with a small drip dot at the tip.
-      const y = -50 + r.range(.2, 1.5);
-      b.box(r.range(.42, .8), r.range(2.5, 6.5), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-86, 86), y + r.range(1, 3.5), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
-      b.box(.5, .5, .28, j % 4 ? m.crystal : m.streak,
-        r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
-    }
+    });
   },
   // Bloom: slender masts carrying a ring of open petals hugging the spine —
   // the ring itself blooming with the streak — over a dark floor of fine
@@ -928,41 +801,29 @@ const KITS = {
   // beats' plumb bob: here the ring carries petals, never a dish, an arm
   // or a bob, and the opening face is the point.
   blooms(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(2.0, 3.2);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The open ring — a wide shallow disc hugging the spine, the bloom
-        // itself — the window the pilot flies made visible.
-        b.cyl(w * 1.55, w * 1.35, .75, 12, i % 2 ? m.cap : m.light, x, top - .35, z, { ink: false });
-        b.cyl(w * 1.6, w * 1.4, .75, 12, m.crystal, x, top - 1.05, z, { ink: false });
-        // The petals — short blades opening off the ring's rim, the window
-        // growing with the streak.
-        for (let k = 0; k < 6; k++) {
-          const ang = (k / 6) * Math.PI * 2 + r.next() * .35;
-          const px = Math.cos(ang), pz = Math.sin(ang);
-          b.box(.52, r.range(3.5, 7.5), .52, k % 2 ? m.crystal : m.cap,
-            x + px * w * 1.65, top - 2.6 - r.range(0, 2.4), z + pz * w * 1.65, { rotZ: px * .4, rotY: pz * .4, ink: false });
-        }
-        // A bright heart at the centre — the window's own core.
-        b.box(w * .72, .62, w * .5, m.crystal, x, top - .9, z, { ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [2.0, 3.2],
+      floor: { n: 170, w: [.45, .95], lift: [1, 3.2], dot: [.46, .46, .26] },
+    }, ({ x, z, top, w, i }) => {
+      // The open ring — a wide shallow disc hugging the spine, the bloom
+      // itself — the window the pilot flies made visible.
+      b.cyl(w * 1.55, w * 1.35, .75, 12, i % 2 ? m.cap : m.light, x, top - .35, z, { ink: false });
+      b.cyl(w * 1.6, w * 1.4, .75, 12, m.crystal, x, top - 1.05, z, { ink: false });
+      // The petals — short blades opening off the ring's rim, the window
+      // growing with the streak.
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2 + r.next() * .35;
+        const px = Math.cos(ang), pz = Math.sin(ang);
+        b.box(.52, r.range(3.5, 7.5), .52, k % 2 ? m.crystal : m.cap,
+          x + px * w * 1.65, top - 2.6 - r.range(0, 2.4), z + pz * w * 1.65, { rotZ: px * .4, rotY: pz * .4, ink: false });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 170; j++) {
-      // A fine petal tick — a thin blade with a small petal dot at the tip.
-      const y = -50 + r.range(.2, 1.5);
-      b.box(r.range(.45, .95), r.range(2.5, 6.5), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-86, 86), y + r.range(1, 3.2), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
-      b.box(.46, .46, .26, j % 4 ? m.crystal : m.streak,
-        r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
-    }
+      // A bright heart at the centre — the window's own core.
+      b.box(w * .72, .62, w * .5, m.crystal, x, top - .9, z, { ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
+      }
+    });
   },
   // Ledger: slender masts carrying a rimmed gauge dial hugging the spine —
   // the bank of seconds itself made visible — with a fine hand sweeping
@@ -972,39 +833,27 @@ const KITS = {
   // (a bob, never a dial): the dial carries a hand and a tick, never a dish,
   // a ring or a bob, and the reading face is the point.
   ledgers(b, r, m) {
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < 12; i++) {
-        const x = side * r.range(46, 118), z = r.range(-320, 0), top = r.range(-8, 46);
-        const w = r.range(2.0, 3.2);
-        b.cyl(w * .32, w * .58, top + 100, 6, m.dark, x, (top - 100) / 2, z, { ink: false });
-        // The rimmed dial — a shallow disc hugging the spine, the face the
-        // pilot reads the credit against.
-        b.cyl(w * 1.5, w * 1.3, .72, 12, i % 2 ? m.cap : m.light, x, top - .4, z, { ink: false });
-        b.cyl(w * 1.58, w * 1.38, .72, 12, m.crystal, x, top - 1.0, z, { ink: false });
-        // A fine hand sweeping inside the rim — the streak reading on the dial.
-        const ang = r.range(-2.4, 2.4);
-        const hx = Math.cos(ang), hz = Math.sin(ang);
-        b.box(.42, .5, w * 1.15, m.light, x + hx * w * .42, top - .55, z + hz * w * .42, { rotY: Math.atan2(hx, hz), ink: false });
-        // A bright heart at the centre — the dial's own core.
-        b.box(w * .62, .6, w * .44, m.crystal, x, top - .75, z, { ink: false });
-        // A tick at the bottom of the dial — the credit itself.
-        b.box(.9, .45, .55, m.cap, x, top - 1.6, z, { ink: false });
-        for (let k = 0; k < 2; k++) {
-          b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
-            x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
-        }
+    mastField(b, r, m, {
+      top: [-8, 46], w: [2.0, 3.2],
+      floor: { n: 170, w: [.45, .95], lift: [1, 3.2], dot: [.46, .46, .26] },
+    }, ({ x, z, top, w, i }) => {
+      // The rimmed dial — a shallow disc hugging the spine, the face the
+      // pilot reads the credit against.
+      b.cyl(w * 1.5, w * 1.3, .72, 12, i % 2 ? m.cap : m.light, x, top - .4, z, { ink: false });
+      b.cyl(w * 1.58, w * 1.38, .72, 12, m.crystal, x, top - 1.0, z, { ink: false });
+      // A fine hand sweeping inside the rim — the streak reading on the dial.
+      const ang = r.range(-2.4, 2.4);
+      const hx = Math.cos(ang), hz = Math.sin(ang);
+      b.box(.42, .5, w * 1.15, m.light, x + hx * w * .42, top - .55, z + hz * w * .42, { rotY: Math.atan2(hx, hz), ink: false });
+      // A bright heart at the centre — the dial's own core.
+      b.box(w * .62, .6, w * .44, m.crystal, x, top - .75, z, { ink: false });
+      // A tick at the bottom of the dial — the credit itself.
+      b.box(.9, .45, .55, m.cap, x, top - 1.6, z, { ink: false });
+      for (let k = 0; k < 2; k++) {
+        b.box(.4, r.range(5, 13), .4, k % 2 ? m.streak : m.light,
+          x + r.range(-w, w), top - w * .6 - r.range(3, 15), z + r.range(-2.5, 2.5), { ink: false, rotZ: r.range(-.06, .06) });
       }
-    }
-    lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 170; j++) {
-      // A fine tick mark — a thin blade with a small bright dot at the tip.
-      const y = -50 + r.range(.2, 1.5);
-      b.box(r.range(.45, .95), r.range(2.5, 6.5), r.range(.2, .5), j % 4 ? m.streak : m.crystal,
-        r.range(-86, 86), y + r.range(1, 3.2), -r.next() * 320, { ink: false, rotZ: r.range(-.05, .05) });
-      b.box(.46, .46, .26, j % 4 ? m.crystal : m.streak,
-        r.range(-86, 86), y + r.range(0, 2.4), -r.next() * 320, { ink: false });
-    }
+    });
   },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
@@ -1024,10 +873,7 @@ const KITS = {
         b.box(.85, .85, .85, m.light, lx, y - 3.9, lz, { ink: false });
       }
     }
-    b.box(320, 1, 320, m.water, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 160; j++) {
-      b.box(r.range(2, 11), .1, r.range(.2, .6), j % 4 ? m.streak : m.light, r.range(-85, 85), -49.46, -r.next() * 320, { ink: false, rotY: r.range(-.55, .55) });
-    }
+    groundLitter(b, r, m, { n: 160, mix: [4, 'streak', 'light'], w: [2, 11], d: [.2, .6], x: 85, rot: ['rotY', -.55, .55] }, m.water);
   },
   // Fumes: terraces of hexagonal basalt columns over a floor of embers.
   columns(b, r, m) {
@@ -1045,10 +891,7 @@ const KITS = {
       }
     }
     lampPosts(b, r, m);
-    b.box(320, 1, 320, m.dark, 0, -50, -160, { ink: false });
-    for (let j = 0; j < 160; j++) {
-      b.box(r.range(2, 16), .12, r.range(.2, .7), j % 3 ? m.crystal : m.light, r.range(-90, 90), -49.4, -r.next() * 320, { ink: false, rotY: r.range(-.5, .5) });
-    }
+    groundLitter(b, r, m, { n: 160, mix: [3, 'crystal', 'light'], w: [2, 16], h: .12, d: [.2, .7], x: 90, y: -49.4, rot: ['rotY', -.5, .5] });
   },
 };
 
