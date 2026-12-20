@@ -2164,3 +2164,14 @@ export class Flight {
     return perfect ? 'perfect' : 'clear';
   }
 }
+
+// A stored personal best: a finite time with a well-formed ghost trajectory.
+// Anything else (missing, corrupt, hand-edited) reads back as no record.
+export const parseBest = raw => {
+  try {
+    const data = JSON.parse(raw);
+    if (data?.time > 0 && Number.isFinite(data.time) && Array.isArray(data.samples)
+      && data.samples.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) return data;
+  } catch { /* not JSON */ }
+  return null;
+};

@@ -1152,6 +1152,11 @@ function makeMesa(r, index, mat, baseColor) {
   return mesh;
 }
 
+const WHITE = new THREE.Color(0xffffff);
+const LENS_RIM_LIT = new THREE.Color(0x8dffe0);
+const LENS_COLLAR_LIT = new THREE.Color(0xd8f6ff);
+const HOLLOW_DAIS_LIT = new THREE.Color(0xe8f8ff);
+
 export function buildOutside(scene, { mats, rng: r, props }) {
   const group = new THREE.Group();
 
@@ -1476,7 +1481,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     spireLitGlow = damp(spireLitGlow, target, 1.8, dt);
     const breathe = 0.5 + 0.5 * Math.sin(spirePhase * 1.9);
     spireCrystal.opacity = 0.78 + 0.1 * breathe + spireLitGlow * 0.16;
-    spireDaisRing.color.setHex(0xffd27a).lerp(new THREE.Color(0xffffff), spireLitGlow * 0.35 + breathe * 0.12);
+    spireDaisRing.color.setHex(0xffd27a).lerp(WHITE, spireLitGlow * 0.35 + breathe * 0.12);
   };
 
 
@@ -1686,8 +1691,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     lensGlow = damp(lensGlow, target, 1.8, dt);
     lensGroup.rotation.y = Math.sin(lensPhase * 0.7) * 0.55;
     lensGlass.opacity = 0.62 + 0.16 * (0.5 + 0.5 * Math.sin(lensPhase * 2.3)) + lensGlow * 0.14;
-    lensRim.color.setHex(0xd8f6ff).lerp(new THREE.Color(0x8dffe0), lensGlow * 0.65 + 0.15 * Math.sin(lensPhase * 1.7));
-    lensCollar.color.setHex(0xffe9c4).lerp(new THREE.Color(0xd8f6ff), lensGlow * 0.7 + 0.1 * Math.sin(lensPhase * 2.3));
+    lensRim.color.setHex(0xd8f6ff).lerp(LENS_RIM_LIT, lensGlow * 0.65 + 0.15 * Math.sin(lensPhase * 1.7));
+    lensCollar.color.setHex(0xffe9c4).lerp(LENS_COLLAR_LIT, lensGlow * 0.7 + 0.1 * Math.sin(lensPhase * 2.3));
     lensDaisRing.visible = lensGlow > 0.01;
   };
   const resetLens = () => {
@@ -2143,7 +2148,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const target = hollowPulse.isHeld() ? 1 : 0;
     hollowGlow = damp(hollowGlow, target, 1.8, dt);
     hollowDais.visible = hollowGlow > 0.01;
-    hollowDaisMat.color.setHex(0x9fdcff).lerp(new THREE.Color(0xe8f8ff), hollowGlow * 0.55);
+    hollowDaisMat.color.setHex(0x9fdcff).lerp(HOLLOW_DAIS_LIT, hollowGlow * 0.55);
     hollowShardMat.opacity = 0.28 + hollowGlow * 0.55;
   };
   const pulseHollow = () => { hollowPulse.pulse(); };
@@ -2225,7 +2230,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const target = clamp(shimmer, 0, 1);
     driftGlow = damp(driftGlow, target, 2.2, dt);
     driftRimMat.opacity = 0.14 + driftGlow * 0.46;
-    driftCollarMat.color.setHex(0xd6bcff).lerp(new THREE.Color(0xffffff), driftGlow * 0.5);
+    driftCollarMat.color.setHex(0xd6bcff).lerp(WHITE, driftGlow * 0.5);
     for (const mat of driftStoneMats) {
       mat.emissive.setHex(0x8b6fd8).multiplyScalar(driftGlow * 0.32);
     }
@@ -2314,7 +2319,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const target = clamp(shimmer, 0, 1);
     gateGlow = damp(gateGlow, target, 2.2, dt);
     gateRimMat.opacity = 0.12 + gateGlow * 0.42;
-    gateCollarMat.color.setHex(0xffc478).lerp(new THREE.Color(0xffffff), gateGlow * 0.5);
+    gateCollarMat.color.setHex(0xffc478).lerp(WHITE, gateGlow * 0.5);
     for (const mat of gatePillarMats) {
       mat.emissive.setHex(0xa0661f).multiplyScalar(gateGlow * 0.46);
     }

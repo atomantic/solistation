@@ -690,7 +690,7 @@ export class HarmonicSynth {
           this._timers.push(t);
         } else {
           this.mode = 'done';
-          this.status = 'OVERDRIVE LOCKED (100%) — Overdrive Choir Override engaged — Bridge Beacon ready for Harmonic Dawn!';
+          this.status = 'OVERDRIVE LOCKED (100%) — Overdrive Choir Override engaged — Serath harmonic array tuned!';
           this.codex.markFlag('synthCalibrated');
           this.codex.unlockMilestone('synth');
           this.sound.play('overdrive', { gain: 0.95 });

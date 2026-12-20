@@ -24,7 +24,7 @@ For a short overview see the [README](../README.md).
 | Mouse or drag | Look | Orbit the camera | Pitch and turn | Look |
 | Space | Jump | | Lift off / undock, then climb | Go up |
 | Shift | Hurry | Boost | Descend | Go down |
-| E | Interact with targeted object, scan crystals, greet drones, sit in command chair, or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
+| E | Interact with targeted object, scan crystals, greet drones, sit in command chair (E again stands up), or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
 | Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse | Ping nearest node |
 | F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked | Return to the airlock |
 | G | Catch a shooting star (reticle on its head) | Catch a shooting star | Catch a shooting star | Catch a shooting star |
@@ -37,14 +37,19 @@ For a short overview see the [README](../README.md).
 | Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I / R | Panel / back to the bay | | | |
+| H | Crystal Harmonic Synth (Esc or H closes) | | | |
+| J | Mission Tracker | Mission Tracker | Mission Tracker | Mission Tracker |
+| ? / F1 | Mission Help & Hints | Mission Help & Hints | Mission Help & Hints | Mission Help & Hints |
+| ↑ / ↓ | | | Pitch | |
+| X / C | | | Hover-brake / descend | |
 | Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
 | Left thumb (touch) | Walk | Drive / steer | Thrust / turn | Thrust |
 | Right thumb (touch) | Look | Orbit the camera | Pitch and turn | Look |
-| JUMP / DOWN (touch) | Jump | Get out | Lift off / climb / descend | Up / down |
+| JUMP / EXIT / UP and DOWN (touch) | Jump | Get out | Lift off / climb / descend | Up / down |
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, PLAY, REST, LOOK, SIP, TAP, STOKE, HOIST, PINCH, READ, STARCATCH) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action for whatever the reticle is on; the label changes with the target (SCAN, USE, SIT, STAND, BOARD, RING, PLAY, and so on) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -104,7 +109,7 @@ Each course has one of thirty-two styles, and each style flies differently:
 | Fumes | Basalt columns over embers | You start with little boost, and only perfect passes refill it. |
 | Pulse | Beacon spires over a lamp-lit floor | Each gate breathes — the window for a clean pass opens and closes as you approach. Fly it as the ring is wide. |
 | Surge | Stacked slabs on slender masts | The pace surges and ebbs along the course. Ride the rise, hold through the fall. |
-| Reversal | Floating mirror slabs over a polished floor | The flight field inverts — the control axes flip every three seconds, so the same stick input drives the kite the other way around. Fly with the field, not against it. |
+| Reversal | Floating mirror slabs over a polished floor | The flight field inverts (a REVERSED badge shows while flipped) — the control axes flip every three seconds, so the same stick input drives the kite the other way around. Fly with the field, not against it. |
 | Downdraft | Hanging funnels over a dark rain-lit floor | A sinking air mass drags the kite downward at a steady rate — the stick works in Y the whole way up. The SINKING gauge shows the current pull. |
 | Echo | Masts carrying stacked concentric rings | The flight field stores the stick and plays it back a beat late — every flick overshoots, so the pilot must aim early. |
 | Glide | Low-hung cloud rafts over a mist floor | The kite is so light it glides — every stick input rolls off slowly and the kite keeps its speed after you let go. Hold the line, do not chase it. |
@@ -136,6 +141,8 @@ The race leaves your expedition and its save untouched.
 | --- | --- | --- | --- |
 | Steer | WASD or arrows | Drag from any point | Left stick |
 | Boost | Hold Space or Shift | Hold BOOST | Hold A |
+| Mute | M | | |
+| Back / resume | | | B |
 | Pause | Esc | Pause button | Menu |
 | Restart | R | Pause → Restart | Menu → Restart |
 
@@ -246,6 +253,8 @@ the on-screen hints switch to controller labels while you use it.
 | Guide / L3 | Mission Help | Mission Help | Mission Help | Mission Help |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
 | R3 (press right stick) | Starcatch | Starcatch | Starcatch | Starcatch |
+| B | Exit Outside View | Exit Outside View | Descend | Descend |
+| X / Y / A / LB / RB (in Crystal Synth) | Play pads 1–5 | | | |
 | Menu | Pause | Pause | Pause | Pause |
 | A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |
 
@@ -281,7 +290,7 @@ orbital pulse that refreshes the fix.
 
 Keep climbing past 2000 m as the surface smoothly gives way to Serath in orbit
 and the *Shearwater* (KSO-1) looms ahead with solid hull collisions. Approach
-its illuminated Starboard Orbital Flight Deck below 34 m/s until the HUD reads
+its illuminated Starboard Orbital Flight Deck below 65 m/s until the HUD reads
 `[F] DOCK READY`, then press **F** to hand over to the docking autopilot. Once
 docked, press **F** to leave the seat and walk straight across the Flight Deck
 into Deck 02. Press **Space** in the cockpit to undock and fly back down to
@@ -810,8 +819,8 @@ neighbours.
 
 - **Explore**: View mode (*Walk*, *Cinematic drift*, *Window gaze*), Station
   mood, **Living sky cycle**, Sun height, Walking pace, Exposure, Transit to
-  Shearwater, Outside view, Fly Ibis-7, Drive rover, Field Survey Codex, Back to
-  the bay.
+  Shearwater, Outside view, Fly Ibis-7, Drive rover, Field Survey Codex,
+  Crystal Harmonic Synth (H), Mission Help & Hints (?), Back to the bay.
 - **Fast Travel**: direct jumps to Outpost Hallway, Observation Pod, Ibis-7,
   Mining Camp 04, Shearwater Bridge, Drive Core, Hydroponics, and Flight Deck.
 - **Style**: outline strength, line weight, toon steps, halftone amount, glow
@@ -906,8 +915,7 @@ warm body and a soft fifth-ish mid through a slow breathing lowpass,
 distance-attenuated from the ring and faded by altitude, so the open plains
 read as a held warmth for the whole approach — and the stoke itself is a cue:
 a low warm thud, a stuttering crackle of four short noise ticks and a faint
-warm swell beneath, so the fire reads as a living thing, not a tone. The
-The **Sunstalk** adds a thirteenth voice to the western plains: a soft high
+warm swell beneath, so the fire reads as a living thing, not a tone. The **Sunstalk** adds a thirteenth voice to the western plains: a soft high
 shimmer — a light bright body and a soft high anchor through a slow breathing
 lowpass, distance-attenuated from the bloom and faded by altitude, so the
 open plains read as a held living warmth for the whole approach — and the pinch itself is a

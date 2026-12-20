@@ -35,8 +35,8 @@ export class Menu {
     for (const id of ['titleControls', 'pauseControls']) {
       const el = $(id);
       if (!el) continue;
-      el.innerHTML = `<div class="ctl-row ctl-head"><span>Action</span><span>Keyboard</span><span>Gamepad</span></div>${
-        CONTROL_ROWS.map(([a, k, g]) => `<div class="ctl-row"><span>${a}</span><span>${k}</span><span>${g}</span></div>`).join('')}`;
+      el.innerHTML = `<table><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Gamepad</th></tr></thead><tbody>${
+        CONTROL_ROWS.map(([a, k, g]) => `<tr><td>${a}</td><td>${k}</td><td>${g}</td></tr>`).join('')}</tbody></table>`;
     }
 
     const on = (id, fn) => $(id)?.addEventListener('click', fn);
@@ -70,6 +70,13 @@ export class Menu {
         this.moveFocus(['ArrowUp', 'ArrowLeft'].includes(e.code) ? -1 : 1);
       }
     });
+    const showPauseControls = (on) => {
+      this.pauseEl.classList.toggle('show-controls', on);
+      $('pauseControlsBtn').setAttribute('aria-expanded', on);
+      $(on ? 'pauseControlsBack' : 'pauseControlsBtn').focus();
+    };
+    on('pauseControlsBtn', () => showPauseControls(true));
+    on('pauseControlsBack', () => showPauseControls(false));
     on('pauseResume', () => handlers.onResume());
     on('pauseSettings', () => handlers.onSettings());
     on('pauseCodex', () => handlers.onCodex());
@@ -127,6 +134,8 @@ export class Menu {
   showPause(on) {
     if (!this.pauseEl || this.titleOpen || this.pauseOpen === on) return;
     this.pauseEl.hidden = !on;
+    this.pauseEl.classList.remove('show-controls');
+    document.getElementById('pauseControlsBtn')?.setAttribute('aria-expanded', 'false');
     this._sync();
     if (on) document.getElementById('pauseResume')?.focus({ preventScroll: true });
   }

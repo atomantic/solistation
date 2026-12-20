@@ -30,6 +30,7 @@ export class Toon {
   }
 
   setSteps(n) {
+    if (this.gradient && this.uniforms.uSteps.value === n) return;
     const old = this.gradient;
     this.gradient = Toon.makeGradient(n);
     this.uniforms.uSteps.value = n;
@@ -93,6 +94,17 @@ export class Toon {
     };
     m.customProgramCacheKey = () => (stock ? 'lilac-toon-stock' : 'lilac-toon');
     this.materials.push(m);
+    // Material.clone() drops the shader hooks and the registration, so route
+    // clones back through the toon so they keep the halftone, the glow mask
+    // and follow setSteps().
+    m.clone = () => {
+      const c = this.make();
+      THREE.MeshToonMaterial.prototype.copy.call(c, m);
+      c.gradientMap = this.gradient;
+      c.onBeforeCompile = m.onBeforeCompile;
+      c.customProgramCacheKey = m.customProgramCacheKey;
+      return c;
+    };
     return m;
   }
 }

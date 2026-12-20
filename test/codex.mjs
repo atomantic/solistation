@@ -192,6 +192,13 @@ process.on('exit', () => clearStorage());
   c.calibrateHullNode('node-1', 'Hull Node 1', 5);
   c.discoverSpecies(2);
   c.markFlag('medScanned');
+  // Populate the remaining persisted fields with non-default values so the
+  // round-trip assertions below can actually fail if one is dropped.
+  c.recordEchoShard('echo-0');
+  c.markFlag('synthCalibrated');
+  c.markFlag('finaleCompleted');
+  c.markFlag('podHoloCycled');
+  c.markFlag('hydroMisted');
   const snap = {
     zones: [...c.zones],
     crystals: [...c.crystals],
@@ -217,6 +224,11 @@ process.on('exit', () => clearStorage());
     lastCrystal: c.lastCrystal,
   };
   assert.ok(_shimData.size > 0, 'codex persisted to storage');
+  assert.deepEqual(snap.echoShards, ['echo-0'], 'fixture records a shard');
+  assert.equal(snap.synthCalibrated, true, 'fixture sets synthCalibrated');
+  assert.equal(snap.finaleCompleted, true, 'fixture sets finaleCompleted');
+  assert.equal(snap.podHoloCycled, true, 'fixture sets podHoloCycled');
+  assert.equal(snap.hydroMisted, true, 'fixture sets hydroMisted');
   const reloaded = new Codex();
   assert.deepEqual([...reloaded.zones].sort(), [...snap.zones].sort());
   assert.deepEqual([...reloaded.crystals].sort(), [...snap.crystals].sort());
@@ -242,12 +254,25 @@ process.on('exit', () => clearStorage());
   assert.deepEqual(reloaded.lastCrystal?.id, snap.lastCrystal?.id);
   assert.equal(reloaded.lastCrystal?.name, snap.lastCrystal?.name);
 
-  // reset() clears memory and storage
+  // reset() clears every persisted field in memory and in storage
+  const assertCleared = (codex, label) => {
+    for (const key of ['zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
+      'circuitMedals', 'echoShards', 'starCatches', 'resonance']) {
+      assert.equal(codex[key].size, 0, `${label}: ${key} cleared`);
+    }
+    for (const key of ['orbBest', 'orbBestStreak', 'goldenGoals', 'bellStrikes']) {
+      assert.equal(codex[key], 0, `${label}: ${key} cleared`);
+    }
+    assert.equal(codex.roverBestSec, null, `${label}: roverBestSec cleared`);
+    assert.equal(codex.lastCrystal, null, `${label}: lastCrystal cleared`);
+    for (const key of ['synthCalibrated', 'finaleCompleted', 'podHoloCycled', 'medScanned', 'hydroMisted']) {
+      assert.equal(codex[key], false, `${label}: ${key} cleared`);
+    }
+  };
   reloaded.reset();
-  assert.equal(reloaded.zones.size, 0);
-  assert.equal(reloaded.medScanned, false);
-  const afterReset = new Codex();
-  assert.equal(afterReset.zones.size, 0, 'reset persisted');
+  assertCleared(reloaded, 'in memory after reset');
+  assert.equal(localStorage.getItem('solistation-codex-v1'), null, 'reset removes stored save');
+  assertCleared(new Codex(), 'after reload');
   clearStorage();
 }
 
@@ -318,6 +343,47 @@ process.on('exit', () => clearStorage());
   assert.equal(ok.goldenGoals, 0, 'zero counter accepted');
   assert.equal(ok.bellStrikes, 5);
   assert.equal(ok.roverBestSec, 12.5);
+  clearStorage();
+}
+
+// --- wrong-typed fields and throwing storage ---------------------------------
+{
+  const wrongTyped = (raw) => {
+    _shimData.clear();
+    _shimData.set('solistation-codex-v1', raw);
+    return new Codex();
+  };
+  const mistyped = wrongTyped(JSON.stringify({
+    zones: 'bay',
+    echoShards: { 'echo-0': true },
+    circuitMedals: 5,
+    starCatches: null,
+    resonance: 'all',
+  }));
+  assert.equal(mistyped.zones.size, 0, 'non-array zones ignored');
+  assert.equal(mistyped.echoShards.size, 0, 'object echoShards ignored');
+  assert.equal(mistyped.circuitMedals.size, 0, 'number circuitMedals ignored');
+  assert.equal(mistyped.starCatches.size, 0, 'null starCatches ignored');
+  assert.equal(mistyped.resonance.size, 0, 'string resonance ignored');
+  clearStorage();
+
+  // Every storage call throws (SecurityError / QuotaExceededError): the Codex
+  // must keep working in memory and never surface the exception.
+  const boom = () => { throw new Error('storage unavailable'); };
+  globalThis.localStorage = { getItem: boom, setItem: boom, removeItem: boom };
+  let c;
+  assert.doesNotThrow(() => { c = new Codex(); }, 'constructor survives throwing getItem');
+  assert.equal(c.zones.size, 0, 'no specimen or progress loaded');
+  assert.doesNotThrow(() => {
+    c.visitZone('bay');
+    c.recordOrbGoal(2, true);
+    c.recordRoverLap(12.4);
+    c.markFlag('medScanned');
+  }, 'mutations survive throwing setItem');
+  assert.ok(c.zones.has('bay'), 'in-memory zone recorded despite storage failure');
+  assert.equal(c.medScanned, true, 'in-memory flag set despite storage failure');
+  assert.doesNotThrow(() => c.reset(), 'reset survives throwing removeItem');
+  assert.equal(c.zones.size, 0, 'in-memory reset applied despite storage failure');
   clearStorage();
 }
 
