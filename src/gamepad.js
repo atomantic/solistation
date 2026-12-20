@@ -45,6 +45,7 @@ export class GamepadInput {
     this._held = new Map(); // button index -> key code currently held down
     this._navCooldown = 0;
     this._index = null;
+    this._unavailable = false; // set once navigator.getGamepads() throws (e.g. Permissions-Policy)
 
     window.addEventListener('gamepadconnected', (e) => {
       this.connected = true;
@@ -80,8 +81,16 @@ export class GamepadInput {
   }
 
   _pad() {
-    if (!navigator.getGamepads) return null;
-    const pads = navigator.getGamepads();
+    if (this._unavailable || !navigator.getGamepads) return null;
+    let pads;
+    try {
+      pads = navigator.getGamepads();
+    } catch {
+      // restricted contexts (Permissions-Policy gamepad=(), cross-origin iframes) throw SecurityError
+      this._unavailable = true;
+      return null;
+    }
+    if (!pads) return null;
     if (this._index !== null && pads[this._index]?.connected) return pads[this._index];
     for (const p of pads) if (p && p.connected && p.mapping === 'standard') { this._index = p.index; return p; }
     for (const p of pads) if (p && p.connected) { this._index = p.index; return p; }
