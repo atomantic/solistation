@@ -529,4 +529,34 @@ process.on('exit', () => clearStorage());
   clearStorage();
 }
 
+// --- an erase followed by the other tab's fresh write still reads as erased --
+{
+  useStorage();
+  const a = new Codex();
+  a.visitZone('bay');
+  const b = new Codex();
+  const firstId = JSON.parse(localStorage.getItem('solistation-codex-v1')).expedition;
+  assert.equal(typeof firstId, 'string', 'saves carry an expedition id');
+  b.reset();
+  b.visitZone('bay'); // tab B's new expedition writes before tab A hears of the reset
+  const secondId = JSON.parse(localStorage.getItem('solistation-codex-v1')).expedition;
+  assert.notEqual(secondId, firstId, 'a reset starts a new expedition id');
+  const flags = [];
+  a.onReload = ({ erased }) => flags.push(erased);
+  a.syncFromStorage();
+  assert.deepEqual(flags, [true], 'a different expedition id reports an erase');
+  b.unlockLog('cabin1');
+  a.syncFromStorage();
+  assert.deepEqual(flags, [true, false], 'progress within the same expedition is not an erase');
+  a.syncFromStorage();
+  assert.equal(flags.length, 2, 'an unchanged store does not reload');
+
+  // A one-shot flag erased elsewhere can be earned again at once.
+  a.markFlag('medScanned');
+  b.reload();
+  b.reset();
+  assert.equal(a.markFlag('medScanned'), true, 'markFlag checks storage before its guard');
+  clearStorage();
+}
+
 console.log('codex OK');

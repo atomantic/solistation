@@ -655,6 +655,10 @@ function setPaused(on) {
 function savePosition() {
   if (speedrunActive || debugNoSave || saveClearedExternally || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
   if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
+  // A pagehide can beat another tab's storage events: read the codex now so a
+  // new expedition started there (codex.onReload) stops this stale write.
+  codex?.syncFromStorage();
+  if (saveClearedExternally) return;
   try {
     const { x, y, z } = controls.pos;
     localStorage.setItem(SAVE_KEY, JSON.stringify({ x, y, z, yaw: controls.yaw, pitch: controls.pitch }));

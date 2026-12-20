@@ -200,6 +200,7 @@ export class Codex {
       if (this[k]) this[k].clear();
       else this[k] = new Set();
     }
+    this._expedition = null; // id of the stored expedition; reset() starts a new one
     this.lastCrystal = null;
     this.orbBest = 0;
     this.orbBestStreak = 0;
@@ -215,12 +216,15 @@ export class Codex {
 
   // Re-read the stored codex (an empty store means a fresh expedition) and
   // replace this tab's in-memory progress with it. Never writes storage.
-  // onReload receives { erased } — true when the store is now empty, i.e.
-  // another tab started a new expedition or reset everything.
+  // onReload receives { erased }: true when another tab started a new
+  // expedition or reset everything — the store is empty, or it now holds a
+  // different expedition (that tab already wrote its fresh one).
   reload() {
+    const was = this._expedition;
     this._clearProgress();
     this._load();
-    this.onReload({ erased: this._stored === null });
+    const erased = this._stored === null || (was !== null && this._expedition !== null && this._expedition !== was);
+    this.onReload({ erased });
     this.onChange();
   }
 
@@ -228,7 +232,7 @@ export class Codex {
   // so before mutating, compare the store with what this tab last read or
   // wrote: if another tab changed it meanwhile, adopt that first so the next
   // _save() builds on it instead of overwriting it with a stale snapshot.
-  _fresh() {
+  syncFromStorage() {
     if (!this.persist) return;
     let raw;
     try { raw = localStorage.getItem(CODEX_KEY); } catch { return; }
@@ -238,10 +242,11 @@ export class Codex {
   _load() {
     try {
       const raw = localStorage.getItem(CODEX_KEY);
-      this._stored = raw; // what _fresh() compares the store against
+      this._stored = raw; // what syncFromStorage() compares the store against
       if (!raw) return;
       const d = JSON.parse(raw);
       if (!d || typeof d !== 'object') return;
+      if (typeof d.expedition === 'string') this._expedition = d.expedition;
       if (Array.isArray(d.zones)) d.zones.forEach((v) => this.zones.add(v));
       if (Array.isArray(d.crystals)) d.crystals.forEach((v) => this.crystals.add(v));
       if (Array.isArray(d.crystalTypes)) d.crystalTypes.forEach((v) => this.crystalTypes.add(v));
@@ -277,7 +282,10 @@ export class Codex {
   _save() {
     if (!this.persist) return;
     try {
+      // Saves from before expedition ids get one on their first write.
+      this._expedition ??= `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
       const raw = JSON.stringify({
+        expedition: this._expedition,
         zones: [...this.zones],
         crystals: [...this.crystals],
         crystalTypes: [...this.crystalTypes],
@@ -317,8 +325,7 @@ export class Codex {
   }
 
   markFlag(key) {
-    if (this[key]) return false;
-    this._fresh();
+    this.syncFromStorage();
     if (this[key]) return false;
     this[key] = true;
     this._save();
@@ -327,7 +334,7 @@ export class Codex {
   }
 
   recordOrbGoal(streak = 1, golden = false) {
-    this._fresh();
+    this.syncFromStorage();
     // A golden bonus goal scores three points (a triple-point shot through a
     // golden window) instead of the usual single point.
     const prevBest = this.orbBest;
@@ -342,7 +349,7 @@ export class Codex {
   }
 
   recordRoverLap(sec) {
-    this._fresh();
+    this.syncFromStorage();
     // Judge on the rounded, displayed time so stored best and medal agree.
     sec = Math.round(sec * 100) / 100;
     const medal = circuitMedal(sec);
@@ -359,7 +366,7 @@ export class Codex {
   }
 
   recordStarCatch() {
-    this._fresh();
+    this.syncFromStorage();
     const id = `star-${this.starCatches.size + 1}`;
     this.starCatches.add(id);
     this._save();
@@ -370,7 +377,7 @@ export class Codex {
   }
 
   recordEchoShard(shardId) {
-    this._fresh();
+    this.syncFromStorage();
     if (this.echoShards.has(shardId)) return { count: this.echoShards.size, isNew: false };
     this.echoShards.add(shardId);
     this._save();
@@ -381,7 +388,7 @@ export class Codex {
   }
 
   recordBellRing(speciesIdx) {
-    this._fresh();
+    this.syncFromStorage();
     // Every strike counts toward the tally (the codex tracks the five species
     // and the strike count, not the order).
     this.bellStrikes += 1;
@@ -396,7 +403,7 @@ export class Codex {
 
   visitZone(zoneId) {
     if (!zoneId || this.zones.has(zoneId)) return false; // checked every frame: no storage read
-    this._fresh();
+    this.syncFromStorage();
     if (this.zones.has(zoneId)) return false;
     this.zones.add(zoneId);
     this._save();
@@ -409,7 +416,7 @@ export class Codex {
   // reveals still counts as a discovery (it is rare and otherwise scary to
   // find), so the survey log and the chapter-2 task both advance.
   discoverSpecies(typeIndex) {
-    this._fresh();
+    this.syncFromStorage();
     const type = CRYSTAL_TYPES[typeIndex % CRYSTAL_TYPES.length];
     const isNewType = !this.crystalTypes.has(type.id);
     if (!isNewType) return { type, isNewType: false };
@@ -422,7 +429,7 @@ export class Codex {
   }
 
   scanCrystal(index, typeIndex) {
-    this._fresh();
+    this.syncFromStorage();
     const type = CRYSTAL_TYPES[typeIndex % CRYSTAL_TYPES.length];
     const isNewCluster = !this.crystals.has(index);
     const isNewType = !this.crystalTypes.has(type.id);
@@ -442,7 +449,7 @@ export class Codex {
   unlockLog(id) {
     const entry = CREW_LOGS[id];
     if (!entry) return null;
-    this._fresh();
+    this.syncFromStorage();
     const isNew = !this.logs.has(id);
     if (isNew) {
       this.logs.add(id);
@@ -456,7 +463,7 @@ export class Codex {
   unlockMilestone(key) {
     const m = MILESTONES[key];
     if (!m || this.milestones.has(key)) return false; // checked every frame: no storage read
-    this._fresh();
+    this.syncFromStorage();
     if (this.milestones.has(key)) return false;
     this.milestones.add(key);
     this._save();
@@ -466,8 +473,7 @@ export class Codex {
   }
 
   calibrateHullNode(id, name, total) {
-    if (this.hullNodes.has(id)) return false;
-    this._fresh();
+    this.syncFromStorage();
     if (this.hullNodes.has(id)) return false;
     this.hullNodes.add(id);
     this._save();
@@ -478,7 +484,7 @@ export class Codex {
   }
 
   passGate(idx) {
-    this._fresh();
+    this.syncFromStorage();
     const isNew = !this.gates.has(idx);
     this.gates.add(idx);
     this._save();
