@@ -9,7 +9,7 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 
 const ROOT = resolve(process.cwd());
 const HEADED = process.argv.includes('--headed');
@@ -52,15 +52,17 @@ function startServer() {
   // Every 403/404 served during the run, so a missing stylesheet, icon or manifest fails the test.
   const httpErrors = [];
   const srv = http.createServer((req, res) => {
-    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let path;
+    try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400); return res.end('Bad request'); }
+    if (path.includes('\0')) { res.writeHead(400); return res.end('Bad request'); }
     if (path.endsWith('/')) path += 'index.html';
-    const file = normalize(join(ROOT, path));
+    const file = resolve(ROOT, '.' + path);
     const fail = (status, body) => {
       httpErrors.push(`${status} ${path}`);
       res.writeHead(status);
       return res.end(body);
     };
-    if (!file.startsWith(ROOT)) return fail(403, 'Forbidden');
+    if (file !== ROOT && !file.startsWith(ROOT + sep)) return fail(403, 'Forbidden');
     let st;
     try { st = statSync(file); } catch { return fail(404, 'Not found'); }
     res.writeHead(200, {
