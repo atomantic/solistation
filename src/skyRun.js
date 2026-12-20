@@ -205,7 +205,6 @@ export class SkyRun {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'course-card';
-      card.setAttribute('role', 'listitem');
       card.onclick = () => this.start(i);
       const canvas = document.createElement('canvas');
       canvas.width = 320;
@@ -234,8 +233,10 @@ export class SkyRun {
       body.append(name, meta, best);
       card.append(canvas, medal, body);
       card.title = twist.name + ': ' + twist.blurb;
-      $('courses').append(card);
-      return { card, canvas, medal, best, course, index: i, tier: level.tier, twist: course.twist ?? 'classic' };
+      const item = document.createElement('li');
+      item.append(card);
+      $('courses').append(item);
+      return { card, item, canvas, medal, best, course, index: i, tier: level.tier, twist: course.twist ?? 'classic' };
     });
     for (const f of FILTERS) {
       const row = document.createElement('div');
@@ -274,7 +275,7 @@ export class SkyRun {
         chip.type = 'button';
         chip.className = 'chip';
         chip.dataset.value = value;
-        chip.append(text, document.createElement('em'));
+        chip.append(text, ' ', document.createElement('em'));
         chip.onclick = () => {
           this.filters[f.key] = value;
           try { localStorage.setItem(FILTER_KEY, JSON.stringify(this.filters)); } catch { /* session only */ }
@@ -323,7 +324,7 @@ export class SkyRun {
     const passes = (c, skip) => FILTERS.every(f => f === skip || this.filters[f.key] === 'all' || f.test(this.filters[f.key], c));
     let shown = 0;
     for (const c of this.cards) {
-      c.card.hidden = !passes(c);
+      c.item.hidden = c.card.hidden = !passes(c);
       if (!c.card.hidden) shown++;
     }
     // Each chip counts the courses it would show alongside the other rows.
@@ -341,6 +342,7 @@ export class SkyRun {
     tf.toggle.textContent = `Style: ${name} (${active ? this.cards.filter(c => passes(c)).length : count}) ${tf.toggle.getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
     tf.reset.hidden = !FILTERS.some(f => this.filters[f.key] !== 'all');
     $('noMatch').hidden = shown > 0;
+    $('filterStatus').textContent = shown ? `Showing ${shown} of ${this.cards.length} courses` : 'No courses match these filters';
   }
 
   // Each card shows the course's own tinted sky, its twist's scenery in

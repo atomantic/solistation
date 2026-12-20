@@ -774,7 +774,7 @@ body.title-open #app > :not(#titleScreen, #flight, #scene, #fault, #loading) { v
 body.racing #titleScreen { display:none; }
 .flight { position:absolute; inset:0; z-index:10; color:#fff9eb; touch-action:none; user-select:none; }
 .flight [hidden] { display:none; }
-.flight .course-card[hidden] { display:none; }
+.flight .course-card[hidden], .flight #courses > li[hidden] { display:none; }
 .race-menu {
   position: absolute; inset: 0; overflow:auto; padding: 6vh 7vw;
   display:flex; flex-direction:column; align-items:flex-start; gap:12px;
@@ -818,7 +818,7 @@ body.racing #titleScreen { display:none; }
 .flight .chip[aria-pressed="true"] em { opacity:1; }
 .flight .chip:hover { background:#433770; }
 .flight .chip[aria-pressed="true"] { background:#ff8156; color:#20152a; border-color:transparent; }
-#courses { display:grid; grid-template-columns:repeat(auto-fill,minmax(212px,1fr)); gap:12px; padding-bottom:12px; }
+#courses { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(212px,1fr)); gap:12px; padding-bottom:12px; }
 .flight .course-card {
   position:relative; display:flex; flex-direction:column; overflow:hidden; text-align:left;
   border:1px solid #eadbff33; border-radius:6px; background:#141232f0; transition:transform .15s,border-color .15s;
@@ -826,6 +826,8 @@ body.racing #titleScreen { display:none; }
 .flight .course-card:hover, .flight .course-card:focus-visible { transform:translateY(-3px); border-color:#fff9ebcc; }
 .flight .course-card:focus-visible { outline:2px solid #fff; outline-offset:2px; }
 .course-card[data-medal] { border-bottom:3px solid var(--metal,#eadbff33); }
+#courses > li { display:flex; min-width:0; }
+#courses > li > .course-card { flex:1; min-width:0; }
 .course-card canvas { display:block; width:100%; aspect-ratio:32/15; }
 .cc-medal {
   position:absolute; top:8px; right:8px; padding:3px 7px; border-radius:3px;
