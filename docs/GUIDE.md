@@ -44,7 +44,7 @@ For a short overview see the [README](../README.md).
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
-| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, PLAY, REST, LOOK, SIP, TAP, STOKE, HOIST, PINCH, READ) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
+| ACTION (touch) | Context action (SCAN, USE, WAVE, SIT, TRANSIT, ENTER, SEAT, SIGNAL, RESONATE, LISTEN, SURVEY, LOG, AWAKEN, RING, PLAY, REST, LOOK, SIP, TAP, STOKE, HOIST, PINCH, READ, STARCATCH) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
 Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
@@ -245,6 +245,7 @@ the on-screen hints switch to controller labels while you use it.
 | View | Field Survey Codex | Codex | Codex | Codex |
 | Guide / L3 | Mission Help | Mission Help | Mission Help | Mission Help |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
+| R3 (press right stick) | Starcatch | Starcatch | Starcatch | Starcatch |
 | Menu | Pause | Pause | Pause | Pause |
 | A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |
 

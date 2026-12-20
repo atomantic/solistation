@@ -579,26 +579,32 @@ function startFade(teleport) {
   controls.keys.clear();
 }
 
+const STARCATCH_ACTION = { label: 'STARCATCH', run: () => catchMeteor() };
+
 export function actionFor() {
   if (!controls || fade) return null;
   if (controls.mode === 'sit') return { label: 'STAND', run: () => controls.standUp() };
   if (controls.mode === 'drive') {
     if (interactables?.active) return { label: interactables.active.action || 'SCAN', run: () => interactables.triggerActive() };
+    if (starcatchTarget()) return STARCATCH_ACTION;
     return { label: 'EXIT', run: leaveVehicle };
   }
   if (controls.mode === 'fly') {
     if (shuttle.autopilot) return null;
     if (shuttle.inDockCorridor()) return { label: 'DOCK', run: () => shuttle.startDock() };
     if (interactables?.active) return { label: interactables.active.action || 'SCAN', run: () => interactables.triggerActive() };
+    if (starcatchTarget()) return STARCATCH_ACTION;
     return shuttle.landed ? { label: 'LEAVE', run: leaveVehicle } : null;
   }
   if (controls.mode === 'outside') return { label: 'INSIDE', run: toggleOutsideView };
   if (controls.mode === 'eva') {
     if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
+    if (starcatchTarget()) return STARCATCH_ACTION;
     return { label: 'AIRLOCK', run: () => endEva() };
   }
   if (controls.mode !== 'walk') return null;
   if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
+  if (starcatchTarget()) return STARCATCH_ACTION;
   const pad = activePad();
   if (pad === 'pod') return { label: 'TRANSIT', run: () => goTo('starship') };
   if (pad === 'starship') return { label: 'TRANSIT', run: () => goTo('podPad') };

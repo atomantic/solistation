@@ -13,6 +13,7 @@ const COMMON = {
   8: 'Tab', // View / Back
   10: 'Slash', // L3 — Mission Help fallback when the OS/Steam swallows Guide
   16: 'Slash', // W3C standard Guide / Home — Mission Help
+  11: 'KeyG', // R3 — Starcatch
   12: 'KeyJ', // d-pad up
   13: 'KeyH', // d-pad down
   15: 'KeyP', // d-pad right
