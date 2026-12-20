@@ -2481,6 +2481,69 @@ function lanternpostCue(c) {
   nodes.push(breath, breathEnv);
 }
 
+// Chime Tree read: a soft woody knock at the foot as the tree catches, a
+// four-note quartz cascade rising off the crown, a faint breeze sweeping
+// through the chimes and a slow low anchor beneath — a deliberate "the tree
+// chimes" cue, distinct from the harp's bow-and-bend six-note cascade, the
+// orrery's clockwork tick and the lantern post's brass knock.
+function chimetreeCue(c) {
+  const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
+  const nodes = [];
+  // A soft woody knock at the foot — the tree catching the wind.
+  const [knock, knockEnv] = tone(c, 'triangle',
+    [['set', 220.0 * pitch, now], ['exp', 110.0 * pitch, now + 0.085]],
+    [['set', 0.001, now], ['lin', 0.26 * vol, now + 0.010], ['exp', 0.0006, now + 0.12]],
+    now, now + 0.14,
+  );
+  nodes.push(knock, knockEnv);
+
+  // A four-note quartz cascade rising off the crown — D5 into A5 into D6
+  // into G6, the wind lifting in steps.
+  const notes = [587.33, 880.0, 1174.66, 1568.0];
+  notes.forEach((hz, i) => {
+    const st = now + 0.12 + i * 0.13;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(hz * pitch, st);
+    osc.detune.setValueAtTime((i - 1.5) * 6, st);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0006, st);
+    env.gain.linearRampToValueAtTime(0.13 * vol / Math.sqrt(notes.length), st + 0.035);
+    env.gain.exponentialRampToValueAtTime(0.0006, st + 0.72 + i * 0.18);
+    osc.connect(env);
+    connectOut(env);
+    osc.start(st);
+    osc.stop(st + 1.0);
+    nodes.push(osc, env);
+    if (i === notes.length - 1) osc.onended = () => cleanup(nodes);
+  });
+
+  // A faint breeze sweeping through the chimes — the wind lifting and settling.
+  const whooshSrc = ctx.createBufferSource();
+  whooshSrc.buffer = noise.pink;
+  const breeze = ctx.createBiquadFilter();
+  breeze.type = 'bandpass';
+  breeze.Q.value = 1.7;
+  breeze.frequency.setValueAtTime(1250 * pitch, now);
+  breeze.frequency.exponentialRampToValueAtTime(430 * pitch, now + 0.62);
+  const whooshEnv = ctx.createGain();
+  whooshEnv.gain.setValueAtTime(0.0008, now);
+  whooshEnv.gain.linearRampToValueAtTime(0.13 * vol, now + 0.07);
+  whooshEnv.gain.exponentialRampToValueAtTime(0.0006, now + 0.78);
+  whooshSrc.connect(breeze).connect(whooshEnv);
+  connectOut(whooshEnv);
+  whooshSrc.start(now, Math.random(), 0.82);
+  nodes.push(whooshSrc, breeze, whooshEnv);
+
+  // A slow low anchor beneath the last note — the tree holding its breath.
+  const [anchor, anchorEnv] = tone(c, 'triangle',
+    [['set', 146.83 * pitch, now + 0.18]],
+    [['set', 0.0006, now + 0.18], ['lin', 0.10 * vol, now + 0.32], ['exp', 0.0006, now + 0.98]],
+    now + 0.18, now + 1.05,
+  );
+  nodes.push(anchor, anchorEnv);
+}
+
 // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
 // whoosh rolling out off the basin and a faint dry low resonance — a
 // deliberate "the basin exhales" cue, distinct from the horn's brass
@@ -3764,6 +3827,7 @@ export const CUES = {
   compass: compassCue,
   orrery: orreryCue,
   lanternpost: lanternpostCue,
+  chimetree: chimetreeCue,
   dustbell: dustbellCue,
   hearth: hearthCue,
   sunstalk: sunstalkCue,

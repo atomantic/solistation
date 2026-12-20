@@ -291,6 +291,12 @@ export const LANDMARK_HUM_DEFS = [
     osc(SINE, 174.61, 0.24, { sweep: [174.61, 24] }),
     osc(TRI, 349.23, 0.085, { detune: 4, sweep: [349.23, 44] }),
   ], [0.15, 88]),
+  // Chime Tree: a soft quartz breath held over the crown (D5 · A5) — the one
+  // landmark that holds music instead of a light.
+  landmark('chimetree', 52, 0.058, [2.7, 52, 1.12], lowpass(1350, 0.9, [1350, 430]), [
+    osc(SINE, 587.33, 0.20, { sweep: [587.33, 34] }),
+    osc(TRI, 880.0, 0.085, { detune: 4, sweep: [880.0, 58] }),
+  ], [0.21, 150]),
 ];
 
 // --- Voices with bespoke drive logic in Sound.update().

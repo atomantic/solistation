@@ -163,6 +163,7 @@ export const MILESTONES = {
   compass: { title: 'The Compass', desc: 'Read the Compass on the western rim — the needle settles onto the bearing home and the frontier reads its way back.' },
   orrery: { title: 'The Orrery', desc: 'Read the Orrery on the open western plains — the arms sweep around the small sun and the frontier keeps its own sky.' },
   lanternpost: { title: 'The Lantern Post', desc: 'Lit the Lantern Post on the far western rim — the frontier keeps its own lamp burning for the night.' },
+  chimetree: { title: 'The Chime Tree', desc: 'Read the Chime Tree on the far open western plains — the quartz swings in the gale and the frontier keeps its own music.' },
 };
 
 // Persisted Set fields: zones visited, crystal indices scanned, species ids
