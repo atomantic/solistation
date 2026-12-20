@@ -332,7 +332,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
   font-family: system-ui, -apple-system, sans-serif; font-size: 12px; line-height: 1.45;
 }
 .codex-item.found { border-color: rgba(127, 227, 200, 0.45); }
-.codex-item.locked { opacity: 0.56; }
+.codex-item.locked { border-style: dashed; }
 .codex-item-title { font-family: ui-monospace, monospace; font-size: 11px; font-weight: 700; color: var(--cyan); letter-spacing: 0.06em; }
 .codex-item-sub { font-size: 10px; color: var(--amber); margin: 2px 0 5px; font-family: ui-monospace, monospace; }
 .codex-item p { margin: 0; color: var(--muted); }
@@ -352,7 +352,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
   background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: 10px;
 }
 .zone-chip.visited { border-color: rgba(127, 227, 200, 0.42); color: var(--text); }
-.zone-chip.unvisited { color: var(--muted); opacity: 0.65; }
+.zone-chip.unvisited { color: var(--muted); border-style: dashed; }
 .zone-go {
   background: var(--panel-2); border: 1px solid var(--line); color: var(--cyan); border-radius: 4px;
   padding: 2px 7px; font: inherit; font-size: 9px; letter-spacing: 0.1em; cursor: pointer;
@@ -791,7 +791,8 @@ body.racing #titleScreen { display:none; }
 .filter-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .filter-row small { width:84px; font:bold 10px monospace; letter-spacing:.14em; text-transform:uppercase; color:#ffc197; }
 .flight .chip { padding:5px 11px; border:1px solid #eadbff44; border-radius:99px; background:#181437cf; font:600 13px system-ui,sans-serif; }
-.flight .chip em { margin-left:6px; font:bold 10px monospace; font-style:normal; opacity:.6; }
+.flight .chip em { margin-left:6px; font:bold 10px monospace; font-style:normal; opacity:.85; }
+.flight .chip[aria-pressed="true"] em { opacity:1; }
 .flight .chip:hover { background:#433770; }
 .flight .chip[aria-pressed="true"] { background:#ff8156; color:#20152a; border-color:transparent; }
 #courses { display:grid; grid-template-columns:repeat(auto-fill,minmax(212px,1fr)); gap:12px; padding-bottom:12px; }
@@ -813,7 +814,7 @@ body.racing #titleScreen { display:none; }
 .cc-body { display:grid; gap:5px; padding:9px 11px 11px; }
 .cc-body b { font:italic 900 18px/1.1 system-ui,sans-serif; letter-spacing:-.02em; }
 .cc-meta { display:flex; justify-content:space-between; align-items:center; gap:6px; }
-.cc-twist { font:bold 10px monospace; font-style:normal; letter-spacing:.12em; text-transform:uppercase; padding:2px 6px; border-radius:3px; background:var(--tw); color:#19132d; }
+.cc-twist { font:bold 10px monospace; font-style:normal; letter-spacing:.12em; text-transform:uppercase; padding:2px 6px; border-radius:3px; background:var(--tw,#d8cef0); color:#19132d; }
 .cc-twist[data-twist="classic"] { --tw:#ffc197; }
 .cc-twist[data-twist="gale"] { --tw:#bfe6ff; }
 .cc-twist[data-twist="drift"] { --tw:#b7a6ff; }
