@@ -161,6 +161,7 @@ export const MILESTONES = {
   glowcap: { title: 'The Glowcap Ring', desc: 'Woke the Glowcap Ring on the open western plains — the pale-teal caps flare and the frontier takes its night-light.' },
   roost: { title: 'The Moth Roost', desc: 'Listened at the Moth Roost on the open western plains — the moths drift the dark and the frontier takes its evening song.' },
   compass: { title: 'The Compass', desc: 'Read the Compass on the western rim — the needle settles onto the bearing home and the frontier reads its way back.' },
+  orrery: { title: 'The Orrery', desc: 'Read the Orrery on the open western plains — the arms sweep around the small sun and the frontier keeps its own sky.' },
 };
 
 // Persisted Set fields: zones visited, crystal indices scanned, species ids

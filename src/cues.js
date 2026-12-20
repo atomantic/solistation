@@ -2379,6 +2379,58 @@ function compassCue(c) {
   nodes.push(breath, breathEnv);
 }
 
+// Orrery: a soft clockwork tick as the sun catches, a low warm anchor beneath
+// it and a slow three-note amber cascade rising through the arms — a deliberate
+// "the planets pass" cue, distinct from the compass's two-note brass cascade,
+// the hourglass's sand cascade and the starwell's three-note shimmer.
+function orreryCue(c) {
+  const { ctx, now, vol, pitch, connectOut, cleanup } = c;
+  const nodes = [];
+  // A soft clockwork tick at the foot — the sun catching its orbit.
+  const [tick, tickEnv] = tone(c, 'triangle',
+    [['set', 340 * pitch, now], ['exp', 195 * pitch, now + 0.085]],
+    [['set', 0.001, now], ['lin', 0.28 * vol, now + 0.009], ['exp', 0.0006, now + 0.10]],
+    now, now + 0.12,
+  );
+  nodes.push(tick, tickEnv);
+
+  // A low warm anchor beneath the tick — the pillar's warm undertow.
+  const [anchor, anchorEnv] = tone(c, 'triangle',
+    [['set', 246.94 * pitch, now], ['exp', 123.47 * pitch, now + 0.24]],
+    [['set', 0.001, now], ['lin', 0.19 * vol, now + 0.026], ['exp', 0.0007, now + 0.42]],
+    now, now + 0.44,
+  );
+  nodes.push(anchor, anchorEnv);
+
+  // A three-note amber cascade rising through the arms — B4 into D5 into F5.
+  const notes = [493.88, 587.33, 739.99];
+  notes.forEach((hz, i) => {
+    const st = now + 0.15 + i * 0.17;
+    const tone = ctx.createOscillator();
+    tone.type = 'sine';
+    tone.frequency.setValueAtTime(hz * pitch, st);
+    tone.detune.value = (i - 1) * 6;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0005, st);
+    env.gain.linearRampToValueAtTime(0.13 * vol / Math.sqrt(notes.length), st + 0.06);
+    env.gain.exponentialRampToValueAtTime(0.0005, st + 0.88);
+    tone.connect(env);
+    connectOut(env);
+    tone.start(st);
+    tone.stop(st + 0.95);
+    nodes.push(tone, env);
+    if (i === notes.length - 1) tone.onended = () => cleanup(nodes);
+  });
+
+  // A faint slow breath beneath the last note — the small sky holding still.
+  const [breath, breathEnv] = tone(c, 'sine',
+    [['set', 293.66 * pitch, now + 0.40]],
+    [['set', 0.0005, now + 0.40], ['lin', 0.055 * vol, now + 0.58], ['exp', 0.0005, now + 1.20]],
+    now + 0.40, now + 1.24,
+  );
+  nodes.push(breath, breathEnv);
+}
+
 // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
 // whoosh rolling out off the basin and a faint dry low resonance — a
 // deliberate "the basin exhales" cue, distinct from the horn's brass
@@ -3660,6 +3712,7 @@ export const CUES = {
   glowcap: glowcapCue,
   roost: roostCue,
   compass: compassCue,
+  orrery: orreryCue,
   dustbell: dustbellCue,
   hearth: hearthCue,
   sunstalk: sunstalkCue,
