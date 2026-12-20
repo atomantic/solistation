@@ -36,7 +36,15 @@ const srMode = params.get('speedrun');
 let speedrunActive = srMode === '1' || srMode === 'fast';
 const autoQuality = params.get('autoquality') !== '0';
 const renderScaleParam = clamp(parseFloat(params.get('renderscale')) || 1, 0.1, 1);
-const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+// rAF is suspended in hidden tabs, so boot would stall forever there; yield via
+// a timer instead, and cap the visible-tab wait so a missed frame can't hang boot.
+const nextFrame = () => new Promise((r) => {
+  if (document.hidden) { setTimeout(r, 0); return; }
+  let done = false;
+  const finish = () => { if (!done) { done = true; r(); } };
+  requestAnimationFrame(finish);
+  setTimeout(finish, 50);
+});
 const SPACE_AT = 300;
 const ABOARD_AT = 2000;
 const FADE_DUR = 0.45;
