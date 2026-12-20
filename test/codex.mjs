@@ -3,6 +3,7 @@
 // previously the codex logic was only reachable through the headless-Chrome
 // playthrough.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Codex, CRYSTAL_TYPES, CRYSTAL_HZ, CREW_LOGS, MILESTONES, ZONE_TITLES } from '../src/codex.js';
 import { CIRCUIT_MEDALS, circuitMedal } from '../src/circuitMedal.js';
 
@@ -385,6 +386,30 @@ process.on('exit', () => clearStorage());
   assert.doesNotThrow(() => c.reset(), 'reset survives throwing removeItem');
   assert.equal(c.zones.size, 0, 'in-memory reset applied despite storage failure');
   clearStorage();
+}
+
+// --- Codex tablist ARIA wiring (static markup + ui.js contract) --------------
+{
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  const tablist = html.match(/<div class="codex-tabs"[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(tablist, 'codex tablist markup present');
+  assert.match(tablist[0], /role="tablist"[^>]*aria-label="Codex sections"/, 'tablist labelled');
+  const tabs = [...tablist[1].matchAll(/<button [^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
+  assert.equal(tabs.length, 4, 'four codex tabs');
+  for (const tab of tabs) {
+    const id = tab.match(/id="([^"]+)"/)?.[1];
+    assert.ok(id, `tab has id: ${tab}`);
+    assert.match(tab, /aria-controls="codexBody"/, `tab ${id} controls the panel`);
+    assert.match(tab, /aria-selected="(true|false)"/, `tab ${id} exposes aria-selected`);
+    assert.match(tab, /tabindex="(0|-1)"/, `tab ${id} has roving tabindex`);
+  }
+  assert.equal(tabs.filter((t) => /aria-selected="true"/.test(t)).length, 1, 'exactly one default-selected tab');
+  assert.match(tabs[0], /aria-selected="true"[^>]*tabindex="0"|tabindex="0"[^>]*aria-selected="true"/, 'default tab is the focusable one');
+  assert.match(html, /id="codexBody"[^>]*role="tabpanel"[^>]*aria-labelledby="codexTabMissions"/, 'panel labelled by default tab');
+  assert.match(ui, /setAttribute\('aria-selected'/, 'setCodexTab keeps aria-selected in sync');
+  assert.match(ui, /setAttribute\('aria-labelledby', btn\.id\)/, 'setCodexTab keeps panel labelledby in sync');
+  assert.match(ui, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/, 'arrow/Home/End keyboard handler');
 }
 
 console.log('codex OK');

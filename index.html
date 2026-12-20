@@ -272,13 +272,13 @@
           </div>
         </div>
         <div id="codexStats" class="codex-stats"></div>
-        <div class="codex-tabs" role="tablist">
-          <button class="codex-tab active" data-tab="missions" type="button" role="tab">Missions</button>
-          <button class="codex-tab" data-tab="zones" type="button" role="tab">Zones &amp; Travel</button>
-          <button class="codex-tab" data-tab="archive" type="button" role="tab">Logs &amp; Crystals</button>
-          <button class="codex-tab" data-tab="toys" type="button" role="tab">Toys &amp; Records</button>
+        <div class="codex-tabs" role="tablist" aria-label="Codex sections">
+          <button id="codexTabMissions" class="codex-tab active" data-tab="missions" type="button" role="tab" aria-selected="true" aria-controls="codexBody" tabindex="0">Missions</button>
+          <button id="codexTabZones" class="codex-tab" data-tab="zones" type="button" role="tab" aria-selected="false" aria-controls="codexBody" tabindex="-1">Zones &amp; Travel</button>
+          <button id="codexTabArchive" class="codex-tab" data-tab="archive" type="button" role="tab" aria-selected="false" aria-controls="codexBody" tabindex="-1">Logs &amp; Crystals</button>
+          <button id="codexTabToys" class="codex-tab" data-tab="toys" type="button" role="tab" aria-selected="false" aria-controls="codexBody" tabindex="-1">Toys &amp; Records</button>
         </div>
-        <div id="codexBody" class="codex-body"></div>
+        <div id="codexBody" class="codex-body" role="tabpanel" aria-labelledby="codexTabMissions"></div>
       </div>
     </div>
 

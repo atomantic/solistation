@@ -268,6 +268,23 @@ export class UI {
     document.querySelectorAll('.codex-tab').forEach((btn) => {
       btn.addEventListener('click', () => this.setCodexTab(btn.getAttribute('data-tab')));
     });
+    // WAI-ARIA tablist keyboard model: arrows/Home/End move focus and activate.
+    const codexTabs = [...document.querySelectorAll('.codex-tab')];
+    document.querySelector('.codex-tabs')?.addEventListener('keydown', (e) => {
+      const idx = codexTabs.indexOf(e.target);
+      if (idx < 0) return;
+      const n = codexTabs.length;
+      let next;
+      if (e.key === 'ArrowRight') next = (idx + 1) % n;
+      else if (e.key === 'ArrowLeft') next = (idx - 1 + n) % n;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = n - 1;
+      else return;
+      e.preventDefault();
+      const btn = codexTabs[next];
+      this.setCodexTab(btn.getAttribute('data-tab'));
+      btn.focus();
+    });
 
     bindClick('finaleContinue', () => this.toggleFinale(false));
     bindClick('finaleReplay', () => handlers.onReplayFinale?.());
@@ -802,7 +819,11 @@ export class UI {
   setCodexTab(tab) {
     this.codexTab = tab || 'missions';
     document.querySelectorAll('.codex-tab').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-tab') === this.codexTab);
+      const active = btn.getAttribute('data-tab') === this.codexTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      btn.tabIndex = active ? 0 : -1;
+      if (active) this.codexBody?.setAttribute('aria-labelledby', btn.id);
     });
     if (this._lastCodexArgs) {
       const { codex, waypoints, onPin, missionState } = this._lastCodexArgs;
