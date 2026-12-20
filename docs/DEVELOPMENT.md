@@ -128,6 +128,7 @@ src/sky.js        seeded sky painting shared by title and arcade
 src/raceway.js    per-twist scenery kits, gates, guide diamonds and wind streaks
 src/flightScore.js  procedural arcade music
 src/gamepad.js    controller input, mapped onto the keyboard bindings
+src/focusNav.js   focus stepping, directional moves and slider/dropdown edits for pad menus
 src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
 src/missions.js   Operation Harmonic Dawn campaign chapters and ranks
 src/toys.js       grav-orbs, rover circuit, crystal synth, aurora finale
