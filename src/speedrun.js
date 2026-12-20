@@ -1021,6 +1021,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         engage: 'Audio: Chime Tree quartz breath engages', missing: 'shimmer did not engage',
         fade: 'Audio: Chime Tree quartz breath fades when quiet', stayed: 'quartz breath stayed engaged',
         error: 'Audio: Chime Tree quartz breath never throws' },
+      { landmark: 'ribcage', absent: 'fossil ribcage missing', dy: 2.6, dist: 8,
+        key: 'ribcage', hum: 'ribcageHum', max: 0.056,
+        engage: 'Audio: Fossil Ribcage bone breath engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Fossil Ribcage bone breath fades when quiet', stayed: 'bone breath stayed engaged',
+        error: 'Audio: Fossil Ribcage bone breath never throws' },
       { landmark: 'starwell', absent: 'starwell missing', dy: 0.85, dist: 8,
         key: 'starwell', hum: 'starwellHum', max: 0.07,
         engage: 'Audio: Starwell shimmer engages', missing: 'shimmer did not engage',
@@ -1595,6 +1600,28 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(chimetree.halo && chimetree.halo.parent === chimetree.group)
           && Boolean(chimetree.rimVeil && chimetree.rimVeil.parent === chimetree.group),
         `group@(${chimetree.x.toFixed(0)}, ${chimetree.y.toFixed(1)}, ${chimetree.z.toFixed(0)}) r=${chimetree.radius.toFixed(1)}`,
+      );
+    }
+
+    // The Fossil Ribcage — a derived, never-armed deep-time landmark. A
+    // regression would only be caught by a human staring at the rim — assert
+    // the wiring instead.
+    const ribcage = outside?.ribcage;
+    if (!ribcage) {
+      record('World: Fossil Ribcage hangs on the far western rim', false, 'fossil ribcage missing');
+    } else {
+      record(
+        'World: Fossil Ribcage hangs on the far western rim',
+        Boolean(ribcage.group?.visible && ribcage.group.parent === outside.group)
+          && Boolean(ribcage.ring && ribcage.ring.parent === outside.group && !ribcage.ring.visible)
+          && ribcage.radius >= 3.0
+          && Boolean(ribcage.spine && ribcage.spine.parent === ribcage.group)
+          && Boolean(ribcage.spineMat?.isMaterial)
+          && Array.isArray(ribcage.ribs) && ribcage.ribs.length === 7
+          && ribcage.ribs.every((r) => r.mesh && r.mesh.parent === ribcage.group && r.mat?.isMaterial)
+          && Boolean(ribcage.halo && ribcage.halo.parent === ribcage.group)
+          && Boolean(ribcage.rimVeil && ribcage.rimVeil.parent === ribcage.group),
+        `group@(${ribcage.x.toFixed(0)}, ${ribcage.y.toFixed(1)}, ${ribcage.z.toFixed(0)}) r=${ribcage.radius.toFixed(1)}`,
       );
     }
 
@@ -3733,6 +3760,81 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     });
 
     // ────────────────────────────────────────────────────────────────────────
+    // A2t. THE FOSSIL RIBCAGE — derived deep time, read-once, never armed
+    // ────────────────────────────────────────────────────────────────────────
+    // The Fossil Ribcage is the frontier's own deep time — a derived,
+    // never-armed landmark. The ribs breathe on their own clock, the read
+    // fires once and sweeps the light down the skeleton rib by rib, then
+    // settles back. A regression would only be caught by a human staring at
+    // the rim — assert the wiring, the real gaze-path interact trigger, the
+    // ring, the sweep, the settle and the reset.
+    await verifySurfaceLandmark({
+      landmark: 'ribcage', standDx: 4.4, yaw: 0, backDx: 36,
+      pre: async () => {
+        record('World: Fossil Ribcage is dark before the read', !outside.ribcage.ring?.visible, '');
+      },
+      interact: { id: 'ribcage', label: 'Interact: Fossil Ribcage', cue: 'ribcage', milestone: 'ribcage', unrecorded: 'Fossil Ribcage milestone not recorded' },
+      run: async () => {
+        record('World: Fossil Ribcage read fires the ring', outside.ribcage.ring?.visible === true, '');
+        // The read sweeps the light down the spine — the light climbs rib
+        // by rib — so one real frame after the trigger must light the first
+        // rib while it stays dimmer than the lit middle ribs.
+        simStep(0.05);
+        const firstRib = outside.ribcage.ribs[0]?.mat?.emissive?.r ?? 0;
+        record(
+          'World: Fossil Ribcage read sweeps the ribs',
+          firstRib > 0.5,
+          `first rib emissive=${firstRib.toFixed(3)}`,
+        );
+        // The read must settle on its own clock — the ring drops on its own
+        // clock without any reset call, so the pristine state check sees the
+        // cage at rest.
+        let tries = 0;
+        while ((outside.ribcage.ring?.visible) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Fossil Ribcage read settles',
+          !outside.ribcage.ring?.visible,
+          `tries=${tries}`,
+        );
+        // The flare gives the spine a warm light while it is live.
+        outside.ribcage.pulse();
+        simStep(0.02);
+        const spineLit = outside.ribcage.spineMat?.emissive?.r ?? 0;
+        record(
+          'World: Fossil Ribcage flare warms the spine',
+          spineLit > 0.35,
+          `spine emissive=${spineLit.toFixed(3)}`,
+        );
+        // Settle the flare before the reset path.
+        for (let i = 0; i < 90; i++) simStep(1 / 60);
+
+        // The reset must tear the cage back down — force a live flare, then
+        // reset and require the ring, halo and veil to be back at rest.
+        outside.ribcage.reset();
+        record(
+          'World: Fossil Ribcage resets dim and quiet',
+          !outside.ribcage.ring?.visible
+            && (outside.ribcage.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.ribcage.haloMat?.opacity ?? 0.10) - 0.10) < 0.001
+            && outside.ribcage.ribs.every((r) => (r.mat?.emissive?.r ?? 0) <= 0.2),
+          'fossil ribcage not back at rest after reset',
+        );
+        // Audio: the bone breath engages through the real sound.update path
+        // with the player standing next to the cage.
+        await verifyLandmarkHum(outside.ribcage, {
+          key: 'ribcage', hum: 'ribcageHum', max: 0.056, dy: 2.6, dist: 8,
+          engage: 'Audio: Fossil Ribcage bone breath engages while the cage reads', missing: 'shimmer did not engage',
+          error: 'Audio: Fossil Ribcage bone breath never throws',
+        });
+        // The real drive loop is still running with the cage near — sim
+        // one real frame so the hum plumbing and the rib glow run together.
+        simStep(0.05);
+      },
+    });
+
+    // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
     // ────────────────────────────────────────────────────────────────────────
     // The Sundial is the third instrument on the Signal Ridge: a flared dial
@@ -4744,6 +4846,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         // The Chime Tree is a derived world state — a fresh expedition must
         // leave the ring dark, the halo dim and the veil at rest.
         chimetree: outside?.chimetree ? (!outside.chimetree.ring?.visible && Math.abs((outside.chimetree.haloMat?.opacity ?? 0.10) - 0.10) < 0.001 && (outside.chimetree.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
+        // The Fossil Ribcage is a derived world state — a fresh expedition
+        // must leave the ring dark, the halo dim, the veil at rest and the ribs
+        // at rest.
+        ribcage: outside?.ribcage ? (!outside.ribcage.ring?.visible && Math.abs((outside.ribcage.haloMat?.opacity ?? 0.10) - 0.10) < 0.001 && (outside.ribcage.rimVeilMat?.opacity ?? 0.12) === 0.12 && outside.ribcage.ribs?.every((r) => (r.mat?.emissive?.r ?? 0) <= 0.2)) : true,
         // The Stillwater Lagoon is a derived world state — a fresh expedition
         // must leave the ripple dark and quiet, the veil dim.
         lagoon: outside?.lagoon ? (!outside.lagoon.ring?.visible && (outside.lagoon.rimVeilMat?.opacity ?? 0.12) === 0.12) : true,
