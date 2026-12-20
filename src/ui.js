@@ -839,12 +839,15 @@ export class UI {
     if (!this.zoneBanner || !title) return;
     this.zoneBannerTitle.textContent = title;
     this.zoneBannerSub.textContent = sub || '';
-    this.zoneBanner.hidden = false;
-    requestAnimationFrame(() => this.zoneBanner.classList.add('show'));
+    // Cancel any prior fade-out/rAF so a stale callback can't hide the new banner.
     clearTimeout(this._zoneTimer);
+    clearTimeout(this._zoneFadeTimer);
+    cancelAnimationFrame(this._zoneRaf);
+    this.zoneBanner.hidden = false;
+    this._zoneRaf = requestAnimationFrame(() => this.zoneBanner.classList.add('show'));
     this._zoneTimer = setTimeout(() => {
       this.zoneBanner.classList.remove('show');
-      setTimeout(() => { if (!this.zoneBanner.classList.contains('show')) this.zoneBanner.hidden = true; }, 420);
+      this._zoneFadeTimer = setTimeout(() => { if (!this.zoneBanner.classList.contains('show')) this.zoneBanner.hidden = true; }, 420);
     }, 2200);
   }
 
@@ -855,6 +858,9 @@ export class UI {
     this._toastActive = false;
     clearTimeout(this._toastTimer);
     this._toastTimer = null;
+    clearTimeout(this._toastFadeTimer);
+    this._toastFadeTimer = null;
+    cancelAnimationFrame(this._toastRaf);
     if (this.toast) {
       this.toast.classList.remove('show', 'tone-amber', 'tone-cyan');
       this.toast.hidden = true;
@@ -885,12 +891,14 @@ export class UI {
     if (tone === 'amber') this.toast.classList.add('tone-amber');
     else if (tone === 'cyan') this.toast.classList.add('tone-cyan');
     this.toast.hidden = false;
-    requestAnimationFrame(() => this.toast.classList.add('show'));
+    cancelAnimationFrame(this._toastRaf);
+    this._toastRaf = requestAnimationFrame(() => this.toast.classList.add('show'));
     const holdMs = this._toastQueue.length ? 2200 : 3400;
     clearTimeout(this._toastTimer);
+    clearTimeout(this._toastFadeTimer);
     this._toastTimer = setTimeout(() => {
       this.toast.classList.remove('show');
-      setTimeout(() => {
+      this._toastFadeTimer = setTimeout(() => {
         if (!this.toast.classList.contains('show')) this.toast.hidden = true;
         this._pumpToast();
       }, 280);
