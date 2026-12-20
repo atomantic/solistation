@@ -56,6 +56,7 @@ const mainSrc = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
 for (const l of LANDMARKS) {
   assert.ok(!mainSrc.includes(`outside.${l.key}.pulse()`), `main.js does not hand-wire ${l.key}`);
   assert.ok(!mainSrc.includes(`outside?.${l.key}?.reset`), `main.js does not hand-reset ${l.key}`);
+  assert.ok(!mainSrc.includes(`outside.${l.key}?.hold?.(true)`), `main.js does not hand-restore the ${l.key} hold on boot`);
 }
 
 console.log('landmarks OK');
