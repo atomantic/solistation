@@ -315,8 +315,12 @@ async function main() {
     });
     evalPromise.catch(() => {});
     timeoutPromise.catch(() => {});
-    const evalRes = await guard(Promise.race([evalPromise, timeoutPromise]));
-    clearTimeout(timeoutTimer);
+    let evalRes;
+    try {
+      evalRes = await guard(Promise.race([evalPromise, timeoutPromise]));
+    } finally {
+      clearTimeout(timeoutTimer);
+    }
     const report = evalRes.result?.value;
     if (!report || !Array.isArray(report.checks)) {
       throw new Error(`Speedrun did not return a valid report: ${JSON.stringify(evalRes)}`);
