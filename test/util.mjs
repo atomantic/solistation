@@ -2,7 +2,7 @@
 // math helpers. No browser involved; these are the cheapest regression net
 // for the game's procedural foundations.
 import assert from 'node:assert/strict';
-import { rng, noise2, fbm, clamp, lerp, damp } from '../src/util.js';
+import { rng, noise2, fbm, clamp, lerp, damp, keyBlockedByTarget } from '../src/util.js';
 
 // --- rng ------------------------------------------------------------------
 {
@@ -78,6 +78,19 @@ import { rng, noise2, fbm, clamp, lerp, damp } from '../src/util.js';
   assert.equal(damp(2, 8, 4, 0), 2, 'damp at dt=0 returns the start');
   assert.ok(Math.abs(damp(2, 8, 4, 10) - 8) < 1e-3, 'damp converges toward the target');
   assert.ok(damp(0, 10, 4, 0.1) > 0, 'damp moves toward the target');
+}
+
+{
+  const t = (tagName) => ({ tagName });
+  assert.equal(keyBlockedByTarget(t('INPUT'), 'KeyW'), true, 'inputs swallow movement keys');
+  assert.equal(keyBlockedByTarget(t('SELECT'), 'KeyW'), true);
+  assert.equal(keyBlockedByTarget(t('TEXTAREA'), 'Space'), true);
+  assert.equal(keyBlockedByTarget(t('BUTTON'), 'KeyW'), false, 'WASD passes a focused button');
+  assert.equal(keyBlockedByTarget(t('BUTTON'), 'ArrowUp'), false);
+  assert.equal(keyBlockedByTarget(t('BUTTON'), 'Space'), true, 'Space activates the button');
+  assert.equal(keyBlockedByTarget(t('BUTTON'), 'Enter'), true);
+  assert.equal(keyBlockedByTarget(t('DIV'), 'Space'), false);
+  assert.equal(keyBlockedByTarget(null, 'Space'), false);
 }
 
 console.log('util OK');

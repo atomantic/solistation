@@ -181,7 +181,12 @@ export class UI {
       });
     }
 
-    const bindClick = (id, fn) => this.$(id)?.addEventListener('click', fn);
+    // Pointer clicks (detail > 0) must not strand focus on a HUD button, or
+    // Space would re-click it instead of jumping. Keyboard activation keeps focus.
+    const bindClick = (id, fn) => this.$(id)?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      fn(e);
+    });
     bindClick('enterHall', () => handlers.onGo('hall'));
     bindClick('enterPod', () => handlers.onGo('pod'));
     bindClick('boardShip', () => handlers.onGo('ship'));
@@ -194,7 +199,10 @@ export class UI {
     bindClick('goHydro', () => handlers.onGo('hydroponics'));
     bindClick('goHangar', () => handlers.onGo('flightDeck'));
     this.outsideBtn = this.$('outsideView');
-    this.outsideBtn?.addEventListener('click', () => handlers.onOutside?.());
+    this.outsideBtn?.addEventListener('click', (e) => {
+      if (e.detail > 0) this.outsideBtn.blur();
+      handlers.onOutside?.();
+    });
 
     this.missionBtn?.setAttribute('aria-expanded', String(!!this.missionCard && !this.missionCard.hidden));
     bindClick('missionBtn', () => this.toggleMissionCard());
