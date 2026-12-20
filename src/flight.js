@@ -83,7 +83,7 @@ export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 // the lane surges into faster air and slackens into slower, so gold pace is
 // about riding the swells rather than chasing a fixed speed. The swing is
 // bounded at ±26% around cruise and repeats every ~4.6 s per course seed.
-export const SURGE = { swing: .26, tempo: 1.36 };
+const SURGE = { swing: .26, tempo: 1.36 };
 export const surgeAt = (t, seed = 0) => 1 + SURGE.swing * Math.sin(SURGE.tempo * t + seed * 1.1);
 
 // Reversal: the flight field periodically inverts the control axes — the same
@@ -92,7 +92,7 @@ export const surgeAt = (t, seed = 0) => 1 + SURGE.swing * Math.sin(SURGE.tempo *
 // and from drift (the gates move around): the stick itself is the moving
 // part. Each half-cycle is REVERSAL.period seconds, so the axes flip every
 // third second and settle again every 3 s later.
-export const REVERSAL = { period: 3.0 };
+const REVERSAL = { period: 3.0 };
 export const invertedAt = (t) => Math.floor(t / REVERSAL.period) % 2 === 1;
 
 // Downdraft: a steady sinking air mass that drags the kite downward at a
@@ -398,13 +398,13 @@ export function swellAt(gate, t) {
 }
 
 // Gale: a gusting crosswind that varies downrange, in metres per second.
-export function windAt(d, seed = 0) {
+function windAt(d, seed = 0) {
   const gust = .62 + .38 * Math.sin(d / 71 + seed * 1.7);
   return { x: 10.5 * Math.sin(d / 205 + seed) * gust, y: 3.6 * Math.cos(d / 151 + seed * .6) };
 }
 // Drift: each gate sways around its charted point while it waits.
 const SWAY = { x: 4, y: 2.2, rate: 1.25 };
-export function swayAt(gate, t) {
+function swayAt(gate, t) {
   return {
     x: clamp(gate.bx + SWAY.x * Math.sin(SWAY.rate * t + gate.phase), -24, 24),
     y: clamp(gate.by + SWAY.y * Math.cos(SWAY.rate * .8 * t + gate.phase * 1.3), -12.5, 12.5),
@@ -417,7 +417,7 @@ export function swayAt(gate, t) {
 // metronome. The swell is bounded at ±24%: wide enough to matter, narrow
 // enough that the ring never reads as degenerate.
 export const PULSE = { swell: .24, tempo: 2.1 };
-export function pulseRadius(gate, t, radius) {
+function pulseRadius(gate, t, radius) {
   return radius * (1 + PULSE.swell * Math.sin(PULSE.tempo * t + gate.phase));
 }
 
@@ -438,46 +438,61 @@ export function courseDifficulty(course) {
 
 // Flight coordinates are metres, positive Y up and distance downrange.
 // Each course starts straight and introduces one manoeuvre at a time.
-// A course may set `twist` to one of the TWISTS keys above.
+// A course may set `twist` to one of the TWISTS keys above. Every course
+// carries its own `look`: what the washed-out base sky is tinted into, the
+// canyon fog colour and the canyon's own materials — each course is its own
+// canyon, not just a different sky over the same spires. The first course's
+// canyon is the historical default (identical seeds and palette), so existing
+// saves look exactly as before.
 export const COURSES = [
   { name: 'First Light', speed: 48, radius: 12, spacing: 110, medals: targets(25, 32, 42), points: [
     [0,0], [9,0], [17,4], [6,8], [-9,6], [-18,0], [-14,-7], [0,-9],
     [13,-3], [18,6], [7,10], [-7,4], [-16,-3], [-9,-7], [0,0],
-  ] },
+  ],
+  look: { tint: null, fog: 0xffab99, canyon: { rock: 0x573577, cap: 0xd16985, dark: 0x251b4f, light: 0xffbb68, crystal: 0x65f7ff, water: 0x573578, streak: 0xffebc7 } } },
   { name: 'Rift Valley', speed: 55, radius: 10, spacing: 104, medals: targets(26, 32, 42), points: [
     [0,0], [-12,-4], [-21,-9], [-3,-4], [13,6], [20,10], [6,1], [-13,-7],
     [-16,6], [1,10], [18,3], [5,-8], [-14,-10], [-20,4], [-2,9], [16,-1],
     [7,-10], [-10,-2], [0,8],
-  ] },
+  ],
+  look: { tint: 'hue-rotate(-115deg) brightness(.8)', fog: 0x859de6, canyon: { rock: 0x4a4d7a, cap: 0x8a95c9, dark: 0x22264a, light: 0xdfe7ff, crystal: 0x8ef4ff, water: 0x3d4172, streak: 0xd9e4ff } } },
   { name: 'Terminal Velocity', speed: 64, radius: 8, spacing: 98, medals: targets(25, 31, 41), points: [
     [0,0], [15,6], [3,10], [-14,0], [-18,-10], [2,-4], [19,7], [0,10],
     [-19,5], [0,-6], [20,-9], [9,6], [-10,9], [-21,-4], [0,0], [21,8],
     [7,-9], [-13,-6], [-2,10], [16,2], [1,-10], [-18,1], [0,8],
-  ] },
+  ],
+  look: { tint: 'hue-rotate(-42deg) saturate(1.6)', fog: 0xf782cb, canyon: { rock: 0x6e3a63, cap: 0xc76ba8, dark: 0x33152f, light: 0xffc4e3, crystal: 0x9ff0ff, water: 0x5d3560, streak: 0xffd6ec } } },
   { name: 'Ember Drift', twist: 'fumes', speed: 68, radius: 8, spacing: 96, medals: targets(22.5, 28.5, 33.5), points: [
     [0,0], [11,0], [-12,3], [2,-8], [16,-2], [9,9], [-11,-6], [2,-12],
     [-2,3], [15,-7], [19,5], [-4,9], [0,-9], [-9,2], [8,0], [14,-4],
     [-5,-7], [11,7], [-6,5], [1,-8], [12,10], [-6,-3],
-  ] },
+  ],
+  look: { tint: 'hue-rotate(-14deg) saturate(2.1) brightness(.96)', fog: 0xff7043, canyon: { rock: 0x6b3a2a, cap: 0xe07840, dark: 0x2e1a14, light: 0xffd9a0, crystal: 0xffd166, water: 0x5a2d20, streak: 0xffd9a0 } } },
   { name: 'Starfall', speed: 68, radius: 8, spacing: 102, medals: targets(22.5, 30.5, 35.5), points: [
     [0,0], [11,2], [-6,8], [-13,-2], [-1,-8], [10,-4], [15,5], [3,9],
     [-9,4], [-11,-6], [0,-9], [12,-5], [9,8], [-4,6], [-10,-2], [6,-8],
     [14,-3], [-8,9], [2,-5], [11,2], [-5,-7], [1,4],
-  ] },
+  ],
+  look: { tint: 'hue-rotate(-75deg) saturate(1.35) brightness(.92)', fog: 0x5b4b8c, canyon: { rock: 0x41365f, cap: 0x7a6ba8, dark: 0x1c1733, light: 0xcabdff, crystal: 0x9ff0ff, water: 0x2d2547, streak: 0xd9ccff } } },
   // Sharp switch-backs: gates alternate sides by 20+ m, so holding boost
   // through every turn is the only way to keep gold pace.
   { name: 'Duskline', speed: 70, radius: 9, spacing: 100, medals: targets(19.5, 25.5, 29.5), points: [
     [0,0], [12,4], [-11,-5], [10,-3], [-12,5], [10,7], [-11,-5], [9,-5],
     [-10,6], [11,-6], [-10,4], [10,-7], [-11,-2], [10,8], [-10,-4], [11,1],
     [-8,7], [10,-2], [-4,-8], [2,3],
-  ] },
+  ],
+  // Desaturated slate dusk — distinct from every saturated course look.
+  look: { tint: 'saturate(.32) brightness(.72) contrast(1.22)', fog: 0x43475f, canyon: { rock: 0x3e4256, cap: 0x5e6480, dark: 0x1c1e2a, light: 0xb8c0d4, crystal: 0x8ef4ff, water: 0x2b2e3c, streak: 0xdfe3ee } } },
   // Long, sweeping crescent: gates arc away on a wide radius, so smooth boost
   // through the middle dip earns gold more than rapid flicks. 20 gates at a dense
   // 94 m spacing with the field's fastest cruise speed.
   { name: 'Meridian', speed: 72, radius: 8, spacing: 94, medals: targets(19.5, 25.5, 29), points: [
     [0,0], [16,2], [22,9], [15,15], [3,14], [-10,14], [-20,12], [-23,3], [-14,-5], [-3,-9],
     [9,-8], [17,-3], [16,5], [8,11], [-4,14], [-15,10], [-19,0], [-12,-10], [0,-13], [10,-8],
-  ] },
+  ],
+  // A cold teal dawn: the sky shifts from the base violet-peach into a jade
+  // lit-through-fog look, distinct from every other course.
+  look: { tint: 'hue-rotate(138deg) saturate(1.18) brightness(1.02)', fog: 0x1d5c63, canyon: { rock: 0x335c5f, cap: 0x52a39e, dark: 0x16333a, light: 0xa8f5d8, crystal: 0xc8ffe8, water: 0x1f4440, streak: 0xa8f5d8 } } },
   // A tight coil: gates spiral around the lane on a near-golden rotation at
   // alternating radii, so the stick flicks are short and frequent rather than
   // one smooth arc. 27 gates at a dense spacing with the field's fastest cruise.
@@ -486,7 +501,10 @@ export const COURSES = [
     [8.4,-2.5], [9.8,4.4], [3.4,10.9], [-2.4,3.2], [-6.6,1.1], [-7.2,-4.4], [-1.4,-9.4], [8.5,-8.7],
     [4.5,-0.2], [4.8,4], [-0.2,7.6], [-8.2,6.3], [-13.2,-1], [-2.8,-3], [1,-5.6], [7.4,-4.2],
     [10.8,2.1], [6.6,9.8], [-1.3,3.7],
-  ] },
+  ],
+  // A golden-hour look: the sky shifts from the base violet-peach into warm
+  // amber with a lit-through-haze fog, distinct from every other course.
+  look: { tint: 'hue-rotate(38deg) saturate(1.5) brightness(1.12)', fog: 0xd08a4a, canyon: { rock: 0x6b4a26, cap: 0xd09a4a, dark: 0x2c1e10, light: 0xffdca0, crystal: 0xfff3b0, water: 0x583f1e, streak: 0xffdca0 } } },
   // Slack tide: lunging far to one side, then settling back to the centre,
   // alternating each cluster. 25 gates at a tied-densest spacing with the
   // field's fastest cruise speed.
@@ -498,7 +516,9 @@ export const COURSES = [
     [-11,-2], [-19,3], [-9,7], [3,5],
     [14,-5], [21,-9], [6,-11], [0,-5],
     [-6,2], [0,6], [7,5], [0,1],
-  ] },
+  ],
+  // A deep crimson dusk: distinct from every other course's sky and canyon.
+  look: { tint: 'hue-rotate(-30deg) saturate(1.9) brightness(.88)', fog: 0x5e1f2c, canyon: { rock: 0x5a2634, cap: 0xd15f5a, dark: 0x26111a, light: 0xffc2a8, crystal: 0xffd0b0, water: 0x4a1e28, streak: 0xffc2a8 } } },
   // Highline: a vertical ridge — gates climb and dip across a narrow
   // horizontal envelope, so the stick works mostly in Y. 25 gates at a tied-densest
   // spacing with the field's fastest cruise speed.
@@ -516,7 +536,9 @@ export const COURSES = [
     [4,3], [-3,6],
     [3,9], [-2,7],
     [-1,3], [0,0],
-  ] },
+  ],
+  // A cool silver-blue polar dawn: distinct from every warm/saturated look.
+  look: { tint: 'hue-rotate(-105deg) saturate(1.25) brightness(1.08)', fog: 0x6f7fae, canyon: { rock: 0x2e3a5c, cap: 0x7f8fc4, dark: 0x171f33, light: 0xbfd0ff, crystal: 0xa8ffe8, water: 0x26304e, streak: 0xcdd8ff } } },
   // Lowline: the mirror of Highline — gates sweep the full horizontal envelope
   // in long, wide arcs while the vertical stays almost flat, so the stick works
   // mostly in X. 25 gates at a tied-densest spacing with the field's fastest
@@ -529,7 +551,10 @@ export const COURSES = [
     [-9,-2], [-18,-4], [-8,2], [1,4],
     [10,-1], [19,2], [7,-3],
     [-4,-2], [-15,-1], [-5,1], [8,-2], [0,0],
-  ] },
+  ],
+  // A verdant highland dawn: a fresh green sky distinct from the teal dawn,
+  // amber golden hour and the crimson dusk.
+  look: { tint: 'hue-rotate(96deg) saturate(1.35) brightness(1.04)', fog: 0x3a7d5a, canyon: { rock: 0x2f4a33, cap: 0x5c9a62, dark: 0x16241a, light: 0xd8f5c0, crystal: 0xc8ffd8, water: 0x243a2a, streak: 0xd8f5c0 } } },
   // Vortex: a tightening spiral — gates rotate on a near-golden step while the
   // envelope shrinks from a 14.5 m arc to a 3.0 m pinch, so the stick traces a
   // tightening circle that ends dead centre. Unlike Zenith's alternating-radii
@@ -542,7 +567,10 @@ export const COURSES = [
     [3.7,-11], [-9.9,-4.7], [-5.6,8.8], [7.6,6.3], [6.7,-6.4],
     [-5.2,-7], [-7.1,4.1], [3,7], [6.7,-1.9], [-1,-6.3],
     [-5.9,0.2], [-0.4,5.3], [4.6,1], [1.3,-3.9], [-3.2,-1.5], [-1.6,2.5],
-  ] },
+  ],
+  // An abyssal nightfall: a dark indigo-dusk sky and a dark glass-rock canyon
+  // distinct from the silver-blue polar dawn and every warm tint.
+  look: { tint: 'hue-rotate(-40deg) saturate(.75) brightness(.66)', fog: 0x141a30, canyon: { rock: 0x1e1b3a, cap: 0x2e2450, dark: 0x0e0a1c, light: 0x7ee0d8, crystal: 0x8cffe8, water: 0x141226, streak: 0xc9b8ff } } },
   // Corona: a widening spiral — gates rotate on a near-golden step while the
   // envelope grows from a 3.0 m pinch to a 9.5 m bloom, so the stick traces
   // an opening circle that ends wide. The mirror image of Vortex: the radius
@@ -556,7 +584,11 @@ export const COURSES = [
     [-2.47,5.91], [-2.27,-6.32], [6.22,3.27], [-7.09,1.87], [4.14,-6.43],
     [1.34,7.84], [-6.53,-5.06], [8.54,-0.7], [-6.03,6.52], [0.05,-9.19],
     [6.38,7.04],
-  ] },
+  ],
+  // A radiant rose-gold sunrise: a brightened warm sky with a near-black
+  // violet canyon and gold lamplight, distinct from the golden amber of Zenith
+  // and the peachy base of First Light.
+  look: { tint: 'hue-rotate(12deg) saturate(1.4) brightness(1.2)', fog: 0xf0d8c2, canyon: { rock: 0x35264d, cap: 0x6e4f86, dark: 0x150c22, light: 0xffd98c, crystal: 0xffe9b0, water: 0x20152f, streak: 0xffe9b0 } } },
   // Compass: the gates step 90° through the cardinal points at a fixed 12.5 m
   // radius, so the stick traces a perfect diamond — right lobe, up lobe, left
   // lobe, down lobe, then back — instead of a spiral, ridge or switch-back.
@@ -572,7 +604,12 @@ export const COURSES = [
     [12.5,0], [0,12.5], [-12.5,0], [0,-12.5],
     [12.5,0], [0,12.5],
     [0,0],
-  ] },
+  ],
+  // A pale surveyor's dawn: a washed-out misty sky over a cold slate-grey
+  // canyon, deliberately softer and desaturated than every other look —
+  // distinct from Duskline's slate dusk (dark and contrasty) and the polar
+  // dawn's saturation.
+  look: { tint: 'saturate(.55) brightness(1.1) contrast(.9)', fog: 0xb9c9c4, canyon: { rock: 0x3d444c, cap: 0x6d7680, dark: 0x191d24, light: 0xd6dbd4, crystal: 0x8fe0ff, water: 0x1d242b, streak: 0xe9eae0 } } },
   // Hourglass: the gates rotate on a near-golden step while the envelope
   // pinches in the middle — a narrow ~2.9 m waist at both ends blooming into
   // a 10.5 m middle — so the stick traces a legume/hourglass that is neither a
@@ -588,7 +625,12 @@ export const COURSES = [
     [0.19,-8.86], [5.51,5.69], [-6.89,-0.06], [4.14,-4.11], [0.01,4.84],
     [-2.84,-2.79], [3.31,-0.05], [-2.00,2.09],
     [0,0],
-  ] },
+  ],
+  // A bronze stasis: a desaturated warm parchment sky over a dark umber
+  // canyon, the waiting-between-sand hours of an hourglass — deliberately
+  // sepia and desaturated rather than saturated amber, jade or violet, and
+  // distinct from Compass's silver-slate surveyor's dawn.
+  look: { tint: 'saturate(.6) sepia(.28) brightness(1.02)', fog: 0x8a6a4a, canyon: { rock: 0x3d2c22, cap: 0x6a4a36, dark: 0x1a120c, light: 0xe8d0a8, crystal: 0xffc858, water: 0x241a12, streak: 0xf0dfb8 } } },
   // Infinity: the gates trace a figure-eight — a smooth x = sin t, y = sin 2t
   // loop that crosses the centre between the two lobes — so the stick sweeps
   // through two mirrored diamonds per loop: up-over the right lobe, back
@@ -611,7 +653,12 @@ export const COURSES = [
     [-14.49,-4.25], [-12.99,-7.36], [-10.61,-8.5], [-7.5,-7.36],
     [-3.88,-4.25],
     [0,0],
-  ] },
+  ],
+  // A double-star mint: a bright saturated teal-mint sky over a cold glass-
+  // teal canyon, the double-sun look of a figure-eight — deliberately vivid
+  // and crystalline rather than Meridian's muted jade dawn, Lowline's verdant
+  // highlands or Vortex's abyssal nightfall.
+  look: { tint: 'hue-rotate(132deg) saturate(1.6) brightness(1.04)', fog: 0x1d4a44, canyon: { rock: 0x22333a, cap: 0x4a7a68, dark: 0x101a20, light: 0xa8f0d8, crystal: 0xfff3b0, water: 0x18242c, streak: 0xd9f5e8 } } },
   // Trefoil: the gates trace a three-lobed cloverleaf — r = cos 3t through the
   // lower-left, upper-left and right petals — so the stick sweeps three
   // distinct out-and-back pikes: out over one lobe, back through the centre,
@@ -632,7 +679,12 @@ export const COURSES = [
     [4.77,-1.98], [9.22,-2.47], [12.37,-1.63], [13.5,0], [12.37,1.63],
     [9.22,2.47], [4.77,1.98],
     [0,0],
-  ] },
+  ],
+  // A Triple-bloom asterism: a dusty magenta bloom over a plum-glass
+  // canyon, the three-pronged stars of a trefoil — deliberately vivid but
+  // desaturated rather than Aurora's saturated crimson, Starfall's muted violet
+  // or Zenith's golden amber.
+  look: { tint: 'hue-rotate(-52deg) saturate(1.35) brightness(1.06)', fog: 0x4a2c5c, canyon: { rock: 0x3d2a4a, cap: 0x8a5a8a, dark: 0x18101f, light: 0xffc4e3, crystal: 0xb0a0ff, water: 0x2a1c38, streak: 0xf5dceb } } },
   // Helix: the gates trace a rising corkscrew — x = 10.5 sin(~1.75 rotations
   // of t) while the envelope climbs steadily from about -8 to +8 — so the
   // stick sweeps a gentle climb through the lower lane into the upper lane,
@@ -650,7 +702,12 @@ export const COURSES = [
     [-0.72,1.17], [4.18,1.96], [8.14,2.74], [10.28,3.52], [10.11,4.30], [7.67,5.09], [3.52,5.87],
     [-1.43,6.65], [-6.06,7.43], [-9.32,8.22],
     [0,0],
-  ] },
+  ],
+  // A thin-air crest: a pale, near-white sky with a frosted slate-blue
+  // canyon — the thin, washed-out air of the upper lane — deliberately
+  // desaturated and pale rather than the rose-gold vividness of Corona or the
+  // slate dusk of Duskline.
+  look: { tint: 'brightness(1.42) saturate(1.06) contrast(.95)', fog: 0xe9e2d4, canyon: { rock: 0x3f4a5e, cap: 0x7d8aa0, dark: 0x242d3c, light: 0xf0ebdd, crystal: 0x9ff0ff, water: 0x2b3547, streak: 0xf6ecd6 } } },
   // Stairway: the gates zigzag full-width — the stick snaps 21 m between
   // opposite edges every gate — while the envelope climbs steadily from about
   // -8 m to +9 m, so the stick sweeps a steep, stair-stepped climb through the
@@ -666,7 +723,11 @@ export const COURSES = [
     [10.5,1.64], [-10.5,2.45], [10.5,3.27], [-10.5,4.09], [10.5,4.91], [-10.5,5.73],
     [10.5,6.55], [-10.5,7.36], [10.5,8.18], [-10.5,9],
     [0,0],
-  ] },
+  ],
+  // A midnight slate: a deep indigo-dusk sky over a steel-blue canyon with
+  // cyan glass — the thin air of the night climb, deliberately dark and
+  // cool rather than the pale surveyor's dawn or the abyssal nightfall.
+  look: { tint: 'hue-rotate(-72deg) saturate(.9) brightness(.62)', fog: 0x1a2436, canyon: { rock: 0x1f2a44, cap: 0x3d4f6e, dark: 0x0f1420, light: 0x9fc4e0, crystal: 0x8ef4ff, water: 0x1a2438, streak: 0xa8c8e8 } } },
   // Weave: the gates trace a crossing weave — the lane swings out to the
   // upper-right lobe, dips to the lower centre, rises to the far-left lobe,
   // then crosses the centre mid-course, peaks at the top centre and sweeps the
@@ -683,7 +744,12 @@ export const COURSES = [
     [6.5,-5.66], [11.26,-8], [13,-5.66], [11.26,0], [6.5,5.66], [0,8],
     [-6.5,5.66], [-11.26,0], [-13,-5.66], [-11.26,-8], [-6.5,-5.66],
     [0,0],
-  ] },
+  ],
+  // An emerald tide: a saturated deep-green sky over a glass-teal canyon — the
+  // emerald-water colour of the weave — deliberately verdant and lustrous
+  // rather than Meridian's muted jade dawn, Infinity's bright double-star mint
+  // or Lowline's soft highland green.
+  look: { tint: 'hue-rotate(158deg) saturate(1.35) brightness(1.04)', fog: 0x173c34, canyon: { rock: 0x24382e, cap: 0x3f7550, dark: 0x0c1f18, light: 0xa8e0b8, crystal: 0xd9ffe8, water: 0x182e24, streak: 0xc8f0b8 } } },
   // Nova: the gates trace a five-pointed star outline — five apices on a
   // 72-degree step with a valley midway between each — then sweep a second,
   // smaller star rotated a half-step inside the first, and finish dead centre.
@@ -699,7 +765,12 @@ export const COURSES = [
     [4.04,-5.56], [2.93,-0.95], [6.54,2.12], [1.81,2.49], [0,6.88], [-1.81,2.49],
     [-6.54,2.12], [-2.93,-0.95], [-4.04,-5.56], [0,-3.08],
     [0,0],
-  ] },
+  ],
+  // A deep emerald dusk: a saturated, dimmed green sky over a dark glass-
+  // green canyon with warm amber starlight crystals — deliberately darker and
+  // more saturated than Lowline's pale verdant highlands, Meridian's jade
+  // dawn and Weave's luminous emerald tide.
+  look: { tint: 'hue-rotate(115deg) saturate(1.5) brightness(.78)', fog: 0x123326, canyon: { rock: 0x1c3527, cap: 0x3d6b4a, dark: 0x0b1a12, light: 0xd9f0c8, crystal: 0xffd071, water: 0x16281d, streak: 0xffe8b0 } } },
   // Nadir: a descending funnel — the lane drops steadily from about +8.5 to
   // -8.5 while the lateral envelope collapses from the full sides at the top
   // to a narrow pinch at the bottom — like plunging down a funnel, neither a
@@ -714,7 +785,12 @@ export const COURSES = [
     [6.36,-0.45], [5.94,-1.34], [5.53,-2.24], [-5.11,-3.13], [-4.7,-4.03],
     [4.28,-4.92], [3.87,-5.82], [3.45,-6.71], [-3.04,-7.61], [-2.63,-8.5],
     [0,0],
-  ] },
+  ],
+  // A plunging emerald dusk: a saturated teal-green sky over a steel-blue
+  // canyon — the plunging-into-depths look of a funnel — deliberately
+  // saturated and teal-tinted rather than Stairway's midnight slate, Vortex's
+  // abyssal nightfall or Weave's brighter emerald tide.
+  look: { tint: 'hue-rotate(-100deg) saturate(1.45) brightness(1.0)', fog: 0x182748, canyon: { rock: 0x2b3f66, cap: 0x5e7fa8, dark: 0x131c30, light: 0xc4dcf5, crystal: 0xa8f2ff, water: 0x1f2c4a, streak: 0xd6e6ff } } },
   // Apex: a crest-shaped zigzag — the lane rises from about -7 m at the start
   // to a +9 m peak midway, then falls symmetrically back to about -7 m,
   // while the stick snaps full-width (±10.5 m) in irregular 1–4 gate blocks, so
@@ -735,7 +811,12 @@ export const COURSES = [
     [10.5,-2.06],
     [-10.5,-4.5], [-10.5,-7.0],
     [0,0],
-  ] },
+  ],
+  // A rose-alpenglow summit: a luminous, vivid violet-blue sky over a warm
+  // dusty-plum canyon with peach lamplight — the cresting dawn of a peak,
+  // deliberately rosy and luminous rather than the midnight slate of Stairway,
+  // the plunging teal of Nadir or the rose-gold glare of Corona.
+  look: { tint: 'hue-rotate(-58deg) saturate(1.5) brightness(1.12)', fog: 0x2a3355, canyon: { rock: 0x2e2440, cap: 0x8a5f8c, dark: 0x140d20, light: 0xffd9b8, crystal: 0xaef2ff, water: 0x1c1530, streak: 0xffe0c0 } } },
   // Moiré: the gates trace a 3:2 Lissajous — three horizontal lobes over two
   // vertical ones — so the stick sweeps a dense lattice of small, frequent
   // flicks rather than one smooth arc: the path passes the vertical centre
@@ -752,7 +833,13 @@ export const COURSES = [
     [-9.38,8.97], [0,7.79], [9.38,3.90], [11.70,-1.34],
     [5.21,-6.12], [-5.21,-8.77], [-11.70,-8.38], [-9.38,-5.07],
     [0,0],
-  ] },
+  ],
+  // An indigo-glass nocturne: a dark, steep-contrast sky over a cold plum
+  // canyon with brass lamplight and copper glass — the night interference
+  // pattern of a moiré, deliberately moodier than Vortex's abyssal nightfall
+  // (a hue-shifted indigo) and Stairway's midnight slate (a steel-blue night),
+  // and still the base sky's own violet-peach hues rather than a color rotation.
+  look: { tint: 'brightness(.6) contrast(1.26) saturate(.78)', fog: 0x241c34, canyon: { rock: 0x2c2436, cap: 0x51445e, dark: 0x14101c, light: 0xeec27e, crystal: 0xff9e64, water: 0x1c1626, streak: 0xdcc8de } } },
   // Twin Peaks: the lane rises twice — a first crest, a dip back down into
   // a valley, then a higher second crest — so the stick sweeps two out-and-back
   // peaks with a settle between them, like plunging up the lower valley to a
@@ -772,7 +859,14 @@ export const COURSES = [
     [-10.5,4.92], [-10.5,6.28], [-10.5,7.36], [-10.5,8.18], [10.5,8.71], [10.5,8.81],
     [-10.5,6.17], [-10.5,3.66], [10.5,0.26],
     [0,0],
-  ] },
+  ],
+  // A twin-beacon alpenglow: a warm, saturated apricot alpenglow sky over
+  // a cold dark plum canyon with copper-capped spires and amber lamplight —
+  // the warm, two-summit ridge of the course, deliberately brighter and more
+  // saturated than Zenith's golden-hour amber (a deeper, single-summit glow)
+  // and distinct from both Apex's rosy rose-alpenglow and the thin pale
+  // air of Helix's crest.
+  look: { tint: 'hue-rotate(24deg) saturate(1.55) brightness(1.18)', fog: 0x53314a, canyon: { rock: 0x2c2033, cap: 0xe0854c, dark: 0x18101c, light: 0xffc27e, crystal: 0xfff0b8, water: 0x241a2e, streak: 0xffe0ae } } },
   // Trident: a 1:3 Lissajous — x = 12.5 sin t (one sideways lobe, right then
   // left) while y = 8.5 sin 3t (three vertical ripples spread evenly over the
   // same sweep) — so the stick sweeps a single wide right-to-left lobe that
@@ -790,7 +884,14 @@ export const COURSES = [
     [-1.86,-3.69], [-5.42,-8.29], [-8.50,-6.65], [-10.83,0], [-12.19,6.65],
     [-12.47,8.29], [-11.64,3.69], [-9.77,-3.69], [-7.04,-8.29], [-3.68,-6.65],
     [0,0],
-  ] },
+  ],
+  // A plunging teal-aurora nocturne: a cold, saturated teal-mint storm sky over
+  // a charcoal-glass canyon with white-icy spire caps, lavender lamplight and
+  // electric cyan glass — the three-prong beacon look of the course, deliberately
+  // electric and brighter than the past abyssal nightfalls (Vortex, Stairway)
+  // and cooler than the emerald tide of Weave. Distinct from the warm amber
+  // twin-beacon alpenglow of Twin Peaks and the rose-alpenglow summit of Apex.
+  look: { tint: 'hue-rotate(-84deg) saturate(1.7) brightness(1.02)', fog: 0x241d38, canyon: { rock: 0x352e52, cap: 0xd8d4e8, dark: 0x14101f, light: 0xcfe8ff, crystal: 0x6fffe8, water: 0x1e1a33, streak: 0xe8f0ff } } },
   // Horseshoe: an open ring — the lane arcs a near-complete circle at a
   // constant 11.2 m radius, sweeping through 330 degrees from the right edge
   // over the top, around the left and back to the right, leaving a 30
@@ -808,7 +909,14 @@ export const COURSES = [
     [-11.07, -1.69], [-10.06, -4.92], [-8.13, -7.70], [-5.47, -9.78], [-2.30, -10.96],
     [1.08, -11.15], [4.36, -10.32], [7.24, -8.55], [9.46, -6.00], [10.82, -2.90],
     [0,0],
-  ] },
+  ],
+  // An olive-gold aperture: a warm, saturated jade-gold midday sky over a
+  // muted khaki rock canyon with honey-capped spires, cream lamplight and mint
+  // glass — the wide-open ring's open sky — deliberately mid-bright and
+  // verdant-warm rather than Zenith's golden-hour amber, Lowline's verdant
+  // dawn or Weave's luminous emerald tide, and distinct from every blue/teal
+  // night look in the catalogue.
+  look: { tint: 'hue-rotate(70deg) saturate(1.45) brightness(1.05)', fog: 0x2e4026, canyon: { rock: 0x4a5230, cap: 0xc9a85e, dark: 0x1f2414, light: 0xf2e0a0, crystal: 0xaef2c8, water: 0x2a331c, streak: 0xf6ecc8 } } },
   // Quadfoil: a four-petal rose — the lane traces r = 11.4 sin(2t) with
   // the petals aimed at the four diagonals (NE, SE, SW, NW) instead of the
   // cardinals — so the stick sweeps four out-and-back pikes, each returning
@@ -825,7 +933,14 @@ export const COURSES = [
     [-3.48, -0.55], [-8.22, -4.19], [-8.06, -8.06], [-4.19, -8.22], [-0.55, -3.48],
     [-0.55, 3.48], [-4.19, 8.22], [-8.06, 8.06], [-8.22, 4.19], [-3.48, 0.55],
     [0,0],
-  ] },
+  ],
+  // A petal dusk: a warm, luminous rose-gold bloom over a dusty plum-mauve
+  // canyon with peach lamplight and cream-pink glass — the four-petal clover
+  // look of the course, deliberately rosy and luminous rather than Aurora's
+  // deeper crimson dusk (a redder, darker bloom), the warmer apricot of Twin
+  // Peaks or the dusty plum of Apex, and distinct from every slate, night and
+  // verdant look in the catalogue.
+  look: { tint: 'hue-rotate(-18deg) saturate(1.35) brightness(1.13)', fog: 0x63324a, canyon: { rock: 0x4a2c42, cap: 0xcf7a8a, dark: 0x22121f, light: 0xffc9a8, crystal: 0xffe0d0, water: 0x2c1e2c, streak: 0xffe0d0 } } },
   // Heartbeat: the lane traces a breathing ring — the gates sweep a full circle
   // at a steady rotation while the radius swells from a narrow 3.3 m waist to a
   // 10.7 m bloom three times across the course, so the stick traces one smooth
@@ -844,7 +959,15 @@ export const COURSES = [
     [-4.05, 9.69], [-7.20, 3.25], [-4.28, -1.44], [-1.56, -2.88], [1.32, -5.09],
     [7.38, -4.69], [10.54, 1.96], [5.64, 7.63], [-0.69, 6.06], [-2.65, 2.27],
     [0,0],
-  ] },
+  ],
+  // An obsidian pulse: a near-black ember-amber sky over a dark glass-obsidian
+  // canyon with incandescent gold lamplight, copper spire caps and amber glass —
+  // the heartbeat glowing in the dark — deliberately darker and moodier than
+  // every past night look (Vortex's abyssal indigo, Stairway's midnight slate,
+  // Moiré's indigo-glass nocturne, Trident's teal aurora), warmer and more
+  // saturated than Zenith's bright golden hour, and distinct from every
+  // verdant, slate and dusk look in the catalogue.
+  look: { tint: 'hue-rotate(42deg) saturate(1.7) brightness(.62) contrast(1.18)', fog: 0x3a2418, canyon: { rock: 0x2c1e22, cap: 0xe3a44e, dark: 0x100b09, light: 0xffd98c, crystal: 0xffc858, water: 0x181008, streak: 0xf0d0a0 } } },
   // Reticle: the lane traces a cardinal plus — the stick sweeps out through
   // the right, up, left and down pikes and back through the dead-centre pass
   // between each, so the stick reads as a crosshair rather than any spiral,
@@ -861,7 +984,14 @@ export const COURSES = [
     [-6.25, 0], [-12.5, 0], [-6.25, 0], [-2.5, 0], [0, 0],
     [0, -6.25], [0, -12.5], [0, -6.25], [0, -2.5], [0, 0],
     [0, 0],
-  ] },
+  ],
+  // A cold indigo dawn: a luminous deep-indigo-blue sky over a dark
+  // slate-indigo canyon with lavender-steel-capped spires, cool silver-blue
+  // lamplight and icy cyan glass — the crosshair in the cold dawn — deliberately
+  // more saturated and luminous than Starfall's muted violet and Duskline's
+  // slate dusk, and distinct from the warm silver-blue polar dawn of Highline
+  // and every dark night look (Vortex, Stairway, Moiré, Trident, Heartbeat).
+  look: { tint: 'hue-rotate(-48deg) saturate(1.42) brightness(1.02)', fog: 0x3d4470, canyon: { rock: 0x252a4a, cap: 0x6f74a8, dark: 0x12142a, light: 0xd4daf2, crystal: 0xaef2ff, water: 0x1a1f38, streak: 0xdde2ff } } },
   // Octave: the lane traces an eight-pointed star outline — eight apices on
   // a 45-degree step with a tight 5.0 m valley midway between each — so the
   // stick traces a genuine eight-pointed asterism rather than the three
@@ -878,7 +1008,13 @@ export const COURSES = [
     [-8.84, 8.84], [-4.62, 1.91], [-12.5, 0], [-4.62, -1.91], [-8.84, -8.84],
     [-1.91, -4.62], [0, -12.5], [1.91, -4.62], [8.84, -8.84], [4.62, -1.91],
     [0,0],
-  ] },
+  ],
+  // An aurora emerald: a deep emerald-teal storm sky over a dark indigo-violet
+  // canyon with mint ice-glass spires, silver lamplight and pale silver streaks
+  // — the eight-pointed star lit by the northern lights — deliberately verdant
+  // and saturated rather than Weave's luminous emerald tide, Highline's soft
+  // verdant highlands, Meridian's jade dawn or Stairway's midnight slate.
+  look: { tint: 'hue-rotate(-135deg) saturate(1.12) brightness(.78)', fog: 0x2a1f45, canyon: { rock: 0x281f45, cap: 0x7a68a8, dark: 0x100b22, light: 0xe0ccf0, crystal: 0xaef2e0, water: 0x1c1532, streak: 0xecd9f5 } } },
   // Serpent: the lane sweeps a long, smooth side-to-side wave — just under
   // three full oscillations across the full ±12.5 m envelope while the lane
   // rides a gentle arc ridge (rising to a 3.0 m crest at mid-course and
@@ -896,7 +1032,13 @@ export const COURSES = [
     [8.84,0.39], [12.50,0.78], [8.84,1.15], [0.00,1.50], [-8.84,1.83], [-12.50,2.12], [-8.84,2.38], [0.00,2.60], [8.84,2.77], [12.50,2.90], [8.84,2.97],
     [0.00,3.00], [-8.84,2.97], [-12.50,2.90], [-8.84,2.77], [0.00,2.60], [8.84,2.38], [12.50,2.12], [8.84,1.83], [0.00,1.50], [-8.84,1.15], [-12.50,0.78], [-8.84,0.39],
     [0,0],
-  ] },
+  ],
+  // A dusk-sand serpent: a deep teal-navy sky over a charcoal-slate canyon
+  // with warm amber lamplight, hot ember crystals and pale sand streaks — the
+  // slither across the dry desert — deliberately inky and cool rather than
+  // Octave's saturated aurora emerald, Highline's silver polar dawn, Helix's
+  // pale thin-air crest or Heartbeat's ember-amber obsidian dusk.
+  look: { tint: 'hue-rotate(-64deg) saturate(1.1) brightness(.62)', fog: 0x16323a, canyon: { rock: 0x1f2a2e, cap: 0x3d5a5e, dark: 0x0d1215, light: 0xf0d9b0, crystal: 0xffd071, water: 0x131c20, streak: 0xe6d9c2 } } },
   // Orbit: the lane ramps out from the centre and sweeps a wide ellipse — a
   // roughly 312-degree out-and-back circumnavigation with no snaps,
   // just one smooth continuous lap — then ramps back to the centre finish —
@@ -915,7 +1057,15 @@ export const COURSES = [
     [-6.54,-6.39], [-2.61,-7.34], [1.62,-7.44], [5.67,-6.69], [9.06,-5.17], [11.41,-3.06],
     [9.60,-2.25], [6.00,-1.45], [2.90,-0.65],
     [0,0],
-  ] },
+  ],
+  // An icy total eclipse: a cold teal-indigo sky over a near-black charcoal
+  // canyon with silver-blue spire caps, icy teal lamplight and pale ice-glass —
+  // the ring of light around the dark disc — deliberately darker and colder
+  // than every past night look (Vortex's abyssal indigo, Stairway's midnight
+  // slate, Moiré's indigo-glass nocturne, Heartbeat's ember-amber obsidian
+  // and Serpent's dusk-sand teal-navy) and distinct from every warm, verdant,
+  // rose and silver-blue look in the catalogue.
+  look: { tint: 'hue-rotate(-86deg) saturate(1.25) brightness(.58)', fog: 0x16202e, canyon: { rock: 0x1e2738, cap: 0x8a9cb4, dark: 0x0e1218, light: 0xa9d3ee, crystal: 0xa8ffe8, water: 0x16202e, streak: 0xd4e4f5 } } },
   // Swell: the lane swells from a 2.5 m narrow ripple into a full 12.5 m
   // side-to-side wave — the envelope broadens monotonically across the course
   // as the flight runs, so it is a single crescendo rather than a flat wave —
@@ -941,7 +1091,15 @@ export const COURSES = [
     [10.66,0.83], [7.07,0.64], [-0.79,0.43],
     [-8.82,0.22], [-12.50,0.00],
     [0,0],
-  ] },
+  ],
+  // An aquatic lagoon dusk: a luminous green-teal sky over a dark glass-teal
+  // canyon with mint spire caps, silver lamplight and bright cyan glass — the
+  // gathering swell at a coast — deliberately saturated and shimmering rather
+  // than Serpent's inky dusk-sand teal-navy, Octave's violet aurora emerald,
+  // Weave's luminous emerald tide or Quadfoil's rose petal dusk, and distinct
+  // from the jade dawn of Meridian, the midnight slate of Stairway and every
+  // warm, slate and slate-blue look in the catalogue.
+  look: { tint: 'hue-rotate(212deg) saturate(1.32) brightness(1.04)', fog: 0x17404b, canyon: { rock: 0x27424c, cap: 0x5a9081, dark: 0x101f27, light: 0xd0f0e2, crystal: 0xaef5ff, water: 0x14303b, streak: 0xd8f2e8 } } },
   // Plunge: the lane spirals on a constant radius while the envelope falls — a
   // descending corkscrew through just under three full rotations, from about +8
   // m to about -8 m — so the stick traces one smooth helix that descends instead
@@ -958,7 +1116,15 @@ export const COURSES = [
     [0.00,-0.73], [-8.13,-1.45], [-11.50,-2.18], [-8.13,-2.91], [0.00,-3.64], [8.13,-4.36],
     [11.50,-5.09], [8.13,-5.82], [0.00,-6.55], [-8.13,-7.27], [-11.50,-8.00],
     [0,0],
-  ] },
+  ],
+  // A plunging trench: a near-black teal-abyss sky over a cold abyssal canyon
+  // with pale mint spire caps, stark teal lamplight and pale ice-glass — the
+  // descent into the deep — deliberately darker and more desaturated than every
+  // past teal look (Weave's luminous emerald tide, Swell's luminous lagoon dusk
+  // and Meridian's jade dawn), distinct from Vortex's abyssal indigo, Stairway's
+  // midnight slate, Moiré's indigo-glass nocturne, Heartbeat's ember-amber
+  // obsidian and Orbit's icy total eclipse.
+  look: { tint: 'hue-rotate(150deg) saturate(.55) brightness(.5) contrast(1.14)', fog: 0x0d1a20, canyon: { rock: 0x182028, cap: 0x2e4a4a, dark: 0x0a0f14, light: 0x7fe0d0, crystal: 0xa8ffe8, water: 0x0f1a20, streak: 0xd0f2e8 } } },
   // Tornado: the lane swirls on a steady rotation while the envelope falls —
   // a descending corkscrew whose radius shrinks from an 11.5 m ring at the top
   // to a 3.0 m pinch at the base, so the stick traces a falling, tightening
@@ -978,7 +1144,13 @@ export const COURSES = [
     [0.00,-2.67], [3.87,-3.33], [5.13,-4.00], [3.37,-4.67], [0.00,-5.33],
     [-2.87,-6.00], [-3.71,-6.67], [-2.37,-7.33],
     [0,0],
-  ] },
+  ],
+  // A storm-shadow vortex: a near-black violet storm sky over a cold
+  // slate-charcoal canyon with electric-teal glass and pale silver-blue
+  // lamplight — the eye of the funnel — deliberately desaturated and stark
+  // rather than amber, teal or verdant, and distinct from Moiré's brass-copper
+  // indigo nocturne, Vortex's abyssal indigo and Plunge's teal trench.
+  look: { tint: 'contrast(1.3) brightness(.72) saturate(.68) hue-rotate(-12deg)', fog: 0x1e1a2c, canyon: { rock: 0x262334, cap: 0x453f5c, dark: 0x110f18, light: 0xbcc2e0, crystal: 0x6fffe8, water: 0x17141f, streak: 0xe0d8ee } } },
   // Pendulum: the lane sweeps side to side with a steadily decaying amplitude —
   // a pendulum losing energy — flat and level throughout while the stick traces
   // a big 12.5 m swing that tapers to a 2.5 m wiggle over two-and-a-half full
@@ -998,7 +1170,14 @@ export const COURSES = [
     [5.62,0], [1.73,0], [-2.39,0], [-5.05,0], [-5.37,0], [-3.54,0],
     [-0.60,0], [2.08,0], [3.46,0], [3.22,0], [1.78,0],
     [0,0],
-  ] },
+  ],
+  // A brass pendulum room: a muted deep-teal-glass sky over a dark glass-
+  // teal canyon with brass spire caps, warm cream lamplight and mint glass —
+  // the swinging weight in still air — deliberately mid-bright and muted
+  // rather than saturated or verdant, distinct from Weave's luminous emerald
+  // tide, Lowline's verdant highlands, Plunge's near-black teal trench and
+  // Serpent's inky dusk-sand teal-navy.
+  look: { tint: 'hue-rotate(155deg) saturate(.98) brightness(.74) contrast(1.08)', fog: 0x14323a, canyon: { rock: 0x1f2e2e, cap: 0xd4b06a, dark: 0x0e1616, light: 0xf0deb0, crystal: 0xbef2d8, water: 0x142428, streak: 0xdfc99e } } },
   // Tide: the lane swells on a flat line — a lateral wave whose envelope grows
   // from a narrow ripple to a 12.2 m swing as the flight runs, then shrinks
   // back to a ripple at the finish, so the stick traces a broadening-then-
@@ -1017,7 +1196,14 @@ export const COURSES = [
     [-3.93,0], [7.35,0], [12.15,0], [6.85,0], [-3.4,0], [-9.73,0],
     [-7.55,0], [0,0], [5.76,0], [5.51,0], [1.32,0],
     [0,0],
-  ] },
+  ],
+  // A phosphorescent beacon: a deep, vivid teal-indigo night sky over a
+  // charcoal-glass canyon with bright mint spire caps — the breathing ring —
+  // deliberately dark and vivid rather than Plunge's desaturated teal trench
+  // (150°, saturate .55), Pendulum's muted brass teal-glass room, Swell's
+  // luminous lagoon dusk or Weave's bright emerald tide, and distinct from
+  // every warm, slate and ember look in the catalogue.
+  look: { tint: 'hue-rotate(150deg) saturate(1.28) brightness(.58) contrast(1.14)', fog: 0x182832, canyon: { rock: 0x1e2c33, cap: 0x4be8c2, dark: 0x0c1216, light: 0xbff0dc, crystal: 0xa8ffe0, water: 0x131e24, streak: 0xd8f0e2 } } },
   // Undertow: the lane seesaws — the gates step between +7.6 and -7.6 m in
   // three-gate blocks while the lateral sweep eases forward on a single broad
   // lobe — so the stick holds a smooth sideways glide and snaps high or low
@@ -1035,7 +1221,14 @@ export const COURSES = [
     [9.48,7.6], [9.33,7.6], [9.04,7.6], [8.6,-7.6], [8.02,-7.6], [7.32,-7.6],
     [6.5,7.6], [5.58,7.6], [4.58,7.6], [3.5,-7.6], [2.36,-7.6],
     [0,0],
-  ] },
+  ],
+  // A flare: a hot, contrasty sunrise over a near-black basalt canyon with
+  // white-hot slab caps, cream lamplight and mint glass — the stacked-slab
+  // wave front in the making. Deliberately hotter and darker than every
+  // ember and amber look (Zenith's golden amber, Heartbeat's obsidian pulse,
+  // Twin Peaks' twin-beacon alpenglow), distinct from every slate, teal,
+  // verdant and night look in the catalogue.
+  look: { tint: 'hue-rotate(-14deg) saturate(1.75) brightness(1.1) contrast(1.12)', fog: 0x6b2f16, canyon: { rock: 0x241612, cap: 0xf2e0c0, dark: 0x100a06, light: 0xffffdf, crystal: 0xa8ffe8, water: 0x1a100a, streak: 0xffe8c8 } } },
   // Flipside: the lane traces a dense double-wave — x sweeps one and three-
   // quarter rotations while the lane rides a slightly slower vertical
   // ripple, so the stick sweeps a linked lattice of long arcs rather than a
@@ -1056,7 +1249,13 @@ export const COURSES = [
     [-3.86,-1.11], [1.57,2.62], [6.67,4.49], [10.39,3.17], [11.97,-0.41], [11.09,-3.69],
     [7.91,-4.35], [3.11,-1.92], [-2.34,1.88], [-7.31,4.34], [-10.76,3.71],
     [0,0],
-  ] },
+  ],
+  // A mirrored dawn: a cool, pale silver-mint sky over a dark glass canyon
+  // with bright polished caps and frost-lit crystal — the mirrored world of
+  // the reversal, deliberately pale and polished rather than saturated or
+  // warm, distinct from the beacons of Pulse, the slabs of Surge, the
+  // aurora emerald of Octave and the icy eclipse of Orbit.
+  look: { tint: 'hue-rotate(196deg) saturate(.72) brightness(1.06) contrast(.94)', fog: 0x2a3a44, canyon: { rock: 0x24323a, cap: 0xb8e0d8, dark: 0x0d1418, light: 0xecf9f4, crystal: 0xa8f4ee, water: 0x141e24, streak: 0xd8f2ea } } },
   // Ascent: the lane climbs steadily from deep lane to the upper lane on a
   // smooth lateral sway — the stick works in both axes, but the whole fight
   // is the rising ground against the sinking air, so the ascent is always
@@ -1076,7 +1275,13 @@ export const COURSES = [
     [10.15,3.98], [10.34,4.7], [8.58,5.41], [5.22,6.13], [0.87,6.85],
     [-3.64,7.57], [-7.47,8.28], [-9.89,9.0],
     [0,0],
-  ] },
+  ],
+  // A sinking smog: a dim, desaturated cold-slate sky over a dark slate-
+  // charcoal canyon with mint glass spire caps and falling pale light —
+  // the sinking air mass — deliberately muted and grim rather than any
+  // saturated or verdant look, distinct from Plunge's teal trench and
+  // Pendulum's brass pendulum room.
+  look: { tint: 'saturate(.52) brightness(.7) contrast(1.1) hue-rotate(-105deg)', fog: 0x1c2129, canyon: { rock: 0x232a33, cap: 0x4b5f6a, dark: 0x0e1218, light: 0xc4d8d0, crystal: 0xaef2e0, water: 0x161c24, streak: 0xd4e6dc } } },
   // Echo Chamber: the lane sweeps a single full lateral arc — a smooth right
   // crescent that returns through the centre to a left crescent — while the
   // ride dips into a shallow four-and-a-half-metre trough mid-course, so the
@@ -1096,7 +1301,14 @@ export const COURSES = [
     [-3.36,-4.46], [-6.5,-4.35], [-9.19,-4.16], [-11.26,-3.9], [-12.56,-3.57],
     [-13,-3.18], [-12.56,-2.74], [-11.26,-2.25], [-9.19,-1.72], [-6.5,-1.16], [-3.36,-0.59],
     [0,0],
-  ] },
+  ],
+  // A glass choir: a pale silver-mint sky over a dark ice-glass canyon with
+  // frost-lit caps and radiant silver rings — the stored-and-replayed echo —
+  // deliberately cool and polished rather than saturated or warm, distinct
+  // from the mirrored dawn of Reversal (a pale-mint slab world) and the
+  // phosphorescent beacon of Pulse (a vivid teal-indigo beacon), and from
+  // every verdant, slate and ember look in the catalogue.
+  look: { tint: 'hue-rotate(186deg) saturate(.52) brightness(1.08) contrast(.94)', fog: 0x2c3a44, canyon: { rock: 0x2a3138, cap: 0xaebfb6, dark: 0x12181e, light: 0xe4f2ea, crystal: 0xaee8e0, water: 0x1c242c, streak: 0xe8f5ee } } },
   // Zephyr: a broad, low double swell — the lane opens wide to the right,
   // sweeps back through the centre to a wide left lobe, then returns to the
   // finish, all through a gentle rise rather than a dip. Unlike Echo Chamber
@@ -1112,7 +1324,13 @@ export const COURSES = [
     [-5.2,3.3], [-1.2,2.9], [2.6,2.7], [6.4,3.1], [9.4,3.7], [10.6,4.3],
     [9.0,4.9], [5.6,5.0], [1.8,4.6], [-1.6,4.0],
     [0,0],
-  ] },
+  ],
+  // A powdered morning: a pale milky-apricot sky over a misted grey-lavender
+  // canyon with cream lamplight and mint glass — the floaty, thin-air look of
+  // the course. Deliberately milky and muted rather than saturated, distinct
+  // from Highline's pale thin-air crest, Reversal's polished mirrored dawn and
+  // Echo Chamber's glass choir, and from every verdant, slate and ember look.
+  look: { tint: 'brightness(1.16) saturate(.62) contrast(.94) hue-rotate(14deg)', fog: 0xd6cdc2, canyon: { rock: 0x403a4e, cap: 0x8f8496, dark: 0x1c1a24, light: 0xe6dde8, crystal: 0xcfeee4, water: 0x28243a, streak: 0xf2e8dd } } },
   // Hum: a fast lateral shimmer riding a gentle 4-metre crest — the lane
   // sweeps the full ±11.5 m envelope on a steady ~4.6-gate beat while the
   // vertical rides a smooth half-arc up and back, so the stick sweeps a dense
@@ -1131,7 +1349,14 @@ export const COURSES = [
     [-10.27,4.42], [2.96,4.28], [11.48,4.07], [1.73,3.8], [-10.78,3.47], [-6.14,3.08],
     [8.27,2.65], [9.51,2.17], [-4.38,1.66], [-11.3,1.12], [-0.24,0.56],
     [0,0],
-  ] },
+  ],
+  // An electric statics dawn: a cold indigo-slate sky over a charcoal-glass
+  // canyon with teal-mint arc-glass and cold silver-blue lamplight — the
+  // crackling-field look of the course, deliberately electric and stark
+  // rather than any saturated or warm look, and distinct from Pulse's
+  // phosphorescent beacon (a vivid teal-indigo), Echo Chamber's glass choir
+  // (pale and milky) and Zephyr's powdered apricot.
+  look: { tint: 'hue-rotate(-76deg) saturate(1.35) brightness(.92) contrast(1.12)', fog: 0x1a2230, canyon: { rock: 0x252c3a, cap: 0x6fd8c0, dark: 0x0e141c, light: 0xb8d8e8, crystal: 0x6fffe8, water: 0x131a24, streak: 0xd8f2e8 } } },
   // Hairline: a fine, stitched climb — the lane snaps full-width (±8.5 m)
   // every gate while the lane rides a steady climb from about -4.5 m to
   // +8.0 m, and the sweep narrows gradually as the stitch rises, so the
@@ -1150,7 +1375,13 @@ export const COURSES = [
     [8.5,3.9], [-8.4,4.5], [8.0,5.1], [-7.6,5.7], [7.2,6.3], [-6.9,6.9], [6.5,7.5],
     [-6.0,8.0],
     [0,0],
-  ] },
+  ],
+  // A spun-silk dawn: a pale, desaturated warm-bone sky over a dark graphite
+  // canyon with pearlescent caps, warm cream lamplight and a thin mint thread
+  // of crystal — the fine hairline of light across the course — deliberately
+  // washed out and muted rather than vivid, distinct from Hourglass's bronze
+  // stasis (a sepia brown) and Zephyr's powdered apricot (milky-lavender).
+  look: { tint: 'saturate(.58) brightness(1.16) contrast(.88) hue-rotate(38deg)', fog: 0xd9cfbc, canyon: { rock: 0x4a4038, cap: 0x8f8272, dark: 0x201a16, light: 0xf5ead2, crystal: 0xfff0b8, water: 0x2e2822, streak: 0xe8dfc6 } } },
   // Shackle: a narrow, harness-laced climb — the lane holds a tight three-gate
   // block in a ±8 m corridor while the envelope rises steadily from about -2.5
   // m to +6.5 m, then snaps to the opposite corridor for the next block, so
@@ -1170,7 +1401,13 @@ export const COURSES = [
     [-8,5.5], [-8,6.0], [-8,6.5],
     [0,7.1],
     [0,0],
-  ] },
+  ],
+  // A mooring-deck dusk: a damp, desaturated slate-teal sky over a graphite
+  // mooring canyon with ochre lamplight, taut cable-steel caps and cold
+  // mint-slick glass — deliberately muted and wet rather than saturated or
+  // warm, distinct from Pendulum's muted brass teal-glass room, Hairline's
+  // washed-out spun silk and the darker nights in the catalogue.
+  look: { tint: 'saturate(.62) brightness(.84) contrast(1.08) hue-rotate(-32deg)', fog: 0x1d262e, canyon: { rock: 0x232b35, cap: 0x56656f, dark: 0x0d1218, light: 0xd8d2c4, crystal: 0x7fe8d0, water: 0x18222b, streak: 0xe8e0c8 } } },
   // Uplift: a high-riding shelf — the lane sweeps the full ±12.5 m envelope
   // on a gentle three-quarter crescent while the envelope rides low-to-high
   // above the centre line (about -1.5 m at the first dip to +9.5 m at the
@@ -1190,7 +1427,14 @@ export const COURSES = [
     [-9.08,9.48], [-10.36,9.07], [-10.96,7.48], [-10.84,5.09], [-10.01,2.45],
     [-8.52,0.17], [-6.47,-1.23],
     [0,0],
-  ] },
+  ],
+  // A hot ember dawn: a saturated coral-orange sky over a dark basalt canyon
+  // with white-hot slab caps, amber lamplight and mint glass — the rising
+  // current made visible — deliberately saturated and hot rather than
+  // Zenith's golden-hour amber, Heartbeat's ember-amber obsidian dusk or
+  // Apex's rose-alpenglow summit, and distinct from every slate, teal and
+  // verdant look in the catalogue.
+  look: { tint: 'hue-rotate(-10deg) saturate(1.78) brightness(1.08) contrast(1.1)', fog: 0x53220f, canyon: { rock: 0x3a1d12, cap: 0xe8823e, dark: 0x180b05, light: 0xffc47e, crystal: 0xa8ffe0, water: 0x26120a, streak: 0xffc088 } } },
   // Drought: a descending funnel on a gentle wave — the lane rides a steady
   // descent from +4.6 m to −5.0 m while the stick sweeps a smooth
   // ~1.5-rotation wave across the full ±11.5 m envelope, so the lane
@@ -1212,7 +1456,13 @@ export const COURSES = [
     [9.86,-2.39], [11.4,-2.83], [11.06,-3.26], [8.88,-3.7], [5.24,-4.13],
     [0.73,-4.57], [-3.9,-5.0],
     [0,0],
-  ] },
+  ],
+  // A dry parchment dusk: a washed-out sandy sky over a dark terracotta
+  // canyon with pale cool glass — the tank running dry made visible —
+  // deliberately dry and dusty rather than dew-cold, distinct from the
+  // muted slick teal-glass look of the corridor and every slate, teal and
+  // verdant look in the catalogue.
+  look: { tint: 'saturate(.58) sepia(.2) brightness(1.04)', fog: 0xb89a78, canyon: { rock: 0x40372e, cap: 0xa8825c, dark: 0x181310, light: 0xeeddba, crystal: 0xd6efe0, water: 0x221c15, streak: 0xf0ddba } } },
   // Kindle: a rising smooth wave — the lane climbs steadily from about -4.5 m
   // to about +5.5 m while the stick sweeps a smooth, full-width wave (±10.5 m)
   // at a ~5.75-gate beat, four full rotations across the course — so the stick
@@ -1231,7 +1481,14 @@ export const COURSES = [
     [9.32,0.92], [8.58,1.33], [-1.43,1.75], [-9.89,2.17], [-7.67,2.58],
     [2.83,3.0], [10.28,3.42], [6.63,3.83], [-4.18,4.25], [-10.48,4.67], [-5.46,5.08],
     [0,0],
-  ] },
+  ],
+  // A smoldering amber forge: a deep burnt-bronze sky over a dark graphite
+  // canyon with ember caps, molten lamplight and hot copper glass — the
+  // chain of heat building up the course made visible — deliberately hotter
+  // and darker than Zenith's golden amber and Apex's rose-alpenglow, distinct
+  // from the flare's stark white-hot slabs and every slate, teal and verdant
+  // look in the catalogue.
+  look: { tint: 'saturate(1.32) brightness(.78) contrast(1.2) hue-rotate(-14deg)', fog: 0x2a1408, canyon: { rock: 0x241a12, cap: 0xc46a3a, dark: 0x0f0906, light: 0xffd6a8, crystal: 0xff9f4f, water: 0x140d07, streak: 0xffd9b8 } } },
   // Climax: an accelerating zigzag — the lane sweeps ±9.0 m while the beat
   // between flicks tightens monotonically toward the finish, from a broad
   // five-gate lobe through a three-gate thread to per-gate snaps, over a
@@ -1254,7 +1511,14 @@ export const COURSES = [
     [-9,0.38], [-9,0.19],
     [9,0.00],
     [0,0],
-  ] },
+  ],
+  // A rising dawn of an ascent: a rose-amber sky that warms toward the
+  // summit over a cool slate-violet canyon with gold caps, rose lamplight and
+  // copper glass — the build-up to the finish made visible — deliberately
+  // rose-gold and luminous rather than Zenith's deeper amber or Twin Peaks'
+  // apricot alpenglow, and distinct from the flare's white-hot slabs and
+  // every slate, teal and verdant look in the catalogue.
+  look: { tint: 'hue-rotate(-8deg) saturate(1.42) brightness(1.12) contrast(1.04)', fog: 0x3d1f33, canyon: { rock: 0x2b2138, cap: 0xe0995a, dark: 0x130e1c, light: 0xffd9a8, crystal: 0xffc46e, water: 0x1e1526, streak: 0xffe0b0 } } },
   // Crest: a pure side-to-side slalom — the chart never climbs or dips, so
   // the lane holds flat in the vertical and the whole shape is a wide,
   // steady weave right, left, right, then a full-width flick back to the
@@ -1274,7 +1538,14 @@ export const COURSES = [
     [-8.8,-0.28], [-11.6,-0.14], [-7.4,0.12], [-2.2,0.34], [3.4,0.40],
     [8.6,0.32], [6.2,0.10],
     [0,0],
-  ] },
+  ],
+  // A silver-sea dawn: a cool, pale teal-glass sky over a dark slate-glass
+  // canyon with mint spire caps, silver-mint lamplight and pale ice-glass —
+  // the rolling swell made visible — deliberately paler and brighter than
+  // Pendulum's muted brass room and Plunge's near-black teal trench, distinct
+  // from Weave's emerald tide and Swell's luminous lagoon dusk, and from the
+  // teal trenches and every warm, rose and silver-blue look in the catalogue.
+  look: { tint: 'hue-rotate(172deg) saturate(1.3) brightness(1.02) contrast(1.1)', fog: 0x14384a, canyon: { rock: 0x22303c, cap: 0x7fd6c0, dark: 0x0e1620, light: 0xd6efe2, crystal: 0xf0fbff, water: 0x12202c, streak: 0xc8e6dc } } },
   // Whirl: a spiral spool — the gates trace one near-full turn around the
   // lane, winding out to the rim and back in — so the stick circles the
   // centre twice, out over the swing and back through the crossing. Unlike
@@ -1293,7 +1564,14 @@ export const COURSES = [
     [-8.0,6.4], [-10.9,1.8], [-9.4,-2.8], [-4.8,-5.4],
     [0.3,-5.5], [3.8,-3.6], [4.6,-1.0],
     [0,0],
-  ] },
+  ],
+  // A cold-dusk steel: a deep slate-indigo sky over a dark steel-slate
+  // canyon with silver-blue spire caps, pale ice lamplight and frost-glass
+  // — the turning field made visible against the warm horizon — deliberately
+  // cool and muted rather than saturated, distinct from Reversal's pale
+  // silver-mint mirror slabs, Echo Chamber's glass choir and every warm,
+  // verdant or ember look in the catalogue.
+  look: { tint: 'hue-rotate(-40deg) saturate(.62) brightness(.86) contrast(1.1)', fog: 0x1c2836, canyon: { rock: 0x22303a, cap: 0x8fa8ba, dark: 0x0e141b, light: 0xd9e8f2, crystal: 0xbae8ff, water: 0x151f28, streak: 0xdceaf2 } } },
   // Vale: a symmetric dip — the lane drops from the centre to a trough at
   // mid-course and rises back, riding a smooth full-width wave the whole way
   // down. Unlike Drought's descending smooth wave (the lane never rises) and
@@ -1313,7 +1591,14 @@ export const COURSES = [
     [4.68,-6.50], [-2.56,-5.86], [-8.77,-5.10], [-11.48,-4.22],
     [-9.60,-3.25], [-3.88,-2.21], [3.39,-1.12],
     [0,0],
-  ] },
+  ],
+  // A dusk of empty wings: a pale, low-hanging honey dusk over a dark
+  // soot-basalt canyon with ochre sock-pipe caps, pale lamplight and a thin
+  // amber glass thread — the stall made visible against a calm horizon —
+  // deliberately wash-out and unhurried rather than vivid, distinct from
+  // the deep embers of the Kindle flare and every slate, teal and verdant
+  // look in the catalogue.
+  look: { tint: 'saturate(.66) sepia(.28) brightness(.92) contrast(1.06)', fog: 0x33240e, canyon: { rock: 0x2a1f14, cap: 0xd9a44a, dark: 0x120c06, light: 0xf5dfb2, crystal: 0xffd27a, water: 0x1a1108, streak: 0xe8cfa0 } } },
   // Snatch: a fencing line — the stick stitches tight diagonal lunges up
   // the left half of the lane before a wide right-hand hook carries the
   // lane out to the full envelope, snaps it back and sweeps the centre
@@ -1331,7 +1616,14 @@ export const COURSES = [
     [10.6,4.6], [12.6,2.2], [11.2,-0.6], [7.2,-3.4], [2.2,-5.2], [-3.2,-6.2], [-8.4,-5.2],
     [-11.6,-3.0], [-11.0,-0.4], [-7.6,1.6], [-3.4,2.8], [0,2.6],
     [0,0],
-  ] },
+  ],
+  // A strained indigo flare: a dark violet-storm dusk over a bruised plum
+  // canyon with rose spire caps, cold pink lamplight and a pale amber glass
+  // thread — the caught line made visible against a strained horizon —
+  // deliberately taut and electric rather than calm, distinct from the
+  // slate-indigo of the Whirl drift, the amber of the Kindle flare, the
+  // silver-sea calm of the Crest and every warm, jade and verdant look.
+  look: { tint: 'hue-rotate(-58deg) saturate(1.28) brightness(.88) contrast(1.14)', fog: 0x241428, canyon: { rock: 0x251c2e, cap: 0xb0566e, dark: 0x100d18, light: 0xf0d8e4, crystal: 0xffa8c8, water: 0x180f1c, streak: 0xf6d8e2 } } },
   // Skein: a rope drawn from a coil — the stick winds out of the ground and
   // tightens into a braided climb to the top of the lane, then kinks through
   // a tight diagonal braid of sharp hand-over-hand swings, then unravels
@@ -1349,7 +1641,14 @@ export const COURSES = [
     [4.5,2.5], [8,4.5], [9.5,7], [7.5,9.5], [3.5,10.8], [-1.5,11],
     [-6,9.6], [5.5,8.6], [-6.5,6.6], [6.5,4.8], [-6,3], [5.5,1.4], [-4.5,-0.3], [4.5,-1.8], [-3.2,-3.6],
     [-1,-5.6], [1.5,-7], [3.2,-4.6], [2.2,-2.2], [0.6,-0.8], [0,0],
-  ] },
+  ],
+  // A burnt umber dusk: a deep brown-black horizon over a soot-umber canyon
+  // with copper spire caps, pale paper lamplight and a burnt-brass glass
+  // thread — the knotted line made visible against a caught horizon —
+  // deliberately harsh and unhurried rather than luminous, distinct from
+  // the indigo strain of the Snatch flare and the honey-dusk calm of the
+  // Stall and every teal, silver and jade look in the catalogue.
+  look: { tint: 'saturate(.7) hue-rotate(18deg) brightness(.88) contrast(1.16)', fog: 0x241a10, canyon: { rock: 0x27201a, cap: 0xc97a3e, dark: 0x120d09, light: 0xf2dfc2, crystal: 0xff9e5a, water: 0x1c140e, streak: 0xeed6b0 } } },
   // Flare: a flame drawn in profile — the lane rises out of the ground in a
   // tight neck, flares wide at the top like the crown of a pyre, then falls
   // away through a narrowing tail back into the centre finish. Unlike
@@ -1365,7 +1664,14 @@ export const COURSES = [
     [0.5,12.8], [-3.2,11.8], [-2.8,9.6], [-5.6,10], [-5.2,7], [-2.4,6.2],
     [-1.2,8.6], [2.4,9.4], [4.6,7.2], [3.6,4.4], [1.8,1.6],
     [-0.6,-1.2], [-3.2,-2.6], [-2.4,-5.2], [0.2,-3.6], [1.6,-2.2], [0,0],
-  ] },
+  ],
+  // A hunter's ember dusk: a cold gunmetal-and-crimson sky over a shadowed
+  // granite canyon with pale green-glass spires, ink-black smoke streaks
+  // and a cold white flame — the ignited flare made visible against a storm
+  // horizon — deliberately harsh and hungry rather than shimmering, distinct
+  // from the burnt umber Snatch dusk, the copper Skein flare and every
+  // warm amber and gold-lit look in the catalogue.
+  look: { tint: 'hue-rotate(-18deg) saturate(1.22) brightness(.86) contrast(1.24)', fog: 0x1a1626, canyon: { rock: 0x221f2b, cap: 0x8ce6d2, dark: 0x0e0c14, light: 0xe2fbe8, crystal: 0x59f7c0, water: 0x14111c, streak: 0xc9fde4 } } },
   // Descent: a ski run in profile — the lane starts level, then drops away
   // downrange through a gentle lateral slalom, carving the whole way toward
   // the bottom of the canyon and finishing at the base. Unlike Flare's
@@ -1384,7 +1690,13 @@ export const COURSES = [
     [-3.6,-8.9], [-4.8,-10.6], [-2.2,-11.8],
     [0.6,-12.0], [3.6,-10.6], [3.0,-8.6],
     [-0.4,-8.3], [0.8,-9.9],
-  ] },
+  ],
+  // A glider's late light: a low, cold slate sky over a deep charcoal canyon
+  // with pale ice-glass spires and a thin pale streak — the dive made
+  // visible against a sinking horizon — deliberately still and unhurried
+  // rather than vivid, distinct from the hunter's flare dusk, the soot-basalt
+  // stall and every warm, amber and verdant look in the catalogue.
+  look: { tint: 'hue-rotate(18deg) saturate(.58) brightness(.9) contrast(1.12)', fog: 0x141c26, canyon: { rock: 0x1b232e, cap: 0xa8dce8, dark: 0x0a1017, light: 0xe4f2f8, crystal: 0x8fd4ea, water: 0x0d141d, streak: 0xd6ecf6 } } },
   // Ballast: a wide, level, deliberate run — the lane holds its vertical
   // almost flat the whole way and the whole shape is one broad lobe, right
   // through a gentle crest and back again — so the fight is a long
@@ -1404,7 +1716,14 @@ export const COURSES = [
     [-4.0,-1.6], [0.6,-2.0], [5.5,-1.8], [9.5,-1.1],
     [11.6,-0.1], [10.8,0.9], [7.4,1.9],
     [3.2,2.4], [0,0],
-  ] },
+  ],
+  // A heavy cargo deck: a muted brass-and-soot sky over a deep bronze-green
+  // canyon with thick cream lamplight and a heavy amber glass thread — the
+  // ballast run made visible against a dull, heavy horizon — deliberately
+  // muted and weighty rather than vivid, distinct from the flare's white-hot
+  // slabs, the kindle flare's saturated ember and every slate, teal and
+  // verdant look in the catalogue.
+  look: { tint: 'saturate(.78) sepia(.18) brightness(.92) contrast(1.1)', fog: 0x23201a, canyon: { rock: 0x2b241c, cap: 0xc4975c, dark: 0x100c08, light: 0xf0ddba, crystal: 0xd6a25e, water: 0x181310, streak: 0xe8d2a8 } } },
   // Ratchet: a steady rhythmic stair-step — the lane flicks gate after
   // gate between a narrow pair of offsets, never a sweep, a spiral or a
   // switch-back, so the stick never settles and never snaps wide — it
@@ -1421,7 +1740,15 @@ export const COURSES = [
     [-9.2,1.8], [5.3,0.9], [-5.6,0.6], [9.0,1.5], [-5.5,1.1], [8.6,0.6],
     [-8.8,1.4], [5.6,0.8], [-5.6,1.2], [9.0,0.7], [-8.4,1.5], [5.6,1.0],
     [-6.2,0.5], [0,0],
-  ] },
+  ],
+  // A machinist's dusk: a washed-out hazard-amber sky over a near-black
+  // anthracite canyon with orange spire caps, cream lamplight and a
+  // bright safety-orange glass thread — the ratchet catch made visible
+  // against an industrial horizon — deliberately hotter and more saturated
+  // than the calm dusks of the Dive and the Ballast run, distinct from the
+  // embers of Kindle, the flare dusk of Spark and every slate, teal and
+  // verdant look in the catalogue.
+  look: { tint: 'hue-rotate(18deg) saturate(1.3) brightness(.84) contrast(1.18)', fog: 0x211812, canyon: { rock: 0x1f1913, cap: 0xd77a3a, dark: 0x0d0906, light: 0xffe2bd, crystal: 0xffb34d, water: 0x17100a, streak: 0xf2d8b0 } } },
   // Rocker: a running rocking — broad side-to-side lobes rolling the lane
   // across the centre on a steady rhythm, never a sweep, a flick or a
   // switch-back, so the stick traces a waving line the whole way downrange
@@ -1437,7 +1764,14 @@ export const COURSES = [
     [-9.0,0.4], [-11.0,0.8], [-10.0,0.3], [-5.0,-0.3], [-0.5,-0.7], [4.5,-0.3],
     [9.5,0.2], [11.0,0.6], [9.0,0.1], [4.0,-0.5], [-1.0,-0.6], [-6.0,-0.2],
     [-9.5,0.1], [-6.0,0.3], [-2.0,0.1], [0,0],
-  ] },
+  ],
+  // A frosted teal dawn: a vivid cold-azure sky over a near-black slate
+  // canyon with silver-blue spire caps, ice-white lamplight and a bright
+  // ice-blue glass thread — the wind rhythm made visible against a cold
+  // horizon — deliberately more saturated and cooler than the calm dusks of
+  // Latch and Weight, distinct from the jade-lit Teal dawn and every slate,
+  // teal and verdant look in the catalogue.
+  look: { tint: 'hue-rotate(-118deg) saturate(1.35) brightness(1.02) contrast(1.12)', fog: 0x22303e, canyon: { rock: 0x222c3a, cap: 0x8fa3b3, dark: 0x0e141c, light: 0xdce8f2, crystal: 0x8ff2ff, water: 0x1a2431, streak: 0xeaf2fa } } },
   // Twang: a taut-tension course — broad lateral lobes on a nearly flat lane,
   // never a sweep, a flick or a switch-back, so the kite's overshoot is the
   // whole fight. Unlike the Rocker's steady rocking the lane neither rolls
@@ -1453,7 +1787,14 @@ export const COURSES = [
     [-9.0,0.2], [-8.5,0.6], [-4.5,0.8], [0.5,0.9], [5.5,0.7], [9.5,0.3],
     [8.0,-0.3], [3.5,-0.6], [-1.5,-0.5], [-6.0,-0.1], [-8.0,0.1], [-3.5,0.4],
     [1.0,0.2], [0,0],
-  ] },
+  ],
+  // A spring saffron: a vivid amber sky over a deep umber canyon with bright
+  // copper spire caps, brass lamplight and a bright amber glass thread — the
+  // harness and the ring made visible against a hot horizon — deliberately
+  // deeper and warmer than the pale brass of the Ballast run and the calm
+  // frost of the Beat, distinct from the embers of Kindle and every slate,
+  // teal and verdant look in the catalogue.
+  look: { tint: 'hue-rotate(30deg) saturate(1.5) brightness(.9) contrast(1.14)', fog: 0x241812, canyon: { rock: 0x261a12, cap: 0xd9944e, dark: 0x0f0a06, light: 0xffe2b0, crystal: 0xffc978, water: 0x1b120c, streak: 0xf2d6ae } } },
   // Runoff: a broad descending sweep — the lane runs off downrange, and
   // drops steadily as it sweeps, so the fight is a clean line in a lane
   // that never holds a straight profile. Unlike the Twang's broad flat
@@ -1474,7 +1815,13 @@ export const COURSES = [
     [6.0,-0.4], [0.5,0.7], [-5.0,1.5],
     [-8.5,1.0], [-4.0,0.6],
     [0,0],
-  ] },
+  ],
+  // A runoff jade: a cold damp-teal dusk over a near-black jade canyon with
+  // sea-glass lamplight and a pale green-teal glass thread — the siphon's
+  // own look, deliberately cool and sea-wet against the saturated saffron
+  // of the Twang, the silver-blue slate of the Beat and every verdant look
+  // in the catalogue.
+  look: { tint: 'hue-rotate(-98deg) saturate(.95) brightness(.86) contrast(1.16)', fog: 0x0c1a20, canyon: { rock: 0x14202a, cap: 0x5fb0a8, dark: 0x060d12, light: 0xc4e4e2, crystal: 0x45e8c4, water: 0x081118, streak: 0xa8e8d8 } } },
   // Crown: a wide-to-narrow slalom — the lane opens wide at the launch and
   // narrows steadily to a tight needle over the finish — so the stick traces
   // a full-width flick early and a pinch late, like a wide arc closing into
@@ -1493,7 +1840,13 @@ export const COURSES = [
     [-0.8,-0.2], [0.7,0.2], [-0.5,-0.1], [0.4,0.1],
     [-0.3,-0.1],
     [0,0],
-  ] },
+  ],
+  // A dawn of an open bloom: a warm cream-gold sky over a dark verdigris
+  // canyon with bright jade caps, honey lamplight and pale jade glass — the
+  // ring opening made visible — deliberately warm-lit and crisp rather than
+  // muted, jade or verdant, distinct from every slate, ember, teal and
+  // neutral look in the catalogue.
+  look: { tint: 'hue-rotate(50deg) saturate(1.38) brightness(1.05) contrast(1.08)', fog: 0x3d2a16, canyon: { rock: 0x2a2a1c, cap: 0xd9a84a, dark: 0x141008, light: 0xf2e2b0, crystal: 0xc8e8d0, water: 0x1c2212, streak: 0xe8d8a0 } } },
   // Dividend: a full-width arch — the lane sweeps a smooth full-envelope
   // oscillation while it rises through a gentle crest and descends back to
   // the centre finish — so the stick traces one arched slalom rather than
@@ -1512,373 +1865,19 @@ export const COURSES = [
     [-8.5,6.05], [-10.83,5.63], [-12.19,5.08], [-12.47,4.42], [-11.64,3.66],
     [-9.77,2.82], [-7.04,1.92], [-3.68,0.97],
     [0,0],
-  ] },
-];
-
-// One palette per course, in the same order: what the washed-out base sky is
-// tinted into, the canyon fog colour and the canyon's own materials — each
-// course is its own canyon, not just a different sky over the same spires.
-// The first course's canyon is the historical default (identical seeds and
-// palette), so existing saves look exactly as before. A course with no entry
-// degrades to the first course's look, so a mismatch is a bug the test suite
-// checks.
-export const COURSE_LOOK = [
-  { tint: null, fog: 0xffab99, canyon: { rock: 0x573577, cap: 0xd16985, dark: 0x251b4f, light: 0xffbb68, crystal: 0x65f7ff, water: 0x573578, streak: 0xffebc7 } },
-  { tint: 'hue-rotate(-115deg) brightness(.8)', fog: 0x859de6, canyon: { rock: 0x4a4d7a, cap: 0x8a95c9, dark: 0x22264a, light: 0xdfe7ff, crystal: 0x8ef4ff, water: 0x3d4172, streak: 0xd9e4ff } },
-  { tint: 'hue-rotate(-42deg) saturate(1.6)', fog: 0xf782cb, canyon: { rock: 0x6e3a63, cap: 0xc76ba8, dark: 0x33152f, light: 0xffc4e3, crystal: 0x9ff0ff, water: 0x5d3560, streak: 0xffd6ec } },
-  { tint: 'hue-rotate(-14deg) saturate(2.1) brightness(.96)', fog: 0xff7043, canyon: { rock: 0x6b3a2a, cap: 0xe07840, dark: 0x2e1a14, light: 0xffd9a0, crystal: 0xffd166, water: 0x5a2d20, streak: 0xffd9a0 } },
-  { tint: 'hue-rotate(-75deg) saturate(1.35) brightness(.92)', fog: 0x5b4b8c, canyon: { rock: 0x41365f, cap: 0x7a6ba8, dark: 0x1c1733, light: 0xcabdff, crystal: 0x9ff0ff, water: 0x2d2547, streak: 0xd9ccff } },
-  // Desaturated slate dusk — distinct from every saturated course look.
-  { tint: 'saturate(.32) brightness(.72) contrast(1.22)', fog: 0x43475f, canyon: { rock: 0x3e4256, cap: 0x5e6480, dark: 0x1c1e2a, light: 0xb8c0d4, crystal: 0x8ef4ff, water: 0x2b2e3c, streak: 0xdfe3ee } },
-  // A cold teal dawn: the sky shifts from the base violet-peach into a jade
-  // lit-through-fog look, distinct from every other course.
-  { tint: 'hue-rotate(138deg) saturate(1.18) brightness(1.02)', fog: 0x1d5c63, canyon: { rock: 0x335c5f, cap: 0x52a39e, dark: 0x16333a, light: 0xa8f5d8, crystal: 0xc8ffe8, water: 0x1f4440, streak: 0xa8f5d8 } },
-  // A golden-hour look: the sky shifts from the base violet-peach into warm
-  // amber with a lit-through-haze fog, distinct from every other course.
-  { tint: 'hue-rotate(38deg) saturate(1.5) brightness(1.12)', fog: 0xd08a4a, canyon: { rock: 0x6b4a26, cap: 0xd09a4a, dark: 0x2c1e10, light: 0xffdca0, crystal: 0xfff3b0, water: 0x583f1e, streak: 0xffdca0 } },
-  // A deep crimson dusk: distinct from every other course's sky and canyon.
-  { tint: 'hue-rotate(-30deg) saturate(1.9) brightness(.88)', fog: 0x5e1f2c, canyon: { rock: 0x5a2634, cap: 0xd15f5a, dark: 0x26111a, light: 0xffc2a8, crystal: 0xffd0b0, water: 0x4a1e28, streak: 0xffc2a8 } },
-  // A cool silver-blue polar dawn: distinct from every warm/saturated look.
-  { tint: 'hue-rotate(-105deg) saturate(1.25) brightness(1.08)', fog: 0x6f7fae, canyon: { rock: 0x2e3a5c, cap: 0x7f8fc4, dark: 0x171f33, light: 0xbfd0ff, crystal: 0xa8ffe8, water: 0x26304e, streak: 0xcdd8ff } },
-  // A verdant highland dawn: a fresh green sky distinct from the teal dawn,
-  // amber golden hour and the crimson dusk.
-  { tint: 'hue-rotate(96deg) saturate(1.35) brightness(1.04)', fog: 0x3a7d5a, canyon: { rock: 0x2f4a33, cap: 0x5c9a62, dark: 0x16241a, light: 0xd8f5c0, crystal: 0xc8ffd8, water: 0x243a2a, streak: 0xd8f5c0 } },
-  // An abyssal nightfall: a dark indigo-dusk sky and a dark glass-rock canyon
-  // distinct from the silver-blue polar dawn and every warm tint.
-  { tint: 'hue-rotate(-40deg) saturate(.75) brightness(.66)', fog: 0x141a30, canyon: { rock: 0x1e1b3a, cap: 0x2e2450, dark: 0x0e0a1c, light: 0x7ee0d8, crystal: 0x8cffe8, water: 0x141226, streak: 0xc9b8ff } },
-  // A radiant rose-gold sunrise: a brightened warm sky with a near-black
-  // violet canyon and gold lamplight, distinct from the golden amber of Zenith
-  // and the peachy base of First Light.
-  { tint: 'hue-rotate(12deg) saturate(1.4) brightness(1.2)', fog: 0xf0d8c2, canyon: { rock: 0x35264d, cap: 0x6e4f86, dark: 0x150c22, light: 0xffd98c, crystal: 0xffe9b0, water: 0x20152f, streak: 0xffe9b0 } },
-  // A pale surveyor's dawn: a washed-out misty sky over a cold slate-grey
-  // canyon, deliberately softer and desaturated than every other look —
-  // distinct from Duskline's slate dusk (dark and contrasty) and the polar
-  // dawn's saturation.
-  { tint: 'saturate(.55) brightness(1.1) contrast(.9)', fog: 0xb9c9c4, canyon: { rock: 0x3d444c, cap: 0x6d7680, dark: 0x191d24, light: 0xd6dbd4, crystal: 0x8fe0ff, water: 0x1d242b, streak: 0xe9eae0 } },
-  // A bronze stasis: a desaturated warm parchment sky over a dark umber
-  // canyon, the waiting-between-sand hours of an hourglass — deliberately
-  // sepia and desaturated rather than saturated amber, jade or violet, and
-  // distinct from Compass's silver-slate surveyor's dawn.
-  { tint: 'saturate(.6) sepia(.28) brightness(1.02)', fog: 0x8a6a4a, canyon: { rock: 0x3d2c22, cap: 0x6a4a36, dark: 0x1a120c, light: 0xe8d0a8, crystal: 0xffc858, water: 0x241a12, streak: 0xf0dfb8 } },
-  // A double-star mint: a bright saturated teal-mint sky over a cold glass-
-  // teal canyon, the double-sun look of a figure-eight — deliberately vivid
-  // and crystalline rather than Meridian's muted jade dawn, Lowline's verdant
-  // highlands or Vortex's abyssal nightfall.
-  { tint: 'hue-rotate(132deg) saturate(1.6) brightness(1.04)', fog: 0x1d4a44, canyon: { rock: 0x22333a, cap: 0x4a7a68, dark: 0x101a20, light: 0xa8f0d8, crystal: 0xfff3b0, water: 0x18242c, streak: 0xd9f5e8 } },
-  // A Triple-bloom asterism: a dusty magenta bloom over a plum-glass
-  // canyon, the three-pronged stars of a trefoil — deliberately vivid but
-  // desaturated rather than Aurora's saturated crimson, Starfall's muted violet
-  // or Zenith's golden amber.
-  { tint: 'hue-rotate(-52deg) saturate(1.35) brightness(1.06)', fog: 0x4a2c5c, canyon: { rock: 0x3d2a4a, cap: 0x8a5a8a, dark: 0x18101f, light: 0xffc4e3, crystal: 0xb0a0ff, water: 0x2a1c38, streak: 0xf5dceb } },
-  // A thin-air crest: a pale, near-white sky with a frosted slate-blue
-  // canyon — the thin, washed-out air of the upper lane — deliberately
-  // desaturated and pale rather than the rose-gold vividness of Corona or the
-  // slate dusk of Duskline.
-  { tint: 'brightness(1.42) saturate(1.06) contrast(.95)', fog: 0xe9e2d4, canyon: { rock: 0x3f4a5e, cap: 0x7d8aa0, dark: 0x242d3c, light: 0xf0ebdd, crystal: 0x9ff0ff, water: 0x2b3547, streak: 0xf6ecd6 } },
-  // A midnight slate: a deep indigo-dusk sky over a steel-blue canyon with
-  // cyan glass — the thin air of the night climb, deliberately dark and
-  // cool rather than the pale surveyor's dawn or the abyssal nightfall.
-  { tint: 'hue-rotate(-72deg) saturate(.9) brightness(.62)', fog: 0x1a2436, canyon: { rock: 0x1f2a44, cap: 0x3d4f6e, dark: 0x0f1420, light: 0x9fc4e0, crystal: 0x8ef4ff, water: 0x1a2438, streak: 0xa8c8e8 } },
-  // An emerald tide: a saturated deep-green sky over a glass-teal canyon — the
-  // emerald-water colour of the weave — deliberately verdant and lustrous
-  // rather than Meridian's muted jade dawn, Infinity's bright double-star mint
-  // or Lowline's soft highland green.
-  { tint: 'hue-rotate(158deg) saturate(1.35) brightness(1.04)', fog: 0x173c34, canyon: { rock: 0x24382e, cap: 0x3f7550, dark: 0x0c1f18, light: 0xa8e0b8, crystal: 0xd9ffe8, water: 0x182e24, streak: 0xc8f0b8 } },
-  // A deep emerald dusk: a saturated, dimmed green sky over a dark glass-
-  // green canyon with warm amber starlight crystals — deliberately darker and
-  // more saturated than Lowline's pale verdant highlands, Meridian's jade
-  // dawn and Weave's luminous emerald tide.
-  { tint: 'hue-rotate(115deg) saturate(1.5) brightness(.78)', fog: 0x123326, canyon: { rock: 0x1c3527, cap: 0x3d6b4a, dark: 0x0b1a12, light: 0xd9f0c8, crystal: 0xffd071, water: 0x16281d, streak: 0xffe8b0 } },
-  // A plunging emerald dusk: a saturated teal-green sky over a steel-blue
-  // canyon — the plunging-into-depths look of a funnel — deliberately
-  // saturated and teal-tinted rather than Stairway's midnight slate, Vortex's
-  // abyssal nightfall or Weave's brighter emerald tide.
-  { tint: 'hue-rotate(-100deg) saturate(1.45) brightness(1.0)', fog: 0x182748, canyon: { rock: 0x2b3f66, cap: 0x5e7fa8, dark: 0x131c30, light: 0xc4dcf5, crystal: 0xa8f2ff, water: 0x1f2c4a, streak: 0xd6e6ff } },
-  // A rose-alpenglow summit: a luminous, vivid violet-blue sky over a warm
-  // dusty-plum canyon with peach lamplight — the cresting dawn of a peak,
-  // deliberately rosy and luminous rather than the midnight slate of Stairway,
-  // the plunging teal of Nadir or the rose-gold glare of Corona.
-  { tint: 'hue-rotate(-58deg) saturate(1.5) brightness(1.12)', fog: 0x2a3355, canyon: { rock: 0x2e2440, cap: 0x8a5f8c, dark: 0x140d20, light: 0xffd9b8, crystal: 0xaef2ff, water: 0x1c1530, streak: 0xffe0c0 } },
-  // An indigo-glass nocturne: a dark, steep-contrast sky over a cold plum
-  // canyon with brass lamplight and copper glass — the night interference
-  // pattern of a moiré, deliberately moodier than Vortex's abyssal nightfall
-  // (a hue-shifted indigo) and Stairway's midnight slate (a steel-blue night),
-  // and still the base sky's own violet-peach hues rather than a color rotation.
-  { tint: 'brightness(.6) contrast(1.26) saturate(.78)', fog: 0x241c34, canyon: { rock: 0x2c2436, cap: 0x51445e, dark: 0x14101c, light: 0xeec27e, crystal: 0xff9e64, water: 0x1c1626, streak: 0xdcc8de } },
-  // A twin-beacon alpenglow: a warm, saturated apricot alpenglow sky over
-  // a cold dark plum canyon with copper-capped spires and amber lamplight —
-  // the warm, two-summit ridge of the course, deliberately brighter and more
-  // saturated than Zenith's golden-hour amber (a deeper, single-summit glow)
-  // and distinct from both Apex's rosy rose-alpenglow and the thin pale
-  // air of Helix's crest.
-  { tint: 'hue-rotate(24deg) saturate(1.55) brightness(1.18)', fog: 0x53314a, canyon: { rock: 0x2c2033, cap: 0xe0854c, dark: 0x18101c, light: 0xffc27e, crystal: 0xfff0b8, water: 0x241a2e, streak: 0xffe0ae } },
-  // A plunging teal-aurora nocturne: a cold, saturated teal-mint storm sky over
-  // a charcoal-glass canyon with white-icy spire caps, lavender lamplight and
-  // electric cyan glass — the three-prong beacon look of the course, deliberately
-  // electric and brighter than the past abyssal nightfalls (Vortex, Stairway)
-  // and cooler than the emerald tide of Weave. Distinct from the warm amber
-  // twin-beacon alpenglow of Twin Peaks and the rose-alpenglow summit of Apex.
-  { tint: 'hue-rotate(-84deg) saturate(1.7) brightness(1.02)', fog: 0x241d38, canyon: { rock: 0x352e52, cap: 0xd8d4e8, dark: 0x14101f, light: 0xcfe8ff, crystal: 0x6fffe8, water: 0x1e1a33, streak: 0xe8f0ff } },
-  // An olive-gold aperture: a warm, saturated jade-gold midday sky over a
-  // muted khaki rock canyon with honey-capped spires, cream lamplight and mint
-  // glass — the wide-open ring's open sky — deliberately mid-bright and
-  // verdant-warm rather than Zenith's golden-hour amber, Lowline's verdant
-  // dawn or Weave's luminous emerald tide, and distinct from every blue/teal
-  // night look in the catalogue.
-  { tint: 'hue-rotate(70deg) saturate(1.45) brightness(1.05)', fog: 0x2e4026, canyon: { rock: 0x4a5230, cap: 0xc9a85e, dark: 0x1f2414, light: 0xf2e0a0, crystal: 0xaef2c8, water: 0x2a331c, streak: 0xf6ecc8 } },
-  // A petal dusk: a warm, luminous rose-gold bloom over a dusty plum-mauve
-  // canyon with peach lamplight and cream-pink glass — the four-petal clover
-  // look of the course, deliberately rosy and luminous rather than Aurora's
-  // deeper crimson dusk (a redder, darker bloom), the warmer apricot of Twin
-  // Peaks or the dusty plum of Apex, and distinct from every slate, night and
-  // verdant look in the catalogue.
-  { tint: 'hue-rotate(-18deg) saturate(1.35) brightness(1.13)', fog: 0x63324a, canyon: { rock: 0x4a2c42, cap: 0xcf7a8a, dark: 0x22121f, light: 0xffc9a8, crystal: 0xffe0d0, water: 0x2c1e2c, streak: 0xffe0d0 } },
-  // An obsidian pulse: a near-black ember-amber sky over a dark glass-obsidian
-  // canyon with incandescent gold lamplight, copper spire caps and amber glass —
-  // the heartbeat glowing in the dark — deliberately darker and moodier than
-  // every past night look (Vortex's abyssal indigo, Stairway's midnight slate,
-  // Moiré's indigo-glass nocturne, Trident's teal aurora), warmer and more
-  // saturated than Zenith's bright golden hour, and distinct from every
-  // verdant, slate and dusk look in the catalogue.
-  { tint: 'hue-rotate(42deg) saturate(1.7) brightness(.62) contrast(1.18)', fog: 0x3a2418, canyon: { rock: 0x2c1e22, cap: 0xe3a44e, dark: 0x100b09, light: 0xffd98c, crystal: 0xffc858, water: 0x181008, streak: 0xf0d0a0 } },
-  // A cold indigo dawn: a luminous deep-indigo-blue sky over a dark
-  // slate-indigo canyon with lavender-steel-capped spires, cool silver-blue
-  // lamplight and icy cyan glass — the crosshair in the cold dawn — deliberately
-  // more saturated and luminous than Starfall's muted violet and Duskline's
-  // slate dusk, and distinct from the warm silver-blue polar dawn of Highline
-  // and every dark night look (Vortex, Stairway, Moiré, Trident, Heartbeat).
-  { tint: 'hue-rotate(-48deg) saturate(1.42) brightness(1.02)', fog: 0x3d4470, canyon: { rock: 0x252a4a, cap: 0x6f74a8, dark: 0x12142a, light: 0xd4daf2, crystal: 0xaef2ff, water: 0x1a1f38, streak: 0xdde2ff } },
-  // An aurora emerald: a deep emerald-teal storm sky over a dark indigo-violet
-  // canyon with mint ice-glass spires, silver lamplight and pale silver streaks
-  // — the eight-pointed star lit by the northern lights — deliberately verdant
-  // and saturated rather than Weave's luminous emerald tide, Highline's soft
-  // verdant highlands, Meridian's jade dawn or Stairway's midnight slate.
-  { tint: 'hue-rotate(-135deg) saturate(1.12) brightness(.78)', fog: 0x2a1f45, canyon: { rock: 0x281f45, cap: 0x7a68a8, dark: 0x100b22, light: 0xe0ccf0, crystal: 0xaef2e0, water: 0x1c1532, streak: 0xecd9f5 } },
-  // A dusk-sand serpent: a deep teal-navy sky over a charcoal-slate canyon
-  // with warm amber lamplight, hot ember crystals and pale sand streaks — the
-  // slither across the dry desert — deliberately inky and cool rather than
-  // Octave's saturated aurora emerald, Highline's silver polar dawn, Helix's
-  // pale thin-air crest or Heartbeat's ember-amber obsidian dusk.
-  { tint: 'hue-rotate(-64deg) saturate(1.1) brightness(.62)', fog: 0x16323a, canyon: { rock: 0x1f2a2e, cap: 0x3d5a5e, dark: 0x0d1215, light: 0xf0d9b0, crystal: 0xffd071, water: 0x131c20, streak: 0xe6d9c2 } },
-  // An icy total eclipse: a cold teal-indigo sky over a near-black charcoal
-  // canyon with silver-blue spire caps, icy teal lamplight and pale ice-glass —
-  // the ring of light around the dark disc — deliberately darker and colder
-  // than every past night look (Vortex's abyssal indigo, Stairway's midnight
-  // slate, Moiré's indigo-glass nocturne, Heartbeat's ember-amber obsidian
-  // and Serpent's dusk-sand teal-navy) and distinct from every warm, verdant,
-  // rose and silver-blue look in the catalogue.
-  { tint: 'hue-rotate(-86deg) saturate(1.25) brightness(.58)', fog: 0x16202e, canyon: { rock: 0x1e2738, cap: 0x8a9cb4, dark: 0x0e1218, light: 0xa9d3ee, crystal: 0xa8ffe8, water: 0x16202e, streak: 0xd4e4f5 } },
-  // An aquatic lagoon dusk: a luminous green-teal sky over a dark glass-teal
-  // canyon with mint spire caps, silver lamplight and bright cyan glass — the
-  // gathering swell at a coast — deliberately saturated and shimmering rather
-  // than Serpent's inky dusk-sand teal-navy, Octave's violet aurora emerald,
-  // Weave's luminous emerald tide or Quadfoil's rose petal dusk, and distinct
-  // from the jade dawn of Meridian, the midnight slate of Stairway and every
-  // warm, slate and slate-blue look in the catalogue.
-  { tint: 'hue-rotate(212deg) saturate(1.32) brightness(1.04)', fog: 0x17404b, canyon: { rock: 0x27424c, cap: 0x5a9081, dark: 0x101f27, light: 0xd0f0e2, crystal: 0xaef5ff, water: 0x14303b, streak: 0xd8f2e8 } },
-  // A plunging trench: a near-black teal-abyss sky over a cold abyssal canyon
-  // with pale mint spire caps, stark teal lamplight and pale ice-glass — the
-  // descent into the deep — deliberately darker and more desaturated than every
-  // past teal look (Weave's luminous emerald tide, Swell's luminous lagoon dusk
-  // and Meridian's jade dawn), distinct from Vortex's abyssal indigo, Stairway's
-  // midnight slate, Moiré's indigo-glass nocturne, Heartbeat's ember-amber
-  // obsidian and Orbit's icy total eclipse.
-  { tint: 'hue-rotate(150deg) saturate(.55) brightness(.5) contrast(1.14)', fog: 0x0d1a20, canyon: { rock: 0x182028, cap: 0x2e4a4a, dark: 0x0a0f14, light: 0x7fe0d0, crystal: 0xa8ffe8, water: 0x0f1a20, streak: 0xd0f2e8 } },
-  // A storm-shadow vortex: a near-black violet storm sky over a cold
-  // slate-charcoal canyon with electric-teal glass and pale silver-blue
-  // lamplight — the eye of the funnel — deliberately desaturated and stark
-  // rather than amber, teal or verdant, and distinct from Moiré's brass-copper
-  // indigo nocturne, Vortex's abyssal indigo and Plunge's teal trench.
-  { tint: 'contrast(1.3) brightness(.72) saturate(.68) hue-rotate(-12deg)', fog: 0x1e1a2c, canyon: { rock: 0x262334, cap: 0x453f5c, dark: 0x110f18, light: 0xbcc2e0, crystal: 0x6fffe8, water: 0x17141f, streak: 0xe0d8ee } },
-  // A brass pendulum room: a muted deep-teal-glass sky over a dark glass-
-  // teal canyon with brass spire caps, warm cream lamplight and mint glass —
-  // the swinging weight in still air — deliberately mid-bright and muted
-  // rather than saturated or verdant, distinct from Weave's luminous emerald
-  // tide, Lowline's verdant highlands, Plunge's near-black teal trench and
-  // Serpent's inky dusk-sand teal-navy.
-  { tint: 'hue-rotate(155deg) saturate(.98) brightness(.74) contrast(1.08)', fog: 0x14323a, canyon: { rock: 0x1f2e2e, cap: 0xd4b06a, dark: 0x0e1616, light: 0xf0deb0, crystal: 0xbef2d8, water: 0x142428, streak: 0xdfc99e } },
-  // A phosphorescent beacon: a deep, vivid teal-indigo night sky over a
-  // charcoal-glass canyon with bright mint spire caps — the breathing ring —
-  // deliberately dark and vivid rather than Plunge's desaturated teal trench
-  // (150°, saturate .55), Pendulum's muted brass teal-glass room, Swell's
-  // luminous lagoon dusk or Weave's bright emerald tide, and distinct from
-  // every warm, slate and ember look in the catalogue.
-  { tint: 'hue-rotate(150deg) saturate(1.28) brightness(.58) contrast(1.14)', fog: 0x182832, canyon: { rock: 0x1e2c33, cap: 0x4be8c2, dark: 0x0c1216, light: 0xbff0dc, crystal: 0xa8ffe0, water: 0x131e24, streak: 0xd8f0e2 } },
-  // A flare: a hot, contrasty sunrise over a near-black basalt canyon with
-  // white-hot slab caps, cream lamplight and mint glass — the stacked-slab
-  // wave front in the making. Deliberately hotter and darker than every
-  // ember and amber look (Zenith's golden amber, Heartbeat's obsidian pulse,
-  // Twin Peaks' twin-beacon alpenglow), distinct from every slate, teal,
-  // verdant and night look in the catalogue.
-  { tint: 'hue-rotate(-14deg) saturate(1.75) brightness(1.1) contrast(1.12)', fog: 0x6b2f16, canyon: { rock: 0x241612, cap: 0xf2e0c0, dark: 0x100a06, light: 0xffffdf, crystal: 0xa8ffe8, water: 0x1a100a, streak: 0xffe8c8 } },
-  // A mirrored dawn: a cool, pale silver-mint sky over a dark glass canyon
-  // with bright polished caps and frost-lit crystal — the mirrored world of
-  // the reversal, deliberately pale and polished rather than saturated or
-  // warm, distinct from the beacons of Pulse, the slabs of Surge, the
-  // aurora emerald of Octave and the icy eclipse of Orbit.
-  { tint: 'hue-rotate(196deg) saturate(.72) brightness(1.06) contrast(.94)', fog: 0x2a3a44, canyon: { rock: 0x24323a, cap: 0xb8e0d8, dark: 0x0d1418, light: 0xecf9f4, crystal: 0xa8f4ee, water: 0x141e24, streak: 0xd8f2ea } },
-  // A sinking smog: a dim, desaturated cold-slate sky over a dark slate-
-  // charcoal canyon with mint glass spire caps and falling pale light —
-  // the sinking air mass — deliberately muted and grim rather than any
-  // saturated or verdant look, distinct from Plunge's teal trench and
-  // Pendulum's brass pendulum room.
-  { tint: 'saturate(.52) brightness(.7) contrast(1.1) hue-rotate(-105deg)', fog: 0x1c2129, canyon: { rock: 0x232a33, cap: 0x4b5f6a, dark: 0x0e1218, light: 0xc4d8d0, crystal: 0xaef2e0, water: 0x161c24, streak: 0xd4e6dc } },
-  // A glass choir: a pale silver-mint sky over a dark ice-glass canyon with
-  // frost-lit caps and radiant silver rings — the stored-and-replayed echo —
-  // deliberately cool and polished rather than saturated or warm, distinct
-  // from the mirrored dawn of Reversal (a pale-mint slab world) and the
-  // phosphorescent beacon of Pulse (a vivid teal-indigo beacon), and from
-  // every verdant, slate and ember look in the catalogue.
-  { tint: 'hue-rotate(186deg) saturate(.52) brightness(1.08) contrast(.94)', fog: 0x2c3a44, canyon: { rock: 0x2a3138, cap: 0xaebfb6, dark: 0x12181e, light: 0xe4f2ea, crystal: 0xaee8e0, water: 0x1c242c, streak: 0xe8f5ee } },
-  // A powdered morning: a pale milky-apricot sky over a misted grey-lavender
-  // canyon with cream lamplight and mint glass — the floaty, thin-air look of
-  // the course. Deliberately milky and muted rather than saturated, distinct
-  // from Highline's pale thin-air crest, Reversal's polished mirrored dawn and
-  // Echo Chamber's glass choir, and from every verdant, slate and ember look.
-  { tint: 'brightness(1.16) saturate(.62) contrast(.94) hue-rotate(14deg)', fog: 0xd6cdc2, canyon: { rock: 0x403a4e, cap: 0x8f8496, dark: 0x1c1a24, light: 0xe6dde8, crystal: 0xcfeee4, water: 0x28243a, streak: 0xf2e8dd } },
-  // An electric statics dawn: a cold indigo-slate sky over a charcoal-glass
-  // canyon with teal-mint arc-glass and cold silver-blue lamplight — the
-  // crackling-field look of the course, deliberately electric and stark
-  // rather than any saturated or warm look, and distinct from Pulse's
-  // phosphorescent beacon (a vivid teal-indigo), Echo Chamber's glass choir
-  // (pale and milky) and Zephyr's powdered apricot.
-  { tint: 'hue-rotate(-76deg) saturate(1.35) brightness(.92) contrast(1.12)', fog: 0x1a2230, canyon: { rock: 0x252c3a, cap: 0x6fd8c0, dark: 0x0e141c, light: 0xb8d8e8, crystal: 0x6fffe8, water: 0x131a24, streak: 0xd8f2e8 } },
-  // A spun-silk dawn: a pale, desaturated warm-bone sky over a dark graphite
-  // canyon with pearlescent caps, warm cream lamplight and a thin mint thread
-  // of crystal — the fine hairline of light across the course — deliberately
-  // washed out and muted rather than vivid, distinct from Hourglass's bronze
-  // stasis (a sepia brown) and Zephyr's powdered apricot (milky-lavender).
-  { tint: 'saturate(.58) brightness(1.16) contrast(.88) hue-rotate(38deg)', fog: 0xd9cfbc, canyon: { rock: 0x4a4038, cap: 0x8f8272, dark: 0x201a16, light: 0xf5ead2, crystal: 0xfff0b8, water: 0x2e2822, streak: 0xe8dfc6 } },
-  // A mooring-deck dusk: a damp, desaturated slate-teal sky over a graphite
-  // mooring canyon with ochre lamplight, taut cable-steel caps and cold
-  // mint-slick glass — deliberately muted and wet rather than saturated or
-  // warm, distinct from Pendulum's muted brass teal-glass room, Hairline's
-  // washed-out spun silk and the darker nights in the catalogue.
-  { tint: 'saturate(.62) brightness(.84) contrast(1.08) hue-rotate(-32deg)', fog: 0x1d262e, canyon: { rock: 0x232b35, cap: 0x56656f, dark: 0x0d1218, light: 0xd8d2c4, crystal: 0x7fe8d0, water: 0x18222b, streak: 0xe8e0c8 } },
-  // A hot ember dawn: a saturated coral-orange sky over a dark basalt canyon
-  // with white-hot slab caps, amber lamplight and mint glass — the rising
-  // current made visible — deliberately saturated and hot rather than
-  // Zenith's golden-hour amber, Heartbeat's ember-amber obsidian dusk or
-  // Apex's rose-alpenglow summit, and distinct from every slate, teal and
-  // verdant look in the catalogue.
-  { tint: 'hue-rotate(-10deg) saturate(1.78) brightness(1.08) contrast(1.1)', fog: 0x53220f, canyon: { rock: 0x3a1d12, cap: 0xe8823e, dark: 0x180b05, light: 0xffc47e, crystal: 0xa8ffe0, water: 0x26120a, streak: 0xffc088 } },
-  // A dry parchment dusk: a washed-out sandy sky over a dark terracotta
-  // canyon with pale cool glass — the tank running dry made visible —
-  // deliberately dry and dusty rather than dew-cold, distinct from the
-  // muted slick teal-glass look of the corridor and every slate, teal and
-  // verdant look in the catalogue.
-  { tint: 'saturate(.58) sepia(.2) brightness(1.04)', fog: 0xb89a78, canyon: { rock: 0x40372e, cap: 0xa8825c, dark: 0x181310, light: 0xeeddba, crystal: 0xd6efe0, water: 0x221c15, streak: 0xf0ddba } },
-  // A smoldering amber forge: a deep burnt-bronze sky over a dark graphite
-  // canyon with ember caps, molten lamplight and hot copper glass — the
-  // chain of heat building up the course made visible — deliberately hotter
-  // and darker than Zenith's golden amber and Apex's rose-alpenglow, distinct
-  // from the flare's stark white-hot slabs and every slate, teal and verdant
-  // look in the catalogue.
-  { tint: 'saturate(1.32) brightness(.78) contrast(1.2) hue-rotate(-14deg)', fog: 0x2a1408, canyon: { rock: 0x241a12, cap: 0xc46a3a, dark: 0x0f0906, light: 0xffd6a8, crystal: 0xff9f4f, water: 0x140d07, streak: 0xffd9b8 } },
-  // A rising dawn of an ascent: a rose-amber sky that warms toward the
-  // summit over a cool slate-violet canyon with gold caps, rose lamplight and
-  // copper glass — the build-up to the finish made visible — deliberately
-  // rose-gold and luminous rather than Zenith's deeper amber or Twin Peaks'
-  // apricot alpenglow, and distinct from the flare's white-hot slabs and
-  // every slate, teal and verdant look in the catalogue.
-  { tint: 'hue-rotate(-8deg) saturate(1.42) brightness(1.12) contrast(1.04)', fog: 0x3d1f33, canyon: { rock: 0x2b2138, cap: 0xe0995a, dark: 0x130e1c, light: 0xffd9a8, crystal: 0xffc46e, water: 0x1e1526, streak: 0xffe0b0 } },
-  // A silver-sea dawn: a cool, pale teal-glass sky over a dark slate-glass
-  // canyon with mint spire caps, silver-mint lamplight and pale ice-glass —
-  // the rolling swell made visible — deliberately paler and brighter than
-  // Pendulum's muted brass room and Plunge's near-black teal trench, distinct
-  // from Weave's emerald tide and Swell's luminous lagoon dusk, and from the
-  // teal trenches and every warm, rose and silver-blue look in the catalogue.
-  { tint: 'hue-rotate(172deg) saturate(1.3) brightness(1.02) contrast(1.1)', fog: 0x14384a, canyon: { rock: 0x22303c, cap: 0x7fd6c0, dark: 0x0e1620, light: 0xd6efe2, crystal: 0xf0fbff, water: 0x12202c, streak: 0xc8e6dc } },
-  // A cold-dusk steel: a deep slate-indigo sky over a dark steel-slate
-  // canyon with silver-blue spire caps, pale ice lamplight and frost-glass
-  // — the turning field made visible against the warm horizon — deliberately
-  // cool and muted rather than saturated, distinct from Reversal's pale
-  // silver-mint mirror slabs, Echo Chamber's glass choir and every warm,
-  // verdant or ember look in the catalogue.
-  { tint: 'hue-rotate(-40deg) saturate(.62) brightness(.86) contrast(1.1)', fog: 0x1c2836, canyon: { rock: 0x22303a, cap: 0x8fa8ba, dark: 0x0e141b, light: 0xd9e8f2, crystal: 0xbae8ff, water: 0x151f28, streak: 0xdceaf2 } },
-  // A dusk of empty wings: a pale, low-hanging honey dusk over a dark
-  // soot-basalt canyon with ochre sock-pipe caps, pale lamplight and a thin
-  // amber glass thread — the stall made visible against a calm horizon —
-  // deliberately wash-out and unhurried rather than vivid, distinct from
-  // the deep embers of the Kindle flare and every slate, teal and verdant
-  // look in the catalogue.
-  { tint: 'saturate(.66) sepia(.28) brightness(.92) contrast(1.06)', fog: 0x33240e, canyon: { rock: 0x2a1f14, cap: 0xd9a44a, dark: 0x120c06, light: 0xf5dfb2, crystal: 0xffd27a, water: 0x1a1108, streak: 0xe8cfa0 } },
-  // A strained indigo flare: a dark violet-storm dusk over a bruised plum
-  // canyon with rose spire caps, cold pink lamplight and a pale amber glass
-  // thread — the caught line made visible against a strained horizon —
-  // deliberately taut and electric rather than calm, distinct from the
-  // slate-indigo of the Whirl drift, the amber of the Kindle flare, the
-  // silver-sea calm of the Crest and every warm, jade and verdant look.
-  { tint: 'hue-rotate(-58deg) saturate(1.28) brightness(.88) contrast(1.14)', fog: 0x241428, canyon: { rock: 0x251c2e, cap: 0xb0566e, dark: 0x100d18, light: 0xf0d8e4, crystal: 0xffa8c8, water: 0x180f1c, streak: 0xf6d8e2 } },
-  // A burnt umber dusk: a deep brown-black horizon over a soot-umber canyon
-  // with copper spire caps, pale paper lamplight and a burnt-brass glass
-  // thread — the knotted line made visible against a caught horizon —
-  // deliberately harsh and unhurried rather than luminous, distinct from
-  // the indigo strain of the Snatch flare and the honey-dusk calm of the
-  // Stall and every teal, silver and jade look in the catalogue.
-  { tint: 'saturate(.7) hue-rotate(18deg) brightness(.88) contrast(1.16)', fog: 0x241a10, canyon: { rock: 0x27201a, cap: 0xc97a3e, dark: 0x120d09, light: 0xf2dfc2, crystal: 0xff9e5a, water: 0x1c140e, streak: 0xeed6b0 } },
-  // A hunter's ember dusk: a cold gunmetal-and-crimson sky over a shadowed
-  // granite canyon with pale green-glass spires, ink-black smoke streaks
-  // and a cold white flame — the ignited flare made visible against a storm
-  // horizon — deliberately harsh and hungry rather than shimmering, distinct
-  // from the burnt umber Snatch dusk, the copper Skein flare and every
-  // warm amber and gold-lit look in the catalogue.
-  { tint: 'hue-rotate(-18deg) saturate(1.22) brightness(.86) contrast(1.24)', fog: 0x1a1626, canyon: { rock: 0x221f2b, cap: 0x8ce6d2, dark: 0x0e0c14, light: 0xe2fbe8, crystal: 0x59f7c0, water: 0x14111c, streak: 0xc9fde4 } },
-  // A glider's late light: a low, cold slate sky over a deep charcoal canyon
-  // with pale ice-glass spires and a thin pale streak — the dive made
-  // visible against a sinking horizon — deliberately still and unhurried
-  // rather than vivid, distinct from the hunter's flare dusk, the soot-basalt
-  // stall and every warm, amber and verdant look in the catalogue.
-  { tint: 'hue-rotate(18deg) saturate(.58) brightness(.9) contrast(1.12)', fog: 0x141c26, canyon: { rock: 0x1b232e, cap: 0xa8dce8, dark: 0x0a1017, light: 0xe4f2f8, crystal: 0x8fd4ea, water: 0x0d141d, streak: 0xd6ecf6 } },
-  // A heavy cargo deck: a muted brass-and-soot sky over a deep bronze-green
-  // canyon with thick cream lamplight and a heavy amber glass thread — the
-  // ballast run made visible against a dull, heavy horizon — deliberately
-  // muted and weighty rather than vivid, distinct from the flare's white-hot
-  // slabs, the kindle flare's saturated ember and every slate, teal and
-  // verdant look in the catalogue.
-  { tint: 'saturate(.78) sepia(.18) brightness(.92) contrast(1.1)', fog: 0x23201a, canyon: { rock: 0x2b241c, cap: 0xc4975c, dark: 0x100c08, light: 0xf0ddba, crystal: 0xd6a25e, water: 0x181310, streak: 0xe8d2a8 } },
-  // A machinist's dusk: a washed-out hazard-amber sky over a near-black
-  // anthracite canyon with orange spire caps, cream lamplight and a
-  // bright safety-orange glass thread — the ratchet catch made visible
-  // against an industrial horizon — deliberately hotter and more saturated
-  // than the calm dusks of the Dive and the Ballast run, distinct from the
-  // embers of Kindle, the flare dusk of Spark and every slate, teal and
-  // verdant look in the catalogue.
-  { tint: 'hue-rotate(18deg) saturate(1.3) brightness(.84) contrast(1.18)', fog: 0x211812, canyon: { rock: 0x1f1913, cap: 0xd77a3a, dark: 0x0d0906, light: 0xffe2bd, crystal: 0xffb34d, water: 0x17100a, streak: 0xf2d8b0 } },
-  // A frosted teal dawn: a vivid cold-azure sky over a near-black slate
-  // canyon with silver-blue spire caps, ice-white lamplight and a bright
-  // ice-blue glass thread — the wind rhythm made visible against a cold
-  // horizon — deliberately more saturated and cooler than the calm dusks of
-  // Latch and Weight, distinct from the jade-lit Teal dawn and every slate,
-  // teal and verdant look in the catalogue.
-  { tint: 'hue-rotate(-118deg) saturate(1.35) brightness(1.02) contrast(1.12)', fog: 0x22303e, canyon: { rock: 0x222c3a, cap: 0x8fa3b3, dark: 0x0e141c, light: 0xdce8f2, crystal: 0x8ff2ff, water: 0x1a2431, streak: 0xeaf2fa } },
-  // A spring saffron: a vivid amber sky over a deep umber canyon with bright
-  // copper spire caps, brass lamplight and a bright amber glass thread — the
-  // harness and the ring made visible against a hot horizon — deliberately
-  // deeper and warmer than the pale brass of the Ballast run and the calm
-  // frost of the Beat, distinct from the embers of Kindle and every slate,
-  // teal and verdant look in the catalogue.
-  { tint: 'hue-rotate(30deg) saturate(1.5) brightness(.9) contrast(1.14)', fog: 0x241812, canyon: { rock: 0x261a12, cap: 0xd9944e, dark: 0x0f0a06, light: 0xffe2b0, crystal: 0xffc978, water: 0x1b120c, streak: 0xf2d6ae } },
-  // A runoff jade: a cold damp-teal dusk over a near-black jade canyon with
-  // sea-glass lamplight and a pale green-teal glass thread — the siphon's
-  // own look, deliberately cool and sea-wet against the saturated saffron
-  // of the Twang, the silver-blue slate of the Beat and every verdant look
-  // in the catalogue.
-  { tint: 'hue-rotate(-98deg) saturate(.95) brightness(.86) contrast(1.16)', fog: 0x0c1a20, canyon: { rock: 0x14202a, cap: 0x5fb0a8, dark: 0x060d12, light: 0xc4e4e2, crystal: 0x45e8c4, water: 0x081118, streak: 0xa8e8d8 } },
-  // A dawn of an open bloom: a warm cream-gold sky over a dark verdigris
-  // canyon with bright jade caps, honey lamplight and pale jade glass — the
-  // ring opening made visible — deliberately warm-lit and crisp rather than
-  // muted, jade or verdant, distinct from every slate, ember, teal and
-  // neutral look in the catalogue.
-  { tint: 'hue-rotate(50deg) saturate(1.38) brightness(1.05) contrast(1.08)', fog: 0x3d2a16, canyon: { rock: 0x2a2a1c, cap: 0xd9a84a, dark: 0x141008, light: 0xf2e2b0, crystal: 0xc8e8d0, water: 0x1c2212, streak: 0xe8d8a0 } },
+  ],
   // A ledger teal: a cool moonlit-mint dusk over a dark glass canyon with
   // pale arclight spire caps, silver-mint lamplight and pale mint glass — the
   // banked seconds made visible against a calm horizon — deliberately cool
   // and still rather than warm, saturated or amber, distinct from every
   // saffron and jade look in the catalogue and from every slate, ember and
   // verdant look.
-  { tint: 'hue-rotate(168deg) saturate(.78) brightness(.82) contrast(1.08)', fog: 0x16222c, canyon: { rock: 0x1c2628, cap: 0x7fb8a8, dark: 0x0c1014, light: 0xd8eae0, crystal: 0xaaf2dc, water: 0x121a1e, streak: 0xe0f0e6 } },
+  look: { tint: 'hue-rotate(168deg) saturate(.78) brightness(.82) contrast(1.08)', fog: 0x16222c, canyon: { rock: 0x1c2628, cap: 0x7fb8a8, dark: 0x0c1014, light: 0xd8eae0, crystal: 0xaaf2dc, water: 0x121a1e, streak: 0xe0f0e6 } } },
 ];
+
+// One palette per course, read from each course's own `look`, so a palette can
+// never slide onto a neighbouring course when courses are reordered.
+export const COURSE_LOOK = COURSES.map(c => c.look);
 
 export const SAMPLE_RATE = 15;
 
@@ -1911,10 +1910,144 @@ export const formatTime = seconds => {
     + '.' + String(ms % 1000).padStart(3, '0');
 };
 
+// What each twist changes about a flight, as optional hooks the Flight calls
+// at fixed points in its step. A twist absent from this map (classic, blackout)
+// flies the plain simulation. Each hook receives the flight itself.
+//   startCharge          boost charge at the launch
+//   gateAt(gate, t)      where a waiting gate sits at time t
+//   liveRadius(f, gate, t) the ring the pilot must fly through
+//   input(f, x, y)       the stick as the field applies it: [x, y]
+//   tick(f, dt)          per-step timer decay, before the pace is set
+//   ride(f)              pace multiplier on the cruise speed
+//   wind(f)              the air pushing the kite: { x, y }
+//   inertia(f)           stick response rate (classic 10)
+//   steer(f, x, y, dt)   replaces the stick-to-velocity response
+//   onCross(f)           every gate crossing, before it is judged
+//   onMiss(f, gate)      a missed gate
+//   chain(f, perfect)    the streak after a clean pass (default chain + 1)
+//   onPass(f, perfect)   a clean pass
+//   refuel(perfect)      boost refilled by a clean pass
+const decay = (key, rate = 1) => (f, dt) => { if (f[key] > 0) f[key] = Math.max(0, f[key] - dt / rate); };
+const TWIST_BEHAVIOR = {
+  gale: { wind: f => windAt(f.d, f.seed) },
+  drift: { gateAt: swayAt },
+  fumes: { startCharge: .3, refuel: perfect => perfect ? .34 : 0 },
+  pulse: { liveRadius: (f, gate, t) => pulseRadius(gate, t, f.course.radius) },
+  surge: { ride: f => surgeAt(f.elapsed, f.seed) },
+  // The pilot's current intention is applied the other way around for a full
+  // half-cycle.
+  reversal: {
+    input(f, x, y) {
+      f.inverted = invertedAt(f.elapsed);
+      return f.inverted ? [-x, -y] : [x, y];
+    },
+  },
+  downdraft: { wind: f => downdraftAt(f.elapsed, f.seed) },
+  // Store the raw stick and read back whatever the pilot pushed lag seconds
+  // ago — the oldest eligible entry — so every flick lands one beat late.
+  // Entries older than the read are stale and pruned; an empty history
+  // (launch, before the first entry ages into range) means zero input, so the
+  // kite holds its line.
+  echo: {
+    input(f, x, y) {
+      f.inputHistory.push([f.elapsed, x, y]);
+      const target = f.elapsed - ECHO.lag;
+      for (let i = f.inputHistory.length - 1; i >= 0; i--) {
+        if (f.inputHistory[i][0] > target) continue;
+        const [, rx, ry] = f.inputHistory[i];
+        f.inputHistory.splice(0, i);
+        return [rx, ry];
+      }
+      return [0, 0];
+    },
+  },
+  // The stick never bites, and the kite outlives the input that began its drift.
+  glide: { inertia: () => GLIDE.damp },
+  static: { wind: f => staticAt(f.elapsed, f.seed) },
+  fray: { liveRadius: f => frayRadius(f.course, f.d) },
+  tether: { wind: f => tetherAt(f.x, f.y) },
+  thermal: { ride: f => thermalAt(f.y) },
+  drain: { ride: f => drainAt(f.charge) },
+  // The chain is the heat: a perfect pass builds it, a clear pass holds it,
+  // and a miss vents it back to zero.
+  heat: { ride: f => heatAt(f.chain), chain: (f, perfect) => perfect ? f.chain + 1 : f.chain },
+  crescendo: { ride: f => crescendoAt(f.d, f.course) },
+  swell: { gateAt: swellAt },
+  // The stick the pilot intends is applied rotated by the field's own angle.
+  gyre: {
+    input(f, x, y) {
+      const ang = gyreAngle(f.elapsed);
+      const c = Math.cos(ang), s = Math.sin(ang);
+      return [x * c - y * s, x * s + y * c];
+    },
+  },
+  stall: { ride: f => stallAt(f.elapsed) },
+  // The miss tears the kite sideways, away from the gate it just ripped through.
+  snag: {
+    onMiss(f, gate) {
+      f.shoveX = Math.sign(f.x - gate.x || 1) * SNAG.kickX;
+      f.shoveY = Math.sign(f.y - gate.y || 1) * SNAG.kickY;
+    },
+  },
+  // A miss tangles the line: the pace drops to a floor for a hold, then the
+  // knot slips free over a short recovery.
+  knot: {
+    tick: decay('knot'),
+    ride: f => knotAt(f.knot),
+    onMiss(f) { f.knot = KNOT.hold + KNOT.recover; },
+  },
+  // A perfect pass re-ignites a full flare, a clear pass leaves it burning
+  // down, and a miss vents it outright.
+  spark: {
+    tick: decay('spark', SPARK.reset),
+    ride: f => sparkAt(f.spark),
+    onMiss(f) { f.spark = 0; },
+    onPass(f, perfect) { if (perfect) f.spark = 1; },
+  },
+  // The pace reads the smoothed vertical velocity from the previous step.
+  dive: { ride: f => diveAt(f.vy) },
+  // The boost digs the kite into the wind, so the stick goes heavy while burning.
+  weight: { inertia: f => f.boosting ? WEIGHT.heavy : 10 },
+  // The line locks at every gate the kite passes — perfect, clear or miss alike.
+  latch: {
+    tick: decay('latch'),
+    ride: f => latchAt(f.latch),
+    onCross(f) { f.latch = LATCH.hold + LATCH.recover; },
+  },
+  beat: { wind: f => beatAt(f.elapsed, f.seed) },
+  // The harness is an underdamped spring pulling the kite toward the stick's
+  // aim, so every input overshoots and rings.
+  spring: {
+    steer(f, x, y, dt) {
+      f.vx += (SPRING.stiff * (x * SPRING.reach - f.x) - SPRING.damp * f.vx) * dt;
+      f.vy += (SPRING.stiff * (y * SPRING.yReach - f.y) - SPRING.damp * f.vy) * dt;
+    },
+  },
+  // A miss rips boost charge out of the tank; an empty tank cannot go negative.
+  siphon: {
+    onMiss(f) {
+      const before = f.charge;
+      f.charge = Math.max(0, f.charge - SIPHON.drain);
+      f.siphoned += before - f.charge;
+    },
+  },
+  // A perfect pass widens the next ring, a clear pass holds it, and a miss
+  // snaps it back to the charted line.
+  bloom: {
+    liveRadius: f => bloomRadius(f.course, f.bloom),
+    onMiss(f) { f.bloom = 0; },
+    onPass(f, perfect) { if (perfect) f.bloom = Math.min(f.bloom + 1, BLOOM.cap); },
+  },
+  // A perfect pass banks seconds on the time sheet; a miss returns nothing.
+  ledger: { onPass(f, perfect) { if (perfect) f.rebated += LEDGER.gain; } },
+};
+const NOOP_MOD = {};
+
 export class Flight {
   constructor(index) {
     this.course = COURSES[index];
     this.twist = this.course.twist ?? 'classic';
+    this.mod = TWIST_BEHAVIOR[this.twist] ?? NOOP_MOD;
     this.seed = index;
     this.gates = this.course.points.map(([x, y], i) =>
       ({ x, y, bx: x, by: y, phase: i * 1.9 + index, d: (i + 1) * this.course.spacing }));
@@ -1930,7 +2063,7 @@ export class Flight {
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
     this.wind = { x: 0, y: 0 };
-    this.charge = this.twist === 'fumes' ? .3 : 1;
+    this.charge = this.mod.startCharge ?? 1;
     this.inverted = false;
     this.ride = 1;
     this.inputHistory = [];
@@ -1938,28 +2071,23 @@ export class Flight {
     this.sway();
   }
 
-  // Where gate i will sit at a given time: fixed unless the course drifts.
+  // Where gate i will sit at a given time: fixed unless the course moves it.
   gateAt(i, t) {
     const gate = this.gates[i];
-    if (this.twist === 'drift') return swayAt(gate, t);
-    if (this.twist === 'swell') return swellAt(gate, t);
-    return gate;
+    return this.mod.gateAt ? this.mod.gateAt(gate, t) : gate;
   }
 
   // The ring a gate offers the pilot at a given time: the charted radius
-  // unless the course breathes. Drift does not shrink the ring — it moves
-  // the gate — so only a pulse course breathes.
+  // unless the twist breathes, frays or blooms it. Moving a gate never
+  // changes its ring.
   liveRadius(gate, t) {
-    if (this.twist === 'pulse') return pulseRadius(gate, t, this.course.radius);
-    if (this.twist === 'fray') return frayRadius(this.course, this.d);
-    if (this.twist === 'bloom') return bloomRadius(this.course, this.bloom);
-    return this.course.radius;
+    return this.mod.liveRadius ? this.mod.liveRadius(this, gate, t) : this.course.radius;
   }
 
   // Gates already flown keep the position they were judged at.
   sway() {
-    if (this.twist !== 'drift' && this.twist !== 'swell') return;
-    const offset = this.twist === 'drift' ? swayAt : swellAt;
+    const offset = this.mod.gateAt;
+    if (!offset) return;
     for (let i = this.next; i < this.gates.length; i++) Object.assign(this.gates[i], offset(this.gates[i], this.elapsed));
   }
 
@@ -1976,74 +2104,12 @@ export class Flight {
 
   step(dt, x, y, boost) {
     if (this.finished) return;
-    // Reversal inverts the control axes for a full half-cycle, so the pilot's
-    // current intention is applied the other way around.
-    if (this.twist === 'reversal') {
-      this.inverted = invertedAt(this.elapsed);
-      if (this.inverted) { x = -x; y = -y; }
-    }
-    // Gyre rotates the control frame: the stick the pilot intends is applied
-    // rotated by the field's own angle — so the kite moves the way the
-    // pilot points only when the field has not turned, and drifts away from it
-    // everywhere else.
-    if (this.twist === 'gyre') {
-      const ang = gyreAngle(this.elapsed);
-      const c = Math.cos(ang), s = Math.sin(ang);
-      const rx = x * c - y * s, ry = x * s + y * c;
-      x = rx; y = ry;
-    }
-    if (this.twist === 'echo') {
-      // Store the raw stick and read back whatever the pilot pushed lag
-      // seconds ago — the oldest eligible entry — so every flick lands one
-      // beat late. Entries older than the read are stale and pruned; an
-      // empty history (launch, before the first entry ages into range)
-      // means zero input, so the kite holds its line.
-      this.inputHistory.push([this.elapsed, x, y]);
-      const target = this.elapsed - ECHO.lag;
-      let read = null;
-      for (let i = this.inputHistory.length - 1; i >= 0; i--) {
-        if (this.inputHistory[i][0] <= target) { read = i; break; }
-      }
-      if (read === null) { x = 0; y = 0; }
-      else {
-        x = this.inputHistory[read][1];
-        y = this.inputHistory[read][2];
-        this.inputHistory.splice(0, read);
-      }
-    }
+    const mod = this.mod;
+    if (mod.input) [x, y] = mod.input(this, x, y);
     this.boosting = boost && this.charge > 0;
-    // The knot: a missed gate tangles the line — the pace drops to a floor
-    // for a hold, then slips free over a short recovery, then the flight
-    // is clean again. The hold is measured in seconds, so the knot burns
-    // one field at a time and the ramp back to cruise is the release.
-    if (this.twist === 'knot' && this.knot > 0) this.knot = Math.max(0, this.knot - dt);
-    // The flare: a perfect pass ignites it and the flare burns back to
-    // cruise over a short window, so the pace the kite flies is a fading
-    // flame riding the streak — never on a clock, never on the geometry,
-    // only on the passes the pilot made.
-    if (this.twist === 'spark' && this.spark > 0) this.spark = Math.max(0, this.spark - dt / SPARK.reset);
-    // The catch: the line locks at every gate — the hold is measured in
-    // seconds, so the catch burns one field at a time and the ramp back
-    // to cruise is the slip.
-    if (this.twist === 'latch' && this.latch > 0) this.latch = Math.max(0, this.latch - dt);
-    // The dive: the pace rides the kite's own descent — plunging is fast,
-    // climbing drags, level is cruise. The read is the smoothed vertical
-    // velocity from the previous step, so the pace is a function of the
-    // kite's own motion, never of the geometry, the clock, the tank or the
-    // progress.
-    const ride = this.twist === 'surge' ? surgeAt(this.elapsed, this.seed)
-      : this.twist === 'thermal' ? thermalAt(this.y)
-      : this.twist === 'drain' ? drainAt(this.charge)
-      : this.twist === 'heat' ? heatAt(this.chain)
-      : this.twist === 'crescendo' ? crescendoAt(this.d, this.course)
-      : this.twist === 'stall' ? stallAt(this.elapsed)
-      : this.twist === 'knot' ? knotAt(this.knot)
-      : this.twist === 'spark' ? sparkAt(this.spark)
-      : this.twist === 'dive' ? diveAt(this.vy)
-      : this.twist === 'latch' ? latchAt(this.latch)
-      : 1;
-    this.ride = ride;
-    this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * ride, 4, dt);
+    mod.tick?.(this, dt);
+    this.ride = mod.ride ? mod.ride(this) : 1;
+    this.speed = damp(this.speed, this.course.speed * (this.boosting ? 1.55 : 1) * this.ride, 4, dt);
     const gate = this.gates[this.next];
     const crossing = this.d + this.speed * dt >= gate.d;
     // Carry overshoot through intermediate gates. Only the finish line
@@ -2052,34 +2118,10 @@ export class Flight {
     this.elapsed += dt;
     this.sway();
     if (this.boosting) this.charge = Math.max(0, this.charge - dt * .29);
-    if (this.twist === 'gale') this.wind = windAt(this.d, this.seed);
-    else if (this.twist === 'downdraft') this.wind = downdraftAt(this.elapsed, this.seed);
-    else if (this.twist === 'static') this.wind = staticAt(this.elapsed, this.seed);
-    else if (this.twist === 'tether') this.wind = tetherAt(this.x, this.y);
-    // Beat: the wind gusts hard on a steady clock, alternating sides — the
-    // kite is shoved laterally, never vertically, so the stick fights the
-    // push rather than the geometry.
-    else if (this.twist === 'beat') this.wind = beatAt(this.elapsed, this.seed);
-    // A glide course's response rate is a third of the classic rate, so the
-    // stick never bites and the kite outlives the input that began its drift.
-    // A weight course is crisp when unboosted — the boost digs the kite into
-    // the wind and the response rate drops sharply, so the boost is a real
-    // tradeoff against the stick instead of a free pace.
-    const inertia = this.twist === 'glide' ? GLIDE.damp
-      : this.twist === 'weight' && this.boosting ? WEIGHT.heavy
-      : 10;
-    if (this.twist === 'spring') {
-      // Spring: the line is elastic — the harness is a spring and the kite
-      // is the mass. The kite is pulled toward the stick's aim and rings
-      // through it, overshooting, settling and ringing again, so every
-      // stick input overshoots the target the stick chases. Distinct from
-      // Glide (a lazy overdamped roll that never overshoots), Echo (the
-      // input arrives late) and Tether (a pull toward dead centre, never
-      // toward the aim): the pull is toward the aim itself and the kite is
-      // underdamped, so a flick is a ring, never a step.
-      this.vx += (SPRING.stiff * (x * SPRING.reach - this.x) - SPRING.damp * this.vx) * dt;
-      this.vy += (SPRING.stiff * (y * SPRING.yReach - this.y) - SPRING.damp * this.vy) * dt;
-    } else {
+    if (mod.wind) this.wind = mod.wind(this);
+    if (mod.steer) mod.steer(this, x, y, dt);
+    else {
+      const inertia = mod.inertia ? mod.inertia(this) : 10;
       this.vx = damp(this.vx, x * 29, inertia, dt);
       this.vy = damp(this.vy, y * 22, inertia, dt);
     }
@@ -2093,73 +2135,22 @@ export class Flight {
     }
     if (!crossing) return;
     this.next++;
-    // The catch: the line locks at every gate the kite passes — perfect,
-    // clear or miss alike — so the rhythm the course sets is the rhythm
-    // the flight keeps.
-    if (this.twist === 'latch') this.latch = LATCH.hold + LATCH.recover;
+    mod.onCross?.(this);
     const radius = this.liveRadius(gate, this.elapsed);
     const error = Math.hypot(gate.x - this.x, gate.y - this.y);
     if (error > radius) {
       this.missed.push(this.next);
       this.chain = 0;
       this.penalty += 3;
-      // The line snags and rips free: the kite tears sideways away from the
-      // gate it just ripped through, so the penalty is felt in the line as
-      // well as on the clock.
-      if (this.twist === 'snag') {
-        this.shoveX = Math.sign(this.x - gate.x || 1) * SNAG.kickX;
-        this.shoveY = Math.sign(this.y - gate.y || 1) * SNAG.kickY;
-      }
-      // The knot: the line tangles on a miss — the pace drops to a floor
-      // for a hold, then the knot slips free, so the miss is felt in the
-      // pace as well as on the clock.
-      if (this.twist === 'knot') {
-        this.knot = KNOT.hold + KNOT.recover;
-      }
-      // The flare: a miss vents it — the flame goes out, the kite falls
-      // back to the cruise pace, and the streak starts over from zero.
-      if (this.twist === 'spark') {
-        this.spark = 0;
-      }
-      // The siphon: the line rips boost charge out of the kite — the
-      // miss is the moving part, and what it moves is the tank, the same
-      // resource the kite spends on every stretch. A miss costs three
-      // seconds AND the boost the next stretch needs; an empty tank cannot
-      // go negative, so a storm of misses bottoms out at an empty line.
-      if (this.twist === 'siphon') {
-        const before = this.charge;
-        this.charge = Math.max(0, this.charge - SIPHON.drain);
-        this.siphoned += before - this.charge;
-      }
-      // The bloom: a miss vents the streak outright — the window snaps back
-      // to the charted line, so a gold run is a streak that the miss breaks.
-      if (this.twist === 'bloom') {
-        this.bloom = 0;
-      }
+      mod.onMiss?.(this, gate);
       return 'miss';
     }
     this.hits++;
     const perfect = error <= radius * .35;
-    // For the heat twist the chain is the heat: every perfect pass builds it,
-    // a clear pass holds it, and a miss vents it back to zero (below).
-    this.chain = this.twist === 'heat' && !perfect ? this.chain : this.chain + 1;
+    this.chain = mod.chain ? mod.chain(this, perfect) : this.chain + 1;
     if (perfect) this.perfect++;
-    // For the bloom twist the ring is the streak: a perfect pass widens the
-    // window for the next gate, a clear pass holds it, and a miss vents it
-    // outright (above). The bloom never outlives the next gate's judgement.
-    if (this.twist === 'bloom' && perfect) this.bloom = Math.min(this.bloom + 1, BLOOM.cap);
-    // For the spark twist the flare is the streak: a perfect pass re-ignites
-    // it to a full flame, a clear pass leaves the flare burning down, and a
-    // miss vents it outright (above). The flare never outlives the next gate.
-    if (this.twist === 'spark' && perfect) this.spark = 1;
-    // For the ledger twist the streak is the treasury: a perfect pass banks
-    // seconds on the time sheet — the clock every other twist merely races
-    // against is here the very resource the streak builds. A clear pass
-    // holds the bank, and a miss returns nothing (the +3 s penalty stays
-    // on the clock). The bank never outlives the flight, so a perfect run
-    // reads as a visibly descending clock, never a negative one.
-    if (this.twist === 'ledger' && perfect) this.rebated += LEDGER.gain;
-    const refuel = this.twist === 'fumes' ? (perfect ? .34 : 0) : perfect ? .55 : .22;
+    mod.onPass?.(this, perfect);
+    const refuel = mod.refuel ? mod.refuel(perfect) : perfect ? .55 : .22;
     this.charge = Math.min(1, this.charge + refuel);
     return perfect ? 'perfect' : 'clear';
   }
