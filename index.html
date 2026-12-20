@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>SoliStation</title>
   <meta name="description" content="Kestrel Outpost on the violet world of Serath. Explore the living station, complete Operation Harmonic Dawn, play with low-G grav-orbs, a crystal synth, rover circuits and drifting Belt Echo Shards, and fly the Ibis-7 up to dock aboard the two-deck Shearwater in orbit. Toon-shaded three.js." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%276%27 fill=%27%230b0a0e%27/%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%279%27 fill=%27%23d9c4ef%27/%3E%3C/svg%3E" />
@@ -33,7 +33,7 @@
         <button id="synthBtn" class="pill-btn synth-pill" type="button" title="Crystal Harmonic Synth (H)">
           <span class="pill-dot pink"></span><span>SYNTH</span>
         </button>
-        <button id="codexBtn" class="pill-btn" type="button" title="Field Survey Codex (Tab)">
+        <button id="codexBtn" class="pill-btn" type="button" title="Field Survey Codex (K)">
           <span class="pill-dot"></span><span id="codexBadge">SURVEY 0/0</span>
         </button>
         <button id="helpBtn" class="pill-btn help-pill" type="button" title="Mission Help &amp; Hints (?)">
@@ -142,7 +142,7 @@
         <button id="flyShip" class="btn" type="button">Fly the Ibis-7</button>
         <button id="driveRover" class="btn" type="button">Drive the rover</button>
         <button id="openSynthPanel" class="btn" type="button">Crystal Harmonic Synth (H)</button>
-        <button id="openCodexPanel" class="btn" type="button">Field Survey Codex (Tab)</button>
+        <button id="openCodexPanel" class="btn" type="button">Field Survey Codex (K)</button>
         <button id="openHelpPanel" class="btn accent" type="button">Mission Help &amp; Hints (?)</button>
         <button id="resetPos" class="btn" type="button">Back to the bay</button>
       </details>
@@ -234,7 +234,7 @@
           <input id="fps" type="checkbox" /><span>Show frame rate</span>
         </label>
         <button id="resetAll" class="btn" type="button">Reset all &amp; codex</button>
-        <p class="note">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> interact / board · <kbd>Q</kbd> radar · <kbd>G</kbd> starcatch · <kbd>H</kbd> crystal synth · <kbd>J</kbd> missions · <kbd>F</kbd> cockpit / dock · <kbd>?</kbd> help · <kbd>L</kbd> lights · <kbd>T</kbd> transit · <kbd>O</kbd> outside view · <kbd>Tab</kbd> codex · <kbd>P</kbd> photo · <kbd>I</kbd> panel · <kbd>M</kbd> mute.</p>
+        <p class="note">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> interact / board · <kbd>Q</kbd> radar · <kbd>G</kbd> starcatch · <kbd>H</kbd> crystal synth · <kbd>J</kbd> missions · <kbd>F</kbd> cockpit / dock · <kbd>?</kbd> help · <kbd>L</kbd> lights · <kbd>T</kbd> transit · <kbd>O</kbd> outside view · <kbd>K</kbd> codex · <kbd>P</kbd> photo · <kbd>I</kbd> panel · <kbd>M</kbd> mute.</p>
       </details>
     </aside>
 
@@ -345,7 +345,7 @@
     <div class="bottom-left-hud">
       <div id="hud" class="hud" hidden></div>
       <div id="status" class="sr-only" role="status" aria-live="polite"></div>
-      <div id="hint" class="hint">Click to explore · WASD + mouse · E interact · Q radar · ? help · Tab codex</div>
+      <div id="hint" class="hint">Click to explore · WASD + mouse · E interact · Q radar · ? help · K codex</div>
     </div>
 
     <div id="joystick" class="joystick" hidden><div class="knob"></div></div>
@@ -375,27 +375,7 @@
           <small>BOOST</small>
         </div>
         <button id="burn" type="button">BOOST</button>
-        <div id="wind" hidden><i aria-hidden="true">➤</i><small>WIND</small><b></b></div>
-        <div id="flipped" hidden><i aria-hidden="true">⇄</i><small>REVERSED</small></div>
-        <div id="sink" hidden><i aria-hidden="true">↓</i><small>SINKING</small><b></b></div>
-        <div id="lift" hidden><i aria-hidden="true">▲</i><small>THERMAL</small><b></b></div>
-        <div id="drain" hidden><i aria-hidden="true">▬</i><small>DRAIN</small><b></b></div>
-        <div id="heat" hidden><i aria-hidden="true">✦</i><small>HEAT</small><b></b></div>
-        <div id="crescendo" hidden><i aria-hidden="true">↗</i><small>CRESCENDO</small><b></b></div>
-        <div id="swell" hidden><i aria-hidden="true">≋</i><small>SWELL</small><b></b></div>
-        <div id="gyre" hidden><i aria-hidden="true">↻</i><small>GYRE</small><b></b></div>
-        <div id="stall" hidden><i aria-hidden="true">▼</i><small>STALL</small><b></b></div>
-        <div id="snag" hidden><i aria-hidden="true">↯</i><small>SNAG</small><b></b></div>
-        <div id="knot" hidden><i aria-hidden="true">➰</i><small>KNOT</small><b></b></div>
-        <div id="spark" hidden><i aria-hidden="true">✷</i><small>SPARK</small><b></b></div>
-        <div id="dive" hidden><i aria-hidden="true">↘</i><small>DIVE</small><b></b></div>
-        <div id="weight" hidden><i aria-hidden="true">▼</i><small>WEIGHT</small><b></b></div>
-        <div id="latch" hidden><i aria-hidden="true">⚙</i><small>LATCH</small><b></b></div>
-        <div id="beat" hidden><i aria-hidden="true">➤</i><small>BEAT</small><b></b></div>
-        <div id="spring" hidden><i aria-hidden="true">〰</i><small>SPRING</small><b></b></div>
-        <div id="siphon" hidden><i aria-hidden="true">▽</i><small>SIPHON</small><b></b></div>
-        <div id="bloom" hidden><i aria-hidden="true">✿</i><small>BLOOM</small><b></b></div>
-        <div id="ledger" hidden><i aria-hidden="true">◔</i><small>LEDGER</small><b></b></div>
+        <div id="twistGauge" class="twist-gauge" hidden><i aria-hidden="true"></i><small></small><b></b></div>
         <div id="cue" aria-live="polite"></div>
         <div id="twistTip"></div>
         <div id="bearing" aria-hidden="true">➤</div>
@@ -411,7 +391,8 @@
         <div id="picker" hidden>
           <div id="progress"></div>
           <div id="filters"></div>
-          <div id="courses" role="list" aria-label="Courses"></div>
+          <ul id="courses" role="list" aria-label="Courses"></ul>
+          <p id="filterStatus" class="sr-only" role="status" aria-live="polite"></p>
           <p id="noMatch" hidden>No courses match these filters. <button id="clearFilters" type="button">Clear filters</button></p>
         </div>
         <button class="launch accent" id="resumeRun" type="button">Resume</button>

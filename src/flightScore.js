@@ -10,7 +10,7 @@ const chords = [
 ];
 const hz = note => 440 * 2 ** ((note - 69) / 12);
 
-export function instrument(ctx, bus) {
+function instrument(ctx, bus) {
   const r = rng(544);
   const hiss = ctx.createBuffer(1, Math.floor(ctx.sampleRate * .35), ctx.sampleRate);
   const samples = hiss.getChannelData(0);

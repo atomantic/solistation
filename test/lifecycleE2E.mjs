@@ -4,7 +4,7 @@
 const SETTINGS_KEY = 'lilac-frontier-settings-v1';
 const SAVE_KEY = 'solistation-save-v1';
 const CODEX_KEY = 'solistation-codex-v1';
-// A reset codex persists as a pristine record (the bay is logged on load) rather than disappearing.
+// A reset codex persists as a pristine record (the bay is logged once the world runs) rather than disappearing.
 const pristineCodex = (raw) => {
   if (raw === null) return true;
   const c = JSON.parse(raw);
@@ -39,9 +39,10 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   const text = (id) => ev(`document.getElementById(${JSON.stringify(id)}).textContent`);
   const store = (key) => ev(`localStorage.getItem(${JSON.stringify(key)})`);
   // Trusted key presses through CDP, so the browser's own Tab handling and focus-visible apply.
-  const VK = { Tab: 9, Escape: 27, ArrowUp: 38, ArrowDown: 40 };
-  const key = async (name, { shift = false } = {}) => {
-    const base = { key: name, code: name, windowsVirtualKeyCode: VK[name], nativeVirtualKeyCode: VK[name], modifiers: shift ? 8 : 0 };
+  const VK = { Tab: [9, 'Tab'], Escape: [27, 'Escape'], ArrowUp: [38, 'ArrowUp'], ArrowDown: [40, 'ArrowDown'], KeyK: [75, 'k'] };
+  const key = async (code, { shift = false } = {}) => {
+    const [vk, name] = VK[code];
+    const base = { key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: shift ? 8 : 0 };
     await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
     await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
   };
@@ -76,6 +77,8 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: Continue hidden on empty storage', !(await visible('titleContinue')));
   check('lifecycle: New reads "Begin expedition"', (await text('titleNew')) === 'Begin expedition', await text('titleNew'));
   check('lifecycle: Title opens with focus on its first action', (await focused()) === 'titleNew', await focused());
+  // The title opens before the first frame, so no expedition tick logs the bay.
+  check('lifecycle: cold Title boot writes no codex', (await store(CODEX_KEY)) === null, await store(CODEX_KEY));
   await click('titleHow');
   check('lifecycle: Controls overlay opens', await ev(`document.getElementById('titleScreen').classList.contains('show-controls')`));
   await click('titleClose');
@@ -104,11 +107,11 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
 
   // Modal focus in the world (issue #165): entry, wrap, and restoration on close.
   await ev(`document.getElementById('scene').focus()`);
-  await key('Tab');
-  await waitFor(`!document.getElementById('codexModal').hidden`, 'Codex via Tab');
-  check('lifecycle: Codex opened by Tab takes focus', await focusIn('codexModal'), await focused());
+  await key('KeyK');
+  await waitFor(`!document.getElementById('codexModal').hidden`, 'Codex via K');
+  check('lifecycle: Codex opened by K takes focus', await focusIn('codexModal'), await focused());
   wrap = await wraps('codexModal');
-  check('lifecycle: Tab wraps inside the Codex instead of closing it', wrap.ok && await visible('codexModal'), wrap.detail);
+  check('lifecycle: Tab wraps inside the Codex', wrap.ok && await visible('codexModal'), wrap.detail);
   await key('Escape');
   check('lifecycle: closing the Codex returns focus to the world', !(await visible('codexModal')) && (await focused()) === 'scene', await focused());
   for (const [btn, modal] of [['helpBtn', 'helpModal'], ['synthBtn', 'synthModal'], ['codexBtn', 'codexModal']]) {

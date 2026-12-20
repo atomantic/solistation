@@ -18,5 +18,7 @@ one, check which twists (`TWISTS` in `src/flight.js`), speeds, gate radii and
 difficulty tiers (`courseDifficulty`) are already common. Then pick a
 combination that is rare. A new twist is welcome when it changes the
 simulation and comes with its own scenery kit in `src/raceway.js` and card art
-in `src/skyRun.js`. `test/flight.mjs` must still prove every course can be
-flown to gold.
+in `src/skyRun.js`. A twist's simulation lives in one `TWIST_BEHAVIOR` entry
+in `src/flight.js` (hooks such as `ride`, `wind`, `onMiss`), and each course
+carries its own sky and canyon palette as `look`. `test/flight.mjs` must still
+prove every course can be flown to gold.

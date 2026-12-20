@@ -42,8 +42,7 @@ function activeTrap() {
 }
 
 function onKeydown(e) {
-  // Gamepad buttons arrive as synthetic key events (gamepad.js maps View to
-  // Tab to toggle the Codex); those never move focus, so leave them alone.
+  // Synthetic key events (gamepad.js) never move focus, so leave them alone.
   if (e.key !== 'Tab' || !e.isTrusted || e.altKey || e.ctrlKey || e.metaKey) return;
   const trap = activeTrap();
   if (!trap) return;

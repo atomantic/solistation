@@ -32,7 +32,7 @@ For a short overview see the [README](../README.md).
 | T | Transit between the pod and the *Shearwater* (on a pad) | | | |
 | O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
 | V | | | Toggle cockpit and chase view | |
-| Tab | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
+| K | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
 | Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
@@ -68,12 +68,12 @@ mood return to Cruise and Standard, and the photo count starts over.
 The mission tracker guides you to the first drone, the west hall, the
 hologram and the north airlock. A diamond marks the target. An arrow shows
 which way to turn when the target is out of view. Press **J** to hide the
-tracker and automatic guide. A waypoint pinned in **Tab → Zones** takes
+tracker and automatic guide. A waypoint pinned in **K → Zones** takes
 priority. Select the same pin again to clear it.
 
 Operation Harmonic Dawn runs in seven chapters. The penultimate chapter,
 **The Frontier Survey**, is the one that finally makes the whole frontier
-worth walking: log any five of the twenty-three landmarks that ring the road —
+worth walking: log any five of the twenty-four landmarks that ring the road —
 the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens,
 the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter,
 the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the
@@ -258,7 +258,19 @@ the on-screen hints switch to controller labels while you use it.
 | Menu | Pause | Pause | Pause | Pause |
 | A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |
 
-In menus the D-pad or left stick moves the highlight, A selects and B backs out.
+In menus the D-pad or left stick moves the highlight, A selects and B backs out
+(B first closes the Controls list on the title screen or Pause menu). The same
+works in the Codex, Mission Help, the Crystal Synth, the finale card and the
+Settings panel opened from Pause: the D-pad or left stick moves between
+buttons, A presses the highlighted one, the right stick scrolls long pages, and
+B, Menu or View closes the window. In the Codex, LB / RB (or D-pad left / right
+on a tab) switch tabs. In the Crystal Synth the face buttons keep playing the
+pads; press the D-pad to reach *Start Signal Calibration* or *Play Serath
+Harmony Chord*, and A starts it. Once calibration begins, or when you step
+the D-pad past the first or last button, A plays its pad again.
+In the Settings panel, D-pad left / right moves sliders and cycles dropdowns, A
+ticks checkboxes and opens sections, and B closes the panel. In Sky Run, Menu
+pauses a race and resumes it.
 
 ## Spacewalk
 
@@ -390,7 +402,7 @@ Aim the center reticle at objects across both realms and press **E**:
   *Cruise*, *Overdrive*) in Engineering; trigger **Botanical Mist** in
   Hydroponics; and cycle the EVA airlock for a tethered spacewalk around the hull.
 
-Press **Tab** (or click the **SURVEY** badge) to inspect the **Field Survey
+Press **K** (or click the **SURVEY** badge) to inspect the **Field Survey
 Codex** — tracking zones visited, crystal species, recovered crew logs, orbital
 gates, expedition milestones, and pinnable compass waypoints.
 
@@ -842,7 +854,10 @@ neighbours.
 - **Advanced**: field of view, render scale, FPS/draw-call readout, Reset all &
   codex.
 
-Settings and Codex progress persist in `localStorage` per browser.
+Settings and Codex progress persist in `localStorage` per browser. Tabs of the
+same browser share one expedition: progress made in one tab shows up in the
+others, and starting a new expedition in one tab stops the others from saving
+their old spot back.
 
 ## Sound
 
