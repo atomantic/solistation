@@ -303,15 +303,12 @@ process.on('exit', () => clearStorage());
   }
   const specimen = { id: 'serath', name: 'Serath Lilac Quartz', band: '412 Hz · Piezo-Violet' };
   assert.deepEqual(reload(JSON.stringify({ lastCrystal: specimen })).lastCrystal, specimen, 'valid specimen kept');
-  const counters = {
-    orbBest: -4, orbBestStreak: Infinity, goldenGoals: '3', bellStrikes: NaN,
-    roverBestSec: 0, circuitMedals: 'x',
-  };
-  const bad = reload(JSON.stringify(counters));
+  // Raw JSON: 1e309 parses to Infinity (JSON.stringify would emit null instead).
+  const bad = reload('{"orbBest":-4,"orbBestStreak":1e309,"goldenGoals":"3","bellStrikes":1.5,"roverBestSec":0}');
   assert.equal(bad.orbBest, 0, 'negative best rejected');
   assert.equal(bad.orbBestStreak, 0, 'infinite streak rejected');
   assert.equal(bad.goldenGoals, 0, 'string count rejected');
-  assert.equal(bad.bellStrikes, 0, 'NaN rejected (null in JSON)');
+  assert.equal(bad.bellStrikes, 0, 'fractional strike count rejected');
   assert.equal(bad.roverBestSec, null, 'zero lap rejected');
   const ok = reload(JSON.stringify({ orbBest: 7, orbBestStreak: 2, goldenGoals: 0, bellStrikes: 5, roverBestSec: 12.5 }));
   assert.equal(ok.orbBest, 7);

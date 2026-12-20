@@ -5,7 +5,7 @@ import { circuitMedal } from './circuitMedal.js';
 const CODEX_KEY = 'solistation-codex-v1';
 
 // Persisted counters must be finite and non-negative; anything else falls back to the default.
-const isCount = (v) => Number.isFinite(v) && v >= 0;
+const isCount = (v) => Number.isInteger(v) && v >= 0;
 const isSpecimen = (v) => !!v && typeof v === 'object' && typeof v.name === 'string' && typeof v.band === 'string';
 
 // Frequency (Hz) of each species' field hum, in the same order as CRYSTAL_TYPES.
