@@ -1,0 +1,60 @@
+// Pure-node tests: the Rover Circuit clock and Grav-Orb timers freeze while
+// the expedition is paused or a modal is open (controls.frozen).
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function resolve(spec, ctx, next) {
+    const root = ${JSON.stringify(new URL('../vendor/three/', import.meta.url).href)};
+    if (spec === 'three') return { url: root + 'three.module.min.js', shortCircuit: true };
+    if (spec.startsWith('three/addons/')) return { url: root + 'addons/' + spec.slice(13), shortCircuit: true };
+    return next(spec, ctx);
+  }
+`));
+const THREE = await import('three');
+const { GravOrbSystem, RoverCircuit } = await import('../src/toys.js');
+
+// --- Rover Circuit ----------------------------------------------------------
+{
+  const circuit = new RoverCircuit(new THREE.Scene(), null);
+  const start = circuit.gates[0].pos;
+  const rover = { x: start.x, z: start.z, speed: 0 };
+  const ctx = (extra = {}) => ({ aboard: false, mode: 'drive', rover, ...extra });
+
+  // Parked on the start gate while paused: no lap, no speed boost.
+  circuit.update(1, 0, ctx({ paused: true }));
+  assert.equal(circuit.active, false, 'paused: lap does not start');
+  assert.equal(rover.speed, 0, 'paused: rover speed untouched');
+
+  // Resume: lap starts.
+  circuit.update(0.1, 0, ctx());
+  assert.equal(circuit.active, true, 'resumed: lap starts');
+  rover.x = 1e4; // leave the gate
+  circuit.update(0.5, 0, ctx());
+  const el = circuit.elapsed;
+  const cd = circuit.cooldown;
+  circuit.update(5, 0, ctx({ paused: true }));
+  assert.equal(circuit.elapsed, el, 'paused: elapsed unchanged');
+  assert.equal(circuit.cooldown, cd, 'paused: cooldown unchanged');
+  assert.equal(circuit.active, true, 'paused: lap not aborted');
+  circuit.update(1, 0, ctx());
+  assert.ok(circuit.elapsed > el, 'resumed: elapsed advances');
+}
+
+// --- Grav-Orb golden window -------------------------------------------------
+{
+  const scene = new THREE.Scene();
+  const orbs = new GravOrbSystem(scene, new THREE.Group(), {});
+  const o = orbs.orbs.find((x) => x.realm === 'surface');
+  o.goldenT = 5; o.calmT = 0;
+  const pos = o.group.position.clone();
+  const ctx = (extra = {}) => ({ aboard: false, playerPos: new THREE.Vector3(500, 0, 500), playerVel: new THREE.Vector3(), visibleZones: null, ...extra });
+  orbs.update(3, 0, ctx({ paused: true }));
+  assert.equal(o.goldenT, 5, 'paused: goldenT unchanged');
+  assert.equal(o.calmT, 0, 'paused: calmT unchanged');
+  assert.ok(o.group.position.equals(pos), 'paused: orb does not move');
+  orbs.update(1, 0, ctx());
+  assert.ok(o.goldenT < 5, 'resumed: goldenT ticks down');
+}
+
+console.log('toys tests passed');

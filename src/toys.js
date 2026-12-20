@@ -160,7 +160,7 @@ export class GravOrbSystem {
     for (const o of this.orbs) this._resetOrb(o);
   }
 
-  update(dt, t, { aboard, playerPos, playerVel, visibleZones }) {
+  update(dt, t, { aboard, playerPos, playerVel, visibleZones, paused = false }) {
     const grav = -7.2; // playful 0.72G Serath gravity!
     for (const o of this.orbs) {
       const isAboard = o.realm === 'aboard';
@@ -168,6 +168,8 @@ export class GravOrbSystem {
       o.group.visible = vis;
       o.hoopMesh.visible = vis;
       if (!vis) { o.burstMesh.visible = false; continue; }
+      // Paused / modal open: freeze physics, golden window and streak timers.
+      if (paused) continue;
 
       // Player dribble/bump nudge when walking right into the orb
       const lp = o.offset
@@ -370,12 +372,13 @@ export class RoverCircuit {
     return `CIRCUIT GATE ${passed}/${this.gates.length} · ${this.elapsed.toFixed(1)}s${pace}${best}`;
   }
 
-  update(dt, t, { aboard, mode, rover }) {
+  update(dt, t, { aboard, mode, rover, paused = false }) {
     this.group.visible = !aboard;
     if (aboard) return;
 
-    if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
-    if (this.active) {
+    // Paused / modal open: the lap clock, cooldown and gate triggers all hold.
+    if (!paused && this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
+    if (this.active && !paused) {
       this.elapsed += dt;
       if (this.elapsed > 180 || mode !== 'drive') {
         this.active = false;
@@ -397,7 +400,7 @@ export class RoverCircuit {
       g.group.scale.setScalar(isNext ? 1.0 + 0.03 * Math.sin(t * 5.0) : 0.96);
     }
 
-    if (mode !== 'drive' || !rover || this.cooldown > 0) return;
+    if (paused || mode !== 'drive' || !rover || this.cooldown > 0) return;
 
     const target = this.gates[this.nextIndex];
     const dist = Math.hypot(rover.x - target.pos.x, rover.z - target.pos.z);
