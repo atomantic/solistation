@@ -12,7 +12,7 @@ const CONTROL_ROWS = [
   ['Radar pulse', 'Q', 'LB'],
   ['Starcatch (reticle on comet head)', 'G', 'R3'],
   ['Lights · transit pad', 'L · T', 'RB'],
-  ['Field Survey Codex', 'Tab', 'View'],
+  ['Field Survey Codex', 'K', 'View'],
   ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓'],
   ['Photo mode · outside view', 'P · O', 'D-pad → ←'],
   ['Mission Help', '?', 'Guide · L3'],
@@ -56,27 +56,17 @@ export class Menu {
       }
       handlers.onStart('new');
     });
-    const showControls = (on) => {
-      this.titleEl.classList.toggle('show-controls', on);
-      $('titleHow').setAttribute('aria-expanded', on);
-      $(on ? 'titleClose' : 'titleHow').focus();
-    };
-    on('titleHow', () => showControls(true));
-    on('titleClose', () => showControls(false));
+    on('titleHow', () => this._showTitleControls(true));
+    on('titleClose', () => this._showTitleControls(false));
     this.titleEl.addEventListener('keydown', e => {
-      if (e.code === 'Escape' && this.titleEl.classList.contains('show-controls')) showControls(false);
+      if (e.code === 'Escape' && this.titleEl.classList.contains('show-controls')) this._showTitleControls(false);
       if (e.code.startsWith('Arrow')) {
         e.preventDefault();
         this.moveFocus(['ArrowUp', 'ArrowLeft'].includes(e.code) ? -1 : 1);
       }
     });
-    const showPauseControls = (on) => {
-      this.pauseEl.classList.toggle('show-controls', on);
-      $('pauseControlsBtn').setAttribute('aria-expanded', on);
-      $(on ? 'pauseControlsBack' : 'pauseControlsBtn').focus();
-    };
-    on('pauseControlsBtn', () => showPauseControls(true));
-    on('pauseControlsBack', () => showPauseControls(false));
+    on('pauseControlsBtn', () => this._showPauseControls(true));
+    on('pauseControlsBack', () => this._showPauseControls(false));
     on('pauseResume', () => handlers.onResume());
     on('pauseSettings', () => handlers.onSettings());
     on('pauseCodex', () => handlers.onCodex());
@@ -86,6 +76,27 @@ export class Menu {
     if (!document.documentElement.requestFullscreen) for (const btn of this.fullscreenBtns) btn.hidden = true;
     document.addEventListener('fullscreenchange', () => this._syncFullscreen());
     this.pauseEl?.addEventListener('click', (e) => { if (e.target === this.pauseEl) handlers.onResume(); });
+  }
+
+  _showTitleControls(on) {
+    this.titleEl.classList.toggle('show-controls', on);
+    document.getElementById('titleHow').setAttribute('aria-expanded', on);
+    document.getElementById(on ? 'titleClose' : 'titleHow').focus();
+  }
+
+  _showPauseControls(on) {
+    this.pauseEl.classList.toggle('show-controls', on);
+    document.getElementById('pauseControlsBtn').setAttribute('aria-expanded', on);
+    document.getElementById(on ? 'pauseControlsBack' : 'pauseControlsBtn').focus();
+  }
+
+  // Gamepad B: close whichever Controls drawer is showing, returning focus to
+  // the button that opened it. False when no drawer was open.
+  closeControls() {
+    if (this.titleOpen && this.titleEl.classList.contains('show-controls')) this._showTitleControls(false);
+    else if (this.pauseOpen && this.pauseEl.classList.contains('show-controls')) this._showPauseControls(false);
+    else return false;
+    return true;
   }
 
   get titleOpen() { return Boolean(this.titleEl && !this.titleEl.hidden); }
@@ -101,10 +112,29 @@ export class Menu {
   // save: null for a fresh browser, else { chapter, chapterTitle, rank, score, maxScore, complete }
   showTitle(save) {
     if (!this.titleEl) return;
+    this._renderSave(save);
+    this.titleEl.classList.remove('show-controls');
+    if (this.pauseEl) this.pauseEl.hidden = true;
+    this.titleEl.hidden = false;
+    this.titleEl.classList.remove('leaving');
+    this._sync();
+    (save ? this.continueBtn : this.newBtn).focus({ preventScroll: true });
+  }
+
+  // Another tab changed the stored expedition while the title is open: redraw
+  // Continue / New and the status line in place, without moving focus or
+  // leaving the controls overlay or a Sky Run screen.
+  updateTitleSave(save) {
+    if (!this.titleOpen) return;
+    const hadFocus = document.activeElement === this.continueBtn;
+    this._renderSave(save);
+    if (hadFocus && this.continueBtn.hidden) this.newBtn.focus({ preventScroll: true });
+  }
+
+  _renderSave(save) {
     this._hasSave = Boolean(save);
     this._confirmNew = false;
     this.newBtn.classList.remove('danger');
-    this.titleEl.classList.remove('show-controls');
     if (save) {
       this.continueBtn.hidden = false;
       this.newBtn.textContent = 'New expedition';
@@ -118,11 +148,6 @@ export class Menu {
       this.newBtn.classList.add('accent');
       this.titleStatus.textContent = 'Explore a violet world, from outpost to orbit.';
     }
-    if (this.pauseEl) this.pauseEl.hidden = true;
-    this.titleEl.hidden = false;
-    this.titleEl.classList.remove('leaving');
-    this._sync();
-    (save ? this.continueBtn : this.newBtn).focus({ preventScroll: true });
   }
 
   hideTitle() {

@@ -5,9 +5,10 @@
 // simulation steps (skyRun.fly), never by wall-clock waits.
 import { COURSES, TWISTS, courseSlug } from '../src/flight.js';
 
-// Twist key -> HUD gauge element id, for the twists that have a gauge.
-const GAUGES = { gale: 'wind', reversal: 'flipped', downdraft: 'sink', thermal: 'lift' };
-for (const k of ['drain', 'heat', 'crescendo', 'swell', 'gyre', 'stall', 'snag', 'knot', 'spark', 'dive', 'weight', 'latch', 'beat', 'spring', 'siphon', 'bloom', 'ledger']) GAUGES[k] = k;
+// Twist key -> the label its HUD gauge shows in the shared #twistGauge slot,
+// for the twists that have a gauge.
+const GAUGES = { gale: 'WIND', reversal: 'REVERSED', downdraft: 'SINKING' };
+for (const k of ['thermal', 'drain', 'heat', 'crescendo', 'swell', 'gyre', 'stall', 'snag', 'knot', 'spark', 'dive', 'weight', 'latch', 'beat', 'spring', 'siphon', 'bloom', 'ledger']) GAUGES[k] = k.toUpperCase();
 
 // One representative course per twist: the first course that carries it.
 const twistCourses = Object.keys(TWISTS).map((twist) => ({
@@ -65,17 +66,24 @@ export async function runSkyRunE2E({ cdp, baseUrl, pageErrors }) {
       .find((b) => b.parentElement.closest('.filter-row, .style-drawer') && (b.parentElement.getAttribute('aria-label') === label || (label === 'Style' && b.parentElement.id === 'styleDrawer')) && b.dataset.value === value);
     chip('Difficulty', '0').click();
     const tier = shown(), tierExpect = sr.cards.filter((c) => c.tier === 0).length;
+    const status = () => document.getElementById('filterStatus').textContent;
+    const tierStatus = status(), chipText = chip('Difficulty', '0').textContent;
     chip('Progress', 'medal').click();
-    const none = shown(), noMatch = !document.getElementById('noMatch').hidden;
+    const none = shown(), noMatch = !document.getElementById('noMatch').hidden, noneStatus = status();
+    const semantics = [...document.querySelectorAll('#courses > li')].length === sr.cards.length
+      && sr.cards.every((c) => c.item.parentElement.id === 'courses' && c.card.parentElement === c.item && !c.card.hasAttribute('role'));
     document.getElementById('clearFilters').click();
     const cleared = shown(), storedAfterClear = localStorage.getItem('solistation-kite-filters');
     chip('Style', 'gale').click();
     const style = shown(), styleExpect = sr.cards.filter((c) => c.twist === 'gale').length;
     const stored = JSON.parse(localStorage.getItem('solistation-kite-filters') || 'null');
     document.getElementById('clearFilters').click();
-    return { tier, tierExpect, none, noMatch, cleared, storedAfterClear, style, styleExpect, stored, total: sr.cards.length };
+    return { tierStatus, chipText, noneStatus, semantics, tier, tierExpect, none, noMatch, cleared, storedAfterClear, style, styleExpect, stored, total: sr.cards.length };
   })()`);
   check('Sky Run: difficulty chip filters cards', filters.tier === filters.tierExpect && filters.tier > 0 && filters.tier < filters.total, `${filters.tier}/${filters.total}`);
+  check('Sky Run: filter status announces the count', filters.tierStatus === `Showing ${filters.tier} of ${filters.total} courses` && filters.noneStatus === 'No courses match these filters', `${filters.tierStatus} / ${filters.noneStatus}`);
+  check('Sky Run: chip label and count are separated', /\S \d+$/.test(filters.chipText), filters.chipText);
+  check('Sky Run: course cards are buttons inside list items', filters.semantics);
   check('Sky Run: empty result shows the no-match notice', filters.none === 0 && filters.noMatch);
   check('Sky Run: Clear filters restores every card and storage', filters.cleared === filters.total && filters.storedAfterClear === null);
   check('Sky Run: style filter persists solistation-kite-filters', filters.style === filters.styleExpect && filters.stored?.twist === 'gale', `${filters.style} gale courses`);
@@ -97,31 +105,36 @@ export async function runSkyRunE2E({ cdp, baseUrl, pageErrors }) {
   }
 
   // 4. Every twist: build the course, fly a few steps, render, and check the HUD gauge.
-  const gauges = [...new Set(Object.values(GAUGES))];
   const twistRes = await ev(`(() => {
     const sr = window.__lilac.skyRun;
-    const GAUGES = ${JSON.stringify(GAUGES)}, ALL = ${JSON.stringify(gauges)};
+    const GAUGES = ${JSON.stringify(GAUGES)};
+    const el = document.getElementById('twistGauge');
     const out = [];
     for (const { twist, index, kit } of ${JSON.stringify(twistCourses)}) {
       const r = { twist, kit, error: null };
       try {
         sr.start(index);
+        // Reversal's gauge must stay hidden through the countdown: the controls are not flipped yet.
+        r.countdownHidden = twist !== 'reversal' || el.hidden;
         for (let i = 0; i < 12; i++) sr.fly(1 / 60);
         sr.render(1 / 60);
         r.mode = sr.mode;
         r.blocks = sr.track.root.children.length ? sr.track.blocks.length : 0;
+        r.label = el.querySelector('small').textContent;
+        r.value = el.querySelector('b').textContent;
         // Reversal's gauge shows only while the controls are flipped, which flight toggles each step.
-        r.visible = ALL.filter((id) => id !== 'flipped' && !document.getElementById(id).hidden);
-        r.expected = GAUGES[twist] && twist !== 'reversal' ? [GAUGES[twist]] : [];
+        r.shown = twist === 'reversal' ? el.hidden === !sr.run.inverted : !el.hidden === Boolean(GAUGES[twist]);
+        r.expected = GAUGES[twist] ?? null;
       } catch (e) { r.error = String(e?.stack || e); }
       out.push(r);
     }
     sr.show('select');
     return out;
   })()`);
-  const bad = twistRes.filter((r) => r.error || r.mode !== 'race' || r.blocks !== 3 || r.visible.join() !== r.expected.join());
+  const gaugeOk = (r) => !r.expected || (r.label === r.expected && (r.twist === 'reversal' || r.value !== ''));
+  const bad = twistRes.filter((r) => r.error || r.mode !== 'race' || r.blocks !== 3 || !r.shown || !r.countdownHidden || !gaugeOk(r));
   check(`Sky Run: all ${twistCourses.length} twists build, fly and render`, bad.length === 0,
-    bad.length ? bad.map((r) => `${r.twist}: ${r.error?.split('\n')[0] ?? `mode=${r.mode} blocks=${r.blocks} hud=[${r.visible}]`}`).join('; ') : `${twistRes.length} scenery kits, ${gauges.length} gauges`);
+    bad.length ? bad.map((r) => `${r.twist}: ${r.error?.split('\n')[0] ?? `mode=${r.mode} blocks=${r.blocks} gauge=${r.label}/${r.value} shown=${r.shown} countdownHidden=${r.countdownHidden}`}`).join('; ') : `${twistRes.length} scenery kits, ${Object.keys(GAUGES).length} gauges`);
 
   // 5. Full lifecycle on course 0: countdown, pause/resume, finish, PB, ghost.
   const life = await ev(`(() => {

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius, LEDGER, parseBest } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
+for (const [i, course] of COURSES.entries()) {
+  assert.ok(course.look?.canyon, course.name + ' carries its own look');
+  assert.equal(COURSE_LOOK[i], course.look, course.name + ' reads its own palette');
+}
 for (const course of COURSES) {
   assert.ok(!course.twist || TWISTS[course.twist], course.name + ' names a known twist');
 }
@@ -1087,16 +1091,8 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.ok(thief.siphoned <= (thief.missed.length * SIPHON.drain), 'the theft never exceeds the siphon rate');
   assert.equal(thief.charge, 0, 'the tank bottoms out at an empty line');
   // The perfect run never siphons: a full-line flight pays nothing.
-  const perfect = new Flight(siphon);
-  for (let tick = 0; tick < 6000 && !perfect.finished; tick++) {
-    const t = Math.max(.13, (perfect.gates[perfect.next].d - perfect.d) / perfect.speed);
-    const gate = perfect.gateAt(perfect.next, perfect.elapsed + t);
-    const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
-    const stick = aim(gate.x - perfect.x, perfect.wind.x, 29);
-    const height = aim(gate.y - perfect.y, perfect.wind.y, 22);
-    perfect.step(dt, Math.min(1, Math.max(-1, stick)), Math.min(1, Math.max(-1, height)), perfect.next < perfect.course.points.length);
-  }
-  assert.ok(perfect.finished);
+  // fly() asserts the flight finishes without a miss.
+  const perfect = fly(siphon, COURSES[siphon].points.length);
   assert.equal(perfect.siphoned, 0, 'the perfect flight never siphons');
   assert.equal(perfect.missed.length, 0);
   // And the closed-form checks hold for a siphon course: the kite is never
@@ -1137,16 +1133,8 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.equal(bloomBefore, 0, 'a fresh flight owes nothing widened');
   assert.equal(r.liveRadius(r.gates[0], r.elapsed), r.course.radius, 'the miss snaps the ring back to the charted line');
   // The streak builds: a perfect pass widens the ring for the next gate.
-  const streak = new Flight(bloom);
-  for (let tick = 0; tick < 6000 && !streak.finished; tick++) {
-    const t = Math.max(.13, (streak.gates[streak.next].d - streak.d) / streak.speed);
-    const gate = streak.gateAt(streak.next, streak.elapsed + t);
-    const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
-    const stick = aim(gate.x - streak.x, streak.wind.x, 29);
-    const height = aim(gate.y - streak.y, streak.wind.y, 22);
-    streak.step(dt, Math.min(1, Math.max(-1, stick)), Math.min(1, Math.max(-1, height)), streak.next < streak.course.points.length);
-  }
-  assert.ok(streak.finished);
+  // fly() asserts the flight finishes without a miss.
+  const streak = fly(bloom, COURSES[bloom].points.length);
   assert.equal(streak.missed.length, 0, 'the perfect flight never misses');
   assert.ok(streak.bloom > 0, 'a perfect flight builds the bloom');
   assert.ok(streak.bloom <= BLOOM.cap, 'the bloom never outgrows the cap');
@@ -1193,16 +1181,8 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.ok(r.penalty > 0, 'a miss keeps the three-second penalty');
   // The streak builds: a perfect flight banks one credit per gate, and the
   // clock reads elapsed + penalty − the bank.
-  const streak = new Flight(ledger);
-  for (let tick = 0; tick < 6000 && !streak.finished; tick++) {
-    const t = Math.max(.13, (streak.gates[streak.next].d - streak.d) / streak.speed);
-    const gate = streak.gateAt(streak.next, streak.elapsed + t);
-    const aim = (v, wind, max) => Math.min(1, Math.max(-1, (v / t * 1.07 - wind) / max));
-    const stick = aim(gate.x - streak.x, streak.wind.x, 29);
-    const height = aim(gate.y - streak.y, streak.wind.y, 22);
-    streak.step(dt, Math.min(1, Math.max(-1, stick)), Math.min(1, Math.max(-1, height)), streak.next < streak.course.points.length);
-  }
-  assert.ok(streak.finished);
+  // fly() asserts the flight finishes without a miss.
+  const streak = fly(ledger, COURSES[ledger].points.length);
   assert.equal(streak.perfect, streak.course.points.length, 'the perfect flight is all perfect');
   assert.ok(Math.abs(streak.rebated - LEDGER.gain * streak.course.points.length) < 1e-9, 'a perfect flight banks one credit per gate');
   assert.equal(streak.time, Math.max(0, streak.elapsed + streak.penalty - streak.rebated), 'the clock reads elapsed plus penalty minus the bank');

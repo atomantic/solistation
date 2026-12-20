@@ -5,6 +5,7 @@ import { makeKite } from './kite.js';
 
 import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, parseBest, DIFFICULTY, Flight, flightMedal, formatTime, SAMPLE_RATE, TWISTS, twistOf, GYRE, stallAt, WEIGHT, BLOOM, bloomRadius } from './flight.js';
 import { Raceway } from './raceway.js';
+import { nearestInDirection } from './focusNav.js';
 import { clamp, lerp, rng } from './util.js';
 
 const $ = id => document.getElementById(id);
@@ -39,6 +40,122 @@ function loadFilters() {
 }
 const hex = n => '#' + n.toString(16).padStart(6, '0');
 const tau = Math.PI * 2;
+
+// Twist HUD helpers: a number with its sign (the sign read from n, the text
+// optionally preformatted), a ratio as a percentage off the classic value,
+// and the icon sunk or turned by how hard the twist is biting.
+const signed = (n, text = n) => (n >= 0 ? '+' : '') + text;
+const percent = ratio => Math.round((ratio - 1) * 100);
+const sink = (icon, px) => { icon.style.transform = 'translateY(' + px + 'px)'; };
+const turn = (icon, rad) => { icon.style.transform = 'rotate(' + rad + 'rad)'; };
+// A ratio (by default the pace the twist leaves versus cruise) as a
+// percentage, the icon optionally sinking further the more the twist bites.
+const rideGauge = (shift = true, ratio = r => r.ride) => (r, icon, value) => {
+  const p = percent(ratio(r));
+  value.textContent = signed(p) + '%';
+  if (shift) sink(icon, Math.abs(p) * .07);
+};
+const SMOOTH = 'transform .1s linear';
+const DEFAULT_CUES = { miss: { text: 'MISS', sound: 'alert' }, perfect: { text: 'PERFECT', sound: 'gate' }, clear: { text: 'CLEAR', sound: 'chime' } };
+// One gate-cue override: the twist's word and sound replace the default.
+const cue = (text, sound = text.toLowerCase()) => ({ text, sound });
+
+// Each twist's in-race HUD: the cue played at the start line, its gauge in
+// the shared #twistGauge slot (icon, label, palette, icon transition, an
+// optional visibility test and the per-frame update), and the gate-cue
+// overrides for a miss, a perfect and a clear pass. A twist missing here
+// flies with no gauge and the default cues.
+const TWIST_UI = {
+  gale: { gauge: { icon: '➤', label: 'WIND', accent: '#bfe6ff',
+    update: (r, icon, value) => {
+      const { x, y } = r.wind;
+      turn(icon, Math.atan2(-y, x));
+      value.textContent = Math.round(Math.hypot(x, y));
+    } } },
+  // The REVERSED tag shows only while the controls are flipped.
+  reversal: { gauge: { icon: '⇄', label: 'REVERSED', accent: '#ff4fd8', labelColor: '#ff8ae4', visible: r => r.inverted } },
+  downdraft: { startCue: 'sink', gauge: { icon: '↓', label: 'SINKING', accent: '#aef2e0', labelColor: '#c4f0e4',
+    update: (r, icon, value) => { value.textContent = Math.round(Math.abs(r.wind.y)); } } },
+  echo: { startCue: 'echo' },
+  glide: { startCue: 'glide' },
+  static: { startCue: 'static' },
+  fray: { startCue: 'fray' },
+  tether: { startCue: 'tether' },
+  thermal: { startCue: 'thermal', gauge: { icon: '▲', label: 'THERMAL', accent: '#ffc47e', labelColor: '#ffd9b0', update: rideGauge(false) } },
+  drain: { startCue: 'drain', gauge: { icon: '▬', label: 'DRAIN', accent: '#ff9a5c', labelColor: '#ffc3a0', update: rideGauge(false) } },
+  heat: { startCue: 'heat', gauge: { icon: '✦', label: 'HEAT', accent: '#ffb35c', labelColor: '#ffd9a8', update: rideGauge(false) } },
+  crescendo: { startCue: 'crescendo', gauge: { icon: '↗', label: 'CRESCENDO', accent: '#ffc46e', labelColor: '#ffe0b0', update: rideGauge(false) } },
+  swell: { startCue: 'swell', gauge: { icon: '≋', label: 'SWELL', accent: '#6fe3d0', labelColor: '#d4f2e8',
+    update: (r, icon, value) => {
+      const gate = r.gates[r.next];
+      const lift = gate ? gate.y - gate.by : 0;
+      value.textContent = signed(lift, lift.toFixed(1)) + ' m';
+    } } },
+  gyre: { startCue: 'gyre', gauge: { icon: '↻', label: 'GYRE', accent: '#8fd0ff', labelColor: '#d6ecfa', transition: 'transform .08s linear',
+    update: (r, icon, value) => {
+      const ang = r.elapsed * GYRE.rate;
+      value.textContent = Math.round((ang * 180 / Math.PI) % 360) + '°';
+      turn(icon, ang);
+    } } },
+  stall: { startCue: 'stall', gauge: { icon: '▼', label: 'STALL', accent: '#ffb35c', labelColor: '#ffd8a8', transition: SMOOTH, update: rideGauge() } },
+  snag: { startCue: 'snag', cues: { miss: cue('SNAG') }, gauge: { icon: '↯', label: 'SNAG', accent: '#ff7a9c', labelColor: '#ffc2d4', transition: SMOOTH,
+    update: (r, icon, value) => {
+      const shove = Math.hypot(r.shoveX, r.shoveY);
+      value.textContent = shove.toFixed(1) + ' m/s';
+      sink(icon, shove * .07);
+    } } },
+  knot: { startCue: 'knot', cues: { miss: cue('KNOT') }, gauge: { icon: '➰', label: 'KNOT', accent: '#f2b26a', labelColor: '#ffe0b0', transition: SMOOTH, update: rideGauge() } },
+  // Spark: a perfect pass ignites the flare — the ignition replaces the
+  // standard gate chime, so the perfect is the flare.
+  spark: { startCue: 'spark', cues: { perfect: cue('SPARK') }, gauge: { icon: '✷', label: 'SPARK', accent: '#8cf2d2', labelColor: '#c8fbe8', transition: SMOOTH, update: rideGauge() } },
+  dive: { startCue: 'dive', gauge: { icon: '↘', label: 'DIVE', bg: '#14202dcc', accent: '#8fd4ea', labelColor: '#d6ecf6', transition: SMOOTH, update: rideGauge() } },
+  weight: { startCue: 'weight', gauge: { icon: '▼', label: 'WEIGHT', bg: '#1e1a14cc', accent: '#d6a25e', labelColor: '#f0ddba', transition: SMOOTH,
+    // The handling loss — the response rate under boost versus the crisp
+    // classic kite: zero (crisp) when unboosted, a steep drop when the
+    // kite is digging into the wind.
+    update: rideGauge(true, r => (r.boosting ? WEIGHT.heavy : 10) / 10) } },
+  // Latch: every pass catches the line — the gauge is the pace versus
+  // cruise, zero between gates and a steep drop while locked in.
+  latch: { startCue: 'latch', cues: { perfect: cue('CATCH', 'latch'), clear: cue('CATCH', 'latch') },
+    gauge: { icon: '⚙', label: 'LATCH', bg: '#160f0acc', accent: '#ffb34d', labelColor: '#ffe2bd', transition: SMOOTH, update: rideGauge() } },
+  beat: { startCue: 'beat', gauge: { icon: '➤', label: 'BEAT', bg: '#0e1428cc', accent: '#7ef0ff', labelColor: '#d8e4f0', transition: SMOOTH,
+    // The gust — the current lateral push, its size and side.
+    update: (r, icon, value) => {
+      const push = r.wind.x;
+      value.textContent = Math.abs(push).toFixed(1) + ' m/s';
+      turn(icon, push >= 0 ? 0 : Math.PI);
+    } } },
+  // Spring: the harness snaps on a perfect pass — a RING cue, the ring is
+  // the flare. The gauge is the strain on the elastic harness.
+  spring: { startCue: 'spring', cues: { perfect: cue('RING', 'spring') },
+    gauge: { icon: '〰', label: 'SPRING', bg: '#14100c99', accent: '#ffc978', labelColor: '#ead9c0', transition: SMOOTH,
+      update: (r, icon, value) => {
+        value.textContent = Math.hypot(r.vx, r.vy).toFixed(1) + ' m/s';
+        turn(icon, Math.atan2(r.vy, r.vx));
+      } } },
+  // Siphon: the gauge is the total charge the line has stolen this flight.
+  siphon: { startCue: 'siphon', cues: { miss: cue('SIPHON') },
+    gauge: { icon: '▽', label: 'SIPHON', bg: '#08141099', accent: '#45e8c4', labelColor: '#c4e4e2', transition: SMOOTH,
+      update: (r, icon, value) => {
+        value.textContent = '−' + r.siphoned.toFixed(2);
+        sink(icon, Math.min(26, r.siphoned * 34));
+      } } },
+  // Bloom: the gauge is the current ring versus the charted line.
+  bloom: { startCue: 'bloom', cues: { miss: cue('BLOOM'), perfect: cue('BLOOM') },
+    gauge: { icon: '✿', label: 'BLOOM', bg: '#241a0c99', accent: '#e8c84a', labelColor: '#f2e2b0', transition: SMOOTH,
+      update: (r, icon, value) => {
+        value.textContent = signed(percent(bloomRadius(r.course, r.bloom) / r.course.radius)) + '%';
+        icon.style.transform = 'scale(' + (1 + Math.min(r.bloom, BLOOM.cap) * .09) + ')';
+      } } },
+  // Ledger: the bank lands on the clock with the perfect itself; the gauge
+  // is the seconds banked this flight.
+  ledger: { startCue: 'ledger', cues: { miss: cue('LEDGER'), perfect: cue('LEDGER') },
+    gauge: { icon: '◔', label: 'LEDGER', bg: '#08141899', accent: '#aaf2dc', labelColor: '#d8eae0', transition: SMOOTH,
+      update: (r, icon, value) => {
+        value.textContent = '+' + r.rebated.toFixed(2) + 's';
+        sink(icon, Math.min(26, r.rebated * 8));
+      } } },
+};
 
 export class SkyRun {
   constructor(renderer, sound, toggleSound) {
@@ -79,6 +196,8 @@ export class SkyRun {
     this.keys = new Set();
     this.panel = $('flight').querySelector('.race-menu');
     this.hud = $('flight').querySelector('.telemetry');
+    const gauge = $('twistGauge');
+    this.gauge = { el: gauge, icon: gauge.querySelector('i'), label: gauge.querySelector('small'), value: gauge.querySelector('b') };
     this.best = COURSES.map((_, i) => readBest(i));
     this.buildPicker();
     // Another tab may write bests or filters while this one is open.
@@ -166,18 +285,7 @@ export class SkyRun {
     const from = document.activeElement;
     const buttons = this.focusable();
     if (!buttons.includes(from)) return this.focusStep(1);
-    const a = from.getBoundingClientRect();
-    const [ux, uy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
-    let best = null, bestScore = Infinity;
-    for (const b of buttons) {
-      if (b === from) continue;
-      const r = b.getBoundingClientRect();
-      const dx = (r.left + r.right - a.left - a.right) / 2, dy = (r.top + r.bottom - a.top - a.bottom) / 2;
-      const along = dx * ux + dy * uy, across = Math.abs(dx * uy) + Math.abs(dy * ux);
-      if (along < 4) continue;
-      const score = along + across * 2.5;
-      if (score < bestScore) { best = b; bestScore = score; }
-    }
+    const best = nearestInDirection(buttons, from, { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir]);
     if (best) best.focus();
     else this.focusStep(dir === 'up' || dir === 'left' ? -1 : 1);
   }
@@ -192,7 +300,7 @@ export class SkyRun {
     let side = pressed(14) ? -1 : pressed(15) ? 1 : 0;
     if (!side && Math.abs(x) > .6 && Math.abs(x) > Math.abs(y) && now > (this.padNav ?? 0)) side = Math.sign(x);
     if (side) this.padNav = now + 220;
-    if (pressed(1)) this.show(this.mode === 'paused' ? 'race' : 'title');
+    if (pressed(1) || (pressed(9) && this.mode === 'paused')) this.show(this.mode === 'paused' ? 'race' : 'title');
     else if (side) this.navigate(side < 0 ? 'left' : 'right');
     else if (step && (pressed(12) || pressed(13) || Math.abs(y) >= Math.abs(x))) this.navigate(step < 0 ? 'up' : 'down');
     else if (pressed(0) && this.panel.contains(document.activeElement)) document.activeElement.click();
@@ -205,13 +313,12 @@ export class SkyRun {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'course-card';
-      card.setAttribute('role', 'listitem');
       card.onclick = () => this.start(i);
       const canvas = document.createElement('canvas');
       canvas.width = 320;
       canvas.height = 150;
-      const medal = document.createElement('span');
-      medal.className = 'cc-medal';
+      const medalEl = document.createElement('span');
+      medalEl.className = 'cc-medal';
       const body = document.createElement('span');
       body.className = 'cc-body';
       const twist = twistOf(course), level = courseDifficulty(course);
@@ -229,13 +336,15 @@ export class SkyRun {
       tier.textContent = level.name;
       tier.setAttribute('aria-label', 'Difficulty ' + level.name);
       meta.append(style, tier);
-      const best = document.createElement('span');
-      best.className = 'cc-best';
-      body.append(name, meta, best);
-      card.append(canvas, medal, body);
+      const bestEl = document.createElement('span');
+      bestEl.className = 'cc-best';
+      body.append(name, meta, bestEl);
+      card.append(canvas, medalEl, body);
       card.title = twist.name + ': ' + twist.blurb;
-      $('courses').append(card);
-      return { card, canvas, medal, best, course, index: i, tier: level.tier, twist: course.twist ?? 'classic' };
+      const item = document.createElement('li');
+      item.append(card);
+      $('courses').append(item);
+      return { card, item, canvas, medalEl, bestEl, medal: null, best: null, course, index: i, tier: level.tier, twist: course.twist ?? 'classic' };
     });
     for (const f of FILTERS) {
       const row = document.createElement('div');
@@ -274,7 +383,7 @@ export class SkyRun {
         chip.type = 'button';
         chip.className = 'chip';
         chip.dataset.value = value;
-        chip.append(text, document.createElement('em'));
+        chip.append(text, ' ', document.createElement('em'));
         chip.onclick = () => {
           this.filters[f.key] = value;
           try { localStorage.setItem(FILTER_KEY, JSON.stringify(this.filters)); } catch { /* session only */ }
@@ -301,9 +410,9 @@ export class SkyRun {
       c.best = this.best[c.index];
       c.medal = flightMedal(c.course, c.best?.time)?.name ?? null;
       c.card.dataset.medal = c.medal ?? '';
-      c.card.querySelector('.cc-medal').textContent = c.medal ?? (c.best ? 'Flown' : 'New');
-      c.card.querySelector('.cc-medal').dataset.state = c.medal ? 'medal' : c.best ? 'flown' : 'new';
-      c.card.querySelector('.cc-best').textContent = (c.best ? 'Best ' + formatTime(c.best.time) : 'Gold ≤ ' + c.course.medals[0].limit + 's')
+      c.medalEl.textContent = c.medal ?? (c.best ? 'Flown' : 'New');
+      c.medalEl.dataset.state = c.medal ? 'medal' : c.best ? 'flown' : 'new';
+      c.bestEl.textContent = (c.best ? 'Best ' + formatTime(c.best.time) : 'Gold ≤ ' + c.course.medals[0].limit + 's')
         + ' · ' + c.course.points.length + ' gates';
     }
     const gold = this.cards.filter(c => c.medal === 'Gold').length;
@@ -323,7 +432,7 @@ export class SkyRun {
     const passes = (c, skip) => FILTERS.every(f => f === skip || this.filters[f.key] === 'all' || f.test(this.filters[f.key], c));
     let shown = 0;
     for (const c of this.cards) {
-      c.card.hidden = !passes(c);
+      c.item.hidden = c.card.hidden = !passes(c);
       if (!c.card.hidden) shown++;
     }
     // Each chip counts the courses it would show alongside the other rows.
@@ -341,6 +450,8 @@ export class SkyRun {
     tf.toggle.textContent = `Style: ${name} (${active ? this.cards.filter(c => passes(c)).length : count}) ${tf.toggle.getAttribute('aria-expanded') === 'true' ? '▴' : '▾'}`;
     tf.reset.hidden = !FILTERS.some(f => this.filters[f.key] !== 'all');
     $('noMatch').hidden = shown > 0;
+    const status = shown ? `Showing ${shown} of ${this.cards.length} courses` : 'No courses match these filters';
+    if ($('filterStatus').textContent !== status) $('filterStatus').textContent = status;
   }
 
   // Each card shows the course's own tinted sky, its twist's scenery in
@@ -538,54 +649,26 @@ export class SkyRun {
     this.show('race');
     $('route').textContent = (this.run.course.name + (this.run.twist === 'classic' ? '' : ' · ' + twist.name)).toUpperCase();
     $('twistTip').textContent = this.run.twist === 'classic' ? '' : twist.blurb;
-    $('wind').hidden = this.run.twist !== 'gale';
-    $('flipped').hidden = this.run.twist !== 'reversal';
-    $('sink').hidden = this.run.twist !== 'downdraft';
-    $('lift').hidden = this.run.twist !== 'thermal';
-    $('drain').hidden = this.run.twist !== 'drain';
-    $('heat').hidden = this.run.twist !== 'heat';
-    $('crescendo').hidden = this.run.twist !== 'crescendo';
-    $('swell').hidden = this.run.twist !== 'swell';
-    $('gyre').hidden = this.run.twist !== 'gyre';
-    $('stall').hidden = this.run.twist !== 'stall';
-    $('snag').hidden = this.run.twist !== 'snag';
-    $('knot').hidden = this.run.twist !== 'knot';
-    $('spark').hidden = this.run.twist !== 'spark';
-    $('dive').hidden = this.run.twist !== 'dive';
-    $('weight').hidden = this.run.twist !== 'weight';
-    $('latch').hidden = this.run.twist !== 'latch';
-    $('beat').hidden = this.run.twist !== 'beat';
-    $('spring').hidden = this.run.twist !== 'spring';
-    $('siphon').hidden = this.run.twist !== 'siphon';
-    $('bloom').hidden = this.run.twist !== 'bloom';
-    $('ledger').hidden = this.run.twist !== 'ledger';
+    this.twistUI = TWIST_UI[this.run.twist] ?? {};
+    const { el, icon, label, value } = this.gauge, gauge = this.twistUI.gauge;
+    if (gauge) {
+      // Unset theme keys fall back to the .twist-gauge defaults in styles.css.
+      for (const [prop, v] of [['--tg-bg', gauge.bg], ['--tg-accent', gauge.accent], ['--tg-label', gauge.labelColor], ['--tg-transition', gauge.transition]]) {
+        if (v) el.style.setProperty(prop, v);
+        else el.style.removeProperty(prop);
+      }
+      icon.textContent = gauge.icon;
+      label.textContent = gauge.label;
+    }
+    icon.style.transform = '';
+    value.textContent = '';
+    // A gauge with a visibility test (reversal) stays hidden until it passes,
+    // so it never flickers on through the countdown.
+    el.hidden = !gauge || (gauge.visible ? !gauge.visible(this.run) : false);
     $('fuel').parentElement.classList.toggle('fumes', this.run.twist === 'fumes');
     this.updatePace();
     this.sound.play('chime');
-    if (this.run.twist === 'downdraft') this.sound.play('sink');
-    if (this.run.twist === 'echo') this.sound.play('echo');
-    if (this.run.twist === 'glide') this.sound.play('glide');
-    if (this.run.twist === 'static') this.sound.play('static');
-    if (this.run.twist === 'fray') this.sound.play('fray');
-    if (this.run.twist === 'tether') this.sound.play('tether');
-    if (this.run.twist === 'thermal') this.sound.play('thermal');
-    if (this.run.twist === 'drain') this.sound.play('drain');
-    if (this.run.twist === 'heat') this.sound.play('heat');
-    if (this.run.twist === 'crescendo') this.sound.play('crescendo');
-    if (this.run.twist === 'swell') this.sound.play('swell');
-    if (this.run.twist === 'gyre') this.sound.play('gyre');
-    if (this.run.twist === 'stall') this.sound.play('stall');
-    if (this.run.twist === 'snag') this.sound.play('snag');
-    if (this.run.twist === 'knot') this.sound.play('knot');
-    if (this.run.twist === 'spark') this.sound.play('spark');
-    if (this.run.twist === 'dive') this.sound.play('dive');
-    if (this.run.twist === 'weight') this.sound.play('weight');
-    if (this.run.twist === 'latch') this.sound.play('latch');
-    if (this.run.twist === 'beat') this.sound.play('beat');
-    if (this.run.twist === 'spring') this.sound.play('spring');
-    if (this.run.twist === 'siphon') this.sound.play('siphon');
-    if (this.run.twist === 'bloom') this.sound.play('bloom');
-    if (this.run.twist === 'ledger') this.sound.play('ledger');
+    if (this.twistUI.startCue) this.sound.play(this.twistUI.startCue);
   }
 
   updatePace() {
@@ -668,25 +751,11 @@ export class SkyRun {
         }
       }
       if (!result) continue;
-      // Spark: a perfect pass ignites the flare — a SPARK cue lands with
-      // the perfect itself, so the streak reads on the gauge even with the
-      // pace hidden behind the clock. The standard gate chime is replaced
-      // by the ignition sound, so the perfect is the flare.
-      const spark = r.twist === 'spark';
-      const latch = r.twist === 'latch';
-      // Spring: the harness snaps on a perfect pass — a RING cue lands with
-      // the perfect itself, the ring is the flare — so the spring reads on
-      // the gauge even with the pace hidden behind the clock.
-      const spring = r.twist === 'spring';
-      const bloom = r.twist === 'bloom';
-      // Ledger: the bank lands on the clock with the perfect itself — a
-      // LEDGER cue lands with the perfect, the bank is the flare, so the
-      // streak reads on the gauge even with the pace hidden behind the clock.
-      const ledger = r.twist === 'ledger';
-      $('cue').textContent = result === 'miss' ? (r.twist === 'snag' ? 'SNAG  +3s' : r.twist === 'knot' ? 'KNOT  +3s' : r.twist === 'siphon' ? 'SIPHON  +3s' : bloom ? 'BLOOM  +3s' : ledger ? 'LEDGER  +3s' : 'MISS  +3s') : spring ? (result === 'perfect' ? 'RING' : 'CLEAR') : latch ? 'CATCH' : bloom ? (result === 'perfect' ? 'BLOOM' : 'CLEAR') : ledger ? (result === 'perfect' ? 'LEDGER' : 'CLEAR') : result === 'perfect' ? (spark ? 'SPARK' : 'PERFECT') : 'CLEAR';
+      const gateCue = this.twistUI.cues?.[result] ?? DEFAULT_CUES[result];
+      $('cue').textContent = gateCue.text + (result === 'miss' ? '  +3s' : '');
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(result === 'miss' ? (r.twist === 'snag' ? 'snag' : r.twist === 'knot' ? 'knot' : r.twist === 'siphon' ? 'siphon' : bloom ? 'bloom' : ledger ? 'ledger' : 'alert') : spring && result === 'perfect' ? 'spring' : bloom && result === 'perfect' ? 'bloom' : ledger && result === 'perfect' ? 'ledger' : latch ? 'latch' : result === 'perfect' ? (spark ? 'spark' : 'gate') : 'chime');
+      this.sound.play(gateCue.sound);
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -745,118 +814,9 @@ export class SkyRun {
     $('nextGate').textContent = r.finished ? '' : 'NEXT ' + (r.next + 1);
     $('velocity').textContent = Math.round(r.speed);
     $('fuel').style.transform = 'scaleX(' + r.charge + ')';
-    if (r.twist === 'gale') {
-      const { x, y } = r.wind;
-      $('wind').querySelector('i').style.transform = 'rotate(' + Math.atan2(-y, x) + 'rad)';
-      $('wind').querySelector('b').textContent = Math.round(Math.hypot(x, y));
-    }
-    if (r.twist === 'reversal') $('flipped').hidden = !r.inverted;
-    if (r.twist === 'downdraft') {
-      const { y } = r.wind;
-      $('sink').querySelector('b').textContent = Math.round(Math.abs(y));
-    }
-    if (r.twist === 'thermal') {
-      const lift = Math.round((r.ride - 1) * 100);
-      $('lift').querySelector('b').textContent = (lift >= 0 ? '+' : '') + lift + '%';
-    }
-    if (r.twist === 'drain') {
-      const drag = Math.round((r.ride - 1) * 100);
-      $('drain').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
-    }
-    if (r.twist === 'heat') {
-      const hot = Math.round((r.ride - 1) * 100);
-      $('heat').querySelector('b').textContent = (hot >= 0 ? '+' : '') + hot + '%';
-    }
-    if (r.twist === 'crescendo') {
-      const build = Math.round((r.ride - 1) * 100);
-      $('crescendo').querySelector('b').textContent = (build >= 0 ? '+' : '') + build + '%';
-    }
-    if (r.twist === 'swell') {
-      const gate = r.gates[r.next];
-      const lift = gate ? (gate.y - gate.by) : 0;
-      $('swell').querySelector('b').textContent = (lift >= 0 ? '+' : '') + lift.toFixed(1) + ' m';
-    }
-    if (r.twist === 'gyre') {
-      const ang = r.elapsed * GYRE.rate;
-      const deg = Math.round((ang * 180 / Math.PI) % 360);
-      $('gyre').querySelector('b').textContent = deg + '°';
-      $('gyre').querySelector('i').style.transform = 'rotate(' + ang + 'rad)';
-    }
-    if (r.twist === 'stall') {
-      const drag = Math.round((r.ride - 1) * 100);
-      $('stall').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
-      $('stall').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
-    }
-    if (r.twist === 'snag') {
-      const shove = Math.hypot(r.shoveX, r.shoveY);
-      $('snag').querySelector('b').textContent = shove.toFixed(1) + ' m/s';
-      $('snag').querySelector('i').style.transform = 'translateY(' + Math.abs(shove) * .07 + 'px)';
-    }
-    if (r.twist === 'knot') {
-      const drag = Math.round((r.ride - 1) * 100);
-      $('knot').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
-      $('knot').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
-    }
-    if (r.twist === 'spark') {
-      const flare = Math.round((r.ride - 1) * 100);
-      $('spark').querySelector('b').textContent = (flare >= 0 ? '+' : '') + flare + '%';
-      $('spark').querySelector('i').style.transform = 'translateY(' + Math.abs(flare) * .07 + 'px)';
-    }
-    if (r.twist === 'dive') {
-      const drop = Math.round((r.ride - 1) * 100);
-      $('dive').querySelector('b').textContent = (drop >= 0 ? '+' : '') + drop + '%';
-      $('dive').querySelector('i').style.transform = 'translateY(' + Math.abs(drop) * .07 + 'px)';
-    }
-    if (r.twist === 'weight') {
-      // The handling loss — the response rate under boost versus the crisp
-      // classic kite: zero (crisp) when unboosted, a steep drop when the
-      // kite is digging into the wind.
-      const handle = r.boosting ? WEIGHT.heavy : 10;
-      const drag = Math.round((handle / 10 - 1) * 100);
-      $('weight').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
-      $('weight').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
-    }
-    if (r.twist === 'latch') {
-      // The catch — the current pace versus cruise: zero (free) between
-      // gates, a steep drop while the line is locked in at a gate.
-      const drag = Math.round((r.ride - 1) * 100);
-      $('latch').querySelector('b').textContent = (drag >= 0 ? '+' : '') + drag + '%';
-      $('latch').querySelector('i').style.transform = 'translateY(' + Math.abs(drag) * .07 + 'px)';
-    }
-    if (r.twist === 'beat') {
-      // The gust — the current lateral push, its size and side, so the
-      // rhythm the wind sets is readable even with the pace hidden.
-      const push = r.wind.x;
-      $('beat').querySelector('b').textContent = Math.abs(push).toFixed(1) + ' m/s';
-      $('beat').querySelector('i').style.transform = 'rotate(' + (push >= 0 ? 0 : Math.PI) + 'rad)';
-    }
-    if (r.twist === 'spring') {
-      // The ring — the kite's own lateral velocity, the strain on the
-      // elastic harness, so the overshoot reads on the gauge even with the
-      // pace hidden behind the clock.
-      const ring = Math.hypot(r.vx, r.vy);
-      $('spring').querySelector('b').textContent = ring.toFixed(1) + ' m/s';
-      $('spring').querySelector('i').style.transform = 'rotate(' + Math.atan2(r.vy, r.vx) + 'rad)';
-    }
-    if (r.twist === 'siphon') {
-      // The siphon — the total charge the line has stolen this flight,
-      // so the thief on the gauge is the same thief the tank is fighting.
-      $('siphon').querySelector('b').textContent = '−' + r.siphoned.toFixed(2);
-      $('siphon').querySelector('i').style.transform = 'translateY(' + Math.min(26, r.siphoned * 34) + 'px)';
-    }
-    if (r.twist === 'bloom') {
-      // The window — the current ring versus the charted line, so the
-      // streak reads on the gauge even with the pace hidden behind the clock.
-      const window = Math.round((bloomRadius(r.course, r.bloom) / r.course.radius - 1) * 100);
-      $('bloom').querySelector('b').textContent = (window >= 0 ? '+' : '') + window + '%';
-      $('bloom').querySelector('i').style.transform = 'scale(' + (1 + Math.min(r.bloom, BLOOM.cap) * .09) + ')';
-    }
-    if (r.twist === 'ledger') {
-      // The ledger — the seconds banked this flight, so the streak reads on
-      // the gauge even with the pace hidden behind the clock.
-      $('ledger').querySelector('b').textContent = '+' + r.rebated.toFixed(2) + 's';
-      $('ledger').querySelector('i').style.transform = 'translateY(' + (Math.min(26, r.rebated * 8)) + 'px)';
-    }
+    const gauge = this.twistUI.gauge;
+    if (gauge?.visible) this.gauge.el.hidden = !gauge.visible(r);
+    gauge?.update?.(r, this.gauge.icon, this.gauge.value);
   }
 
   render(dt) {
@@ -896,15 +856,50 @@ export class SkyRun {
 }
 
 // Card art: the twist's scenery kit as flat silhouettes at the card's edges,
-// leaving the middle clear for the gate path.
-function silhouette(ctx, kit, seed, pal, w, h) {
-  const r = rng(seed * 31 + 7);
-  const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
-  const ground = h * .9;
-  ctx.fillStyle = hex(kit === 'shards' || kit === 'columns' || kit === 'surges' || kit === 'mirror' || kit === 'funnels' || kit === 'echoes' || kit === 'static' || kit === 'frays' || kit === 'tethers' || kit === 'thermals' || kit === 'drains' || kit === 'heats' || kit === 'stairs' || kit === 'swells' || kit === 'gyres' || kit === 'stalls' || kit === 'snags' || kit === 'knots' || kit === 'sparks' || kit === 'dives' || kit === 'weights' || kit === 'latches' || kit === 'beats' || kit === 'springs' || kit === 'siphons' || kit === 'blooms' || kit === 'ledgers' ? pal.dark : pal.water);
-  ctx.fillRect(0, ground, w, h - ground);
-  const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
-  if (kit === 'islands') {
+// leaving the middle clear for the gate path. Only these kits sit over water;
+// every other kit (and any new one) gets the dark floor.
+const WATER_FLOOR_KITS = new Set(['canyon', 'islands', 'towers', 'beacons', 'rafts']);
+
+// The scatter of thin streaks across the card's floor band. `dims` runs after
+// each streak's position is drawn so the seeded rng sequence stays unchanged.
+function drawFloorStreaks({ r, w, h, ground, fill, ctx }, count, every, color, alt, lo, dims) {
+  for (let i = 0; i < count; i++) {
+    fill(i % every ? color : alt, () => {
+      const x = r.range(0, w), y = ground + r.range(lo, h - ground - 2);
+      const [sw, sh] = dims();
+      ctx.rect(x, y, sw, sh);
+    });
+  }
+}
+
+// One mast per row slot at the card's edges: the rock spine, then the kit's
+// own ornament on top. The rng draws (side, top, size) keep their order.
+function drawMastRow(c, count, [topLo, topHi], [sLo, sHi], ornament) {
+  const { ctx, r, h, side, ground, fill, pal } = c;
+  for (let i = 0; i < count; i++) {
+    const x = side(), top = r.range(h * topLo, h * topHi), s = r.range(sLo, sHi);
+    fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    ornament(x, top, s, i);
+  }
+}
+
+// A short crank arm reaching from the mast toward the lane; returns where its tip sits.
+function drawCrankArm({ ctx, w, pal, fill }, x, top, drop = 1.1, reach = 5.6, thick = 1.7) {
+  const dir = x < w * .5 ? 1 : -1;
+  const armY = top + drop, tipX = x + dir * reach;
+  fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), thick));
+  return { armY, tipX };
+}
+
+// Unit normal to the segment (px, py) → (qx, qy), for ticks and offsets along the path.
+function segmentNormal(px, py, qx, qy) {
+  const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
+  return [-dy / len, dx / len];
+}
+
+const SILHOUETTES = {
+  islands(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 12; i++) {
       const x = i % 3 ? side() : r.range(0, w), y = i % 3 ? r.range(h * .35, h * .75) : r.range(h * .08, h * .28);
       const s = r.range(7, 20);
@@ -912,7 +907,9 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.cap, () => ctx.rect(x - s, y - 2, s * 2, 3));
     }
     for (let i = 0; i < 14; i++) fill(i % 2 ? pal.streak : pal.light, () => ctx.ellipse(r.range(0, w), ground + r.range(-4, 4), r.range(14, 34), r.range(3, 7), 0, 0, tau));
-  } else if (kit === 'shards') {
+  },
+  shards(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 12; i++) {
       const x = side(), s = r.range(14, 58), lean = r.range(-.35, .35), y = ground + 2;
       fill(i % 3 ? pal.crystal : pal.light, () => {
@@ -923,14 +920,18 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       const x = r.range(.1, .9) * w, y = r.range(.08, .25) * h, s = r.range(6, 11);
       fill(pal.crystal, () => { ctx.moveTo(x, y - s); ctx.lineTo(x + s * .3, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s * .3, y); });
     }
-  } else if (kit === 'towers') {
+  },
+  towers(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 14; i++) {
       const x = side(), tw = r.range(6, 15), top = r.range(h * .15, h * .6);
       fill(pal.rock, () => ctx.rect(x - tw / 2, top, tw, ground - top));
       for (let k = 0; k < 4; k++) if (r.chance(.6)) fill(pal.light, () => ctx.rect(x - tw / 2, top + 5 + k * r.range(6, 11), tw, 1.5));
       fill(pal.crystal, () => ctx.arc(x, top - 4, 1.8, 0, tau));
     }
-  } else if (kit === 'columns') {
+  },
+  columns(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 9; i++) {
       const cx = side(), top = r.range(h * .3, h * .7);
       for (let j = 0; j < 5; j++) {
@@ -939,8 +940,10 @@ function silhouette(ctx, kit, seed, pal, w, h) {
         fill(pal.cap, () => ctx.rect(x, y, 5.4, 2));
       }
     }
-    for (let i = 0; i < 24; i++) fill(i % 3 ? pal.crystal : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 16), 1.2));
-  } else if (kit === 'beacons') {
+    drawFloorStreaks(c, 24, 3, pal.crystal, pal.light, 2, () => [r.range(4, 16), 1.2]);
+  },
+  beacons(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 11; i++) {
       const x = side(), tw = r.range(6, 12), top = r.range(h * .1, h * .5);
       fill(pal.rock, () => ctx.rect(x - tw / 2, top, tw, ground - top));
@@ -948,24 +951,30 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       for (let k = 0; k < 3; k++) if (r.chance(.55)) fill(pal.light, () => ctx.rect(x - tw / 2, top + 6 + k * r.range(7, 12), tw, 1.4));
       fill(pal.crystal, () => ctx.rect(x - 2.2, top - 6, 4.4, 4.4));
     }
-    for (let i = 0; i < 16; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
-  } else if (kit === 'mirror') {
+    drawFloorStreaks(c, 16, 3, pal.streak, pal.light, 2, () => [r.range(4, 13), 1.2]);
+  },
+  mirror(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 10; i++) {
       const x = side(), sw = r.range(9, 22), top = r.range(h * .12, h * .55);
       fill(pal.rock, () => ctx.rect(x - sw / 2, top, sw, 2.6));
       fill(pal.cap, () => ctx.rect(x - sw * .38, top - 2.4, sw * .76, 2.4));
       fill(pal.crystal, () => ctx.rect(x - 1.6, top - 4.6, 3.2, 3.2));
     }
-    for (let i = 0; i < 16; i++) fill(i % 4 ? pal.streak : pal.cap, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
-  } else if (kit === 'funnels') {
+    drawFloorStreaks(c, 16, 4, pal.streak, pal.cap, 2, () => [r.range(4, 13), 1.2]);
+  },
+  funnels(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 10; i++) {
       const x = side(), top = r.range(h * .08, h * .4), s = r.range(8, 17);
       fill(pal.rock, () => { ctx.moveTo(x - s * 1.9, top + s * 2.4); ctx.lineTo(x + s * 1.9, top + s * 2.4); ctx.lineTo(x, top); });
       fill(pal.cap, () => ctx.rect(x - s * .14, top - 2.5, s * .28, 2.5));
       fill(pal.crystal, () => ctx.rect(x - s * .5, top + s * 2.4, s, 2));
     }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(3, h - ground - 2), 1.7, r.range(5, 13)));
-  } else if (kit === 'echoes') {
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.light, 3, () => [1.7, r.range(5, 13)]);
+  },
+  echoes(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 10; i++) {
       const x = side(), top = r.range(h * .1, h * .45), s = r.range(5, 11);
       fill(pal.rock, () => ctx.rect(x - s * .3, top, s * .6, ground - top));
@@ -974,8 +983,10 @@ function silhouette(ctx, kit, seed, pal, w, h) {
         fill(k % 2 ? pal.crystal : pal.light, () => ctx.rect(x - w / 2, top - 3 - k * 2.6, w, 1.7));
       }
     }
-    for (let i = 0; i < 20; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 13), 1.2));
-  } else if (kit === 'static') {
+    drawFloorStreaks(c, 20, 3, pal.streak, pal.light, 2, () => [r.range(4, 13), 1.2]);
+  },
+  static(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 10; i++) {
       const x = side(), top = r.range(h * .12, h * .5), s = r.range(7, 15);
       fill(pal.rock, () => ctx.rect(x - 1.3, top, 2.6, ground - top));
@@ -993,8 +1004,10 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.stroke();
       fill(pal.light, () => ctx.arc(x, top - 2, 1.4, 0, tau));
     }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 12)));
-  } else if (kit === 'frays') {
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.light, 2, () => [1.6, r.range(4, 12)]);
+  },
+  frays(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 11; i++) {
       const x = side(), top = r.range(h * .12, h * .48), s = r.range(10, 22);
       fill(pal.rock, () => ctx.rect(x - 1.8, top, 3.6, ground - top));
@@ -1008,11 +1021,11 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.stroke();
       fill(pal.light, () => ctx.arc(x, top - 1.6, 1.8, 0, tau));
     }
-    for (let i = 0; i < 24; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(3, 11)));
-  } else if (kit === 'tethers') {
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .48), s = r.range(8, 18);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawFloorStreaks(c, 24, 3, pal.streak, pal.light, 2, () => [1.5, r.range(3, 11)]);
+  },
+  tethers(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
+    drawMastRow(c, 11, [.12, .48], [8, 18], (x, top, s, i) => {
       // A transverse taut bar across the top, with a hanging buoy pod.
       ctx.strokeStyle = hex(pal.cap);
       ctx.lineWidth = 2.2;
@@ -1022,9 +1035,11 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.stroke();
       fill(pal.light, () => ctx.rect(x - 1.3, top + 4.5, 2.6, 2.6));
       fill(pal.crystal, () => ctx.arc(x, top - 2.4, 1.7, 0, tau));
-    }
-    for (let i = 0; i < 24; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 15), 1.2));
-  } else if (kit === 'thermals') {
+    });
+    drawFloorStreaks(c, 24, 3, pal.streak, pal.light, 2, () => [r.range(4, 15), 1.2]);
+  },
+  thermals(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 11; i++) {
       const x = side(), top = r.range(h * .12, h * .42), s = r.range(8, 20);
       fill(pal.rock, () => ctx.rect(x - 1.6, top, 3.2, ground - top));
@@ -1032,8 +1047,10 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(i % 2 ? pal.light : pal.crystal, () => ctx.rect(x - 1.7, top - s * .85, 3.4, s * .9));
       fill(pal.cap, () => { ctx.moveTo(x - 4.2, top - s * .85); ctx.lineTo(x, top - s * 1.45); ctx.lineTo(x + 4.2, top - s * .85); });
     }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(4, 13)));
-  } else if (kit === 'drains') {
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.5, r.range(4, 13)]);
+  },
+  drains(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 11; i++) {
       const x = side(), top = r.range(h * .12, h * .42), s = r.range(8, 20);
       fill(pal.rock, () => ctx.rect(x - 1.6, top, 3.2, ground - top));
@@ -1042,11 +1059,11 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       // A small downward nozzle at the tip — the tank running dry.
       fill(pal.cap, () => { ctx.moveTo(x - 3.2, top - s * .8); ctx.lineTo(x + 3.2, top - s * .8); ctx.lineTo(x, top - s * 1.3); });
     }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(4, 13)));
-  } else if (kit === 'heats') {
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 20);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.5, r.range(4, 13)]);
+  },
+  heats(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
+    drawMastRow(c, 11, [.12, .45], [8, 20], (x, top, s, i) => {
       // A bright segmented ladder of chain cells running down the spine.
       const cells = 3 + Math.floor(r.next() * 2);
       for (let k = 0; k < cells; k++) {
@@ -1054,14 +1071,14 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       // A small fanning flare at the tip.
       fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.5, r.range(4, 13)));
-  } else if (kit === 'stairs') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.5, r.range(4, 13)]);
+  },
+  stairs(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A rising staircase of light steps up the spine — wider and brighter
     // toward the tip, like the course accelerating toward the finish.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 20);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [8, 20], (x, top, s, i) => {
       const steps = 4 + Math.floor(r.next() * 3);
       for (let k = 0; k < steps; k++) {
         const sw = 3.4 + k * 1.1;
@@ -1069,14 +1086,14 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       // A small forward-leaning crest at the tip.
       fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
-  } else if (kit === 'swells') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.6, r.range(4, 13)]);
+  },
+  swells(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A rolling swell — bright crest slabs stepped up and down the spine,
     // like a wave cresting toward the tip.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 20);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [8, 20], (x, top, s, i) => {
       const crests = 4 + Math.floor(r.next() * 3);
       for (let k = 0; k < crests; k++) {
         const lift = Math.sin(k * 1.35 + r.next() * .8) * 2.6;
@@ -1085,14 +1102,14 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       // A small crest at the tip.
       fill(pal.cap, () => { ctx.moveTo(x - 3.6, top - 2); ctx.lineTo(x, top - s * .5); ctx.lineTo(x + 3.6, top - 2); });
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
-  } else if (kit === 'gyres') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.6, r.range(4, 13)]);
+  },
+  gyres(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A spiralling staircase — bright rungs climbing the spine, each
     // rotated a little further about the mast than the last.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .42), s = r.range(8, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .42], [8, 19], (x, top, s, i) => {
       const rungs = 4 + Math.floor(r.next() * 3);
       for (let k = 0; k < rungs; k++) {
         const ry = top + r.range(4, s * .85) + Math.sin(k * 1.15) * 1.6;
@@ -1112,18 +1129,16 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.arc(x, top - 3.6, 2.6, 0, tau);
       ctx.fillStyle = hex(pal.cap);
       ctx.fill();
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
-  } else if (kit === 'stalls') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.6, r.range(4, 13)]);
+  },
+  stalls(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A drooping windsock — a short crank arm carrying a tapered sock
     // hanging dead down, like a flag with no wind left to stream it.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [8, 19], (x, top, s, i) => {
       // A short arm toward the lane, then the drooping sock off its tip.
-      const dir = x < w * .5 ? 1 : -1;
-      const armY = top + 1.1, tipX = x + dir * 5.6;
-      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.7));
+      const { armY, tipX } = drawCrankArm(c, x, top);
       fill(i % 2 ? pal.crystal : pal.light, () => {
         ctx.moveTo(tipX - 2.6, armY + 1.7);
         ctx.lineTo(tipX + 2.6, armY + 1.7);
@@ -1132,19 +1147,17 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       });
       // A small mooring cap at the spine, the sock's own anchor.
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
-  } else if (kit === 'snags') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.6, r.range(4, 13)]);
+  },
+  snags(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A taut line caught — a short crank arm carrying a line dropping
     // off the tip, with a small ring dangling at the end like the snag
     // itself. Distinct from the drooping sock of the stalls and the
     // slack threads of the frays: the line here is straight and held.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
-      const dir = x < w * .5 ? 1 : -1;
-      const armY = top + 1.1, tipX = x + dir * 5.6;
-      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.7));
+    drawMastRow(c, 11, [.12, .45], [8, 19], (x, top, s, i) => {
+      const { armY, tipX } = drawCrankArm(c, x, top);
       // The taut line.
       fill(pal.light, () => ctx.rect(tipX - 0.7, armY + 1.7, 1.4, s * .72));
       // The ring at the line's end — the snag itself.
@@ -1155,19 +1168,17 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.stroke();
       // A small mooring cap on the spine — the line's own anchor.
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
-  } else if (kit === 'knots') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.6, r.range(4, 13)]);
+  },
+  knots(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A taut line carrying a fat braided knot at the tip — the kite's own
     // line tangled on the nearest spur. Distinct from the stalls' droopy
     // sock and the snags' single thin ring: the line is held straight and
     // the knot at the tip is fat and braided, not a ring.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
-      const dir = x < w * .5 ? 1 : -1;
-      const armY = top + 1.1, tipX = x + dir * 5.6;
-      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.7));
+    drawMastRow(c, 11, [.12, .45], [8, 19], (x, top, s, i) => {
+      const { armY, tipX } = drawCrankArm(c, x, top);
       // The taut line.
       fill(pal.light, () => ctx.rect(tipX - 0.7, armY + 1.7, 1.4, s * .68));
       // The fat knot at the line's end — a braided bundle of crossed
@@ -1185,16 +1196,16 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.stroke();
       // A small mooring cap on the spine — the line's own anchor.
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
-  } else if (kit === 'sparks') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.6, r.range(4, 13)]);
+  },
+  sparks(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A flare orb with radiating spark shards at the tip — a bright core
     // with a fan of short spiky rays, like the flare burst itself. Distinct
     // from the heats' stacked chain of climbing cells and the beacons'
     // calm single orb: one bright core and a burst of rays, never a ladder.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(7, 15);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [7, 15], (x, top, s, i) => {
       // The flare core — a bright orb at the tip, just above the mast.
       const ox = x, oy = top - 2.6;
       fill(pal.crystal, () => { ctx.arc(ox, oy, 3.0, 0, tau); });
@@ -1213,16 +1224,16 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       // A small mooring cap on the spine — the flare's own anchor.
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
-    }
-    for (let i = 0; i < 22; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), 1.6, r.range(4, 13)));
-  } else if (kit === 'dives') {
+    });
+    drawFloorStreaks(c, 22, 3, pal.streak, pal.crystal, 2, () => [1.6, r.range(4, 13)]);
+  },
+  dives(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A mast carrying a wide wing sloping steeply down off the spine — a
     // ski jump — over a dark floor of fine streaks slanting the same way,
     // the fall made visible: distinct from the thermals' rising core and
     // the funnels' cones — this one leans and keeps falling.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(7, 15);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [7, 15], (x, top, s, i) => {
       // The dive wing — a thick shelf dropping off the spine toward the
       // lane, the left edge high, the right edge low, reading the kite's
       // own dive line.
@@ -1237,19 +1248,19 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.restore();
       // A small nadir fin at the tip — the kite's own dive line.
       fill(pal.crystal, () => { ctx.moveTo(x - 1.8, top - s * .58); ctx.lineTo(x + 1.8, top - s * .58); ctx.lineTo(x, top - s * 1.05); ctx.closePath(); });
-    }
+    });
     for (let i = 0; i < 22; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2), len = r.range(4, 13);
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.moveTo(x, y); ctx.lineTo(x + 2.6, y + len); ctx.lineTo(x + .4, y + len); ctx.lineTo(x - 2.6, y); });
     }
-  } else if (kit === 'weights') {
+  },
+  weights(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A mast carrying a heavy ballast slab — one wide, low load block
     // balanced on the spine with a small hanging counterweight beneath, over
     // a dark floor of long flat streaks: one heavy mass, never a ladder, never
     // a line, the ballast run made visible.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [9, 19], (x, top, s, i) => {
       // The ballast slab — a wide, low block balanced on the spine.
       const slabW = s * 2.0, slabH = 3.4 + s * .18;
       fill(i % 2 ? pal.cap : pal.light, () => { ctx.rect(x - slabW / 2, top - 1.2, slabW, slabH); });
@@ -1257,24 +1268,22 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.light, () => ctx.rect(x - 2.4, top - 3.1, 4.8, 1.9));
       // A small hanging mooring block beneath the mast — the counterweight.
       fill(pal.crystal, () => { ctx.rect(x - 1.5, top + slabH + 4.0, 3.0, 3.4); });
-    }
+    });
     for (let i = 0; i < 22; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2), len = r.range(6, 18);
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x - len / 2, y, len, 1.5); });
     }
-  } else if (kit === 'latches') {
+  },
+  latches(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A crank arm carrying a latch jaw — a short sweeping bar with two
     // latch jaws clamped at the tip, the line locked in the catch. Distinct
     // from the tethers' transverse taut bar (a harness line, never a jaw)
     // and the stalls' drooping sock (a flag, never a clamp): here the arm
     // carries a latch, not a line or a sock.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [9, 19], (x, top, s, i) => {
       // A short crank arm sweeping off the spine toward the lane.
-      const dir = x < w * .5 ? 1 : -1;
-      const armY = top + 1.0, tipX = x + dir * 5.8;
-      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.9));
+      const { armY, tipX } = drawCrankArm(c, x, top, 1.0, 5.8, 1.9);
       // The latch jaw — two short jaws clamped at the tip, the catch
       // itself. Distinct from the thin ring of the snags and the fat
       // braid of the knots: a small jaw-and-hook, never a circle.
@@ -1291,23 +1300,21 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       });
       // A small mooring cap on the spine — the catch's own anchor.
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
-    }
+    });
     for (let i = 0; i < 22; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x, y, 1.4, r.range(3, 11)); });
     }
-  } else if (kit === 'beats') {
+  },
+  beats(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A metronome pendulum — a short arm off the spine carrying a plumb bob
     // swinging beneath it, the wind rhythm made visible. Distinct from the
     // latches' crank arm with a clamped jaw and the stalls' drooping sock:
     // here the arm carries a plumb, never a jaw and never a flag.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 18);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [8, 18], (x, top, s, i) => {
       // A short crank arm sweeping off the spine toward the lane.
-      const dir = x < w * .5 ? 1 : -1;
-      const armY = top + 1.1, tipX = x + dir * 5.6;
-      fill(pal.cap, () => ctx.rect(Math.min(x, tipX), armY, Math.abs(tipX - x), 1.7));
+      const { armY, tipX } = drawCrankArm(c, x, top);
       // The plumb line dropping from the arm's tip.
       fill(pal.light, () => ctx.rect(tipX - 0.8, armY + 1.7, 1.6, s * .52));
       // The pendulum bob — a heavy teardrop at the end of the line, the
@@ -1327,29 +1334,29 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.fill();
       // A small mooring cap on the spine — the plumb's own anchor.
       fill(pal.cap, () => ctx.rect(x - 1.6, top - 1.7, 3.2, 1.7));
-    }
+    });
     for (let i = 0; i < 24; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
       // Hard, level ticks — the rhythm itself, never a notch, a dash or a flag.
       fill(i % 3 ? pal.streak : pal.crystal, () => { ctx.rect(x, y, r.range(5, 14), 1.5); });
     }
-  } else if (kit === 'siphons') {
+  },
+  siphons(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // The reservoir — a flat-brimmed dish hugging the spine with a fine
     // wick dripping from its lip: the harness's charge, the reservoir the
     // line draws from. Distinct from the springs' tight coil (a helix of
     // bands, never a dish), the drains' tapered core (a tube, never an open
     // reservoir) and the thermals' rising shaft (a current, never a dish):
     // the dish is an open ring, never a band and never a tube.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 20);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [8, 20], (x, top, s, i) => {
       // The reservoir — a flat disc hugging the spine.
       fill(i % 2 ? pal.light : pal.crystal, () => { ctx.ellipse(x, top - 1.6, s * .42, s * .17, 0, 0, tau); });
       // A bright brim at the tip — the dish's lip.
       fill(pal.cap, () => ctx.rect(x - s * .45, top - 2.2, s * .9, 1.6));
       // A fine wick dripping from the lip — the charge leaving the dish.
       fill(pal.crystal, () => ctx.rect(x - .75, top - 1.1, 1.5, 3.6));
-    }
+    });
     for (let i = 0; i < 22; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
       const len = r.range(3, 9);
@@ -1357,15 +1364,15 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.5, len));
       fill(pal.streak, () => { ctx.arc(x + .75, y + len + 2.4, 1.1, 0, tau); });
     }
-  } else if (kit === 'blooms') {
+  },
+  blooms(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // The open ring — a shallow disc hugging the spine with a fan of petals
     // opening off the rim, the window itself made visible. Distinct from the
     // siphons' wide reservoir dish (a dish, never a ring) and the springs'
     // tight coil (a helix of bands): the ring carries petals, never a dish
     // and never a band, and the opening face is the point.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [9, 19], (x, top, s, i) => {
       // The open ring — a shallow disc hugging the spine.
       fill(i % 2 ? pal.cap : pal.light, () => ctx.ellipse(x, top - 1.5, s * .5, s * .17, 0, 0, tau));
       // The petals — short blades opening off the rim.
@@ -1380,7 +1387,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       // A bright heart at the centre — the window's own core.
       fill(pal.crystal, () => ctx.arc(x, top - 1.5, 2.1, 0, tau));
-    }
+    });
     for (let i = 0; i < 22; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
       const len = r.range(3, 8);
@@ -1388,16 +1395,16 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.6, len));
       fill(pal.streak, () => { ctx.arc(x + .8, y + len + 2.2, 1.15, 0, tau); });
     }
-  } else if (kit === 'ledgers') {
+  },
+  ledgers(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A time ledger — a rimmed gauge dial hugging the spine with a fine hand
     // sweeping inside the rim, the bank itself made visible. Distinct from the
     // siphons' wide reservoir dish (a dish, never a dial), the blooms' open
     // petal ring (a ring, never a dial) and the beats' crank arm with a plumb
     // bob (a bob, never a dial): the dial carries a hand and a tick, never a
     // dish, a ring or a bob, and the reading face is the point.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(9, 19);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [9, 19], (x, top, s, i) => {
       // The rimmed dial — a shallow ring hugging the spine, the face the
       // pilot reads the credit against.
       ctx.save();
@@ -1421,7 +1428,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(pal.crystal, () => ctx.arc(x, top - 2.2, 1.7, 0, tau));
       // A tick at the top of the dial — the credit itself.
       fill(pal.cap, () => ctx.rect(x - 1.0, top - 2.2 - s * .42 - 1.4, 2.0, 1.4));
-    }
+    });
     for (let i = 0; i < 22; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
       const len = r.range(3, 8);
@@ -1429,14 +1436,14 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.6, len));
       fill(pal.streak, () => { ctx.arc(x + .8, y + len + 2.2, 1.15, 0, tau); });
     }
-  } else if (kit === 'springs') {
+  },
+  springs(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A tight coil wrapped around each mast — a helix of thick bands —
     // the harness's stretch made visible. Distinct from the latches' crank
     // arm with a clamped jaw and the beats' crank arm with a plumb bob:
     // here the coil is the whole spine, never an arm and never a flag.
-    for (let i = 0; i < 11; i++) {
-      const x = side(), top = r.range(h * .12, h * .45), s = r.range(8, 18);
-      fill(pal.rock, () => ctx.rect(x - 1.7, top, 3.4, ground - top));
+    drawMastRow(c, 11, [.12, .45], [8, 18], (x, top, s, i) => {
       const coils = 6;
       for (let k = 0; k < coils; k++) {
         const y = top + 3 + k * (s * .42);
@@ -1444,7 +1451,7 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       // A bright hook at the tip — the harness' own anchor.
       fill(pal.crystal, () => ctx.arc(x, top - 1.7, 1.9, 0, tau));
-    }
+    });
     for (let i = 0; i < 20; i++) {
       const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
       // A zigzag tick — the ring itself, never a notch, a dash or a flag.
@@ -1457,7 +1464,9 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       ctx.lineTo(x + 13.5, y - 1.8);
       ctx.stroke();
     }
-  } else if (kit === 'rafts') {
+  },
+  rafts(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 10; i++) {
       const x = side(), rw = r.range(16, 34), top = r.range(h * .16, h * .55);
       fill(pal.rock, () => ctx.rect(x - rw / 2, top, rw, rw * .32));
@@ -1466,8 +1475,10 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       // A hanging lantern pod beneath the raft.
       fill(pal.light, () => ctx.rect(x - 1.2, top + rw * .32 + 1.4, 2.4, 3.8));
     }
-    for (let i = 0; i < 18; i++) fill(i % 3 ? pal.streak : pal.light, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(5, 15), 1.2));
-  } else if (kit === 'surges') {
+    drawFloorStreaks(c, 18, 3, pal.streak, pal.light, 2, () => [r.range(5, 15), 1.2]);
+  },
+  surges(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 11; i++) {
       const x = side(), tw = r.range(6, 10), top = r.range(h * .1, h * .42);
       fill(pal.rock, () => ctx.rect(x - tw / 2, top, tw, ground - top));
@@ -1479,26 +1490,34 @@ function silhouette(ctx, kit, seed, pal, w, h) {
       }
       fill(pal.crystal, () => ctx.rect(x - 1.9, top - 5, 3.8, 3.8));
     }
-    for (let i = 0; i < 18; i++) fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(r.range(0, w), ground + r.range(2, h - ground - 2), r.range(4, 14), 1.2));
-  } else {
+    drawFloorStreaks(c, 18, 3, pal.streak, pal.crystal, 2, () => [r.range(4, 14), 1.2]);
+  },
+  canyon(c) {
+    const { ctx, r, pal, w, h, side, ground, fill } = c;
     for (let i = 0; i < 10; i++) {
       const x = side(), s = r.range(10, 26), top = r.range(h * .3, h * .7);
       fill(pal.rock, () => { ctx.moveTo(x - s, ground); ctx.lineTo(x - s * .7, top); ctx.lineTo(x + s * .7, top); ctx.lineTo(x + s, ground); });
       fill(pal.cap, () => ctx.rect(x - s * .7, top - 1, s * 1.4, 3));
       fill(pal.crystal, () => { ctx.moveTo(x - 2, top); ctx.lineTo(x, top - 8); ctx.lineTo(x + 2, top); });
     }
-  }
+  },
+};
+
+function silhouette(ctx, kit, seed, pal, w, h) {
+  const r = rng(seed * 31 + 7);
+  const side = () => r.next() < .5 ? r.range(-.02, .27) * w : r.range(.73, 1.02) * w;
+  const ground = h * .9;
+  const art = Object.hasOwn(SILHOUETTES, kit) ? kit : 'canyon';
+  ctx.fillStyle = hex(WATER_FLOOR_KITS.has(art) ? pal.water : pal.dark);
+  ctx.fillRect(0, ground, w, h - ground);
+  const fill = (color, draw) => { ctx.fillStyle = hex(color); ctx.beginPath(); draw(); ctx.fill(); };
+  SILHOUETTES[art]({ ctx, r, pal, w, h, side, ground, fill });
 }
 
 // The gate path as seen from the cockpit: every gate's offset in the lane,
 // joined in flying order, with the first gate marked.
-function trace(ctx, course, pal, w, h, twist) {
-  const scale = Math.min(w * .3 / 26, h * .34 / 14);
-  const cx = w / 2, cy = h * .46;
-  const at = ([x, y]) => [cx + x * scale, cy - y * scale];
-  const pts = [[0, 0], ...course.points].map(at);
-  ctx.lineJoin = ctx.lineCap = 'round';
-  if (twist === 'gale') {
+const TRACES = {
+  gale({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     ctx.strokeStyle = hex(pal.streak) + '66';
     ctx.lineWidth = 1;
     for (let i = 0; i < 9; i++) {
@@ -1508,7 +1527,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(x + 34, y - 6);
       ctx.stroke();
     }
-  } else if (twist === 'reversal') {
+  },
+  reversal({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // A mirrored reflection of the guide path — the field flipping doubles it.
     ctx.strokeStyle = hex(pal.streak) + '44';
     ctx.lineWidth = 1.1;
@@ -1517,7 +1537,8 @@ function trace(ctx, course, pal, w, h, twist) {
     pts.forEach(([x, y]) => ctx.lineTo(x, 2 * cy - y));
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (twist === 'downdraft') {
+  },
+  downdraft({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // Descending chevrons along the lane — the air sinking, not the kite rising.
     ctx.strokeStyle = hex(pal.crystal) + '55';
     ctx.lineWidth = 1.2;
@@ -1529,7 +1550,8 @@ function trace(ctx, course, pal, w, h, twist) {
         ctx.moveTo(x - 5, yy); ctx.lineTo(x, yy + 5); ctx.lineTo(x + 5, yy); ctx.stroke();
       }
     }
-  } else if (twist === 'echo') {
+  },
+  echo({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The stored path replayed a beat late — an offset, dashed ghost of
     // the guide line, so the stored route reads as a second, lagging arc.
     ctx.strokeStyle = hex(pal.streak) + '44';
@@ -1539,7 +1561,8 @@ function trace(ctx, course, pal, w, h, twist) {
     pts.forEach(([x, y]) => ctx.lineTo(x + 3.5, y + 3.5));
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (twist === 'glide') {
+  },
+  glide({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // Momentum — a soft wide underglow behind the guide line, the kite
     // carrying its own speed past the target rather than arriving dead stop.
     ctx.strokeStyle = hex(pal.streak) + '2e';
@@ -1547,7 +1570,8 @@ function trace(ctx, course, pal, w, h, twist) {
     ctx.beginPath();
     pts.forEach(([x, y]) => ctx.lineTo(x, y));
     ctx.stroke();
-  } else if (twist === 'static') {
+  },
+  static({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // A crackle — short zigzag sparks riding the guide line, like static
     // caught on a band. The path stays clean underneath; the buzz rides on
     // top of every third gate.
@@ -1562,7 +1586,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(x + 3.4, y - 2.8);
     }
     ctx.stroke();
-  } else if (twist === 'fray') {
+  },
+  fray({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The window pinching — short perpendicular tick marks along the guide
     // line, shrinking toward the finish, as if the field were drawing the
     // gates tighter and tighter with every pass.
@@ -1571,14 +1596,14 @@ function trace(ctx, course, pal, w, h, twist) {
     ctx.beginPath();
     for (let i = 1; i < pts.length - 1; i++) {
       const [px, py] = pts[i], [qx, qy] = pts[i + 1];
-      const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
+      const [nx, ny] = segmentNormal(px, py, qx, qy);
       const half = (1 - i / pts.length) * 6.5 + 1.6;
       ctx.moveTo(px - nx * half, py - ny * half);
       ctx.lineTo(px + nx * half, py + ny * half);
     }
     ctx.stroke();
-  } else if (twist === 'tether') {
+  },
+  tether({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The harness — a fine elastic strung along the guide line, bowed
     // slightly below the path the way a taut cord sags under its own tension.
     ctx.strokeStyle = hex(pal.crystal) + '55';
@@ -1594,7 +1619,8 @@ function trace(ctx, course, pal, w, h, twist) {
     }
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (twist === 'thermal') {
+  },
+  thermal({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The current — rising chevrons along the lane, each one climbing the
     // guide line the way warm air climbs, mirrored against downdraft's
     // falling ones.
@@ -1608,7 +1634,8 @@ function trace(ctx, course, pal, w, h, twist) {
         ctx.moveTo(x - 5, yy + 5); ctx.lineTo(x, yy); ctx.lineTo(x + 5, yy + 5); ctx.stroke();
       }
     }
-  } else if (twist === 'drain') {
+  },
+  drain({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The tank draining — the guide line itself fades toward the finish
     // line, the way a charge band empties out of the finish.
     ctx.strokeStyle = hex(pal.crystal);
@@ -1624,7 +1651,8 @@ function trace(ctx, course, pal, w, h, twist) {
     }
     ctx.globalAlpha = 1;
     ctx.setLineDash([]);
-  } else if (twist === 'heat') {
+  },
+  heat({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The chain building — the guide line thickens toward the finish as the
     // streak climbs: dashed line growing brighter, with bright beads marching
     // the lane the way a growing chain of light cells lights up.
@@ -1649,7 +1677,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  } else if (twist === 'crescendo') {
+  },
+  crescendo({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The build-up — bright beads climbing the lane and growing toward the
     // finish, the pace building the whole way downrange.
     ctx.strokeStyle = hex(pal.crystal);
@@ -1663,7 +1692,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-  } else if (twist === 'swell') {
+  },
+  swell({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The swell — a shallow wave crest riding the guide line, the lane
     // rolling toward the finish rather than sweeping flat.
     ctx.strokeStyle = hex(pal.crystal) + '55';
@@ -1676,7 +1706,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(qx, qy - bow * .4);
     }
     ctx.stroke();
-  } else if (twist === 'gyre') {
+  },
+  gyre({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The spool — a dashed helical line riding the guide, offset perpendicular
     // to the path like a helix wrapping the course as the field turns.
     ctx.strokeStyle = hex(pal.crystal) + '55';
@@ -1685,15 +1716,15 @@ function trace(ctx, course, pal, w, h, twist) {
     ctx.beginPath();
     for (let i = 1; i < pts.length; i++) {
       const [px, py] = pts[i - 1], [qx, qy] = pts[i];
-      const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
+      const [nx, ny] = segmentNormal(px, py, qx, qy);
       const bow = Math.sin(i * 1.35) * 4.2;
       ctx.moveTo(px + nx * bow, py + ny * bow);
       ctx.lineTo(qx + nx * bow * .85, qy + ny * bow * .85);
     }
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (twist === 'stall') {
+  },
+  stall({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The cadence — a rhythm strip riding the guide line: the dash pattern
     // stutters along the path, drawn in four-point bursts with a pause
     // between each, like a kite dropping out of the wind on a steady beat
@@ -1709,7 +1740,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(qx, qy);
       ctx.stroke();
     }
-  } else if (twist === 'snag') {
+  },
+  snag({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The snag — a torn-line strip riding the guide: jagged little
     // zigzag ticks, the short line ripping free of the catch, the
     // not-a-rhythm dash pattern the opposite of the stall cadence.
@@ -1724,7 +1756,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(qx, qy);
       ctx.stroke();
     }
-  } else if (twist === 'knot') {
+  },
+  knot({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The knot — a tight zigzag strip riding the guide line: sharp,
     // regular hand-over-hand corners like a braid drawn tight, the
     // opposite of the snag's jagged tear and the stall's stuttering beat.
@@ -1732,8 +1765,7 @@ function trace(ctx, course, pal, w, h, twist) {
     for (let i = 0; i < pts.length - 1; i++) {
       const [px, py] = pts[i], [qx, qy] = pts[i + 1];
       const mx = (px + qx) / 2, my = (py + qy) / 2;
-      const dx = qx - px, dy = qy - py, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
+      const [nx, ny] = segmentNormal(px, py, qx, qy);
       const off = (i % 2 ? 1 : -1) * 3.2;
       ctx.strokeStyle = hex(pal.crystal) + '55';
       ctx.beginPath();
@@ -1742,7 +1774,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(qx, qy);
       ctx.stroke();
     }
-  } else if (twist === 'spark') {
+  },
+  spark({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The flare — a dashed guide line with bright spark ticks bursting
     // off every other gate, the one-shot ignition made visible: the
     // burst at each lit point, never a slowing ladder or a cadence.
@@ -1771,7 +1804,8 @@ function trace(ctx, course, pal, w, h, twist) {
       }
     }
     ctx.globalAlpha = 1;
-  } else if (twist === 'dive') {
+  },
+  dive({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The dive — a steep ladder of falling chevrons riding the guide line,
     // each one marking the lane falling away toward the finish the way the
     // kite is being thrown: never a rising current or a stuttering cadence.
@@ -1786,7 +1820,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(mx + 4, my - 3);
       ctx.stroke();
     }
-  } else if (twist === 'weight') {
+  },
+  weight({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The ballast — heavy plates mounted along the guide line, a thick
     // slab at every other gate the way a counterweight rides the lane,
     // never a ladder or a dash — the carried load made visible.
@@ -1806,7 +1841,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.fill();
       ctx.restore();
     }
-  } else if (twist === 'latch') {
+  },
+  latch({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The latch — short teeth riding the guide line, a little notch at
     // every gate, like a ratchet cog's teeth marking the catch — never a
     // ladder, never a dash, never a slab.
@@ -1824,7 +1860,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(px + nx * 3.4, py + ny * 3.4);
       ctx.stroke();
     }
-  } else if (twist === 'beat') {
+  },
+  beat({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The beat — a hard rhythm strip riding the guide line: a short
     // level tick at every gate, alternating side like a metronome keeping
     // time, never a notch or a tooth. The gust is the rhythm, not a sweep.
@@ -1838,7 +1875,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(px + side * 4.6, py - side * 1.9);
       ctx.stroke();
     }
-  } else if (twist === 'spring') {
+  },
+  spring({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The ring — a small zigzag coil riding the guide line, one at every
     // gate, the ring itself made visible on the lane. Never a notch, a tooth
     // or a dash — a zigzag, never a metronome tick.
@@ -1854,7 +1892,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.lineTo(px + 4.2, py);
       ctx.stroke();
     }
-  } else if (twist === 'siphon') {
+  },
+  siphon({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The drip — a fine fall at every gate: a short vertical tick with a
     // small drop at the tip, the charge leaving the line. Never a zigzag,
     // never a notch, never a dash — a fall, never a metronome tick.
@@ -1870,7 +1909,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.arc(px, py + 3.6, 1.5, 0, tau);
       ctx.stroke();
     }
-  } else if (twist === 'ledger') {
+  },
+  ledger({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The hand — a fine clock hand sweeping off every gate, the bank itself
     // drawn in the lane. Never a zigzag, a notch or a tick — a hand, never a
     // sweeping arc, never a metronome tooth.
@@ -1887,7 +1927,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.arc(px, py, 1.7, 0, tau);
       ctx.stroke();
     }
-  } else if (twist === 'bloom') {
+  },
+  bloom({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // The ring — an open arc at every gate, the window itself opening
     // with the streak. Never a zigzag, a notch or a tick — an arc, never a
     // metronome.
@@ -1902,7 +1943,8 @@ function trace(ctx, course, pal, w, h, twist) {
       ctx.arc(px, py, 1.7, 0, tau);
       ctx.stroke();
     }
-  } else if (twist === 'surge') {
+  },
+  surge({ ctx, pal, w, h, pts, scale, course, at, cx, cy }) {
     // Chevrons sweeping the lane — the pace surging ahead of the eye.
     ctx.strokeStyle = hex(pal.crystal) + '55';
     ctx.lineWidth = 1.2;
@@ -1917,7 +1959,18 @@ function trace(ctx, course, pal, w, h, twist) {
         ctx.stroke();
       }
     }
-  }
+  },
+};
+
+function trace(ctx, course, pal, w, h, twist) {
+  const scale = Math.min(w * .3 / 26, h * .34 / 14);
+  const cx = w / 2, cy = h * .46;
+  const at = ([x, y]) => [cx + x * scale, cy - y * scale];
+  const pts = [[0, 0], ...course.points].map(at);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  TRACES[twist]?.({ ctx, pal, w, h, pts, scale, course, at, cx, cy });
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
   ctx.strokeStyle = '#0b0820aa';
   ctx.lineWidth = 4.5;
   ctx.beginPath();

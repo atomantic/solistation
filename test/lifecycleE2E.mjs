@@ -4,7 +4,7 @@
 const SETTINGS_KEY = 'lilac-frontier-settings-v1';
 const SAVE_KEY = 'solistation-save-v1';
 const CODEX_KEY = 'solistation-codex-v1';
-// A reset codex persists as a pristine record (the bay is logged on load) rather than disappearing.
+// A reset codex persists as a pristine record (the bay is logged once the world runs) rather than disappearing.
 const pristineCodex = (raw) => {
   if (raw === null) return true;
   const c = JSON.parse(raw);
@@ -49,6 +49,8 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: cold boot shows Title', await visible('titleScreen'));
   check('lifecycle: Continue hidden on empty storage', !(await visible('titleContinue')));
   check('lifecycle: New reads "Begin expedition"', (await text('titleNew')) === 'Begin expedition', await text('titleNew'));
+  // The title opens before the first frame, so no expedition tick logs the bay.
+  check('lifecycle: cold Title boot writes no codex', (await store(CODEX_KEY)) === null, await store(CODEX_KEY));
   await click('titleHow');
   check('lifecycle: Controls overlay opens', await ev(`document.getElementById('titleScreen').classList.contains('show-controls')`));
   await click('titleClose');

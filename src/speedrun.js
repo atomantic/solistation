@@ -3,7 +3,7 @@ import { ROOM, DOOR, AIRLOCK } from './room.js';
 import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { ORBIT, DECK, ZONES } from './starship.js';
-import { PAD } from './outside.js';
+import { PAD, LANDMARK_EXCLUSIONS, groundHeight } from './outside.js';
 import { CRYSTAL_HZ } from './codex.js';
 import { CALIBRATION_ROUNDS } from './toys.js';
 
@@ -185,6 +185,109 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   async function ensureAudioRunning() {
     sound?.unlock?.();
     for (let i = 0; i < 150 && sound?.ctx?.state !== 'running'; i++) await nextFrame();
+  }
+
+  // Drive one lazy ambient voice through the real sound.update path: engage it
+  // with `payload(true)`, assert its gain sits in (0, max], then (when the spec
+  // names a `fade` check) disengage it with `payload(false)` and assert the
+  // voice retired. `detail` formats the engaged voice for the record.
+  async function verifyHum(spec, payload, detail) {
+    try {
+      await ensureAudioRunning();
+      sound?.update?.({ zone: 'outdoors', camera, [spec.key]: payload(true), spaceMix: 0 });
+      const after = sound?.[spec.hum];
+      record(
+        spec.engage,
+        Boolean(after && after.gain > 0 && after.gain <= spec.max),
+        after ? detail(after) : spec.missing,
+      );
+      if (spec.fade) {
+        sound?.update?.({ zone: 'outdoors', camera, [spec.key]: payload(false), spaceMix: 0 });
+        record(spec.fade, !sound?.[spec.hum], sound?.[spec.hum] ? spec.stayed : 'faded out');
+      }
+    } catch (err) {
+      record(spec.error, false, String(err?.message || err));
+    }
+  }
+
+  // A sky body's dusk shimmer: a derived state from the sun, never a stored hold.
+  function verifySkyHum(spec) {
+    return verifyHum(
+      spec,
+      (active) => ({ active, fade: active ? 1 : 0 }),
+      (after) => `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}`,
+    );
+  }
+
+  // A surface landmark's proximity hum, emitted `dy` above the landmark's base.
+  async function verifyLandmarkHum(lm, spec) {
+    if (!lm) {
+      record(spec.engage, false, spec.absent);
+      record(spec.error, false, spec.absent);
+      return;
+    }
+    await verifyHum(
+      spec,
+      (active) => ({ x: lm.x, y: lm.y + spec.dy, z: lm.z, active, dist: spec.dist }),
+      (after) => `gain=${after.gain.toFixed(3)} · dist=${after.dist}`,
+    );
+  }
+
+  // One row of SKY_BODY_SPECS: the body hangs in the camera-following sky rig
+  // with a visible mesh (plus optional radius bound / ring), or — for bodies
+  // with live motion — passes its own `check`; then its dusk shimmer engages
+  // and fades through the real sound.update path.
+  async function verifySkyBody(spec) {
+    const body = life?.cosmicSky?.[spec.body];
+    if (spec.check) {
+      if (!body) record(spec.name, false, spec.missing);
+      else await spec.check(body);
+    } else {
+      record(
+        spec.name,
+        Boolean(body)
+          && body.group.visible
+          && body.group.parent === outside.skyRig
+          && Boolean(body.mesh && body.mesh.visible && body.mesh.parent === body.group)
+          && (spec.maxRadius === undefined || body.radius < spec.maxRadius)
+          && (!spec.ring || Boolean(body.ring && body.ring.visible)),
+        body ? `group@(${body.group.position.x.toFixed(0)}, ${body.group.position.y.toFixed(1)}, ${body.group.position.z.toFixed(0)}) r=${body.radius.toFixed(0)}` : 'missing',
+      );
+    }
+    if (spec.hum) await verifySkyHum(spec.hum);
+  }
+
+  // A surface landmark visit: assert the pristine pre-state, stand `standDx`
+  // east of it on a spot the walker could actually occupy (no blocker buried
+  // under the stand spot), gaze-trigger it through interactWith() with its
+  // cue and milestone, run the landmark's own post-interaction checks, then
+  // step back off so the pristine-reset assertion is unaffected.
+  async function verifySurfaceLandmark(spec) {
+    const lm = outside?.[spec.landmark];
+    if (!lm) return;
+    await spec.pre?.();
+    const standX = lm.x + spec.standDx;
+    const standY = ctx.groundHeight ? ctx.groundHeight(standX, lm.z) : lm.y;
+    controls.teleport(new THREE.Vector3(standX, standY, lm.z), spec.yaw, 0);
+    const name = spec.interact?.label?.replace(/^Interact: /, '') ?? spec.landmark;
+    record(
+      `World: ${name} stand spot is clear of blockers`,
+      controls.canStandAt(standX, standY, lm.z),
+      `stand@(${standX.toFixed(1)}, ${standY.toFixed(1)}, ${lm.z.toFixed(1)})`,
+    );
+    if (spec.interact) {
+      const { id, label, cue, milestone, unrecorded } = spec.interact;
+      simStep(0.05);
+      await interactWith(id, {
+        label,
+        expectCue: cue,
+        verify: () => codex.milestones.has(milestone) || unrecorded,
+      });
+    }
+    await spec.run?.();
+    const backX = lm.x + spec.backDx;
+    controls.teleport(new THREE.Vector3(backX, ctx.groundHeight ? ctx.groundHeight(backX, lm.z) : lm.y, lm.z), -Math.PI / 2, 0);
+    simStep(0.05);
   }
 
   // Advance simulation + doors + starship culling + interactables by dt.
@@ -397,36 +500,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       unbounded.length ? `${unbounded.length} obstacle(s) missing y0/y1` : `${controls.obstacles.length} bounded obstacles`,
     );
 
-    // The Indigo Giant hangs in the camera-following sky rig (not surfaceVista,
-    // which fades out in orbit), so it reads identically from Serath, the belt
-    // and orbit. A regression here would only be caught by a human staring at
-    // the sky — assert the wiring instead.
-    const giant = life?.cosmicSky?.giant;
-    record(
-      'World: Indigo Giant hangs in the sky rig',
-      Boolean(giant)
-        && giant.group.visible
-        && giant.group.parent === outside.skyRig
-        && Boolean(giant.mesh && giant.mesh.visible && giant.mesh.parent === giant.group)
-        && Boolean(giant.ring && giant.ring.visible),
-      giant ? `group@(${giant.group.position.x.toFixed(0)}, ${giant.group.position.y.toFixed(1)}, ${giant.group.position.z.toFixed(0)}) r=${giant.radius.toFixed(0)}` : 'missing',
-    );
-
-    // The Lantern Dwarf hangs in the same camera-following sky rig — a faint
-    // ember beacon in the western sky, distinct in size and hue from the twin
-    // moon and the Indigo Giant. A regression here would only be caught by a
-    // human staring at the sky — assert the wiring instead.
-    const lantern = life?.cosmicSky?.lantern;
-    record(
-      'World: Lantern Dwarf hangs in the sky rig',
-      Boolean(lantern)
-        && lantern.group.visible
-        && lantern.group.parent === outside.skyRig
-        && Boolean(lantern.mesh && lantern.mesh.visible && lantern.mesh.parent === lantern.group)
-        && lantern.radius < 40,
-      lantern ? `group@(${lantern.group.position.x.toFixed(0)}, ${lantern.group.position.y.toFixed(1)}, ${lantern.group.position.z.toFixed(0)}) r=${lantern.radius.toFixed(0)}` : 'missing',
-    );
-
     // Audio: sky shimmers and landmark hums are lazy voices. With nothing in
     // range only the static beds run; an engaged hum builds its own nodes,
     // and once silent past its grace it stops and disconnects them.
@@ -469,676 +542,310 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Audio: ambient voice lifecycle never throws', false, String(err?.message || err));
     }
 
-    // Audio: the Lantern Dwarf's ember glimmer engages through the real
-    // sound.update path at dusk and fades as the sun climbs back — a derived
-    // state from the sun, like the cavity's resonance, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        lantern: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.lanternHum;
-      record(
-        'Audio: Lantern Dwarf glimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.04),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'glimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        lantern: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Lantern Dwarf glimmer fades as the sun climbs',
-        !sound?.lanternHum,
-        sound?.lanternHum ? 'glimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Lantern Dwarf glimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Frostmere hangs in the same camera-following sky rig — a pale frost
-    // world in the low eastern sky, distinct in size and hue from the twin
-    // moon, the Indigo Giant and the Lantern Dwarf. A regression here would
-    // only be caught by a human staring at the sky — assert the wiring instead.
-    const frost = life?.cosmicSky?.frostmere;
-    record(
-      'World: Frostmere hangs in the sky rig',
-      Boolean(frost)
-        && frost.group.visible
-        && frost.group.parent === outside.skyRig
-        && Boolean(frost.mesh && frost.mesh.visible && frost.mesh.parent === frost.group)
-        && frost.radius < 30,
-      frost ? `group@(${frost.group.position.x.toFixed(0)}, ${frost.group.position.y.toFixed(1)}, ${frost.group.position.z.toFixed(0)}) r=${frost.radius.toFixed(0)}` : 'missing',
-    );
-
-    // Audio: the Frostmere's cold shimmer engages through the real sound.update
-    // path at dusk and fades as the sun climbs back — a derived state from the
-    // sun, like the Lantern Dwarf's glimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        frost: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.frostHum;
-      record(
-        'Audio: Frostmere cold shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.035),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        frost: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Frostmere cold shimmer fades as the sun climbs',
-        !sound?.frostHum,
-        sound?.frostHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Frostmere cold shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Saltmere hangs in the same camera-following sky rig — a wide, pale
-    // salt world in the low sky, distinct in size and hue from the twin moon,
-    // the Indigo Giant, the Lantern Dwarf and the Frostmere. A regression here
-    // would only be caught by a human staring at the sky — assert the wiring.
-    const salt = life?.cosmicSky?.saltmere;
-    record(
-      'World: Saltmere hangs in the sky rig',
-      Boolean(salt)
-        && salt.group.visible
-        && salt.group.parent === outside.skyRig
-        && Boolean(salt.mesh && salt.mesh.visible && salt.mesh.parent === salt.group)
-        && salt.radius < 40,
-      salt ? `group@(${salt.group.position.x.toFixed(0)}, ${salt.group.position.y.toFixed(1)}, ${salt.group.position.z.toFixed(0)}) r=${salt.radius.toFixed(0)}` : 'missing',
-    );
-
-    // Audio: the Saltmere's wide shimmer engages through the real sound.update
-    // path at dusk and fades as the sun climbs back — a derived state from the
-    // sun, like the Frostmere's shimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        salt: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.saltHum;
-      record(
-        'Audio: Saltmere wide shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.032),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        salt: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Saltmere wide shimmer fades as the sun climbs',
-        !sound?.saltHum,
-        sound?.saltHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Saltmere wide shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Dunemere hangs in the same camera-following sky rig — a wide, ochre
-    // pan in the low center sky, distinct in size and hue from the twin moon,
-    // the Indigo Giant, the Lantern Dwarf, the Frostmere and the Saltmere. A
-    // regression here would only be caught by a human staring at the sky —
-    // assert the wiring instead.
-    const dune = life?.cosmicSky?.dunemere;
-    record(
-      'World: Dunemere hangs in the sky rig',
-      Boolean(dune)
-        && dune.group.visible
-        && dune.group.parent === outside.skyRig
-        && Boolean(dune.mesh && dune.mesh.visible && dune.mesh.parent === dune.group)
-        && dune.radius < 40,
-      dune ? `group@(${dune.group.position.x.toFixed(0)}, ${dune.group.position.y.toFixed(1)}, ${dune.group.position.z.toFixed(0)}) r=${dune.radius.toFixed(0)}` : 'missing',
-    );
-
-    // Audio: the Dunemere's warm dry shimmer engages through the real
-    // sound.update path at dusk and fades as the sun climbs back — a derived
-    // state from the sun, like the Saltmere's shimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        dune: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.duneHum;
-      record(
-        'Audio: Dunemere warm shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        dune: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Dunemere warm shimmer fades as the sun climbs',
-        !sound?.duneHum,
-        sound?.duneHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Dunemere warm shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Riftmere hangs in the same camera-following sky rig — a wide, dark
-    // rift world in the eastern low sky, distinct in size and hue from the twin
-    // moon, the Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere
-    // and the Dunemere. A regression here would only be caught by a human
-    // staring at the sky — assert the wiring instead.
-    const rift = life?.cosmicSky?.riftmere;
-    record(
-      'World: Riftmere hangs in the sky rig',
-      Boolean(rift)
-        && rift.group.visible
-        && rift.group.parent === outside.skyRig
-        && Boolean(rift.mesh && rift.mesh.visible && rift.mesh.parent === rift.group)
-        && rift.radius < 40,
-      rift ? `group@(${rift.group.position.x.toFixed(0)}, ${rift.group.position.y.toFixed(1)}, ${rift.group.position.z.toFixed(0)}) r=${rift.radius.toFixed(0)}` : 'missing',
-    );
-
-    // Audio: the Riftmere's deep ember shimmer engages through the real
-    // sound.update path at dusk and fades as the sun climbs back — a derived
-    // state from the sun, like the Dunemere's shimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        rift: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.riftHum;
-      record(
-        'Audio: Riftmere ember shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        rift: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Riftmere ember shimmer fades as the sun climbs',
-        !sound?.riftHum,
-        sound?.riftHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Riftmere ember shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Tidemere hangs in the same camera-following sky rig — a wide, calm
-    // teal tide world in the far eastern sky, distinct in size and hue from the
-    // twin moon, the Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere,
-    // the Dunemere and the Riftmere. A regression here would only be caught by a
-    // human staring at the sky — assert the wiring instead.
-    const tide = life?.cosmicSky?.tidemere;
-    record(
-      'World: Tidemere hangs in the sky rig',
-      Boolean(tide)
-        && tide.group.visible
-        && tide.group.parent === outside.skyRig
-        && Boolean(tide.mesh && tide.mesh.visible && tide.mesh.parent === tide.group)
-        && tide.radius < 40,
-      tide ? `group@(${tide.group.position.x.toFixed(0)}, ${tide.group.position.y.toFixed(1)}, ${tide.group.position.z.toFixed(0)}) r=${tide.radius.toFixed(0)}` : 'missing',
-    );
-
-    // Audio: the Tidemere's lapping shimmer engages through the real
-    // sound.update path at dusk and fades as the sun climbs back — a derived
-    // state from the sun, like the Riftmere's shimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        tide: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.tideHum;
-      record(
-        'Audio: Tidemere lapping shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        tide: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Tidemere lapping shimmer fades as the sun climbs',
-        !sound?.tideHum,
-        sound?.tideHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Tidemere lapping shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Shardmere hangs in the same camera-following sky rig — a faceted
-    // crystal world in the northwestern sky with a bright meridian seam,
-    // distinct in size, hue and faceting from the twin moon, the Indigo Giant,
-    // the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere
-    // and the Tidemere. A regression here would only be caught by a human
-    // staring at the sky — assert the wiring instead.
-    const shard = life?.cosmicSky?.shardmere;
-    record(
-      'World: Shardmere hangs in the sky rig',
-      Boolean(shard)
-        && shard.group.visible
-        && shard.group.parent === outside.skyRig
-        && Boolean(shard.mesh && shard.mesh.visible && shard.mesh.parent === shard.group)
-        && shard.radius < 40,
-      shard ? `group@(${shard.group.position.x.toFixed(0)}, ${shard.group.position.y.toFixed(1)}, ${shard.group.position.z.toFixed(0)}) r=${shard.radius.toFixed(0)}` : 'missing',
-    );
-
-    // Audio: the Shardmere's cool glass shimmer engages through the real
-    // sound.update path at dusk and fades as the sun climbs back — a derived
-    // state from the sun, like the Tidemere's shimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        shard: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.shardHum;
-      record(
-        'Audio: Shardmere glass shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.035),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        shard: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Shardmere glass shimmer fades as the sun climbs',
-        !sound?.shardHum,
-        sound?.shardHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Shardmere glass shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Umbral Moon is a small dark moonlet orbiting the Indigo Giant —
-    // smaller than every landmark in the sky and the only body that actually
-    // orbits the Giant. A regression here would only be caught by a human
-    // staring at the sky — assert the wiring, the orbit and the animation.
-    const moonlet = life?.cosmicSky?.moonlet;
-    if (!moonlet) {
-      record('World: Umbral Moon orbits the Indigo Giant', false, 'moonlet missing');
-    } else {
-      const giant = life?.cosmicSky?.giant;
-      const orbitA = moonlet.group.position.clone();
-      simStep(0.2); // live frame advances the orbit
-      const orbitB = moonlet.group.position.clone();
-      record(
-        'World: Umbral Moon orbits the Indigo Giant',
-        Boolean(moonlet.group?.visible)
-          && moonlet.group.parent === giant?.group
-          && Boolean(moonlet.mesh && moonlet.mesh.visible && moonlet.mesh.parent === moonlet.group)
-          && moonlet.radius < 24
-          && orbitB.distanceTo(orbitA) > 0.5,
-        `group@(${moonlet.group.position.x.toFixed(1)}, ${moonlet.group.position.y.toFixed(1)}, ${moonlet.group.position.z.toFixed(1)}) r=${moonlet.radius.toFixed(0)} Δ=${orbitB.distanceTo(orbitA).toFixed(2)}`,
-      );
-    }
-
-    // Audio: the Umbral Moon's rim glimmer engages through the real
-    // sound.update path at dusk and fades as the sun climbs back — a derived
-    // state from the sun, like the Tidemere's shimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        umbral: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.umbralHum;
-      record(
-        'Audio: Umbral Moon rim glimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'glimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        umbral: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Umbral Moon rim glimmer fades as the sun climbs',
-        !sound?.umbralHum,
-        sound?.umbralHum ? 'glimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Umbral Moon rim glimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Vigil is a small dark beacon world in the high eastern sky with a
-    // warm light sweeping slowly around the body — the one active, moving
-    // light in the whole sky, distinct in size and hue from every other
-    // landmark in the sky. A regression here would only be caught by a human
-    // staring at the sky — assert the wiring and the live drift.
-    const vigil = life?.cosmicSky?.vigil;
-    if (!vigil) {
-      record('World: Vigil sweeps the high eastern sky', false, 'vigil missing');
-    } else {
-      const driftA = vigil.group.position.y;
-      const haloA = vigil.halo?.position?.clone?.();
-      simStep(0.5); // live frame advances the drift and the shader clock
-      const driftB = vigil.group.position.y;
-      const haloB = vigil.halo?.position?.clone?.();
-      const haloAfter = vigil.haloMat?.opacity ?? 0;
-      record(
-        'World: Vigil sweeps the high eastern sky',
-        Boolean(vigil.group?.visible)
-          && vigil.group.parent === outside.skyRig
-          && Boolean(vigil.mesh && vigil.mesh.visible && vigil.mesh.parent === vigil.group)
-          && Boolean(vigil.halo && vigil.halo.visible && vigil.halo.parent === vigil.group)
-          && Boolean(haloA && haloB && haloB.distanceTo(haloA) > 0.5)
-          && haloB?.y !== undefined && Math.abs(haloB.y) < 0.5
-          && haloAfter > 0.05
-          && vigil.radius < 26
-          && driftB !== driftA,
-        `group@(${vigil.group.position.x.toFixed(0)}, ${vigil.group.position.y.toFixed(1)}, ${vigil.group.position.z.toFixed(0)}) r=${vigil.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)} halo=${haloAfter.toFixed(2)} haloΔ=${haloA && haloB ? haloB.distanceTo(haloA).toFixed(1) : '?'}`,
-      );
-    }
-
-    // Audio: the Vigil's heartbeat pulse engages through the real sound.update
-    // path at dusk and fades as the sun climbs back — a derived state from the
-    // sun, like the Umbral Moon's glimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        vigil: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.vigilHum;
-      record(
-        'Audio: Vigil beacon pulse engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'pulse did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        vigil: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Vigil beacon pulse fades as the sun climbs',
-        !sound?.vigilHum,
-        sound?.vigilHum ? 'pulse stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Vigil beacon pulse never throws', false, String(err?.message || err));
-    }
-
-    // The Aurora is a living veil of teal light draped across the high sky —
-    // the one sky landmark that is not a body: a wide plane carrying a
-    // slow-drifting fbm shader, brightest deep in the dusk, never stored,
-    // never interactive. A regression here would only be caught by a human
-    // staring at the sky — assert the wiring, the live clock and the dusk-derived opacity.
-    const aurora = life?.cosmicSky?.aurora;
-    if (!aurora) {
-      record('World: Aurora veils the high sky', false, 'aurora missing');
-    } else {
-      const u0 = aurora.uniforms?.uTime?.value ?? 0;
-      const o0 = aurora.uniforms?.uOpacity?.value ?? 0;
-      const y0 = aurora.mesh?.position?.y ?? 0;
-      simStep(0.5); // live frame advances the clock and the drift
-      const u1 = aurora.uniforms?.uTime?.value ?? 0;
-      const o1 = aurora.uniforms?.uOpacity?.value ?? 0;
-      const y1 = aurora.mesh?.position?.y ?? 0;
-      record(
-        'World: Aurora veils the high sky',
-        Boolean(aurora.mesh?.visible)
-          && aurora.group?.parent === outside.skyRig
-          && aurora.mesh?.parent === aurora.group
-          && u1 > u0
-          && o0 > 0 && o1 > 0
-          && y1 !== y0,
-        `group@(${aurora.mesh.position.x.toFixed(0)}, ${aurora.mesh.position.y.toFixed(1)}, ${aurora.mesh.position.z.toFixed(0)}) clock=${(u1 - u0).toFixed(2)}s veil=${o1.toFixed(2)} Δy=${(y1 - y0).toFixed(2)}`,
-      );
-    }
-
-    // Audio: the Aurora's veil shimmer engages through the real sound.update
-    // path at dusk and fades as the sun climbs back — a derived state from
-    // the sun, like the Vigil's heartbeat, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        aurora: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.auroraHum;
-      record(
-        'Audio: Aurora veil shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'veil shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        aurora: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Aurora veil shimmer fades as the sun climbs',
-        !sound?.auroraHum,
-        sound?.auroraHum ? 'veil shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Aurora veil shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Stormmere is the one body in the sky with weather — a turbulent
-    // storm world hanging high in the western sky above the outpost, distinct
-    // in silhouette from every smooth pan: fbm-warped bands and a compact
-    // dark storm-eye spot with spiral arms. A regression here would only be
-    // caught by a human staring at the sky — assert the wiring, the live
-    // drift and the shader clock instead.
-    const stormmere = life?.cosmicSky?.stormmere;
-    if (!stormmere) {
-      record('World: Stormmere hangs above the western sky', false, 'stormmere missing');
-    } else {
-      const driftA = stormmere.group.position.y;
-      const u0 = stormmere.uniforms?.uTime?.value ?? 0;
-      simStep(0.5); // live frame advances the drift and the shader clock
-      const driftB = stormmere.group.position.y;
-      const u1 = stormmere.uniforms?.uTime?.value ?? 0;
-      record(
-        'World: Stormmere hangs above the western sky',
-        Boolean(stormmere.group?.visible)
-          && stormmere.group.parent === outside.skyRig
-          && Boolean(stormmere.mesh && stormmere.mesh.visible && stormmere.mesh.parent === stormmere.group)
-          && u1 > u0
-          && stormmere.radius > 40 && stormmere.radius < 52
-          && driftB !== driftA,
-        `group@(${stormmere.group.position.x.toFixed(0)}, ${stormmere.group.position.y.toFixed(1)}, ${stormmere.group.position.z.toFixed(0)}) r=${stormmere.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
-      );
-    }
-
-    // Audio: the Stormmere's gust drone engages through the real sound.update
-    // path at dusk and fades as the sun climbs back — a derived state from
-    // the sun, like the Vigil's pulse but rougher, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        stormmere: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.stormmereHum;
-      record(
-        'Audio: Stormmere gust drone engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'gust drone did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        stormmere: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Stormmere gust drone fades as the sun climbs',
-        !sound?.stormmereHum,
-        sound?.stormmereHum ? 'gust drone stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Stormmere gust drone never throws', false, String(err?.message || err));
-    }
-
-    // The Ringmere hangs in the same camera-following sky rig — a small,
-    // bright ringed pearl world hanging low in the far western sky beyond the
-    // Lantern Dwarf, the one body in the sky with a broad flat ring band.
-    // A regression here would only be caught by a human staring at the sky —
-    // assert the wiring, the live drift and the ring instead.
-    const ringmere = life?.cosmicSky?.ringmere;
-    if (!ringmere) {
-      record('World: Ringmere hangs in the sky rig', false, 'ringmere missing');
-    } else {
-      const driftA = ringmere.group.position.y;
-      simStep(0.2); // live frame advances the drift
-      const driftB = ringmere.group.position.y;
-      record(
-        'World: Ringmere hangs in the sky rig',
-        Boolean(ringmere.group?.visible)
-          && ringmere.group.parent === outside.skyRig
-          && Boolean(ringmere.mesh && ringmere.mesh.visible && ringmere.mesh.parent === ringmere.group)
-          && Boolean(ringmere.ring && ringmere.ring.visible && ringmere.ring.parent === ringmere.group)
-          && ringmere.radius < 24
-          && driftB !== driftA,
-        `group@(${ringmere.group.position.x.toFixed(0)}, ${ringmere.group.position.y.toFixed(1)}, ${ringmere.group.position.z.toFixed(0)}) r=${ringmere.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
-      );
-    }
-
-    // Audio: the Ringmere's bell shimmer engages through the real sound.update
-    // path at dusk and fades as the sun climbs back — a derived state from the
-    // sun, like the Shardmere's shimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        ringmere: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.ringmereHum;
-      record(
-        'Audio: Ringmere bell shimmer engages at dusk',
-        Boolean(after && after.gain > 0 && after.gain <= 0.03),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        ringmere: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Ringmere bell shimmer fades as the sun climbs',
-        !sound?.ringmereHum,
-        sound?.ringmereHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Ringmere bell shimmer never throws', false, String(err?.message || err));
-    }
-
-    // The Ember Comet is a slow-burning ember world crossing the high sky —
-    // not the 1.1-second shooting star, not a milestone, not catchable. A
-    // regression here would only be caught by a human staring at the sky, so
-    // the wiring, the live clock and the arc are asserted directly.
-    const comet = life?.cosmicSky?.comet;
-    if (!comet) {
-      record('World: Ember Comet arcs across the sky rig', false, 'comet missing');
-    } else {
-      life.cosmicSky.triggerComet?.();
-      simStep(0.02); // first live frame — the tail clock stamps itself
-      const u0 = comet.uniforms?.uTime?.value ?? 0;
-      simStep(0.05);
-      const u1 = comet.uniforms?.uTime?.value ?? 0;
-      const cs = life.cosmicSky.cometState?.();
-      record(
-        'World: Ember Comet arcs across the sky rig',
-        Boolean(comet.group?.visible)
-          && comet.group.parent === outside.skyRig
-          && Boolean(comet.head && comet.tail && comet.core)
-          && Boolean(cs?.active)
-          && u1 > u0,
-        `group@(${comet.group.position.x.toFixed(0)}, ${comet.group.position.y.toFixed(1)}, ${comet.group.position.z.toFixed(0)}) fade=${cs?.fade?.toFixed(2)} clock=${(u1 - u0).toFixed(2)}s`,
-      );
-      // The comet is derived, never a stored hold: retire it so the rest of
-      // the run is unaffected.
-      life.cosmicSky.resetComet?.();
-    }
-
-    // Audio: the Ember Comet's ember glimmer engages through the real
-    // sound.update path and fades when the comet is unreadable — a derived
-    // state from the arc, like the Lantern Dwarf's glimmer, never a stored hold.
-    try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        comet: { active: true, fade: 1 },
-        spaceMix: 0,
-      });
-      const after = sound?.cometHum;
-      record(
-        'Audio: Ember Comet glimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.035),
-        after ? `gain=${after.gain.toFixed(3)} · fade=${after.fade?.toFixed(2)}` : 'glimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        comet: { active: false, fade: 0 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Ember Comet glimmer fades when unreadable',
-        !sound?.cometHum,
-        sound?.cometHum ? 'glimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Ember Comet glimmer never throws', false, String(err?.message || err));
-    }
+    // Every sky body hangs in the camera-following sky rig (not surfaceVista,
+    // which fades out in orbit), so it reads identically from Serath, the belt
+    // and orbit. A regression would only be caught by a human staring at the
+    // sky — assert the wiring through the shared table instead. Each body's
+    // dusk shimmer engages through the real sound.update path and fades as
+    // the sun climbs back — a derived state, never a stored hold.
+    const SKY_BODY_SPECS = [
+      // The Indigo Giant hangs in the camera-following sky rig (not surfaceVista,
+      // which fades out in orbit), so it reads identically from Serath, the belt
+      // and orbit. A regression here would only be caught by a human staring at
+      // the sky — assert the wiring instead.
+      {
+        body: 'giant',
+        name: 'World: Indigo Giant hangs in the sky rig',
+        ring: true,
+      },
+      // The Lantern Dwarf hangs in the same camera-following sky rig — a faint
+      // ember beacon in the western sky, distinct in size and hue from the twin
+      // moon and the Indigo Giant. A regression here would only be caught by a
+      // human staring at the sky — assert the wiring instead.
+      {
+        body: 'lantern',
+        name: 'World: Lantern Dwarf hangs in the sky rig',
+        maxRadius: 40,
+        hum: { key: 'lantern', hum: 'lanternHum', max: 0.04,
+          engage: 'Audio: Lantern Dwarf glimmer engages at dusk', missing: 'glimmer did not engage',
+          fade: 'Audio: Lantern Dwarf glimmer fades as the sun climbs', stayed: 'glimmer stayed engaged',
+          error: 'Audio: Lantern Dwarf glimmer never throws' },
+      },
+      // The Frostmere hangs in the same camera-following sky rig — a pale frost
+      // world in the low eastern sky, distinct in size and hue from the twin
+      // moon, the Indigo Giant and the Lantern Dwarf. A regression here would
+      // only be caught by a human staring at the sky — assert the wiring instead.
+      {
+        body: 'frostmere',
+        name: 'World: Frostmere hangs in the sky rig',
+        maxRadius: 30,
+        hum: { key: 'frost', hum: 'frostHum', max: 0.035,
+          engage: 'Audio: Frostmere cold shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Frostmere cold shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Frostmere cold shimmer never throws' },
+      },
+      // The Saltmere hangs in the same camera-following sky rig — a wide, pale
+      // salt world in the low sky, distinct in size and hue from the twin moon,
+      // the Indigo Giant, the Lantern Dwarf and the Frostmere. A regression here
+      // would only be caught by a human staring at the sky — assert the wiring.
+      {
+        body: 'saltmere',
+        name: 'World: Saltmere hangs in the sky rig',
+        maxRadius: 40,
+        hum: { key: 'salt', hum: 'saltHum', max: 0.032,
+          engage: 'Audio: Saltmere wide shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Saltmere wide shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Saltmere wide shimmer never throws' },
+      },
+      // The Dunemere hangs in the same camera-following sky rig — a wide, ochre
+      // pan in the low center sky, distinct in size and hue from the twin moon,
+      // the Indigo Giant, the Lantern Dwarf, the Frostmere and the Saltmere. A
+      // regression here would only be caught by a human staring at the sky —
+      // assert the wiring instead.
+      {
+        body: 'dunemere',
+        name: 'World: Dunemere hangs in the sky rig',
+        maxRadius: 40,
+        hum: { key: 'dune', hum: 'duneHum', max: 0.03,
+          engage: 'Audio: Dunemere warm shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Dunemere warm shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Dunemere warm shimmer never throws' },
+      },
+      // The Riftmere hangs in the same camera-following sky rig — a wide, dark
+      // rift world in the eastern low sky, distinct in size and hue from the twin
+      // moon, the Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere
+      // and the Dunemere. A regression here would only be caught by a human
+      // staring at the sky — assert the wiring instead.
+      {
+        body: 'riftmere',
+        name: 'World: Riftmere hangs in the sky rig',
+        maxRadius: 40,
+        hum: { key: 'rift', hum: 'riftHum', max: 0.03,
+          engage: 'Audio: Riftmere ember shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Riftmere ember shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Riftmere ember shimmer never throws' },
+      },
+      // The Tidemere hangs in the same camera-following sky rig — a wide, calm
+      // teal tide world in the far eastern sky, distinct in size and hue from the
+      // twin moon, the Indigo Giant, the Lantern Dwarf, the Frostmere, the Saltmere,
+      // the Dunemere and the Riftmere. A regression here would only be caught by a
+      // human staring at the sky — assert the wiring instead.
+      {
+        body: 'tidemere',
+        name: 'World: Tidemere hangs in the sky rig',
+        maxRadius: 40,
+        hum: { key: 'tide', hum: 'tideHum', max: 0.03,
+          engage: 'Audio: Tidemere lapping shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Tidemere lapping shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Tidemere lapping shimmer never throws' },
+      },
+      // The Shardmere hangs in the same camera-following sky rig — a faceted
+      // crystal world in the northwestern sky with a bright meridian seam,
+      // distinct in size, hue and faceting from the twin moon, the Indigo Giant,
+      // the Lantern Dwarf, the Frostmere, the Saltmere, the Dunemere, the Riftmere
+      // and the Tidemere. A regression here would only be caught by a human
+      // staring at the sky — assert the wiring instead.
+      {
+        body: 'shardmere',
+        name: 'World: Shardmere hangs in the sky rig',
+        maxRadius: 40,
+        hum: { key: 'shard', hum: 'shardHum', max: 0.035,
+          engage: 'Audio: Shardmere glass shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Shardmere glass shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Shardmere glass shimmer never throws' },
+      },
+      // The Umbral Moon is a small dark moonlet orbiting the Indigo Giant —
+      // smaller than every landmark in the sky and the only body that actually
+      // orbits the Giant. A regression here would only be caught by a human
+      // staring at the sky — assert the wiring, the orbit and the animation.
+      {
+        body: 'moonlet',
+        name: 'World: Umbral Moon orbits the Indigo Giant',
+        missing: 'moonlet missing',
+        check: (moonlet) => {
+          const giant = life?.cosmicSky?.giant;
+          const orbitA = moonlet.group.position.clone();
+          simStep(0.2); // live frame advances the orbit
+          const orbitB = moonlet.group.position.clone();
+          record(
+            'World: Umbral Moon orbits the Indigo Giant',
+            Boolean(moonlet.group?.visible)
+              && moonlet.group.parent === giant?.group
+              && Boolean(moonlet.mesh && moonlet.mesh.visible && moonlet.mesh.parent === moonlet.group)
+              && moonlet.radius < 24
+              && orbitB.distanceTo(orbitA) > 0.5,
+            `group@(${moonlet.group.position.x.toFixed(1)}, ${moonlet.group.position.y.toFixed(1)}, ${moonlet.group.position.z.toFixed(1)}) r=${moonlet.radius.toFixed(0)} Δ=${orbitB.distanceTo(orbitA).toFixed(2)}`,
+          );
+        },
+        hum: { key: 'umbral', hum: 'umbralHum', max: 0.03,
+          engage: 'Audio: Umbral Moon rim glimmer engages at dusk', missing: 'glimmer did not engage',
+          fade: 'Audio: Umbral Moon rim glimmer fades as the sun climbs', stayed: 'glimmer stayed engaged',
+          error: 'Audio: Umbral Moon rim glimmer never throws' },
+      },
+      // The Vigil is a small dark beacon world in the high eastern sky with a
+      // warm light sweeping slowly around the body — the one active, moving
+      // light in the whole sky, distinct in size and hue from every other
+      // landmark in the sky. A regression here would only be caught by a human
+      // staring at the sky — assert the wiring and the live drift.
+      {
+        body: 'vigil',
+        name: 'World: Vigil sweeps the high eastern sky',
+        missing: 'vigil missing',
+        check: (vigil) => {
+          const driftA = vigil.group.position.y;
+          const haloA = vigil.halo?.position?.clone?.();
+          simStep(0.5); // live frame advances the drift and the shader clock
+          const driftB = vigil.group.position.y;
+          const haloB = vigil.halo?.position?.clone?.();
+          const haloAfter = vigil.haloMat?.opacity ?? 0;
+          record(
+            'World: Vigil sweeps the high eastern sky',
+            Boolean(vigil.group?.visible)
+              && vigil.group.parent === outside.skyRig
+              && Boolean(vigil.mesh && vigil.mesh.visible && vigil.mesh.parent === vigil.group)
+              && Boolean(vigil.halo && vigil.halo.visible && vigil.halo.parent === vigil.group)
+              && Boolean(haloA && haloB && haloB.distanceTo(haloA) > 0.5)
+              && haloB?.y !== undefined && Math.abs(haloB.y) < 0.5
+              && haloAfter > 0.05
+              && vigil.radius < 26
+              && driftB !== driftA,
+            `group@(${vigil.group.position.x.toFixed(0)}, ${vigil.group.position.y.toFixed(1)}, ${vigil.group.position.z.toFixed(0)}) r=${vigil.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)} halo=${haloAfter.toFixed(2)} haloΔ=${haloA && haloB ? haloB.distanceTo(haloA).toFixed(1) : '?'}`,
+          );
+        },
+        hum: { key: 'vigil', hum: 'vigilHum', max: 0.03,
+          engage: 'Audio: Vigil beacon pulse engages at dusk', missing: 'pulse did not engage',
+          fade: 'Audio: Vigil beacon pulse fades as the sun climbs', stayed: 'pulse stayed engaged',
+          error: 'Audio: Vigil beacon pulse never throws' },
+      },
+      // The Aurora is a living veil of teal light draped across the high sky —
+      // the one sky landmark that is not a body: a wide plane carrying a
+      // slow-drifting fbm shader, brightest deep in the dusk, never stored,
+      // never interactive. A regression here would only be caught by a human
+      // staring at the sky — assert the wiring, the live clock and the dusk-derived opacity.
+      {
+        body: 'aurora',
+        name: 'World: Aurora veils the high sky',
+        missing: 'aurora missing',
+        check: (aurora) => {
+          const u0 = aurora.uniforms?.uTime?.value ?? 0;
+          const o0 = aurora.uniforms?.uOpacity?.value ?? 0;
+          const y0 = aurora.mesh?.position?.y ?? 0;
+          simStep(0.5); // live frame advances the clock and the drift
+          const u1 = aurora.uniforms?.uTime?.value ?? 0;
+          const o1 = aurora.uniforms?.uOpacity?.value ?? 0;
+          const y1 = aurora.mesh?.position?.y ?? 0;
+          record(
+            'World: Aurora veils the high sky',
+            Boolean(aurora.mesh?.visible)
+              && aurora.group?.parent === outside.skyRig
+              && aurora.mesh?.parent === aurora.group
+              && u1 > u0
+              && o0 > 0 && o1 > 0
+              && y1 !== y0,
+            `group@(${aurora.mesh.position.x.toFixed(0)}, ${aurora.mesh.position.y.toFixed(1)}, ${aurora.mesh.position.z.toFixed(0)}) clock=${(u1 - u0).toFixed(2)}s veil=${o1.toFixed(2)} Δy=${(y1 - y0).toFixed(2)}`,
+          );
+        },
+        hum: { key: 'aurora', hum: 'auroraHum', max: 0.03,
+          engage: 'Audio: Aurora veil shimmer engages at dusk', missing: 'veil shimmer did not engage',
+          fade: 'Audio: Aurora veil shimmer fades as the sun climbs', stayed: 'veil shimmer stayed engaged',
+          error: 'Audio: Aurora veil shimmer never throws' },
+      },
+      // The Stormmere is the one body in the sky with weather — a turbulent
+      // storm world hanging high in the western sky above the outpost, distinct
+      // in silhouette from every smooth pan: fbm-warped bands and a compact
+      // dark storm-eye spot with spiral arms. A regression here would only be
+      // caught by a human staring at the sky — assert the wiring, the live
+      // drift and the shader clock instead.
+      {
+        body: 'stormmere',
+        name: 'World: Stormmere hangs above the western sky',
+        missing: 'stormmere missing',
+        check: (stormmere) => {
+          const driftA = stormmere.group.position.y;
+          const u0 = stormmere.uniforms?.uTime?.value ?? 0;
+          simStep(0.5); // live frame advances the drift and the shader clock
+          const driftB = stormmere.group.position.y;
+          const u1 = stormmere.uniforms?.uTime?.value ?? 0;
+          record(
+            'World: Stormmere hangs above the western sky',
+            Boolean(stormmere.group?.visible)
+              && stormmere.group.parent === outside.skyRig
+              && Boolean(stormmere.mesh && stormmere.mesh.visible && stormmere.mesh.parent === stormmere.group)
+              && u1 > u0
+              && stormmere.radius > 40 && stormmere.radius < 52
+              && driftB !== driftA,
+            `group@(${stormmere.group.position.x.toFixed(0)}, ${stormmere.group.position.y.toFixed(1)}, ${stormmere.group.position.z.toFixed(0)}) r=${stormmere.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
+          );
+        },
+        hum: { key: 'stormmere', hum: 'stormmereHum', max: 0.03,
+          engage: 'Audio: Stormmere gust drone engages at dusk', missing: 'gust drone did not engage',
+          fade: 'Audio: Stormmere gust drone fades as the sun climbs', stayed: 'gust drone stayed engaged',
+          error: 'Audio: Stormmere gust drone never throws' },
+      },
+      // The Ringmere hangs in the same camera-following sky rig — a small,
+      // bright ringed pearl world hanging low in the far western sky beyond the
+      // Lantern Dwarf, the one body in the sky with a broad flat ring band.
+      // A regression here would only be caught by a human staring at the sky —
+      // assert the wiring, the live drift and the ring instead.
+      {
+        body: 'ringmere',
+        name: 'World: Ringmere hangs in the sky rig',
+        missing: 'ringmere missing',
+        check: (ringmere) => {
+          const driftA = ringmere.group.position.y;
+          simStep(0.2); // live frame advances the drift
+          const driftB = ringmere.group.position.y;
+          record(
+            'World: Ringmere hangs in the sky rig',
+            Boolean(ringmere.group?.visible)
+              && ringmere.group.parent === outside.skyRig
+              && Boolean(ringmere.mesh && ringmere.mesh.visible && ringmere.mesh.parent === ringmere.group)
+              && Boolean(ringmere.ring && ringmere.ring.visible && ringmere.ring.parent === ringmere.group)
+              && ringmere.radius < 24
+              && driftB !== driftA,
+            `group@(${ringmere.group.position.x.toFixed(0)}, ${ringmere.group.position.y.toFixed(1)}, ${ringmere.group.position.z.toFixed(0)}) r=${ringmere.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
+          );
+        },
+        hum: { key: 'ringmere', hum: 'ringmereHum', max: 0.03,
+          engage: 'Audio: Ringmere bell shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Ringmere bell shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Ringmere bell shimmer never throws' },
+      },
+      // The Ember Comet is a slow-burning ember world crossing the high sky —
+      // not the 1.1-second shooting star, not a milestone, not catchable. A
+      // regression here would only be caught by a human staring at the sky, so
+      // the wiring, the live clock and the arc are asserted directly.
+      {
+        body: 'comet',
+        name: 'World: Ember Comet arcs across the sky rig',
+        missing: 'comet missing',
+        check: (comet) => {
+          life.cosmicSky.triggerComet?.();
+          simStep(0.02); // first live frame — the tail clock stamps itself
+          const u0 = comet.uniforms?.uTime?.value ?? 0;
+          simStep(0.05);
+          const u1 = comet.uniforms?.uTime?.value ?? 0;
+          const cs = life.cosmicSky.cometState?.();
+          record(
+            'World: Ember Comet arcs across the sky rig',
+            Boolean(comet.group?.visible)
+              && comet.group.parent === outside.skyRig
+              && Boolean(comet.head && comet.tail && comet.core)
+              && Boolean(cs?.active)
+              && u1 > u0,
+            `group@(${comet.group.position.x.toFixed(0)}, ${comet.group.position.y.toFixed(1)}, ${comet.group.position.z.toFixed(0)}) fade=${cs?.fade?.toFixed(2)} clock=${(u1 - u0).toFixed(2)}s`,
+          );
+          // The comet is derived, never a stored hold: retire it so the rest of
+          // the run is unaffected.
+          life.cosmicSky.resetComet?.();
+        },
+        hum: { key: 'comet', hum: 'cometHum', max: 0.035,
+          engage: 'Audio: Ember Comet glimmer engages', missing: 'glimmer did not engage',
+          fade: 'Audio: Ember Comet glimmer fades when unreadable', stayed: 'glimmer stayed engaged',
+          error: 'Audio: Ember Comet glimmer never throws' },
+      },
+    ];
+    for (const spec of SKY_BODY_SPECS) await verifySkyBody(spec);
 
     // The Stillwater Lagoon hangs in the open western plains, not in the sky rig:
     // a shallow pool with a glossy skin that shimmers over time. A regression
@@ -1225,41 +932,97 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
-    // Audio: the Dusk Gate's warm triad engages through the real
-    // sound.update path while the player is near the way and fades when the
-    // way is gone — a soft low shimmer, distinct from the driftstones' chime.
-    const gateAudio = outside?.gate;
-    if (!gateAudio) {
-      record('Audio: Dusk Gate warm triad engages', false, 'dusk gate missing');
-      record('Audio: Dusk Gate warm triad never throws', false, 'dusk gate missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        gate: { x: gateAudio.x, y: gateAudio.y + 2.4, z: gateAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.gateHum;
-      record(
-        'Audio: Dusk Gate warm triad engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.11),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'triad did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        gate: { x: gateAudio.x, y: gateAudio.y + 2.4, z: gateAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Dusk Gate warm triad fades when unreadable',
-        !sound?.gateHum,
-        sound?.gateHum ? 'triad stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Dusk Gate warm triad never throws', false, String(err?.message || err));
-    }
+    // Audio: every derived surface landmark's own voice engages through the
+    // real sound.update path while the player is near it and fades when it is
+    // quiet — lazy voices, built on engage and retired on fade.
+    const LANDMARK_HUM_SPECS = [
+      { landmark: 'gate', absent: 'dusk gate missing', dy: 2.4, dist: 8,
+        key: 'gate', hum: 'gateHum', max: 0.11,
+        engage: 'Audio: Dusk Gate warm triad engages', missing: 'triad did not engage',
+        fade: 'Audio: Dusk Gate warm triad fades when unreadable', stayed: 'triad stayed engaged',
+        error: 'Audio: Dusk Gate warm triad never throws' },
+      { landmark: 'shelter', absent: 'wayside shelter missing', dy: 2.3, dist: 8,
+        key: 'shelter', hum: 'shelterHum', max: 0.09,
+        engage: 'Audio: Wayside Shelter glow engages', missing: 'glow did not engage',
+        fade: 'Audio: Wayside Shelter glow fades when unreadable', stayed: 'glow stayed engaged',
+        error: 'Audio: Wayside Shelter glow never throws' },
+      { landmark: 'well', absent: 'dry well missing', dy: 2.6, dist: 8,
+        key: 'well', hum: 'wellHum', max: 0.09,
+        engage: 'Audio: Dry Well drone engages', missing: 'drone did not engage',
+        fade: 'Audio: Dry Well drone fades when unreadable', stayed: 'drone stayed engaged',
+        error: 'Audio: Dry Well drone never throws' },
+      { landmark: 'crag', absent: 'pale crag missing', dy: 2.4, dist: 8,
+        key: 'crag', hum: 'cragHum', max: 0.07,
+        engage: 'Audio: Pale Crag shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Pale Crag shimmer fades when unreadable', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Pale Crag shimmer never throws' },
+      { landmark: 'cairn', absent: 'amber cairn missing', dy: 2.2, dist: 8,
+        key: 'cairn', hum: 'cairnHum', max: 0.07,
+        engage: 'Audio: Amber Cairn chime shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Amber Cairn chime shimmer fades when unreadable', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Amber Cairn chime shimmer never throws' },
+      { landmark: 'horn', absent: 'gale horn missing', dy: 2.4, dist: 8,
+        key: 'horn', hum: 'hornHum', max: 0.09,
+        engage: 'Audio: Gale Horn swell engages', missing: 'swell did not engage',
+        fade: 'Audio: Gale Horn swell fades when quiet', stayed: 'swell stayed engaged',
+        error: 'Audio: Gale Horn swell never throws' },
+      { landmark: 'bell', absent: 'dust bell missing', dy: 1.3, dist: 8,
+        key: 'bell', hum: 'bellHum', max: 0.06,
+        engage: 'Audio: Dust Bell hum engages', missing: 'hum did not engage',
+        fade: 'Audio: Dust Bell hum fades when quiet', stayed: 'hum stayed engaged',
+        error: 'Audio: Dust Bell hum never throws' },
+      { landmark: 'hearth', absent: 'hearth missing', dy: 1.05, dist: 8,
+        key: 'hearth', hum: 'hearthHum', max: 0.06,
+        engage: 'Audio: Hearth hum engages', missing: 'hum did not engage',
+        fade: 'Audio: Hearth hum fades when quiet', stayed: 'hum stayed engaged',
+        error: 'Audio: Hearth hum never throws' },
+      { landmark: 'sunstalk', absent: 'sunstalk missing', dy: 2.1, dist: 8,
+        key: 'sunstalk', hum: 'sunstalkHum', max: 0.06,
+        engage: 'Audio: Sunstalk hum engages', missing: 'hum did not engage',
+        fade: 'Audio: Sunstalk hum fades when quiet', stayed: 'hum stayed engaged',
+        error: 'Audio: Sunstalk hum never throws' },
+      { landmark: 'hourglass', absent: 'hourglass missing', dy: 1.55, dist: 8,
+        key: 'hourglass', hum: 'hourglassHum', max: 0.058,
+        engage: 'Audio: Hourglass shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Hourglass shimmer fades when quiet', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Hourglass shimmer never throws' },
+      { landmark: 'sagetree', absent: 'sagetree missing', dy: 5.4, dist: 8,
+        key: 'sagetree', hum: 'sagetreeHum', max: 0.055,
+        engage: 'Audio: Sage Tree shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Sage Tree shimmer fades when quiet', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Sage Tree shimmer never throws' },
+      { landmark: 'glowcap', absent: 'glowcap missing', dy: 1.15, dist: 8,
+        key: 'glowcap', hum: 'glowcapHum', max: 0.055,
+        engage: 'Audio: Glowcap Ring shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Glowcap Ring shimmer fades when quiet', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Glowcap Ring shimmer never throws' },
+      { landmark: 'starwell', absent: 'starwell missing', dy: 0.85, dist: 8,
+        key: 'starwell', hum: 'starwellHum', max: 0.07,
+        engage: 'Audio: Starwell shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Starwell shimmer fades when quiet', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Starwell shimmer never throws' },
+      { landmark: 'dial', absent: 'sundial missing', dy: 2.9, dist: 8,
+        key: 'dial', hum: 'dialHum', max: 0.07,
+        engage: 'Audio: Sundial shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Sundial shimmer fades when unreadable', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Sundial shimmer never throws' },
+      { landmark: 'hollow', absent: 'hollow spire missing', dy: 4, dist: 8,
+        key: 'hollow', hum: 'hollowHum', max: 0.22,
+        engage: 'Audio: Hollow Spire drone engages while held', missing: 'drone did not engage',
+        fade: 'Audio: Hollow Spire drone fades when unreadable', stayed: 'drone stayed engaged',
+        error: 'Audio: Hollow Spire drone never throws' },
+      { landmark: 'lagoon', absent: 'lagoon missing', dy: 1.4, dist: 8,
+        key: 'lagoon', hum: 'lagoonHum', max: 0.12,
+        engage: 'Audio: Stillwater Lagoon lapping shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Stillwater Lagoon lapping shimmer fades when unreadable', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Stillwater Lagoon lapping shimmer never throws' },
+      { landmark: 'drift', absent: 'driftstones missing', dy: 2.6, dist: 8,
+        key: 'drift', hum: 'driftHum', max: 0.09,
+        engage: 'Audio: Driftstones chime shimmer engages', missing: 'shimmer did not engage',
+        fade: 'Audio: Driftstones chime shimmer fades when unreadable', stayed: 'shimmer stayed engaged',
+        error: 'Audio: Driftstones chime shimmer never throws' },
+    ];
+    for (const spec of LANDMARK_HUM_SPECS) await verifyLandmarkHum(outside?.[spec.landmark], spec);
 
     // The Wayside Shelter is a lean-to roadside rest on the eastern shoulder
     // of the road — a derived, never-armed landmark. A regression would be
@@ -1275,43 +1038,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && shelter.radius >= 2.5,
         `group@(${shelter.x.toFixed(0)}, ${shelter.y.toFixed(1)}, ${shelter.z.toFixed(0)}) r=${shelter.radius.toFixed(1)}`,
       );
-    }
-
-    // Audio: the Wayside Shelter's lantern glow engages through the real
-    // sound.update path while the player is near the rest and fades when the
-    // rest is gone — a small warm lamp voice, distinct from the dusk gate's
-    // triad and the hollow's drone.
-    const shelterAudio = outside?.shelter;
-    if (!shelterAudio) {
-      record('Audio: Wayside Shelter glow engages', false, 'wayside shelter missing');
-      record('Audio: Wayside Shelter glow never throws', false, 'wayside shelter missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        shelter: { x: shelterAudio.x, y: shelterAudio.y + 2.3, z: shelterAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.shelterHum;
-      record(
-        'Audio: Wayside Shelter glow engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.09),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'glow did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        shelter: { x: shelterAudio.x, y: shelterAudio.y + 2.3, z: shelterAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Wayside Shelter glow fades when unreadable',
-        !sound?.shelterHum,
-        sound?.shelterHum ? 'glow stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Wayside Shelter glow never throws', false, String(err?.message || err));
     }
 
     // The Dry Well is a stone-lined surveyor's well in the lee of Mining Camp 04 —
@@ -1330,42 +1056,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
-    // Audio: the Dry Well's hollow drone engages through the real sound.update
-    // path while the player is near the well and fades when the well is quiet —
-    // the same contract as the shelter and gate hums, but a deeper cold voice.
-    const wellAudio = outside?.well;
-    if (!wellAudio) {
-      record('Audio: Dry Well drone engages', false, 'dry well missing');
-      record('Audio: Dry Well drone never throws', false, 'dry well missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        well: { x: wellAudio.x, y: wellAudio.y + 2.6, z: wellAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.wellHum;
-      record(
-        'Audio: Dry Well drone engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.09),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        well: { x: wellAudio.x, y: wellAudio.y + 2.6, z: wellAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Dry Well drone fades when unreadable',
-        !sound?.wellHum,
-        sound?.wellHum ? 'drone stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Dry Well drone never throws', false, String(err?.message || err));
-    }
-
     // The Pale Crag is a leaning pale slab of rock on the eastern shoulder of
     // the road — a derived, never-armed landmark. A regression would be caught
     // by a human walking the road — assert the wiring instead.
@@ -1380,43 +1070,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && crag.radius >= 2.4,
         `group@(${crag.x.toFixed(0)}, ${crag.y.toFixed(1)}, ${crag.z.toFixed(0)}) r=${crag.radius.toFixed(1)}`,
       );
-    }
-
-    // Audio: the Pale Crag's glassy rose shimmer engages through the real
-    // sound.update path while the player is near the slab and fades when the
-    // crag is quiet — the same contract as the shelter lantern and well drone,
-    // but a lighter rose voice.
-    const cragAudio = outside?.crag;
-    if (!cragAudio) {
-      record('Audio: Pale Crag shimmer engages', false, 'pale crag missing');
-      record('Audio: Pale Crag shimmer never throws', false, 'pale crag missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        crag: { x: cragAudio.x, y: cragAudio.y + 2.4, z: cragAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.cragHum;
-      record(
-        'Audio: Pale Crag shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.07),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        crag: { x: cragAudio.x, y: cragAudio.y + 2.4, z: cragAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Pale Crag shimmer fades when unreadable',
-        !sound?.cragHum,
-        sound?.cragHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Pale Crag shimmer never throws', false, String(err?.message || err));
     }
 
     // The Amber Cairn is a leaning stack of flat basalt slabs on the eastern
@@ -1435,40 +1088,41 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
-    // Audio: the Amber Cairn's warm glassy shimmer engages through the real
-    // sound.update path while the player is near the cairn and fades when the
-    // cairn is quiet — the same contract as the crag, a warmer voice.
-    const cairnAudio = outside?.cairn;
-    if (!cairnAudio) {
-      record('Audio: Amber Cairn chime shimmer engages', false, 'amber cairn missing');
-      record('Audio: Amber Cairn chime shimmer never throws', false, 'amber cairn missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        cairn: { x: cairnAudio.x, y: cairnAudio.y + 2.2, z: cairnAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.cairnHum;
+    // No mesa may bury a surface landmark or wall off its approach: every
+    // mesa's collision footprint keeps an 8 m walkable ring clear around each
+    // landmark's dais, and a walker can stand on most of that ring. The
+    // interaction checks below teleport straight to each landmark, so without
+    // this a mesa spawning on top of one (as one once did on the Gale Horn)
+    // would pass CI while the landmark stayed out of reach on foot.
+    {
+      const APPROACH = 8;
+      const mesas = (outside?.blockers || []).filter((b) => b.mesa);
+      const buried = [];
+      const walledOff = [];
+      for (const l of LANDMARK_EXCLUSIONS) {
+        for (const b of mesas) {
+          const gap = Math.hypot(b.x - l.x, b.z - l.z) - b.r - l.r;
+          if (gap < APPROACH) buried.push(`${l.name} ${gap.toFixed(1)}m from mesa@(${b.x.toFixed(0)}, ${b.z.toFixed(0)})`);
+        }
+        let open = 0;
+        const N = 16;
+        for (let k = 0; k < N; k++) {
+          const a = (k / N) * Math.PI * 2;
+          const x = l.x + Math.cos(a) * (l.r + 4), z = l.z + Math.sin(a) * (l.r + 4);
+          if (controls.canStandAt(x, groundHeight(x, z), z)) open++;
+        }
+        if (open < N * 0.75) walledOff.push(`${l.name} ${open}/${N}`);
+      }
       record(
-        'Audio: Amber Cairn chime shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.07),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+        'World: no mesa buries a surface landmark',
+        mesas.length > 0 && buried.length === 0,
+        buried.length ? buried.join('; ') : `${mesas.length} mesas clear of ${LANDMARK_EXCLUSIONS.length} landmarks`,
       );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        cairn: { x: cairnAudio.x, y: cairnAudio.y + 2.2, z: cairnAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
       record(
-        'Audio: Amber Cairn chime shimmer fades when unreadable',
-        !sound?.cairnHum,
-        sound?.cairnHum ? 'shimmer stayed engaged' : 'faded out',
+        'World: every surface landmark is approachable on foot',
+        walledOff.length === 0,
+        walledOff.length ? walledOff.join('; ') : `${LANDMARK_EXCLUSIONS.length} landmarks open`,
       );
-    } catch (err) {
-      record('Audio: Amber Cairn chime shimmer never throws', false, String(err?.message || err));
     }
 
     // The Gale Horn is a weather-worn standing horn on the far western
@@ -1486,42 +1140,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(horn.lip),
         `group@(${horn.x.toFixed(0)}, ${horn.y.toFixed(1)}, ${horn.z.toFixed(0)}) r=${horn.radius.toFixed(1)}`,
       );
-    }
-
-    // Audio: the Gale Horn's wide airy swell engages through the real
-    // sound.update path while the player is near the horn and fades when the
-    // horn is quiet — the same contract as the dial, a low warmer voice.
-    const hornAudio = outside?.horn;
-    if (!hornAudio) {
-      record('Audio: Gale Horn swell engages', false, 'gale horn missing');
-      record('Audio: Gale Horn swell never throws', false, 'gale horn missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        horn: { x: hornAudio.x, y: hornAudio.y + 2.4, z: hornAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.hornHum;
-      record(
-        'Audio: Gale Horn swell engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.09),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'swell did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        horn: { x: hornAudio.x, y: hornAudio.y + 2.4, z: hornAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Gale Horn swell fades when quiet',
-        !sound?.hornHum,
-        sound?.hornHum ? 'swell stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Gale Horn swell never throws', false, String(err?.message || err));
     }
 
     // The Windharp is the far rim's own instrument — a derived, never-armed
@@ -1627,42 +1245,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
-    // Audio: the Dust Bell's low dusty drone engages through the real
-    // sound.update path while the player is near the basin and fades when it
-    // is quiet — the same contract as the well and the crag.
-    const dustBellAudio = outside?.bell;
-    if (!dustBellAudio) {
-      record('Audio: Dust Bell hum engages', false, 'dust bell missing');
-      record('Audio: Dust Bell hum never throws', false, 'dust bell missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        bell: { x: dustBellAudio.x, y: dustBellAudio.y + 1.3, z: dustBellAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.bellHum;
-      record(
-        'Audio: Dust Bell hum engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.06),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        bell: { x: dustBellAudio.x, y: dustBellAudio.y + 1.3, z: dustBellAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Dust Bell hum fades when quiet',
-        !sound?.bellHum,
-        sound?.bellHum ? 'hum stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Dust Bell hum never throws', false, String(err?.message || err));
-    }
-
     // The Hearth is the frontier's own warmth — a derived, never-armed
     // landmark. The rim, the ember bed, the flame tongues and the stoke-burst
     // embers must exist and behave as built; a regression here would only be
@@ -1682,42 +1264,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && hearth.motes.every((m) => m && m.visible === false && m.material),
         `group@(${hearth.x.toFixed(0)}, ${hearth.y.toFixed(1)}, ${hearth.z.toFixed(0)}) r=${hearth.radius.toFixed(1)}`,
       );
-    }
-
-    // Audio: the Hearth's low warm drone engages through the real sound.update
-    // path while the player is near the ring and fades when it is quiet — the
-    // same contract as the well and the crag.
-    const hearthAudio = outside?.hearth;
-    if (!hearthAudio) {
-      record('Audio: Hearth hum engages', false, 'hearth missing');
-      record('Audio: Hearth hum never throws', false, 'hearth missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        hearth: { x: hearthAudio.x, y: hearthAudio.y + 1.05, z: hearthAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.hearthHum;
-      record(
-        'Audio: Hearth hum engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.06),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        hearth: { x: hearthAudio.x, y: hearthAudio.y + 1.05, z: hearthAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Hearth hum fades when quiet',
-        !sound?.hearthHum,
-        sound?.hearthHum ? 'hum stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Hearth hum never throws', false, String(err?.message || err));
     }
 
     // The Sunstalk is the frontier's own living thing — a derived, never-armed
@@ -1741,42 +1287,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && sunstalk.motes.every((m) => m && m.visible === false && m.material),
         `group@(${sunstalk.x.toFixed(0)}, ${sunstalk.y.toFixed(1)}, ${sunstalk.z.toFixed(0)}) r=${sunstalk.radius.toFixed(1)}`,
       );
-    }
-
-    // Audio: the Sunstalk's soft high shimmer engages through the real
-    // sound.update path while the player is near the bloom and fades when it
-    // is quiet — the same contract as the hearth and the bell.
-    const sunstalkAudio = outside?.sunstalk;
-    if (!sunstalkAudio) {
-      record('Audio: Sunstalk hum engages', false, 'sunstalk missing');
-      record('Audio: Sunstalk hum never throws', false, 'sunstalk missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        sunstalk: { x: sunstalkAudio.x, y: sunstalkAudio.y + 2.1, z: sunstalkAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.sunstalkHum;
-      record(
-        'Audio: Sunstalk hum engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.06),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        sunstalk: { x: sunstalkAudio.x, y: sunstalkAudio.y + 2.1, z: sunstalkAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Sunstalk hum fades when quiet',
-        !sound?.sunstalkHum,
-        sound?.sunstalkHum ? 'hum stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Sunstalk hum never throws', false, String(err?.message || err));
     }
 
     // The Survey Kite is the frontier's own flying thing — a derived, never-armed
@@ -1893,42 +1403,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
-    // Audio: the Hourglass's warm instrument shimmer engages through the
-    // real sound.update path while the player is near the instrument and
-    // fades when it is quiet — the same contract as the kite and the dial.
-    const hourglassAudio = outside?.hourglass;
-    if (!hourglassAudio) {
-      record('Audio: Hourglass shimmer engages', false, 'hourglass missing');
-      record('Audio: Hourglass shimmer never throws', false, 'hourglass missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        hourglass: { x: hourglassAudio.x, y: hourglassAudio.y + 1.55, z: hourglassAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.hourglassHum;
-      record(
-        'Audio: Hourglass shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.058),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        hourglass: { x: hourglassAudio.x, y: hourglassAudio.y + 1.55, z: hourglassAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Hourglass shimmer fades when quiet',
-        !sound?.hourglassHum,
-        sound?.hourglassHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Hourglass shimmer never throws', false, String(err?.message || err));
-    }
-
     // The Sage Tree is the frontier's one living thing — a derived, never-armed
     // landmark. The trunk, the crown blobs, the halo and the rim veil must
     // exist and behave as built; a regression here would only be caught by a
@@ -1951,42 +1425,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Array.isArray(sagetree.motes) && sagetree.motes.length === 12,
         `group@(${sagetree.x.toFixed(0)}, ${sagetree.y.toFixed(1)}, ${sagetree.z.toFixed(0)}) r=${sagetree.radius.toFixed(1)}`,
       );
-    }
-
-    // Audio: the Sage Tree's soft woody shimmer engages through the real
-    // sound.update path while the player is near the tree and fades when it
-    // is quiet — the same contract as the sunstalk and the hourglass.
-    const sagetreeAudio = outside?.sagetree;
-    if (!sagetreeAudio) {
-      record('Audio: Sage Tree shimmer engages', false, 'sagetree missing');
-      record('Audio: Sage Tree shimmer never throws', false, 'sagetree missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        sagetree: { x: sagetreeAudio.x, y: sagetreeAudio.y + 5.4, z: sagetreeAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.sagetreeHum;
-      record(
-        'Audio: Sage Tree shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.055),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        sagetree: { x: sagetreeAudio.x, y: sagetreeAudio.y + 5.4, z: sagetreeAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Sage Tree shimmer fades when quiet',
-        !sound?.sagetreeHum,
-        sound?.sagetreeHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Sage Tree shimmer never throws', false, String(err?.message || err));
     }
 
     // The Glowcap Ring is the frontier's own night-light — a derived,
@@ -2014,78 +1452,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       );
     }
 
-    // Audio: the Glowcap Ring's soft high-gentle shimmer engages through the
-    // real sound.update path while the player is near the ring and fades when
-    // it is quiet — the same contract as the starwell and the sage tree.
-    const glowcapAudio = outside?.glowcap;
-    if (!glowcapAudio) {
-      record('Audio: Glowcap Ring shimmer engages', false, 'glowcap missing');
-      record('Audio: Glowcap Ring shimmer never throws', false, 'glowcap missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        glowcap: { x: glowcapAudio.x, y: glowcapAudio.y + 1.15, z: glowcapAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.glowcapHum;
-      record(
-        'Audio: Glowcap Ring shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.055),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        glowcap: { x: glowcapAudio.x, y: glowcapAudio.y + 1.15, z: glowcapAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Glowcap Ring shimmer fades when quiet',
-        !sound?.glowcapHum,
-        sound?.glowcapHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Glowcap Ring shimmer never throws', false, String(err?.message || err));
-    }
-
-    // Audio: the Starwell's soft high shimmer engages through the real
-    // sound.update path while the player is near the well and fades when it
-    // is quiet — the same contract as the kite and the dial.
-    const starwellAudio = outside?.starwell;
-    if (!starwellAudio) {
-      record('Audio: Starwell shimmer engages', false, 'starwell missing');
-      record('Audio: Starwell shimmer never throws', false, 'starwell missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        starwell: { x: starwellAudio.x, y: starwellAudio.y + 0.85, z: starwellAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.starwellHum;
-      record(
-        'Audio: Starwell shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.07),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        starwell: { x: starwellAudio.x, y: starwellAudio.y + 0.85, z: starwellAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Starwell shimmer fades when quiet',
-        !sound?.starwellHum,
-        sound?.starwellHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Starwell shimmer never throws', false, String(err?.message || err));
-    }
-
     // The Sundial — the third instrument on the Signal Ridge, a derived,
     // never-armed landmark. A regression here would only be caught by a human
     // staring at the ridge — assert the wiring instead.
@@ -2102,150 +1468,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           && Boolean(dial.shadow?.parent === dial.gnomon),
         `group@(${dial.x.toFixed(0)}, ${dial.y.toFixed(1)}, ${dial.z.toFixed(0)}) r=${dial.radius.toFixed(1)}`,
       );
-    }
-
-    // Audio: the Sundial's steady instrument shimmer engages through the real
-    // sound.update path while the player is near the dial and fades when the
-    // dial is quiet — the same contract as the other roadside landmarks.
-    const dialAudio = outside?.dial;
-    if (!dialAudio) {
-      record('Audio: Sundial shimmer engages', false, 'sundial missing');
-      record('Audio: Sundial shimmer never throws', false, 'sundial missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        dial: { x: dialAudio.x, y: dialAudio.y + 2.9, z: dialAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.dialHum;
-      record(
-        'Audio: Sundial shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.07),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        dial: { x: dialAudio.x, y: dialAudio.y + 2.9, z: dialAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Sundial shimmer fades when unreadable',
-        !sound?.dialHum,
-        sound?.dialHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Sundial shimmer never throws', false, String(err?.message || err));
-    }
-
-    // Audio: the Hollow Spire's cold drone engages through the real
-    // sound.update path while it holds its signal — a derived contract, never
-    // a stored hold tone. Broken coordinates must fail the check, not throw.
-    const hollowAudio = outside?.hollow;
-    if (!hollowAudio) {
-      record('Audio: Hollow Spire drone engages while held', false, 'hollow spire missing');
-      record('Audio: Hollow Spire drone never throws', false, 'hollow spire missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        hollow: { x: hollowAudio.x, y: hollowAudio.y + 4, z: hollowAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.hollowHum;
-      record(
-        'Audio: Hollow Spire drone engages while held',
-        Boolean(after && after.gain > 0 && after.gain <= 0.22),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        hollow: { x: hollowAudio.x, y: hollowAudio.y + 4, z: hollowAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Hollow Spire drone fades when unreadable',
-        !sound?.hollowHum,
-        sound?.hollowHum ? 'drone stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Hollow Spire drone never throws', false, String(err?.message || err));
-    }
-
-    // Audio: the lagoon's lapping shimmer engages through the real sound.update
-    // path while the player is near the pool and fades when the pool is gone —
-    // the same contract as the vane's whistle, but a softer, water-side voice.
-    const lg = outside?.lagoon;
-    if (!lg) {
-      record('Audio: Stillwater Lagoon lapping shimmer engages', false, 'lagoon missing');
-      record('Audio: Stillwater Lagoon lapping shimmer never throws', false, 'lagoon missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        lagoon: { x: lg.x, y: lg.y + 1.4, z: lg.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.lagoonHum;
-      record(
-        'Audio: Stillwater Lagoon lapping shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.12),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        lagoon: { x: lg.x, y: lg.y + 1.4, z: lg.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Stillwater Lagoon lapping shimmer fades when unreadable',
-        !sound?.lagoonHum,
-        sound?.lagoonHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Stillwater Lagoon lapping shimmer never throws', false, String(err?.message || err));
-    }
-
-    // Audio: the Driftstones' chime shimmer engages through the real
-    // sound.update path while the player is near the circle and fades when the
-    // circle is gone — a soft chord voice, distinct from the vane's thin whistle.
-    const driftAudio = outside?.drift;
-    if (!driftAudio) {
-      record('Audio: Driftstones chime shimmer engages', false, 'driftstones missing');
-      record('Audio: Driftstones chime shimmer never throws', false, 'driftstones missing');
-    } else try {
-      await ensureAudioRunning();
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        drift: { x: driftAudio.x, y: driftAudio.y + 2.6, z: driftAudio.z, active: true, dist: 8 },
-        spaceMix: 0,
-      });
-      const after = sound?.driftHum;
-      record(
-        'Audio: Driftstones chime shimmer engages',
-        Boolean(after && after.gain > 0 && after.gain <= 0.09),
-        after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-      );
-      sound?.update?.({
-        zone: 'outdoors',
-        camera,
-        drift: { x: driftAudio.x, y: driftAudio.y + 2.6, z: driftAudio.z, active: false, dist: 8 },
-        spaceMix: 0,
-      });
-      record(
-        'Audio: Driftstones chime shimmer fades when unreadable',
-        !sound?.driftHum,
-        sound?.driftHum ? 'shimmer stayed engaged' : 'faded out',
-      );
-    } catch (err) {
-      record('Audio: Driftstones chime shimmer never throws', false, String(err?.message || err));
     }
 
     // Reset codex, missions, finale, toys and life-support state through the
@@ -2290,6 +1512,36 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     record('UI: Mission Help modal renders next-goal hint', !ui.helpModal.hidden && ui.helpBody.innerHTML.includes('NEXT GOAL'), 'contextual hints active');
     ui.toggleHelp(false);
     await nextFrame();
+
+    // Keyboard access (#164): without pointer lock Tab is native focus
+    // navigation and never toggles the Codex; K toggles it, Escape closes it.
+    {
+      const key = (code) => {
+        const ev = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      };
+      const isOpen = () => !ui.codexModal.hidden;
+      const tabClosedPrevented = key('Tab');
+      const tabClosedOpen = isOpen();
+      key('KeyK');
+      const kOpens = isOpen();
+      const tabOpenPrevented = key('Tab');
+      const tabKeepsOpen = isOpen();
+      key('KeyK');
+      const kCloses = !isOpen();
+      key('KeyK');
+      key('Escape');
+      const escCloses = !isOpen();
+      record(
+        'UI: Tab navigates focus, K toggles the Codex, Escape closes it',
+        !document.pointerLockElement && !tabClosedPrevented && !tabClosedOpen && kOpens
+          && !tabOpenPrevented && tabKeepsOpen && kCloses && escCloses,
+        `tabPrevented=${tabClosedPrevented}/${tabOpenPrevented} tabOpened=${tabClosedOpen} k=${kOpens}/${kCloses} tabKeeps=${tabKeepsOpen} esc=${escCloses}`,
+      );
+      if (isOpen()) ui.toggleCodex(false);
+      await nextFrame();
+    }
 
     // Test Grav-Orb toy in Kestrel Bay (launch + goal scoring!)
     const bayOrb = orbs?.orbs.find((o) => o.id === 'orb-bay');
@@ -3000,442 +2252,262 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // a persistent additive pillar and a soft spatial hum that fades with
     // distance, both through the real paths — the world's waymark stays lit
     // for the whole approach to the camp instead of flashing once.
-    if (outside?.beacon) {
-      record('World: Signal Ridge beacon is dark before re-arm', !outside.beacon.isHeld() && !outside.beacon.beam?.visible && !outside.beacon.ring?.visible, '');
-      const standX = outside.beacon.x + 4.4;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.beacon.z) : outside.beacon.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.beacon.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('signalRidge', {
-        label: 'Interact: Signal Ridge beacon',
-        expectCue: 'signal',
-        verify: () => codex.milestones.has('ridge') || 'Signal Ridge milestone not recorded',
-      });
-      record('World: Signal Ridge beacon rings on re-arm', outside.beacon.ring?.visible === true, '');
-      record('World: Signal Ridge beacon holds its signal after re-arm', outside.beacon.isHeld() === true, '');
-      // The held beam fades in over ~1.4 s — let the frame loop run past the fade.
-      for (let i = 0; i < 40; i++) simStep(0.05);
-      record('World: Signal Ridge beacon beam is visibly held', outside.beacon.beam?.visible === true, outside.beacon.beam?.visible ? `opacity=${outside.beacon.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+    await verifySurfaceLandmark({
+      landmark: 'beacon', standDx: 4.4, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Signal Ridge beacon is dark before re-arm', !outside.beacon.isHeld() && !outside.beacon.beam?.visible && !outside.beacon.ring?.visible, '');
+      },
+      interact: { id: 'signalRidge', label: 'Interact: Signal Ridge beacon', cue: 'signal', milestone: 'ridge', unrecorded: 'Signal Ridge milestone not recorded' },
+      run: async () => {
+        record('World: Signal Ridge beacon rings on re-arm', outside.beacon.ring?.visible === true, '');
+        record('World: Signal Ridge beacon holds its signal after re-arm', outside.beacon.isHeld() === true, '');
+        // The held beam fades in over ~1.4 s — let the frame loop run past the fade.
+        for (let i = 0; i < 40; i++) simStep(0.05);
+        record('World: Signal Ridge beacon beam is visibly held', outside.beacon.beam?.visible === true, outside.beacon.beam?.visible ? `opacity=${outside.beacon.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
 
-      // Audio: the held hum engages through the real sound.update path and
-      // fades with the hold — the same contract as the mining hum.
-      try {
-        await ensureAudioRunning();
-        const b = outside.beacon;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          beacon: { x: b.x, y: b.y + 4, z: b.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the held hum engages through the real sound.update path and
+        // fades with the hold — the same contract as the mining hum.
+        await verifyLandmarkHum(outside.beacon, {
+          key: 'beacon', hum: 'beaconHum', max: 0.3, dy: 4, dist: 8,
+          engage: 'Audio: Signal Ridge beacon hum engages while the beacon holds', missing: 'hum did not engage',
+          fade: 'Audio: Signal Ridge beacon hum fades when the beacon is disarmed', stayed: 'hum stayed engaged',
+          error: 'Audio: Signal Ridge beacon hum never throws',
         });
-        const after = sound?.beaconHum;
-        record(
-          'Audio: Signal Ridge beacon hum engages while the beacon holds',
-          Boolean(after && after.gain > 0 && after.gain <= 0.3),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          beacon: { x: b.x, y: b.y + 4, z: b.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Signal Ridge beacon hum fades when the beacon is disarmed',
-          !sound?.beaconHum,
-          sound?.beaconHum ? 'hum stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Signal Ridge beacon hum never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the beacon held — sim one
-      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
-      // player standing next to the spire. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.beacon.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.beacon.x + 30, outside.beacon.z) : outside.beacon.y, outside.beacon.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the beacon held — sim one
+        // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+        // player standing next to the spire. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // Resonant Choir Spire — the rare triple-axis crystal landmark: resonate it
     // and confirm the milestone records, the chord rings fire and the spire
     // holds its lit state — the same interaction a surveyor does in the world.
     // The species the spire reveals still counts as a discovery (it is the
     // rarest species, hard to find), so the chapter-2 task advances too.
-    if (outside?.spire) {
-      record('World: Choir Spire is dark before resonance', !outside.spire.isHeld() && !outside.spire.beam?.visible && !outside.spire.pulseRings?.some((m) => m.visible), '');
-      const standX = outside.spire.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.spire.z) : outside.spire.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.spire.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('choirSpire', {
-        label: 'Interact: Resonant Choir Spire',
-        expectCue: 'choir',
-        verify: () => codex.milestones.has('spire') || 'Choir Spire milestone not recorded',
-      });
-      record('World: Choir Spire fires its chord rings', outside.spire.pulseRings?.some((m) => m.visible) === true, '');
-      record('World: Choir Spire holds its lit state after resonance', outside.spire.isHeld() === true, '');
-      record('World: Choir Spire reveals the singing-spire species', codex.crystalTypes.has('singing-spire'), '');
-      // The held beam fades in over ~1.8 s — let the frame loop run past the fade.
-      for (let i = 0; i < 40; i++) simStep(0.05);
-      record('World: Choir Spire beam is visibly held', outside.spire.beam?.visible === true, outside.spire.beam?.visible ? `opacity=${outside.spire.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+    await verifySurfaceLandmark({
+      landmark: 'spire', standDx: 4.6, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Choir Spire is dark before resonance', !outside.spire.isHeld() && !outside.spire.beam?.visible && !outside.spire.pulseRings?.some((m) => m.visible), '');
+      },
+      interact: { id: 'choirSpire', label: 'Interact: Resonant Choir Spire', cue: 'choir', milestone: 'spire', unrecorded: 'Choir Spire milestone not recorded' },
+      run: async () => {
+        record('World: Choir Spire fires its chord rings', outside.spire.pulseRings?.some((m) => m.visible) === true, '');
+        record('World: Choir Spire holds its lit state after resonance', outside.spire.isHeld() === true, '');
+        record('World: Choir Spire reveals the singing-spire species', codex.crystalTypes.has('singing-spire'), '');
+        // The held beam fades in over ~1.8 s — let the frame loop run past the fade.
+        for (let i = 0; i < 40; i++) simStep(0.05);
+        record('World: Choir Spire beam is visibly held', outside.spire.beam?.visible === true, outside.spire.beam?.visible ? `opacity=${outside.spire.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
 
-      // Audio: the held hum engages through the real sound.update path and
-      // fades with the hold — the same contract as the mining and beacon hums.
-      try {
-        await ensureAudioRunning();
-        const sp = outside.spire;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          spire: { x: sp.x, y: sp.y + 4, z: sp.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the held hum engages through the real sound.update path and
+        // fades with the hold — the same contract as the mining and beacon hums.
+        await verifyLandmarkHum(outside.spire, {
+          key: 'spire', hum: 'spireHum', max: 0.24, dy: 4, dist: 8,
+          engage: 'Audio: Choir Spire hum engages while the spire holds', missing: 'hum did not engage',
+          fade: 'Audio: Choir Spire hum fades when the spire is disarmed', stayed: 'hum stayed engaged',
+          error: 'Audio: Choir Spire hum never throws',
         });
-        const after = sound?.spireHum;
-        record(
-          'Audio: Choir Spire hum engages while the spire holds',
-          Boolean(after && after.gain > 0 && after.gain <= 0.24),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          spire: { x: sp.x, y: sp.y + 4, z: sp.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Choir Spire hum fades when the spire is disarmed',
-          !sound?.spireHum,
-          sound?.spireHum ? 'hum stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Choir Spire hum never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the spire held — sim one
-      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
-      // player standing next to the spire. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.spire.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.spire.x + 30, outside.spire.z) : outside.spire.y, outside.spire.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the spire held — sim one
+        // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+        // player standing next to the spire. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // Piezo Cavity — the hidden twilight landmark: quiet at noon, resonating
     // at low sun, rings on listen and records the milestone. The sun is set
     // directly — the same value the world itself reads — so the resonance is
     // exercised deterministically; it is restored before the pristine check.
-    if (outside?.cavity) {
-      record('World: Piezo Cavity is silent at noon', !outside.cavity.isResonating() && outside.cavity.resonance === 0 && !outside.cavity.ring?.visible && !outside.cavity.beam?.visible && !outside.cavity.pool?.visible, '');
-      const sunBefore = ctx.settings?.sun ?? 0.3;
-      ctx.settings.sun = 0.08;
-      for (let i = 0; i < 45; i++) simStep(0.05);
-      record('World: Piezo Cavity resonates at low sun', outside.cavity.resonance > 0.5 && outside.cavity.isResonating(), `res=${outside.cavity.resonance.toFixed(2)}`);
-      record('World: Piezo Cavity shows its shimmer while resonating', outside.cavity.beam?.visible === true && outside.cavity.pool?.visible === true && (outside.cavity.crystalMat?.opacity ?? 0) > 0.66, `opacity=${outside.cavity.crystalMat?.opacity?.toFixed(2)}`);
-      ctx.settings.sun = sunBefore;
+    await verifySurfaceLandmark({
+      landmark: 'cavity', standDx: 5.8, yaw: Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Piezo Cavity is silent at noon', !outside.cavity.isResonating() && outside.cavity.resonance === 0 && !outside.cavity.ring?.visible && !outside.cavity.beam?.visible && !outside.cavity.pool?.visible, '');
+        const sunBefore = ctx.settings?.sun ?? 0.3;
+        ctx.settings.sun = 0.08;
+        for (let i = 0; i < 45; i++) simStep(0.05);
+        record('World: Piezo Cavity resonates at low sun', outside.cavity.resonance > 0.5 && outside.cavity.isResonating(), `res=${outside.cavity.resonance.toFixed(2)}`);
+        record('World: Piezo Cavity shows its shimmer while resonating', outside.cavity.beam?.visible === true && outside.cavity.pool?.visible === true && (outside.cavity.crystalMat?.opacity ?? 0) > 0.66, `opacity=${outside.cavity.crystalMat?.opacity?.toFixed(2)}`);
+        ctx.settings.sun = sunBefore;
 
-      const standX = outside.cavity.x + 5.8;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.cavity.z) : outside.cavity.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.cavity.z), Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('piezoCavity', {
-        label: 'Interact: Piezo Cavity',
-        expectCue: 'cavity',
-        verify: () => codex.milestones.has('cavity') || 'Piezo Cavity milestone not recorded',
-      });
-      record('World: Piezo Cavity rings on listen', outside.cavity.ring?.visible === true, '');
-      // Let the ring rise and fade — the same one-shot pulse the listen fires.
-      for (let i = 0; i < 45; i++) simStep(0.05);
-      record('World: Piezo Cavity ring fades after the pulse', !outside.cavity.ring?.visible, '');
+      },
+      interact: { id: 'piezoCavity', label: 'Interact: Piezo Cavity', cue: 'cavity', milestone: 'cavity', unrecorded: 'Piezo Cavity milestone not recorded' },
+      run: async () => {
+        record('World: Piezo Cavity rings on listen', outside.cavity.ring?.visible === true, '');
+        // Let the ring rise and fade — the same one-shot pulse the listen fires.
+        for (let i = 0; i < 45; i++) simStep(0.05);
+        record('World: Piezo Cavity ring fades after the pulse', !outside.cavity.ring?.visible, '');
 
-      // Audio: the held hum engages through the real sound.update path and
-      // fades when the cavity is quiet — the same contract as the beacon.
-      try {
-        await ensureAudioRunning();
-        const c = outside.cavity;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          cavity: { x: c.x, y: c.y + 2, z: c.z, active: true, dist: 8, res: 1 },
-          spaceMix: 0,
-        });
-        const after = sound?.cavityHum;
-        record(
-          'Audio: Piezo Cavity hum engages while the cavity resonates',
-          Boolean(after && after.gain > 0 && after.gain <= 0.3),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          cavity: { x: c.x, y: c.y + 2, z: c.z, active: false, dist: 8, res: 1 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Piezo Cavity hum fades when the cavity is quiet',
-          !sound?.cavityHum,
-          sound?.cavityHum ? 'hum stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Piezo Cavity hum never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running — sim one real frame so the hum
-      // plumbing (isResonating -> sound.update) runs with the player nearby.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.cavity.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.cavity.x + 30, outside.cavity.z) : outside.cavity.y, outside.cavity.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // Audio: the held hum engages through the real sound.update path and
+        // fades when the cavity is quiet — the same contract as the beacon.
+        try {
+          await ensureAudioRunning();
+          const c = outside.cavity;
+          sound?.update?.({
+            zone: 'outdoors',
+            camera,
+            cavity: { x: c.x, y: c.y + 2, z: c.z, active: true, dist: 8, res: 1 },
+            spaceMix: 0,
+          });
+          const after = sound?.cavityHum;
+          record(
+            'Audio: Piezo Cavity hum engages while the cavity resonates',
+            Boolean(after && after.gain > 0 && after.gain <= 0.3),
+            after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+          );
+          sound?.update?.({
+            zone: 'outdoors',
+            camera,
+            cavity: { x: c.x, y: c.y + 2, z: c.z, active: false, dist: 8, res: 1 },
+            spaceMix: 0,
+          });
+          record(
+            'Audio: Piezo Cavity hum fades when the cavity is quiet',
+            !sound?.cavityHum,
+            sound?.cavityHum ? 'hum stayed engaged' : 'faded out',
+          );
+        } catch (err) {
+          record('Audio: Piezo Cavity hum never throws', false, String(err?.message || err));
+        }
+        // The real drive loop is still running — sim one real frame so the hum
+        // plumbing (isResonating -> sound.update) runs with the player nearby.
+        simStep(0.05);
+      },
+    });
 
     // Meridian Lens — the survey post on the ridge: dark before the survey,
     // rings the lens and every landmark on the frontier when aligned, and holds
     // a lit survey beam afterwards — the same interaction a surveyor does in
     // the world. The survey reaches the beacon, the spire and the cavity with
     // one action, so the whole frontier answers the survey.
-    if (outside?.lens) {
-      record('World: Meridian Lens is dark before the survey', !outside.lens.isHeld() && !outside.lens.ring?.visible && !outside.lens.beam?.visible && !outside.lens.daisRing?.visible, '');
-      const standX = outside.lens.x + 4.4;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.lens.z) : outside.lens.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.lens.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('meridianLens', {
-        label: 'Interact: Meridian Lens',
-        expectCue: 'survey',
-        verify: () => codex.milestones.has('lens') || 'Meridian Lens milestone not recorded',
-      });
-      record('World: Meridian Lens rings on survey', outside.lens.ring?.visible === true, '');
-      record('World: Meridian Lens holds its survey after aligning', outside.lens.isHeld() === true, '');
-      record('World: the survey reaches the beacon', outside.beacon?.ring?.visible === true, '');
-      record('World: the survey reaches the Choir Spire', outside.spire?.pulseRings?.some((m) => m.visible) === true, '');
-      record('World: the survey reaches the Piezo Cavity', outside.cavity?.ring?.visible === true, '');
-      // Let the lens fade in and the landmark rings rise and fade.
-      for (let i = 0; i < 70; i++) simStep(0.05);
-      record('World: Meridian Lens beam is visibly held', outside.lens.beam?.visible === true, outside.lens.beam?.visible ? `opacity=${outside.lens.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
-      record('World: Meridian Lens dais ring lights with the hold', outside.lens.daisRing?.visible === true, '');
-      record('World: the survey rings fade after the pulse', !outside.beacon?.ring?.visible && !outside.spire?.pulseRings?.some((m) => m.visible) && !outside.cavity?.ring?.visible, 'survey rings did not clear');
+    await verifySurfaceLandmark({
+      landmark: 'lens', standDx: 4.4, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Meridian Lens is dark before the survey', !outside.lens.isHeld() && !outside.lens.ring?.visible && !outside.lens.beam?.visible && !outside.lens.daisRing?.visible, '');
+      },
+      interact: { id: 'meridianLens', label: 'Interact: Meridian Lens', cue: 'survey', milestone: 'lens', unrecorded: 'Meridian Lens milestone not recorded' },
+      run: async () => {
+        record('World: Meridian Lens rings on survey', outside.lens.ring?.visible === true, '');
+        record('World: Meridian Lens holds its survey after aligning', outside.lens.isHeld() === true, '');
+        record('World: the survey reaches the beacon', outside.beacon?.ring?.visible === true, '');
+        record('World: the survey reaches the Choir Spire', outside.spire?.pulseRings?.some((m) => m.visible) === true, '');
+        record('World: the survey reaches the Piezo Cavity', outside.cavity?.ring?.visible === true, '');
+        // Let the lens fade in and the landmark rings rise and fade.
+        for (let i = 0; i < 70; i++) simStep(0.05);
+        record('World: Meridian Lens beam is visibly held', outside.lens.beam?.visible === true, outside.lens.beam?.visible ? `opacity=${outside.lens.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+        record('World: Meridian Lens dais ring lights with the hold', outside.lens.daisRing?.visible === true, '');
+        record('World: the survey rings fade after the pulse', !outside.beacon?.ring?.visible && !outside.spire?.pulseRings?.some((m) => m.visible) && !outside.cavity?.ring?.visible, 'survey rings did not clear');
 
-      // Audio: the held hum engages through the real sound.update path and
-      // fades with the hold — the same contract as the beacon and the spire.
-      try {
-        await ensureAudioRunning();
-        const ln = outside.lens;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          lens: { x: ln.x, y: ln.y + 6, z: ln.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the held hum engages through the real sound.update path and
+        // fades with the hold — the same contract as the beacon and the spire.
+        await verifyLandmarkHum(outside.lens, {
+          key: 'lens', hum: 'lensHum', max: 0.3, dy: 6, dist: 8,
+          engage: 'Audio: Meridian Lens hum engages while the lens holds', missing: 'hum did not engage',
+          fade: 'Audio: Meridian Lens hum fades when the lens is disarmed', stayed: 'hum stayed engaged',
+          error: 'Audio: Meridian Lens hum never throws',
         });
-        const after = sound?.lensHum;
-        record(
-          'Audio: Meridian Lens hum engages while the lens holds',
-          Boolean(after && after.gain > 0 && after.gain <= 0.3),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          lens: { x: ln.x, y: ln.y + 6, z: ln.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Meridian Lens hum fades when the lens is disarmed',
-          !sound?.lensHum,
-          sound?.lensHum ? 'hum stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Meridian Lens hum never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the lens held — sim one
-      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
-      // player standing next to the lens. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.lens.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.lens.x + 30, outside.lens.z) : outside.lens.y, outside.lens.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the lens held — sim one
+        // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+        // player standing next to the lens. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // Windvane — the weather instrument on the Signal Ridge: always alive
     // (derived, never a stored hold), snapping onto the wind bearing when a
     // reading is logged. No hold means there is nothing to reset but the ring
     // and the snap snapshot — the same one-shot pattern as the cavity.
-    if (outside?.windvane) {
-      record('World: Windvane is idle before the reading', !outside.windvane.ring?.visible && !outside.windvane.snapping(), '');
-      const standX = outside.windvane.x + 4.2;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.windvane.z) : outside.windvane.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.windvane.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('windvane', {
-        label: 'Interact: Windvane',
-        expectCue: 'vane',
-        verify: () => codex.milestones.has('windwatch') || 'Windvane milestone not recorded',
-      });
-      record('World: Windvane fires its ring on the reading', outside.windvane.ring?.visible === true, '');
-      record('World: Windvane snaps onto the wind bearing', outside.windvane.snapping() === true, '');
-      // Let the ring rise and fade — the same one-shot pulse the cavity rings.
-      for (let i = 0; i < 40; i++) simStep(0.05);
-      record('World: Windvane ring fades after the reading', !outside.windvane.ring?.visible, '');
-      record('World: Windvane resumes its idle wobble', !outside.windvane.snapping(), '');
+    await verifySurfaceLandmark({
+      landmark: 'windvane', standDx: 4.2, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Windvane is idle before the reading', !outside.windvane.ring?.visible && !outside.windvane.snapping(), '');
+      },
+      interact: { id: 'windvane', label: 'Interact: Windvane', cue: 'vane', milestone: 'windwatch', unrecorded: 'Windvane milestone not recorded' },
+      run: async () => {
+        record('World: Windvane fires its ring on the reading', outside.windvane.ring?.visible === true, '');
+        record('World: Windvane snaps onto the wind bearing', outside.windvane.snapping() === true, '');
+        // Let the ring rise and fade — the same one-shot pulse the cavity rings.
+        for (let i = 0; i < 40; i++) simStep(0.05);
+        record('World: Windvane ring fades after the reading', !outside.windvane.ring?.visible, '');
+        record('World: Windvane resumes its idle wobble', !outside.windvane.snapping(), '');
 
-      // Audio: the vane's whistle engages through the real sound.update path
-      // while the player is near the ridge and fades when the vane is gone —
-      // the same contract as the beacon's held hum, but always-on (derived).
-      try {
-        await ensureAudioRunning();
-        const w = outside.windvane;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          vane: { x: w.x, y: w.y + 8.9, z: w.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the vane's whistle engages through the real sound.update path
+        // while the player is near the ridge and fades when the vane is gone —
+        // the same contract as the beacon's held hum, but always-on (derived).
+        await verifyLandmarkHum(outside.windvane, {
+          key: 'vane', hum: 'vaneHum', max: 0.06, dy: 8.9, dist: 8,
+          engage: 'Audio: Windvane whistle engages near the ridge', missing: 'whistle did not engage',
+          fade: 'Audio: Windvane whistle fades when the vane is unreadable', stayed: 'whistle stayed engaged',
+          error: 'Audio: Windvane whistle never throws',
         });
-        const after = sound?.vaneHum;
-        record(
-          'Audio: Windvane whistle engages near the ridge',
-          Boolean(after && after.gain > 0 && after.gain <= 0.06),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'whistle did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          vane: { x: w.x, y: w.y + 8.9, z: w.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Windvane whistle fades when the vane is unreadable',
-          !sound?.vaneHum,
-          sound?.vaneHum ? 'whistle stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Windvane whistle never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running — sim one real frame so the hum
-      // plumbing (derived from position -> sound.update) runs with the player
-      // standing next to the vane. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.windvane.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.windvane.x + 30, outside.windvane.z) : outside.windvane.y, outside.windvane.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running — sim one real frame so the hum
+        // plumbing (derived from position -> sound.update) runs with the player
+        // standing next to the vane. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // Hollow Spire — the broken survey tower on the far western mesa rim: a
     // derelict ruin, distinct from the Engineered Signal Ridge (a live
     // waymark) and the Piezo Cavity (a derived twilight landmark). Awakening
     // it rings the ring, holds the cold signal pillar and records the milestone.
-    if (outside?.hollow) {
-      record('World: Hollow Spire is broken and dark before awakening', !outside.hollow.isHeld() && !outside.hollow.ring?.visible && !outside.hollow.beam?.visible && !outside.hollow.collar?.visible, '');
-      const standX = outside.hollow.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.hollow.z) : outside.hollow.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.hollow.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('hollowSpire', {
-        label: 'Interact: Hollow Spire',
-        expectCue: 'hollow',
-        verify: () => codex.milestones.has('hollow') || 'Hollow Spire milestone not recorded',
-      });
-      record('World: Hollow Spire rings on awakening', outside.hollow.ring?.visible === true, '');
-      record('World: Hollow Spire holds its signal after awakening', outside.hollow.isHeld() === true, '');
-      // The held beam fades in over ~1.4 s — let the frame loop run past the fade.
-      for (let i = 0; i < 40; i++) simStep(0.05);
-      record('World: Hollow Spire beam is visibly held', outside.hollow.beam?.visible === true, outside.hollow.beam?.visible ? `opacity=${outside.hollow.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
-      record('World: Hollow Spire collar lights with the hold', outside.hollow.collar?.visible === true, outside.hollow.collar?.visible ? `color=${outside.hollow.collar.material.color.getHexString()}` : 'collar stayed dark');
+    await verifySurfaceLandmark({
+      landmark: 'hollow', standDx: 4.6, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Hollow Spire is broken and dark before awakening', !outside.hollow.isHeld() && !outside.hollow.ring?.visible && !outside.hollow.beam?.visible && !outside.hollow.collar?.visible, '');
+      },
+      interact: { id: 'hollowSpire', label: 'Interact: Hollow Spire', cue: 'hollow', milestone: 'hollow', unrecorded: 'Hollow Spire milestone not recorded' },
+      run: async () => {
+        record('World: Hollow Spire rings on awakening', outside.hollow.ring?.visible === true, '');
+        record('World: Hollow Spire holds its signal after awakening', outside.hollow.isHeld() === true, '');
+        // The held beam fades in over ~1.4 s — let the frame loop run past the fade.
+        for (let i = 0; i < 40; i++) simStep(0.05);
+        record('World: Hollow Spire beam is visibly held', outside.hollow.beam?.visible === true, outside.hollow.beam?.visible ? `opacity=${outside.hollow.beam.material.opacity.toFixed(3)}` : 'beam stayed dark');
+        record('World: Hollow Spire collar lights with the hold', outside.hollow.collar?.visible === true, outside.hollow.collar?.visible ? `color=${outside.hollow.collar.material.color.getHexString()}` : 'collar stayed dark');
 
-      // Audio: the held drone engages through the real sound.update path and
-      // fades with the hold — the same contract as the beacon, but colder.
-      try {
-        await ensureAudioRunning();
-        const h = outside.hollow;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          hollow: { x: h.x, y: h.y + 4, z: h.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the held drone engages through the real sound.update path and
+        // fades with the hold — the same contract as the beacon, but colder.
+        await verifyLandmarkHum(outside.hollow, {
+          key: 'hollow', hum: 'hollowHum', max: 0.22, dy: 4, dist: 8,
+          engage: 'Audio: Hollow Spire drone engages while the spire holds', missing: 'drone did not engage',
+          fade: 'Audio: Hollow Spire drone fades when the spire is disarmed', stayed: 'drone stayed engaged',
+          error: 'Audio: Hollow Spire drone never throws',
         });
-        const after = sound?.hollowHum;
-        record(
-          'Audio: Hollow Spire drone engages while the spire holds',
-          Boolean(after && after.gain > 0 && after.gain <= 0.22),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          hollow: { x: h.x, y: h.y + 4, z: h.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Hollow Spire drone fades when the spire is disarmed',
-          !sound?.hollowHum,
-          sound?.hollowHum ? 'drone stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Hollow Spire drone never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the hollow held — sim one
-      // real frame so the hum plumbing (isHeld -> sound.update) runs with the
-      // player standing next to the spire. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.hollow.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.hollow.x + 30, outside.hollow.z) : outside.hollow.y, outside.hollow.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the hollow held — sim one
+        // real frame so the hum plumbing (isHeld -> sound.update) runs with the
+        // player standing next to the spire. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // The Driftstones — a ring of nine basalt stones on the western plains,
     // distinct from the Hollow Spire (a broken ruin) and the Windvane (a single
     // instrument): a wind-worn circle that rings once on interaction. A derived
     // landmark — the stones shimmer with proximity, never a stored hold — and a
     // fresh expedition drops only the one-shot ring and the glow.
-    if (outside?.drift) {
-      record('World: Driftstones are dark before ringing', !outside.drift.ring?.visible, '');
-      const standX = outside.drift.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.drift.z) : outside.drift.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.drift.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('driftstones', {
-        label: 'Interact: Driftstones',
-        expectCue: 'driftstone',
-        verify: () => codex.milestones.has('driftstones') || 'Driftstones milestone not recorded',
-      });
-      record('World: Driftstones ring on awakening', outside.drift.ring?.visible === true, '');
+    await verifySurfaceLandmark({
+      landmark: 'drift', standDx: 4.6, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Driftstones are dark before ringing', !outside.drift.ring?.visible, '');
+      },
+      interact: { id: 'driftstones', label: 'Interact: Driftstones', cue: 'driftstone', milestone: 'driftstones', unrecorded: 'Driftstones milestone not recorded' },
+      run: async () => {
+        record('World: Driftstones ring on awakening', outside.drift.ring?.visible === true, '');
 
-      // Audio: the chime shimmer engages through the real sound.update path and
-      // fades when the circle is unreadable — the same contract as the vane, but
-      // a soft chord voice.
-      try {
-        await ensureAudioRunning();
-        const d = outside.drift;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          drift: { x: d.x, y: d.y + 2.6, z: d.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the chime shimmer engages through the real sound.update path and
+        // fades when the circle is unreadable — the same contract as the vane, but
+        // a soft chord voice.
+        await verifyLandmarkHum(outside.drift, {
+          key: 'drift', hum: 'driftHum', max: 0.09, dy: 2.6, dist: 8,
+          engage: 'Audio: Driftstones chime engages while the circle reads', missing: 'chime did not engage',
+          fade: 'Audio: Driftstones chime fades when the circle is quiet', stayed: 'chime stayed engaged',
+          error: 'Audio: Driftstones chime never throws',
         });
-        const after = sound?.driftHum;
-        record(
-          'Audio: Driftstones chime engages while the circle reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.09),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'chime did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          drift: { x: d.x, y: d.y + 2.6, z: d.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Driftstones chime fades when the circle is quiet',
-          !sound?.driftHum,
-          sound?.driftHum ? 'chime stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Driftstones chime never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the circle near — sim one
-      // real frame so the hum plumbing (proximity -> sound.update) runs with the
-      // player standing next to the stones. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.drift.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.drift.x + 30, outside.drift.z) : outside.drift.y, outside.drift.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the circle near — sim one
+        // real frame so the hum plumbing (proximity -> sound.update) runs with the
+        // player standing next to the stones. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // The Stillwater Lagoon — a mirror-still pool on the western plains with a
     // shore cup, distinct from the Hollow Spire (a broken ruin) and the
@@ -3471,59 +2543,30 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // ring of stones): a lone lintel over an open way. A derived landmark — the
     // gate shimmers with proximity, never a stored hold — and a fresh
     // expedition drops only the one-shot ring and the glow.
-    if (outside?.gate) {
-      record('World: Dusk Gate is dark before ringing', !outside.gate.ring?.visible, '');
-      const standX = outside.gate.x + 4.8;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.gate.z) : outside.gate.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.gate.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('duskgate', {
-        label: 'Interact: Dusk Gate',
-        expectCue: 'duskgate',
-        verify: () => codex.milestones.has('duskgate') || 'Dusk Gate milestone not recorded',
-      });
-      record('World: Dusk Gate rings on opening', outside.gate.ring?.visible === true, '');
+    await verifySurfaceLandmark({
+      landmark: 'gate', standDx: 4.8, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Dusk Gate is dark before ringing', !outside.gate.ring?.visible, '');
+      },
+      interact: { id: 'duskgate', label: 'Interact: Dusk Gate', cue: 'duskgate', milestone: 'duskgate', unrecorded: 'Dusk Gate milestone not recorded' },
+      run: async () => {
+        record('World: Dusk Gate rings on opening', outside.gate.ring?.visible === true, '');
 
-      // Audio: the warm triad engages through the real sound.update path and
-      // fades when the way is quiet — the same contract as the driftstones, but
-      // a low warm voice.
-      try {
-        await ensureAudioRunning();
-        const g = outside.gate;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          gate: { x: g.x, y: g.y + 2.4, z: g.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the warm triad engages through the real sound.update path and
+        // fades when the way is quiet — the same contract as the driftstones, but
+        // a low warm voice.
+        await verifyLandmarkHum(outside.gate, {
+          key: 'gate', hum: 'gateHum', max: 0.11, dy: 2.4, dist: 8,
+          engage: 'Audio: Dusk Gate triad engages while the way reads', missing: 'triad did not engage',
+          fade: 'Audio: Dusk Gate triad fades when the way is quiet', stayed: 'triad stayed engaged',
+          error: 'Audio: Dusk Gate triad never throws',
         });
-        const after = sound?.gateHum;
-        record(
-          'Audio: Dusk Gate triad engages while the way reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.11),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'triad did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          gate: { x: g.x, y: g.y + 2.4, z: g.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Dusk Gate triad fades when the way is quiet',
-          !sound?.gateHum,
-          sound?.gateHum ? 'triad stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Dusk Gate triad never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the gate near — sim one
-      // real frame so the hum plumbing (proximity -> sound.update) runs with the
-      // player standing next to the way. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.gate.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.gate.x + 30, outside.gate.z) : outside.gate.y, outside.gate.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the gate near — sim one
+        // real frame so the hum plumbing (proximity -> sound.update) runs with the
+        // player standing next to the way. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // The Wayside Shelter — a lean-to roadside rest on the eastern shoulder of
     // the road between the Signal Ridge beacon and the Choir Spire, distinct
@@ -3531,59 +2574,30 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // small lived-in rest on the road. A derived landmark — the lantern breathes
     // with proximity, never a stored hold — and a fresh expedition drops only
     // the one-shot ring and the glow.
-    if (outside?.shelter) {
-      record('World: Wayside Shelter is dark before resting', !outside.shelter.ring?.visible, '');
-      const standX = outside.shelter.x + 4.8;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.shelter.z) : outside.shelter.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.shelter.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('shelter', {
-        label: 'Interact: Wayside Shelter',
-        expectCue: 'shelter',
-        verify: () => codex.milestones.has('shelter') || 'Wayside Shelter milestone not recorded',
-      });
-      record('World: Wayside Shelter rings the rest', outside.shelter.ring?.visible === true, '');
+    await verifySurfaceLandmark({
+      landmark: 'shelter', standDx: 4.8, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Wayside Shelter is dark before resting', !outside.shelter.ring?.visible, '');
+      },
+      interact: { id: 'shelter', label: 'Interact: Wayside Shelter', cue: 'shelter', milestone: 'shelter', unrecorded: 'Wayside Shelter milestone not recorded' },
+      run: async () => {
+        record('World: Wayside Shelter rings the rest', outside.shelter.ring?.visible === true, '');
 
-      // Audio: the lantern glow engages through the real sound.update path and
-      // fades when the rest is quiet — the same contract as the Dusk Gate, but
-      // a small warm lamp voice.
-      try {
-        await ensureAudioRunning();
-        const sh = outside.shelter;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          shelter: { x: sh.x, y: sh.y + 2.3, z: sh.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the lantern glow engages through the real sound.update path and
+        // fades when the rest is quiet — the same contract as the Dusk Gate, but
+        // a small warm lamp voice.
+        await verifyLandmarkHum(outside.shelter, {
+          key: 'shelter', hum: 'shelterHum', max: 0.09, dy: 2.3, dist: 8,
+          engage: 'Audio: Wayside Shelter glow engages while the rest reads', missing: 'glow did not engage',
+          fade: 'Audio: Wayside Shelter glow fades when the rest is quiet', stayed: 'glow stayed engaged',
+          error: 'Audio: Wayside Shelter glow never throws',
         });
-        const after = sound?.shelterHum;
-        record(
-          'Audio: Wayside Shelter glow engages while the rest reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.09),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'glow did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          shelter: { x: sh.x, y: sh.y + 2.3, z: sh.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Wayside Shelter glow fades when the rest is quiet',
-          !sound?.shelterHum,
-          sound?.shelterHum ? 'glow stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Wayside Shelter glow never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the rest near — sim one
-      // real frame so the hum plumbing (proximity -> sound.update) runs with the
-      // player standing next to the rest. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the road so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.shelter.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.shelter.x + 30, outside.shelter.z) : outside.shelter.y, outside.shelter.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the rest near — sim one
+        // real frame so the hum plumbing (proximity -> sound.update) runs with the
+        // player standing next to the rest. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
 
     // The Dry Well — a stone-lined surveyor's well in the lee of Mining Camp 04,
@@ -3591,118 +2605,60 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // dry water source. A derived landmark — the dais rim breathes with proximity,
     // never a stored hold — and a fresh expedition drops only the one-shot ring
     // and the veil.
-    if (outside?.well) {
-      record('World: Dry Well is dark before looking', !outside.well.ring?.visible, '');
-      const standX = outside.well.x + 4.8;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.well.z) : outside.well.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.well.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('well', {
-        label: 'Interact: Dry Well',
-        expectCue: 'well',
-        verify: () => codex.milestones.has('well') || 'Dry Well milestone not recorded',
-      });
-      record('World: Dry Well rings the look', outside.well.ring?.visible === true, '');
+    await verifySurfaceLandmark({
+      landmark: 'well', standDx: 4.8, yaw: -Math.PI / 2, backDx: 30,
+      pre: async () => {
+        record('World: Dry Well is dark before looking', !outside.well.ring?.visible, '');
+      },
+      interact: { id: 'well', label: 'Interact: Dry Well', cue: 'well', milestone: 'well', unrecorded: 'Dry Well milestone not recorded' },
+      run: async () => {
+        record('World: Dry Well rings the look', outside.well.ring?.visible === true, '');
 
-      // Audio: the hollow drone engages through the real sound.update path and
-      // fades when the well is quiet — the same contract as the Wayside Shelter,
-      // but a colder hollow voice.
-      try {
-        await ensureAudioRunning();
-        const w = outside.well;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          well: { x: w.x, y: w.y + 2.6, z: w.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the hollow drone engages through the real sound.update path and
+        // fades when the well is quiet — the same contract as the Wayside Shelter,
+        // but a colder hollow voice.
+        await verifyLandmarkHum(outside.well, {
+          key: 'well', hum: 'wellHum', max: 0.09, dy: 2.6, dist: 8,
+          engage: 'Audio: Dry Well drone engages while the well reads', missing: 'drone did not engage',
+          fade: 'Audio: Dry Well drone fades when the well is quiet', stayed: 'drone stayed engaged',
+          error: 'Audio: Dry Well drone never throws',
         });
-        const after = sound?.wellHum;
-        record(
-          'Audio: Dry Well drone engages while the well reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.09),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'drone did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          well: { x: w.x, y: w.y + 2.6, z: w.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Dry Well drone fades when the well is quiet',
-          !sound?.wellHum,
-          sound?.wellHum ? 'drone stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Dry Well drone never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the well near — sim one real
-      // frame so the hum plumbing (proximity -> sound.update) runs with the
-      // player standing next to the well. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the camp so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.well.x + 30, ctx.groundHeight ? ctx.groundHeight(outside.well.x + 30, outside.well.z) : outside.well.y, outside.well.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the well near — sim one real
+        // frame so the hum plumbing (proximity -> sound.update) runs with the
+        // player standing next to the well. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // The Pale Crag — a leaning pale slab of rock on the eastern shoulder of the
     // road, distinct from the Shelter (a warm lamp) and the Dry Well (a cold
     // shaft): a single pale cliff face with a glassy rose seam. A derived
     // landmark — the seam breathes with proximity, never a stored hold — and a
     // fresh expedition drops only the one-shot ring, the seam glow and the veil.
-    if (outside?.crag) {
-      record('World: Pale Crag is dark before reading', !outside.crag.ring?.visible, '');
-      const standX = outside.crag.x + 4.2;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.crag.z) : outside.crag.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.crag.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('crag', {
-        label: 'Interact: Pale Crag',
-        expectCue: 'crag',
-        verify: () => codex.milestones.has('crag') || 'Pale Crag milestone not recorded',
-      });
-      record('World: Pale Crag rings the read', outside.crag.ring?.visible === true, '');
+    await verifySurfaceLandmark({
+      landmark: 'crag', standDx: 4.2, yaw: -Math.PI / 2, backDx: 34,
+      pre: async () => {
+        record('World: Pale Crag is dark before reading', !outside.crag.ring?.visible, '');
+      },
+      interact: { id: 'crag', label: 'Interact: Pale Crag', cue: 'crag', milestone: 'crag', unrecorded: 'Pale Crag milestone not recorded' },
+      run: async () => {
+        record('World: Pale Crag rings the read', outside.crag.ring?.visible === true, '');
 
-      // Audio: the rose shimmer engages through the real sound.update path and
-      // fades when the crag is quiet — the same contract as the shelter and
-      // well hums, but a lighter rose voice.
-      try {
-        await ensureAudioRunning();
-        const c = outside.crag;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          crag: { x: c.x, y: c.y + 2.4, z: c.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the rose shimmer engages through the real sound.update path and
+        // fades when the crag is quiet — the same contract as the shelter and
+        // well hums, but a lighter rose voice.
+        await verifyLandmarkHum(outside.crag, {
+          key: 'crag', hum: 'cragHum', max: 0.07, dy: 2.4, dist: 8,
+          engage: 'Audio: Pale Crag shimmer engages while the crag reads', missing: 'shimmer did not engage',
+          fade: 'Audio: Pale Crag shimmer fades when the crag is quiet', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Pale Crag shimmer never throws',
         });
-        const after = sound?.cragHum;
-        record(
-          'Audio: Pale Crag shimmer engages while the crag reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.07),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          crag: { x: c.x, y: c.y + 2.4, z: c.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Pale Crag shimmer fades when the crag is quiet',
-          !sound?.cragHum,
-          sound?.cragHum ? 'shimmer stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Pale Crag shimmer never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the crag near — sim one real
-      // frame so the hum plumbing (proximity -> sound.update) runs with the
-      // player standing next to the crag. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the road so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.crag.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.crag.x + 34, outside.crag.z) : outside.crag.y, outside.crag.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the crag near — sim one real
+        // frame so the hum plumbing (proximity -> sound.update) runs with the
+        // player standing next to the crag. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // ════════════════════════════════════════════════════════════════════════=
     // A2. AMBER CAIRN — derived roadside landmark, read-once, never armed
@@ -3712,59 +2668,30 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // Dry Well (a cold shaft): a dark cairn with a single amber light. A derived
     // landmark — the seam breathes with proximity, never a stored hold — and a
     // fresh expedition only drops the one-shot ring, the seam glow and the veil.
-    if (outside?.cairn) {
-      record('World: Amber Cairn is dark before reading', !outside.cairn.ring?.visible, '');
-      const standX = outside.cairn.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.cairn.z) : outside.cairn.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.cairn.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('cairn', {
-        label: 'Interact: Amber Cairn',
-        expectCue: 'cairn',
-        verify: () => codex.milestones.has('cairn') || 'Amber Cairn milestone not recorded',
-      });
-      record('World: Amber Cairn rings the read', outside.cairn.ring?.visible === true, '');
+    await verifySurfaceLandmark({
+      landmark: 'cairn', standDx: 4.6, yaw: -Math.PI / 2, backDx: 34,
+      pre: async () => {
+        record('World: Amber Cairn is dark before reading', !outside.cairn.ring?.visible, '');
+      },
+      interact: { id: 'cairn', label: 'Interact: Amber Cairn', cue: 'cairn', milestone: 'cairn', unrecorded: 'Amber Cairn milestone not recorded' },
+      run: async () => {
+        record('World: Amber Cairn rings the read', outside.cairn.ring?.visible === true, '');
 
-      // Audio: the amber shimmer engages through the real sound.update path and
-      // fades when the cairn is quiet — the same contract as the crag, a
-      // warmer voice.
-      try {
-        await ensureAudioRunning();
-        const c = outside.cairn;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          cairn: { x: c.x, y: c.y + 2.2, z: c.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the amber shimmer engages through the real sound.update path and
+        // fades when the cairn is quiet — the same contract as the crag, a
+        // warmer voice.
+        await verifyLandmarkHum(outside.cairn, {
+          key: 'cairn', hum: 'cairnHum', max: 0.07, dy: 2.2, dist: 8,
+          engage: 'Audio: Amber Cairn chime shimmer engages while the cairn reads', missing: 'shimmer did not engage',
+          fade: 'Audio: Amber Cairn chime shimmer fades when the cairn is quiet', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Amber Cairn chime shimmer never throws',
         });
-        const after = sound?.cairnHum;
-        record(
-          'Audio: Amber Cairn chime shimmer engages while the cairn reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.07),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          cairn: { x: c.x, y: c.y + 2.2, z: c.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Amber Cairn chime shimmer fades when the cairn is quiet',
-          !sound?.cairnHum,
-          sound?.cairnHum ? 'shimmer stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Amber Cairn chime shimmer never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the cairn near — sim one real
-      // frame so the hum plumbing (proximity -> sound.update) runs with the
-      // player standing next to the cairn. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the road so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.cairn.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.cairn.x + 34, outside.cairn.z) : outside.cairn.y, outside.cairn.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the cairn near — sim one real
+        // frame so the hum plumbing (proximity -> sound.update) runs with the
+        // player standing next to the cairn. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2b. THE GALE HORN — derived landmark that blows the wind, ring-once
@@ -3776,73 +2703,44 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // blows the wind itself. A derived landmark — the lip breathes with
     // proximity, never a stored hold — and a fresh expedition only drops the
     // one-shot ring and the lip glow, the gust settles on its own clock.
-    if (outside?.horn) {
-      record('World: Gale Horn is dark before ringing', !outside.horn.ring?.visible, '');
-      const standX = outside.horn.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.horn.z) : outside.horn.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.horn.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('horn', {
-        label: 'Interact: Gale Horn',
-        expectCue: 'horn',
-        verify: () => codex.milestones.has('horn') || 'Gale Horn milestone not recorded',
-      });
-      record('World: Gale Horn rings the gale', outside.horn.ring?.visible === true, '');
-      // The gust: the dust drift swells for a beat off the lip — the one
-      // landmark that blows the wind itself. A held-down gust through the
-      // real life.update path is the behavioral contract.
-      record('World: Gale Horn swells the wind drift', (life?.windSwellT ?? 0) > 0, life?.windSwellT ? `swell=${life.windSwellT.toFixed(1)}s` : 'no swell');
+    await verifySurfaceLandmark({
+      landmark: 'horn', standDx: 4.6, yaw: -Math.PI / 2, backDx: 34,
+      pre: async () => {
+        record('World: Gale Horn is dark before ringing', !outside.horn.ring?.visible, '');
+      },
+      interact: { id: 'horn', label: 'Interact: Gale Horn', cue: 'horn', milestone: 'horn', unrecorded: 'Gale Horn milestone not recorded' },
+      run: async () => {
+        record('World: Gale Horn rings the gale', outside.horn.ring?.visible === true, '');
+        // The gust: the dust drift swells for a beat off the lip — the one
+        // landmark that blows the wind itself. A held-down gust through the
+        // real life.update path is the behavioral contract.
+        record('World: Gale Horn swells the wind drift', (life?.windSwellT ?? 0) > 0, life?.windSwellT ? `swell=${life.windSwellT.toFixed(1)}s` : 'no swell');
 
-      // Audio: the airy swell engages through the real sound.update path and
-      // fades when the horn is quiet — the same contract as the dial, a low
-      // warmer voice.
-      try {
-        await ensureAudioRunning();
-        const h = outside.horn;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          horn: { x: h.x, y: h.y + 2.4, z: h.z, active: true, dist: 8 },
-          spaceMix: 0,
+        // Audio: the airy swell engages through the real sound.update path and
+        // fades when the horn is quiet — the same contract as the dial, a low
+        // warmer voice.
+        await verifyLandmarkHum(outside.horn, {
+          key: 'horn', hum: 'hornHum', max: 0.09, dy: 2.4, dist: 8,
+          engage: 'Audio: Gale Horn swell engages while the horn reads', missing: 'swell did not engage',
+          fade: 'Audio: Gale Horn swell fades when the horn is quiet', stayed: 'swell stayed engaged',
+          error: 'Audio: Gale Horn swell never throws',
         });
-        const after = sound?.hornHum;
-        record(
-          'Audio: Gale Horn swell engages while the horn reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.09),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'swell did not engage',
-        );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          horn: { x: h.x, y: h.y + 2.4, z: h.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
-        record(
-          'Audio: Gale Horn swell fades when the horn is quiet',
-          !sound?.hornHum,
-          sound?.hornHum ? 'swell stayed engaged' : 'faded out',
-        );
-      } catch (err) {
-        record('Audio: Gale Horn swell never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the horn near — sim one real
-      // frame so the hum plumbing (proximity -> sound.update) and the wind
-      // swell (the gust) run in the same loop. A crash here fails the run.
-      simStep(0.05);
-      // The gust must settle on its own clock — a fresh expedition cancels
-      // any in-flight swell, but the swell itself is transient and self-
-      // expiring. Await the settle so the pristine-reset assertion sees the
-      // drift quiet without anyone calling reset early.
-      const settleFrom = life?.windSwellT ?? 0;
-      if (settleFrom > 0) {
-        let tries = 0;
-        while ((life?.windSwellT ?? 0) > 0.001 && tries < 240) { simStep(1 / 60); tries++; }
-        record('World: Gale Horn gust settles', (life?.windSwellT ?? 0) <= 0.001, `tries=${tries}`);
-      }
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.horn.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.horn.x + 34, outside.horn.z) : outside.horn.y, outside.horn.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The real drive loop is still running with the horn near — sim one real
+        // frame so the hum plumbing (proximity -> sound.update) and the wind
+        // swell (the gust) run in the same loop. A crash here fails the run.
+        simStep(0.05);
+        // The gust must settle on its own clock — a fresh expedition cancels
+        // any in-flight swell, but the swell itself is transient and self-
+        // expiring. Await the settle so the pristine-reset assertion sees the
+        // drift quiet without anyone calling reset early.
+        const settleFrom = life?.windSwellT ?? 0;
+        if (settleFrom > 0) {
+          let tries = 0;
+          while ((life?.windSwellT ?? 0) > 0.001 && tries < 240) { simStep(1 / 60); tries++; }
+          record('World: Gale Horn gust settles', (life?.windSwellT ?? 0) <= 0.001, `tries=${tries}`);
+        }
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2c. THE WINDHARP — the landmark the wind plays, play-once
@@ -3854,65 +2752,59 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // (nine stones reading the circle) and the Windvane (a ridge weather
     // instrument). A derived landmark — the reeds breathe with proximity and
     // bow with the gale, never stored, never reset by the player.
-    if (outside?.harp) {
-      record('World: Windharp is dark before playing', !outside.harp.ring?.visible, '');
-      const standX = outside.harp.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.harp.z) : outside.harp.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.harp.z), 0, 0);
-      simStep(0.05);
-      await interactWith('harp', {
-        label: 'Interact: Windharp',
-        expectCue: 'harp',
-        verify: () => codex.milestones.has('harp') || 'Windharp milestone not recorded',
-      });
-      record('World: Windharp rings the reeds', outside.harp.ring?.visible === true, '');
-      // The reeds sing: a fresh gust must bow and brighten them through the
-      // real update path — the one landmark the wind plays itself.
-      const beforeBow = outside.harp.reeds?.[0]?.mesh?.rotation.x ?? 0;
-      life?.swellWind?.(3.5);
-      simStep(1 / 60);
-      for (let i = 0; i < 30; i++) { simStep(1 / 60); }
-      const bowed = outside.harp.reeds?.[0]?.mesh?.rotation.x ?? 0;
-      const veilOn = outside.harp.rimMat?.opacity ?? 0;
-      record(
-        'World: Windharp bows and sings with the gale',
-        Math.abs(bowed) > Math.abs(beforeBow) + 0.1 && veilOn > 0.12,
-        `bow=${bowed.toFixed(3)} veil=${veilOn.toFixed(3)}`,
-      );
-      // Audio: the stacked-reed hum engages with the gale — the one landmark
-      // that sings louder as the wind sweeps the rim.
-      try {
-        await ensureAudioRunning();
-        const h = outside.harp;
-        const swell = life?.windSwellT ?? 0;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          harp: { x: h.x, y: h.y + 2.4, z: h.z, active: true, dist: 8, swell },
-          spaceMix: 0,
-        });
-        const after = sound?.harpHum;
+    await verifySurfaceLandmark({
+      landmark: 'harp', standDx: 4.6, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Windharp is dark before playing', !outside.harp.ring?.visible, '');
+      },
+      interact: { id: 'harp', label: 'Interact: Windharp', cue: 'harp', milestone: 'harp', unrecorded: 'Windharp milestone not recorded' },
+      run: async () => {
+        record('World: Windharp rings the reeds', outside.harp.ring?.visible === true, '');
+        // The reeds sing: a fresh gust must bow and brighten them through the
+        // real update path — the one landmark the wind plays itself.
+        const beforeBow = outside.harp.reeds?.[0]?.mesh?.rotation.x ?? 0;
+        life?.swellWind?.(3.5);
+        simStep(1 / 60);
+        for (let i = 0; i < 30; i++) { simStep(1 / 60); }
+        const bowed = outside.harp.reeds?.[0]?.mesh?.rotation.x ?? 0;
+        const veilOn = outside.harp.rimMat?.opacity ?? 0;
         record(
-          'Audio: Windharp hum swells with the gale',
-          Boolean(after && after.gain > 0),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+          'World: Windharp bows and sings with the gale',
+          Math.abs(bowed) > Math.abs(beforeBow) + 0.1 && veilOn > 0.12,
+          `bow=${bowed.toFixed(3)} veil=${veilOn.toFixed(3)}`,
         );
-      } catch (err) {
-        record('Audio: Windharp hum never throws', false, String(err?.message || err));
-      }
-      // The gust must settle on its own clock — a fresh expedition cancels any
-      // in-flight swell, but the swell itself is transient and self-expiring.
-      // Await the settle so the pristine-reset assertion sees the rim quiet.
-      const settleFrom = life?.windSwellT ?? 0;
-      if (settleFrom > 0) {
-        let tries = 0;
-        while ((life?.windSwellT ?? 0) > 0.001 && tries < 240) { simStep(1 / 60); tries++; }
-        record('World: Windharp gust settles', (life?.windSwellT ?? 0) <= 0.001, `tries=${tries}`);
-      }
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.harp.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.harp.x + 34, outside.harp.z) : outside.harp.y, outside.harp.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // Audio: the stacked-reed hum engages with the gale — the one landmark
+        // that sings louder as the wind sweeps the rim.
+        try {
+          await ensureAudioRunning();
+          const h = outside.harp;
+          const swell = life?.windSwellT ?? 0;
+          sound?.update?.({
+            zone: 'outdoors',
+            camera,
+            harp: { x: h.x, y: h.y + 2.4, z: h.z, active: true, dist: 8, swell },
+            spaceMix: 0,
+          });
+          const after = sound?.harpHum;
+          record(
+            'Audio: Windharp hum swells with the gale',
+            Boolean(after && after.gain > 0),
+            after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+          );
+        } catch (err) {
+          record('Audio: Windharp hum never throws', false, String(err?.message || err));
+        }
+        // The gust must settle on its own clock — a fresh expedition cancels any
+        // in-flight swell, but the swell itself is transient and self-expiring.
+        // Await the settle so the pristine-reset assertion sees the rim quiet.
+        const settleFrom = life?.windSwellT ?? 0;
+        if (settleFrom > 0) {
+          let tries = 0;
+          while ((life?.windSwellT ?? 0) > 0.001 && tries < 240) { simStep(1 / 60); tries++; }
+          record('World: Windharp gust settles', (life?.windSwellT ?? 0) <= 0.001, `tries=${tries}`);
+        }
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2d. THE DUST BELL — derived landmark that exhales, tap-once
@@ -3924,56 +2816,37 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // derived landmark — the rim and tap stone breathe with proximity, never
     // a stored hold — and a fresh expedition only drops the ring, the glow
     // and the puff.
-    if (outside?.bell) {
-      record('World: Dust Bell is dark before tapping', !outside.bell.ring?.visible && !outside.bell.motes?.some((m) => m.visible), '');
-      const standX = outside.bell.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.bell.z) : outside.bell.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.bell.z), 0, 0);
-      simStep(0.05);
-      await interactWith('bell', {
-        label: 'Interact: Dust Bell',
-        expectCue: 'dustbell',
-        verify: () => codex.milestones.has('dustbell') || 'Dust Bell milestone not recorded',
-      });
-      record('World: Dust Bell rings on a tap', outside.bell.ring?.visible === true, '');
-      record(
-        'World: Dust Bell exhales the fine dust',
-        outside.bell.motes?.some((m) => m.visible) ?? false,
-        `visible=${outside.bell.motes?.filter((m) => m.visible).length ?? 0}/${outside.bell.motes?.length ?? 0}`,
-      );
-      // The exhale must settle on its own clock — the motes rise, drift and
-      // settle without any reset call, so the pristine-reset assertion sees
-      // the basin quiet without anyone calling reset early.
-      let tries = 0;
-      while (outside.bell.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
-      record('World: Dust Bell exhale settles', !outside.bell.motes?.some((m) => m.visible), `tries=${tries}`);
-      // Audio: the low dusty drone engages through the real sound.update path
-      // with the player standing next to the basin.
-      try {
-        await ensureAudioRunning();
-        const d = outside.bell;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          bell: { x: d.x, y: d.y + 1.3, z: d.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.bellHum;
+    await verifySurfaceLandmark({
+      landmark: 'bell', standDx: 4.6, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Dust Bell is dark before tapping', !outside.bell.ring?.visible && !outside.bell.motes?.some((m) => m.visible), '');
+      },
+      interact: { id: 'bell', label: 'Interact: Dust Bell', cue: 'dustbell', milestone: 'dustbell', unrecorded: 'Dust Bell milestone not recorded' },
+      run: async () => {
+        record('World: Dust Bell rings on a tap', outside.bell.ring?.visible === true, '');
         record(
-          'Audio: Dust Bell hum engages while the basin reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.06),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+          'World: Dust Bell exhales the fine dust',
+          outside.bell.motes?.some((m) => m.visible) ?? false,
+          `visible=${outside.bell.motes?.filter((m) => m.visible).length ?? 0}/${outside.bell.motes?.length ?? 0}`,
         );
-      } catch (err) {
-        record('Audio: Dust Bell hum never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the basin near — sim one
-      // real frame so the hum plumbing and the mote animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.bell.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.bell.x + 34, outside.bell.z) : outside.bell.y, outside.bell.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The exhale must settle on its own clock — the motes rise, drift and
+        // settle without any reset call, so the pristine-reset assertion sees
+        // the basin quiet without anyone calling reset early.
+        let tries = 0;
+        while (outside.bell.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
+        record('World: Dust Bell exhale settles', !outside.bell.motes?.some((m) => m.visible), `tries=${tries}`);
+        // Audio: the low dusty drone engages through the real sound.update path
+        // with the player standing next to the basin.
+        await verifyLandmarkHum(outside.bell, {
+          key: 'bell', hum: 'bellHum', max: 0.06, dy: 1.3, dist: 8,
+          engage: 'Audio: Dust Bell hum engages while the basin reads', missing: 'hum did not engage',
+          error: 'Audio: Dust Bell hum never throws',
+        });
+        // The real drive loop is still running with the basin near — sim one
+        // real frame so the hum plumbing and the mote animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2e. THE HEARTH — the frontier's own warmth, derived landmark, stoke-once
@@ -3984,56 +2857,37 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // ember burst when you stoke the fire. It is the one landmark the
     // frontier never had — nothing burns. A derived landmark: the bed and the
     // tongues breathe with proximity, never stored, never reset by the player.
-    if (outside?.hearth) {
-      record('World: Hearth is dark before stoking', !outside.hearth.ring?.visible && !outside.hearth.motes?.some((m) => m.visible), '');
-      const standX = outside.hearth.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.hearth.z) : outside.hearth.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.hearth.z), 0, 0);
-      simStep(0.05);
-      await interactWith('hearth', {
-        label: 'Interact: Hearth',
-        expectCue: 'hearth',
-        verify: () => codex.milestones.has('hearth') || 'Hearth milestone not recorded',
-      });
-      record('World: Hearth rings the fire', outside.hearth.ring?.visible === true, '');
-      record(
-        'World: Hearth stokes the embers',
-        outside.hearth.motes?.some((m) => m.visible) ?? false,
-        `visible=${outside.hearth.motes?.filter((m) => m.visible).length ?? 0}/${outside.hearth.motes?.length ?? 0}`,
-      );
-      // The burst must settle on its own clock — the embers rise, drift and
-      // settle without any reset call, so the pristine-reset assertion sees
-      // the ring quiet without anyone calling reset early.
-      let tries = 0;
-      while (outside.hearth.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
-      record('World: Hearth stoke settles', !outside.hearth.motes?.some((m) => m.visible), `tries=${tries}`);
-      // Audio: the low warm drone engages through the real sound.update path
-      // with the player standing next to the ring.
-      try {
-        await ensureAudioRunning();
-        const h = outside.hearth;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          hearth: { x: h.x, y: h.y + 1.05, z: h.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.hearthHum;
+    await verifySurfaceLandmark({
+      landmark: 'hearth', standDx: 4.6, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Hearth is dark before stoking', !outside.hearth.ring?.visible && !outside.hearth.motes?.some((m) => m.visible), '');
+      },
+      interact: { id: 'hearth', label: 'Interact: Hearth', cue: 'hearth', milestone: 'hearth', unrecorded: 'Hearth milestone not recorded' },
+      run: async () => {
+        record('World: Hearth rings the fire', outside.hearth.ring?.visible === true, '');
         record(
-          'Audio: Hearth hum engages while the ring reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.06),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+          'World: Hearth stokes the embers',
+          outside.hearth.motes?.some((m) => m.visible) ?? false,
+          `visible=${outside.hearth.motes?.filter((m) => m.visible).length ?? 0}/${outside.hearth.motes?.length ?? 0}`,
         );
-      } catch (err) {
-        record('Audio: Hearth hum never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the ring near — sim one
-      // real frame so the hum plumbing and the ember animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.hearth.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.hearth.x + 34, outside.hearth.z) : outside.hearth.y, outside.hearth.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The burst must settle on its own clock — the embers rise, drift and
+        // settle without any reset call, so the pristine-reset assertion sees
+        // the ring quiet without anyone calling reset early.
+        let tries = 0;
+        while (outside.hearth.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
+        record('World: Hearth stoke settles', !outside.hearth.motes?.some((m) => m.visible), `tries=${tries}`);
+        // Audio: the low warm drone engages through the real sound.update path
+        // with the player standing next to the ring.
+        await verifyLandmarkHum(outside.hearth, {
+          key: 'hearth', hum: 'hearthHum', max: 0.06, dy: 1.05, dist: 8,
+          engage: 'Audio: Hearth hum engages while the ring reads', missing: 'hum did not engage',
+          error: 'Audio: Hearth hum never throws',
+        });
+        // The real drive loop is still running with the ring near — sim one
+        // real frame so the hum plumbing and the ember animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2f. THE SUNSTALK — the frontier's only living thing, derived landmark, pinch-once
@@ -4044,56 +2898,37 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // never had — nothing alive. A derived landmark: the bloom opens with
     // proximity on its own clock, the pollen rises only on a pinch, never
     // reset by the player.
-    if (outside?.sunstalk) {
-      record('World: Sunstalk is pinched closed before the pinch', !outside.sunstalk.ring?.visible && !outside.sunstalk.motes?.some((m) => m.visible), '');
-      const standX = outside.sunstalk.x + 4.6;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.sunstalk.z) : outside.sunstalk.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.sunstalk.z), 0, 0);
-      simStep(0.05);
-      await interactWith('sunstalk', {
-        label: 'Interact: Sunstalk',
-        expectCue: 'sunstalk',
-        verify: () => codex.milestones.has('sunstalk') || 'Sunstalk milestone not recorded',
-      });
-      record('World: Sunstalk rings the bloom', outside.sunstalk.ring?.visible === true, '');
-      record(
-        'World: Sunstalk bursts the pollen',
-        outside.sunstalk.motes?.some((m) => m.visible) ?? false,
-        `visible=${outside.sunstalk.motes?.filter((m) => m.visible).length ?? 0}/${outside.sunstalk.motes?.length ?? 0}`,
-      );
-      // The burst must settle on its own clock — the motes rise, drift and
-      // settle without any reset call, so the pristine-reset assertion sees
-      // the ring quiet without anyone calling reset early.
-      let tries = 0;
-      while (outside.sunstalk.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
-      record('World: Sunstalk pinch settles', !outside.sunstalk.motes?.some((m) => m.visible), `tries=${tries}`);
-      // Audio: the soft high shimmer engages through the real sound.update
-      // path with the player standing next to the bloom.
-      try {
-        await ensureAudioRunning();
-        const st = outside.sunstalk;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          sunstalk: { x: st.x, y: st.y + 2.1, z: st.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.sunstalkHum;
+    await verifySurfaceLandmark({
+      landmark: 'sunstalk', standDx: 4.6, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Sunstalk is pinched closed before the pinch', !outside.sunstalk.ring?.visible && !outside.sunstalk.motes?.some((m) => m.visible), '');
+      },
+      interact: { id: 'sunstalk', label: 'Interact: Sunstalk', cue: 'sunstalk', milestone: 'sunstalk', unrecorded: 'Sunstalk milestone not recorded' },
+      run: async () => {
+        record('World: Sunstalk rings the bloom', outside.sunstalk.ring?.visible === true, '');
         record(
-          'Audio: Sunstalk hum engages while the bloom reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.06),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'hum did not engage',
+          'World: Sunstalk bursts the pollen',
+          outside.sunstalk.motes?.some((m) => m.visible) ?? false,
+          `visible=${outside.sunstalk.motes?.filter((m) => m.visible).length ?? 0}/${outside.sunstalk.motes?.length ?? 0}`,
         );
-      } catch (err) {
-        record('Audio: Sunstalk hum never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the bloom near — sim one
-      // real frame so the hum plumbing and the pollen animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.sunstalk.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.sunstalk.x + 34, outside.sunstalk.z) : outside.sunstalk.y, outside.sunstalk.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The burst must settle on its own clock — the motes rise, drift and
+        // settle without any reset call, so the pristine-reset assertion sees
+        // the ring quiet without anyone calling reset early.
+        let tries = 0;
+        while (outside.sunstalk.motes?.some((m) => m.visible) && tries < 200) { simStep(1 / 60); tries++; }
+        record('World: Sunstalk pinch settles', !outside.sunstalk.motes?.some((m) => m.visible), `tries=${tries}`);
+        // Audio: the soft high shimmer engages through the real sound.update
+        // path with the player standing next to the bloom.
+        await verifyLandmarkHum(outside.sunstalk, {
+          key: 'sunstalk', hum: 'sunstalkHum', max: 0.06, dy: 2.1, dist: 8,
+          engage: 'Audio: Sunstalk hum engages while the bloom reads', missing: 'hum did not engage',
+          error: 'Audio: Sunstalk hum never throws',
+        });
+        // The real drive loop is still running with the bloom near — sim one
+        // real frame so the hum plumbing and the pollen animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2g. THE SURVEY KITE — a tall wind-kite, hoist-once, tail-settling
@@ -4103,58 +2938,52 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // with the lift. A regression here would only be caught by a human
     // standing beside the kite — assert the wiring, the real gaze-path
     // interact trigger, the lift, the tail settle and the reset.
-    if (outside?.kite) {
-      record('World: Survey Kite is at rest before the hoist', !outside.kite.ring?.visible, '');
-      const standX = outside.kite.x + 4.8;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.kite.z) : outside.kite.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.kite.z), 0, 0);
-      simStep(0.05);
-      await interactWith('kite', {
-        label: 'Interact: Survey Kite',
-        expectCue: 'kite',
-        verify: () => codex.milestones.has('kite') || 'Survey Kite milestone not recorded',
-      });
-      record('World: Survey Kite rings the mast', outside.kite.ring?.visible === true, '');
-      record(
-        'World: Survey Kite lifts the canopy',
-        (outside.kite.canopyGroup?.position?.y ?? 0) > 4.78,
-        `canopyY=${outside.kite.canopyGroup?.position?.y?.toFixed(2)}`,
-      );
-      // The hoist must settle on its own clock — the canopy returns and the
-      // tail settles without any reset call, so the pristine-reset assertion
-      // sees the kite at rest.
-      let tries = 0;
-      while ((outside.kite.ring?.visible || (outside.kite.canopyGroup?.position?.y ?? 0) > 4.78) && tries < 220) {
-        simStep(1 / 60); tries++;
-      }
-      record('World: Survey Kite hoist settles', !outside.kite.ring?.visible && (outside.kite.canopyGroup?.position?.y ?? 0) <= 4.79, `tries=${tries}`);
-      // Audio: the whistle engages through the real sound.update path with the
-      // player standing next to the kite.
-      try {
-        await ensureAudioRunning();
-        const k = outside.kite;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          kite: { x: k.x, y: k.y + 4.62, z: k.z, active: true, dist: 8, swell: 0 },
-          spaceMix: 0,
-        });
-        const after = sound?.kiteHum;
+    await verifySurfaceLandmark({
+      landmark: 'kite', standDx: 4.8, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Survey Kite is at rest before the hoist', !outside.kite.ring?.visible, '');
+      },
+      interact: { id: 'kite', label: 'Interact: Survey Kite', cue: 'kite', milestone: 'kite', unrecorded: 'Survey Kite milestone not recorded' },
+      run: async () => {
+        record('World: Survey Kite rings the mast', outside.kite.ring?.visible === true, '');
         record(
-          'Audio: Survey Kite whistle engages while the kite reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.075),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'whistle did not engage',
+          'World: Survey Kite lifts the canopy',
+          (outside.kite.canopyGroup?.position?.y ?? 0) > 4.78,
+          `canopyY=${outside.kite.canopyGroup?.position?.y?.toFixed(2)}`,
         );
-      } catch (err) {
-        record('Audio: Survey Kite whistle never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the kite near — sim one real
-      // frame so the hum plumbing and the lift animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.kite.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.kite.x + 34, outside.kite.z) : outside.kite.y, outside.kite.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The hoist must settle on its own clock — the canopy returns and the
+        // tail settles without any reset call, so the pristine-reset assertion
+        // sees the kite at rest.
+        let tries = 0;
+        while ((outside.kite.ring?.visible || (outside.kite.canopyGroup?.position?.y ?? 0) > 4.78) && tries < 220) {
+          simStep(1 / 60); tries++;
+        }
+        record('World: Survey Kite hoist settles', !outside.kite.ring?.visible && (outside.kite.canopyGroup?.position?.y ?? 0) <= 4.79, `tries=${tries}`);
+        // Audio: the whistle engages through the real sound.update path with the
+        // player standing next to the kite.
+        try {
+          await ensureAudioRunning();
+          const k = outside.kite;
+          sound?.update?.({
+            zone: 'outdoors',
+            camera,
+            kite: { x: k.x, y: k.y + 4.62, z: k.z, active: true, dist: 8, swell: 0 },
+            spaceMix: 0,
+          });
+          const after = sound?.kiteHum;
+          record(
+            'Audio: Survey Kite whistle engages while the kite reads',
+            Boolean(after && after.gain > 0 && after.gain <= 0.075),
+            after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'whistle did not engage',
+          );
+        } catch (err) {
+          record('Audio: Survey Kite whistle never throws', false, String(err?.message || err));
+        }
+        // The real drive loop is still running with the kite near — sim one real
+        // frame so the hum plumbing and the lift animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2h. THE STARWELL — a celestial basin, look-once, stars-settling
@@ -4164,80 +2993,61 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // burst settles. A regression here would only be caught by a human
     // looking into the well — assert the wiring, the real gaze-path
     // interact trigger, the burst, the settle and the reset.
-    if (outside?.starwell) {
-      record('World: Starwell is at rest before the look', !outside.starwell.ring?.visible, '');
-      const standX = outside.starwell.x + 4.8;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.starwell.z) : outside.starwell.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.starwell.z), 0, 0);
-      simStep(0.05);
-      await interactWith('starwell', {
-        label: 'Interact: Starwell',
-        expectCue: 'starwell',
-        verify: () => codex.milestones.has('starwell') || 'Starwell milestone not recorded',
-      });
-      record('World: Starwell rings the basin', outside.starwell.ring?.visible === true, '');
-      record(
-        'World: Starwell bursts the sky',
-        outside.starwell.motes?.some((m) => m.visible) === true,
-        `motes=${outside.starwell.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      // The look must settle on its own clock — the ring drops and the motes
-      // settle without any reset call, so the pristine-reset assertion sees
-      // the well at rest.
-      let tries = 0;
-      while ((outside.starwell.ring?.visible || outside.starwell.motes?.some((m) => m.visible)) && tries < 260) {
-        simStep(1 / 60); tries++;
-      }
-      record(
-        'World: Starwell look settles',
-        !outside.starwell.ring?.visible && !outside.starwell.motes?.some((m) => m.visible),
-        `tries=${tries}`,
-      );
-      // The reset must tear the well back down — force a live burst, then
-      // reset and require the ring, the motes and the veil to all be back at rest.
-      outside.starwell.pulse();
-      simStep(0.03);
-      record(
-        'World: Starwell burst is live before the reset',
-        outside.starwell.motes?.some((m) => m.visible) === true,
-        `motes=${outside.starwell.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      outside.starwell.reset();
-      record(
-        'World: Starwell resets dark and quiet',
-        !outside.starwell.ring?.visible
-          && !outside.starwell.motes?.some((m) => m.visible)
-          && (outside.starwell.rimVeilMat?.opacity ?? 0.12) === 0.12
-          && Math.abs((outside.starwell.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
-        'well not back at rest after reset',
-      );
-      // Audio: the shimmer engages through the real sound.update path with
-      // the player standing next to the well.
-      try {
-        await ensureAudioRunning();
-        const w = outside.starwell;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          starwell: { x: w.x, y: w.y + 0.85, z: w.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.starwellHum;
+    await verifySurfaceLandmark({
+      landmark: 'starwell', standDx: 4.8, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Starwell is at rest before the look', !outside.starwell.ring?.visible, '');
+      },
+      interact: { id: 'starwell', label: 'Interact: Starwell', cue: 'starwell', milestone: 'starwell', unrecorded: 'Starwell milestone not recorded' },
+      run: async () => {
+        record('World: Starwell rings the basin', outside.starwell.ring?.visible === true, '');
         record(
-          'Audio: Starwell shimmer engages while the well reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.07),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+          'World: Starwell bursts the sky',
+          outside.starwell.motes?.some((m) => m.visible) === true,
+          `motes=${outside.starwell.motes?.filter((m) => m.visible).length ?? 0}`,
         );
-      } catch (err) {
-        record('Audio: Starwell shimmer never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the well near — sim one real
-      // frame so the hum plumbing and the burst animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.starwell.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.starwell.x + 34, outside.starwell.z) : outside.starwell.y, outside.starwell.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The look must settle on its own clock — the ring drops and the motes
+        // settle without any reset call, so the pristine-reset assertion sees
+        // the well at rest.
+        let tries = 0;
+        while ((outside.starwell.ring?.visible || outside.starwell.motes?.some((m) => m.visible)) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Starwell look settles',
+          !outside.starwell.ring?.visible && !outside.starwell.motes?.some((m) => m.visible),
+          `tries=${tries}`,
+        );
+        // The reset must tear the well back down — force a live burst, then
+        // reset and require the ring, the motes and the veil to all be back at rest.
+        outside.starwell.pulse();
+        simStep(0.03);
+        record(
+          'World: Starwell burst is live before the reset',
+          outside.starwell.motes?.some((m) => m.visible) === true,
+          `motes=${outside.starwell.motes?.filter((m) => m.visible).length ?? 0}`,
+        );
+        outside.starwell.reset();
+        record(
+          'World: Starwell resets dark and quiet',
+          !outside.starwell.ring?.visible
+            && !outside.starwell.motes?.some((m) => m.visible)
+            && (outside.starwell.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.starwell.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+          'well not back at rest after reset',
+        );
+        // Audio: the shimmer engages through the real sound.update path with
+        // the player standing next to the well.
+        await verifyLandmarkHum(outside.starwell, {
+          key: 'starwell', hum: 'starwellHum', max: 0.07, dy: 0.85, dist: 8,
+          engage: 'Audio: Starwell shimmer engages while the well reads', missing: 'shimmer did not engage',
+          error: 'Audio: Starwell shimmer never throws',
+        });
+        // The real drive loop is still running with the well near — sim one real
+        // frame so the hum plumbing and the burst animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2i. THE HOURGLASS — derived measuring instrument, read-once, ticks-on
@@ -4247,81 +3057,62 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // once. A regression here would only be caught by a human looking at the
     // glass — assert the wiring, the real gaze-path interact trigger, the
     // burst, the settle and the reset.
-    if (outside?.hourglass) {
-      record('World: Hourglass is at rest before the read', !outside.hourglass.ring?.visible, '');
-      const standX = outside.hourglass.x + 4.8;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.hourglass.z) : outside.hourglass.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.hourglass.z), 0, 0);
-      simStep(0.05);
-      await interactWith('hourglass', {
-        label: 'Interact: Hourglass',
-        expectCue: 'hourglass',
-        verify: () => codex.milestones.has('hourglass') || 'Hourglass milestone not recorded',
-      });
-      record('World: Hourglass rings the glass', outside.hourglass.ring?.visible === true, '');
-      record(
-        'World: Hourglass bursts the sand',
-        outside.hourglass.motes?.some((m) => m.visible) === true,
-        `motes=${outside.hourglass.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      // The read must settle on its own clock — the ring drops and the motes
-      // settle without any reset call, so the pristine-reset assertion sees
-      // the instrument at rest.
-      let tries = 0;
-      while ((outside.hourglass.ring?.visible || outside.hourglass.motes?.some((m) => m.visible)) && tries < 260) {
-        simStep(1 / 60); tries++;
-      }
-      record(
-        'World: Hourglass read settles',
-        !outside.hourglass.ring?.visible && !outside.hourglass.motes?.some((m) => m.visible),
-        `tries=${tries}`,
-      );
-      // The reset must tear the instrument back down — force a live burst,
-      // then reset and require the ring, the motes and the halo to all be
-      // back at rest.
-      outside.hourglass.pulse();
-      simStep(0.03);
-      record(
-        'World: Hourglass burst is live before the reset',
-        outside.hourglass.motes?.some((m) => m.visible) === true,
-        `motes=${outside.hourglass.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      outside.hourglass.reset();
-      record(
-        'World: Hourglass resets dark and quiet',
-        !outside.hourglass.ring?.visible
-          && !outside.hourglass.motes?.some((m) => m.visible)
-          && (outside.hourglass.rimVeilMat?.opacity ?? 0.12) === 0.12
-          && Math.abs((outside.hourglass.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
-        'instrument not back at rest after reset',
-      );
-      // Audio: the shimmer engages through the real sound.update path with
-      // the player standing next to the instrument.
-      try {
-        await ensureAudioRunning();
-        const h = outside.hourglass;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          hourglass: { x: h.x, y: h.y + 1.55, z: h.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.hourglassHum;
+    await verifySurfaceLandmark({
+      landmark: 'hourglass', standDx: 4.8, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Hourglass is at rest before the read', !outside.hourglass.ring?.visible, '');
+      },
+      interact: { id: 'hourglass', label: 'Interact: Hourglass', cue: 'hourglass', milestone: 'hourglass', unrecorded: 'Hourglass milestone not recorded' },
+      run: async () => {
+        record('World: Hourglass rings the glass', outside.hourglass.ring?.visible === true, '');
         record(
-          'Audio: Hourglass shimmer engages while the instrument reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.058),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+          'World: Hourglass bursts the sand',
+          outside.hourglass.motes?.some((m) => m.visible) === true,
+          `motes=${outside.hourglass.motes?.filter((m) => m.visible).length ?? 0}`,
         );
-      } catch (err) {
-        record('Audio: Hourglass shimmer never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the instrument near — sim
-      // one real frame so the hum plumbing and the read animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.hourglass.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.hourglass.x + 34, outside.hourglass.z) : outside.hourglass.y, outside.hourglass.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The read must settle on its own clock — the ring drops and the motes
+        // settle without any reset call, so the pristine-reset assertion sees
+        // the instrument at rest.
+        let tries = 0;
+        while ((outside.hourglass.ring?.visible || outside.hourglass.motes?.some((m) => m.visible)) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Hourglass read settles',
+          !outside.hourglass.ring?.visible && !outside.hourglass.motes?.some((m) => m.visible),
+          `tries=${tries}`,
+        );
+        // The reset must tear the instrument back down — force a live burst,
+        // then reset and require the ring, the motes and the halo to all be
+        // back at rest.
+        outside.hourglass.pulse();
+        simStep(0.03);
+        record(
+          'World: Hourglass burst is live before the reset',
+          outside.hourglass.motes?.some((m) => m.visible) === true,
+          `motes=${outside.hourglass.motes?.filter((m) => m.visible).length ?? 0}`,
+        );
+        outside.hourglass.reset();
+        record(
+          'World: Hourglass resets dark and quiet',
+          !outside.hourglass.ring?.visible
+            && !outside.hourglass.motes?.some((m) => m.visible)
+            && (outside.hourglass.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.hourglass.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+          'instrument not back at rest after reset',
+        );
+        // Audio: the shimmer engages through the real sound.update path with
+        // the player standing next to the instrument.
+        await verifyLandmarkHum(outside.hourglass, {
+          key: 'hourglass', hum: 'hourglassHum', max: 0.058, dy: 1.55, dist: 8,
+          engage: 'Audio: Hourglass shimmer engages while the instrument reads', missing: 'shimmer did not engage',
+          error: 'Audio: Hourglass shimmer never throws',
+        });
+        // The real drive loop is still running with the instrument near — sim
+        // one real frame so the hum plumbing and the read animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2k. THE SAGE TREE — derived living landmark, read-once, sways-on-clock
@@ -4331,81 +3122,62 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // survey logs it once. A regression here would only be caught by a human
     // looking at the canopy — assert the wiring, the real gaze-path interact
     // trigger, the burst, the settle and the reset.
-    if (outside?.sagetree) {
-      record('World: Sage Tree is at rest before the stir', !outside.sagetree.ring?.visible, '');
-      const standX = outside.sagetree.x + 5.4;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.sagetree.z) : outside.sagetree.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.sagetree.z), 0, 0);
-      simStep(0.05);
-      await interactWith('sagetree', {
-        label: 'Interact: Sage Tree',
-        expectCue: 'sagetree',
-        verify: () => codex.milestones.has('sagetree') || 'Sage Tree milestone not recorded',
-      });
-      record('World: Sage Tree rings the crown', outside.sagetree.ring?.visible === true, '');
-      record(
-        'World: Sage Tree bursts the leaves',
-        outside.sagetree.motes?.some((m) => m.visible) === true,
-        `motes=${outside.sagetree.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      // The stir must settle on its own clock — the ring drops and the motes
-      // settle without any reset call, so the pristine-reset assertion sees
-      // the tree at rest.
-      let tries = 0;
-      while ((outside.sagetree.ring?.visible || outside.sagetree.motes?.some((m) => m.visible)) && tries < 260) {
-        simStep(1 / 60); tries++;
-      }
-      record(
-        'World: Sage Tree stir settles',
-        !outside.sagetree.ring?.visible && !outside.sagetree.motes?.some((m) => m.visible),
-        `tries=${tries}`,
-      );
-      // The reset must tear the tree back down — force a live burst,
-      // then reset and require the ring, the motes and the halo to all be
-      // back at rest.
-      outside.sagetree.pulse();
-      simStep(0.03);
-      record(
-        'World: Sage Tree burst is live before the reset',
-        outside.sagetree.motes?.some((m) => m.visible) === true,
-        `motes=${outside.sagetree.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      outside.sagetree.reset();
-      record(
-        'World: Sage Tree resets dark and quiet',
-        !outside.sagetree.ring?.visible
-          && !outside.sagetree.motes?.some((m) => m.visible)
-          && (outside.sagetree.rimVeilMat?.opacity ?? 0.12) === 0.12
-          && Math.abs((outside.sagetree.haloMat?.opacity ?? 0.08) - 0.08) < 0.001,
-        'tree not back at rest after reset',
-      );
-      // Audio: the shimmer engages through the real sound.update path with
-      // the player standing next to the tree.
-      try {
-        await ensureAudioRunning();
-        const h = outside.sagetree;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          sagetree: { x: h.x, y: h.y + 5.4, z: h.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.sagetreeHum;
+    await verifySurfaceLandmark({
+      landmark: 'sagetree', standDx: 5.4, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Sage Tree is at rest before the stir', !outside.sagetree.ring?.visible, '');
+      },
+      interact: { id: 'sagetree', label: 'Interact: Sage Tree', cue: 'sagetree', milestone: 'sagetree', unrecorded: 'Sage Tree milestone not recorded' },
+      run: async () => {
+        record('World: Sage Tree rings the crown', outside.sagetree.ring?.visible === true, '');
         record(
-          'Audio: Sage Tree shimmer engages while the tree reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.055),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+          'World: Sage Tree bursts the leaves',
+          outside.sagetree.motes?.some((m) => m.visible) === true,
+          `motes=${outside.sagetree.motes?.filter((m) => m.visible).length ?? 0}`,
         );
-      } catch (err) {
-        record('Audio: Sage Tree shimmer never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the tree near — sim
-      // one real frame so the hum plumbing and the stir animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.sagetree.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.sagetree.x + 34, outside.sagetree.z) : outside.sagetree.y, outside.sagetree.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The stir must settle on its own clock — the ring drops and the motes
+        // settle without any reset call, so the pristine-reset assertion sees
+        // the tree at rest.
+        let tries = 0;
+        while ((outside.sagetree.ring?.visible || outside.sagetree.motes?.some((m) => m.visible)) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Sage Tree stir settles',
+          !outside.sagetree.ring?.visible && !outside.sagetree.motes?.some((m) => m.visible),
+          `tries=${tries}`,
+        );
+        // The reset must tear the tree back down — force a live burst,
+        // then reset and require the ring, the motes and the halo to all be
+        // back at rest.
+        outside.sagetree.pulse();
+        simStep(0.03);
+        record(
+          'World: Sage Tree burst is live before the reset',
+          outside.sagetree.motes?.some((m) => m.visible) === true,
+          `motes=${outside.sagetree.motes?.filter((m) => m.visible).length ?? 0}`,
+        );
+        outside.sagetree.reset();
+        record(
+          'World: Sage Tree resets dark and quiet',
+          !outside.sagetree.ring?.visible
+            && !outside.sagetree.motes?.some((m) => m.visible)
+            && (outside.sagetree.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.sagetree.haloMat?.opacity ?? 0.08) - 0.08) < 0.001,
+          'tree not back at rest after reset',
+        );
+        // Audio: the shimmer engages through the real sound.update path with
+        // the player standing next to the tree.
+        await verifyLandmarkHum(outside.sagetree, {
+          key: 'sagetree', hum: 'sagetreeHum', max: 0.055, dy: 5.4, dist: 8,
+          engage: 'Audio: Sage Tree shimmer engages while the tree reads', missing: 'shimmer did not engage',
+          error: 'Audio: Sage Tree shimmer never throws',
+        });
+        // The real drive loop is still running with the tree near — sim
+        // one real frame so the hum plumbing and the stir animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A2m. THE GLOWCAP RING — derived night-light, ring-on-wake, settle-on-clock
@@ -4415,81 +3187,62 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // regression here would only be caught by a human looking at the ring —
     // assert the wiring, the real gaze-path interact trigger, the burst, the
     // settle and the reset.
-    if (outside?.glowcap) {
-      record('World: Glowcap Ring is at rest before the wake', !outside.glowcap.ring?.visible, '');
-      const standX = outside.glowcap.x + 5.4;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.glowcap.z) : outside.glowcap.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.glowcap.z), 0, 0);
-      simStep(0.05);
-      await interactWith('glowcap', {
-        label: 'Interact: Glowcap Ring',
-        expectCue: 'glowcap',
-        verify: () => codex.milestones.has('glowcap') || 'Glowcap Ring milestone not recorded',
-      });
-      record('World: Glowcap Ring rings the caps', outside.glowcap.ring?.visible === true, '');
-      record(
-        'World: Glowcap Ring bursts the spore motes',
-        outside.glowcap.motes?.some((m) => m.visible) === true,
-        `motes=${outside.glowcap.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      // The wake must settle on its own clock — the ring drops and the motes
-      // settle without any reset call, so the pristine-reset assertion sees
-      // the ring at rest.
-      let tries = 0;
-      while ((outside.glowcap.ring?.visible || outside.glowcap.motes?.some((m) => m.visible)) && tries < 260) {
-        simStep(1 / 60); tries++;
-      }
-      record(
-        'World: Glowcap Ring wake settles',
-        !outside.glowcap.ring?.visible && !outside.glowcap.motes?.some((m) => m.visible),
-        `tries=${tries}`,
-      );
-      // The reset must tear the ring back down — force a live burst,
-      // then reset and require the ring, the motes and the halo to all be
-      // back at rest.
-      outside.glowcap.pulse();
-      simStep(0.03);
-      record(
-        'World: Glowcap Ring burst is live before the reset',
-        outside.glowcap.motes?.some((m) => m.visible) === true,
-        `motes=${outside.glowcap.motes?.filter((m) => m.visible).length ?? 0}`,
-      );
-      outside.glowcap.reset();
-      record(
-        'World: Glowcap Ring resets dim and quiet',
-        !outside.glowcap.ring?.visible
-          && !outside.glowcap.motes?.some((m) => m.visible)
-          && (outside.glowcap.rimVeilMat?.opacity ?? 0.12) === 0.12
-          && Math.abs((outside.glowcap.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
-        'ring not back at rest after reset',
-      );
-      // Audio: the shimmer engages through the real sound.update path with
-      // the player standing next to the ring.
-      try {
-        await ensureAudioRunning();
-        const h = outside.glowcap;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          glowcap: { x: h.x, y: h.y + 1.15, z: h.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.glowcapHum;
+    await verifySurfaceLandmark({
+      landmark: 'glowcap', standDx: 5.4, yaw: 0, backDx: 34,
+      pre: async () => {
+        record('World: Glowcap Ring is at rest before the wake', !outside.glowcap.ring?.visible, '');
+      },
+      interact: { id: 'glowcap', label: 'Interact: Glowcap Ring', cue: 'glowcap', milestone: 'glowcap', unrecorded: 'Glowcap Ring milestone not recorded' },
+      run: async () => {
+        record('World: Glowcap Ring rings the caps', outside.glowcap.ring?.visible === true, '');
         record(
-          'Audio: Glowcap Ring shimmer engages while the ring reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.055),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+          'World: Glowcap Ring bursts the spore motes',
+          outside.glowcap.motes?.some((m) => m.visible) === true,
+          `motes=${outside.glowcap.motes?.filter((m) => m.visible).length ?? 0}`,
         );
-      } catch (err) {
-        record('Audio: Glowcap Ring shimmer never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the ring near — sim
-      // one real frame so the hum plumbing and the wake animation run together.
-      simStep(0.05);
-      // Teleport back off the plains so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.glowcap.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.glowcap.x + 34, outside.glowcap.z) : outside.glowcap.y, outside.glowcap.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // The wake must settle on its own clock — the ring drops and the motes
+        // settle without any reset call, so the pristine-reset assertion sees
+        // the ring at rest.
+        let tries = 0;
+        while ((outside.glowcap.ring?.visible || outside.glowcap.motes?.some((m) => m.visible)) && tries < 260) {
+          simStep(1 / 60); tries++;
+        }
+        record(
+          'World: Glowcap Ring wake settles',
+          !outside.glowcap.ring?.visible && !outside.glowcap.motes?.some((m) => m.visible),
+          `tries=${tries}`,
+        );
+        // The reset must tear the ring back down — force a live burst,
+        // then reset and require the ring, the motes and the halo to all be
+        // back at rest.
+        outside.glowcap.pulse();
+        simStep(0.03);
+        record(
+          'World: Glowcap Ring burst is live before the reset',
+          outside.glowcap.motes?.some((m) => m.visible) === true,
+          `motes=${outside.glowcap.motes?.filter((m) => m.visible).length ?? 0}`,
+        );
+        outside.glowcap.reset();
+        record(
+          'World: Glowcap Ring resets dim and quiet',
+          !outside.glowcap.ring?.visible
+            && !outside.glowcap.motes?.some((m) => m.visible)
+            && (outside.glowcap.rimVeilMat?.opacity ?? 0.12) === 0.12
+            && Math.abs((outside.glowcap.haloMat?.opacity ?? 0.10) - 0.10) < 0.001,
+          'ring not back at rest after reset',
+        );
+        // Audio: the shimmer engages through the real sound.update path with
+        // the player standing next to the ring.
+        await verifyLandmarkHum(outside.glowcap, {
+          key: 'glowcap', hum: 'glowcapHum', max: 0.055, dy: 1.15, dist: 8,
+          engage: 'Audio: Glowcap Ring shimmer engages while the ring reads', missing: 'shimmer did not engage',
+          error: 'Audio: Glowcap Ring shimmer never throws',
+        });
+        // The real drive loop is still running with the ring near — sim
+        // one real frame so the hum plumbing and the wake animation run together.
+        simStep(0.05);
+      },
+    });
 
     // ────────────────────────────────────────────────────────────────────────
     // A3. THE SUNDIAL — derived instrument, sun-tracking, read-once, never armed
@@ -4498,84 +3251,55 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // face carrying a gnomon that tracks the sun live. The gnomon and shadow
     // wedge are driven by the live sky, so the dial sweeps with the sun every
     // day — assert the tracking contract and the sun itself, then restore it.
-    if (outside?.dial) {
-      record('World: Sundial is dark before logging', !outside.dial.ring?.visible, '');
+    await verifySurfaceLandmark({
+      landmark: 'dial', standDx: 4.4, yaw: -Math.PI / 2, backDx: 34,
+      pre: async () => {
+        record('World: Sundial is dark before logging', !outside.dial.ring?.visible, '');
 
-      const sunBefore = ctx.settings?.sun ?? 0.3;
-      const yawBefore = outside.dial.gnomon.rotation.y;
-      // Deep noon — a very different azimuth and a full-intensity light — and
-      // require the gnomon to track it and the shadow to stay sharp.
-      ctx.settings.sun = 0.92;
-      if (outside.setSun) outside.setSun(0.92);
-      for (let i = 0; i < 60; i++) simStep(0.05);
-      const yawAfter = outside.dial.gnomon.rotation.y;
-      const shadowOpacity = outside.dial.shadow?.material?.opacity ?? 0;
-      record(
-        'World: Sundial gnomon tracks the sun',
-        Math.abs(yawAfter - yawBefore) > 0.15,
-        `Δyaw=${Math.abs(yawAfter - yawBefore).toFixed(2)}`,
-      );
-      record(
-        'World: Sundial shadow is sharp at noon',
-        shadowOpacity > 0.4,
-        `opacity=${shadowOpacity.toFixed(2)}`,
-      );
-      // Restore the sky and let the gnomon settle back onto the real sun.
-      ctx.settings.sun = sunBefore;
-      if (outside.setSun) outside.setSun(sunBefore);
-      for (let i = 0; i < 30; i++) simStep(0.05);
-
-      const standX = outside.dial.x + 4.4;
-      const standY = ctx.groundHeight ? ctx.groundHeight(standX, outside.dial.z) : outside.dial.y;
-      controls.teleport(new THREE.Vector3(standX, standY, outside.dial.z), -Math.PI / 2, 0);
-      simStep(0.05);
-      await interactWith('dial', {
-        label: 'Interact: Sundial',
-        expectCue: 'dial',
-        verify: () => codex.milestones.has('dial') || 'Sundial milestone not recorded',
-      });
-      record('World: Sundial rings the log', outside.dial.ring?.visible === true, '');
-
-      // Audio: the steady instrument shimmer engages through the real
-      // sound.update path and fades when the dial is quiet — the same
-      // contract as the other roadside landmarks.
-      try {
-        await ensureAudioRunning();
-        const d = outside.dial;
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          dial: { x: d.x, y: d.y + 2.9, z: d.z, active: true, dist: 8 },
-          spaceMix: 0,
-        });
-        const after = sound?.dialHum;
+        const sunBefore = ctx.settings?.sun ?? 0.3;
+        const yawBefore = outside.dial.gnomon.rotation.y;
+        // Deep noon — a very different azimuth and a full-intensity light — and
+        // require the gnomon to track it and the shadow to stay sharp.
+        ctx.settings.sun = 0.92;
+        if (outside.setSun) outside.setSun(0.92);
+        for (let i = 0; i < 60; i++) simStep(0.05);
+        const yawAfter = outside.dial.gnomon.rotation.y;
+        const shadowOpacity = outside.dial.shadow?.material?.opacity ?? 0;
         record(
-          'Audio: Sundial shimmer engages while the dial reads',
-          Boolean(after && after.gain > 0 && after.gain <= 0.06),
-          after ? `gain=${after.gain.toFixed(3)} · dist=${after.dist}` : 'shimmer did not engage',
+          'World: Sundial gnomon tracks the sun',
+          Math.abs(yawAfter - yawBefore) > 0.15,
+          `Δyaw=${Math.abs(yawAfter - yawBefore).toFixed(2)}`,
         );
-        sound?.update?.({
-          zone: 'outdoors',
-          camera,
-          dial: { x: d.x, y: d.y + 2.9, z: d.z, active: false, dist: 8 },
-          spaceMix: 0,
-        });
         record(
-          'Audio: Sundial shimmer fades when the dial is quiet',
-          !sound?.dialHum,
-          sound?.dialHum ? 'shimmer stayed engaged' : 'faded out',
+          'World: Sundial shadow is sharp at noon',
+          shadowOpacity > 0.4,
+          `opacity=${shadowOpacity.toFixed(2)}`,
         );
-      } catch (err) {
-        record('Audio: Sundial shimmer never throws', false, String(err?.message || err));
-      }
-      // The real drive loop is still running with the dial near — sim one real
-      // frame so the hum plumbing (proximity -> sound.update) runs with the
-      // player standing next to the dial. A crash here fails the run.
-      simStep(0.05);
-      // Teleport back off the road so the pristine-reset assertion is unaffected.
-      controls.teleport(new THREE.Vector3(outside.dial.x + 34, ctx.groundHeight ? ctx.groundHeight(outside.dial.x + 34, outside.dial.z) : outside.dial.y, outside.dial.z), -Math.PI / 2, 0);
-      simStep(0.05);
-    }
+        // Restore the sky and let the gnomon settle back onto the real sun.
+        ctx.settings.sun = sunBefore;
+        if (outside.setSun) outside.setSun(sunBefore);
+        for (let i = 0; i < 30; i++) simStep(0.05);
+
+      },
+      interact: { id: 'dial', label: 'Interact: Sundial', cue: 'dial', milestone: 'dial', unrecorded: 'Sundial milestone not recorded' },
+      run: async () => {
+        record('World: Sundial rings the log', outside.dial.ring?.visible === true, '');
+
+        // Audio: the steady instrument shimmer engages through the real
+        // sound.update path and fades when the dial is quiet — the same
+        // contract as the other roadside landmarks.
+        await verifyLandmarkHum(outside.dial, {
+          key: 'dial', hum: 'dialHum', max: 0.06, dy: 2.9, dist: 8,
+          engage: 'Audio: Sundial shimmer engages while the dial reads', missing: 'shimmer did not engage',
+          fade: 'Audio: Sundial shimmer fades when the dial is quiet', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Sundial shimmer never throws',
+        });
+        // The real drive loop is still running with the dial near — sim one real
+        // frame so the hum plumbing (proximity -> sound.update) runs with the
+        // player standing next to the dial. A crash here fails the run.
+        simStep(0.05);
+      },
+    });
 
     // ════════════════════════════════════════════════════════════════════════=
     // 2. SHEARWATER DECK 01 & DECK 02 — COMPLETE WALKTHROUGH (NO TELEPORTS!)
@@ -5311,7 +4035,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // =========================================================================
     if (missions) {
       // Campaign: the Frontier Survey chapter is the pre-finale objective —
-      // the surveyor logs five of the twenty-three frontier landmark milestones,
+      // the surveyor logs five of the frontier landmark milestones,
       // so the task must be satisfied before the finale is ready.
       const ch6 = missions?.evaluate()?.chapters.find((c) => c.id === 'ch6');
       const surveyTask = ch6?.tasks.find((t) => t.id === 't_survey');
@@ -5599,7 +4323,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await waitFadeClear();
 
     // =========================================================================
-    // 5. COVERAGE ASSERTIONS (Every zone & every unique interactable covered!)
+    // 6. COVERAGE ASSERTIONS (Every zone & every unique interactable covered!)
     // =========================================================================
     const allStarshipZoneIds = ZONES.map((z) => z.id);
     const missedZones = allStarshipZoneIds.filter((id) => !visitedZones.has(id));

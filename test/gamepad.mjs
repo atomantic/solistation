@@ -3,6 +3,7 @@
 // loop calls _pad() every frame, so it must never throw and must stop polling.
 import assert from 'node:assert/strict';
 import { GamepadInput } from '../src/gamepad.js';
+import { adjustControl, focusables, moveFocus } from '../src/focusNav.js';
 
 globalThis.window = { addEventListener() {} };
 globalThis.document = { querySelector: () => null };
@@ -184,9 +185,226 @@ function rig({ mode = 'walk', menu = { open: false }, modal = false, arcade = nu
   assert.equal(r.controls.pad, null);
   r.hold(1); r.step();
   r.hold(); r.step();
-  r.hold(2); r.step();
-  r.hold(5); r.step();
-  assert.deepEqual(r.log.keys.filter((k) => k.startsWith('keydown:') && k !== 'keydown:KeyF'), ['keydown:Escape', 'keydown:Digit1', 'keydown:Digit5']);
+  assert.deepEqual(r.log.keys.filter((k) => k.startsWith('keydown:') && k !== 'keydown:KeyF'), ['keydown:Escape']);
+}
+
+// ---- a tiny fake DOM for modal / panel focus navigation ----
+function el(id, { tag = 'BUTTON', type = '', cls = [], ...rest } = {}) {
+  const e = {
+    id, tagName: tag, type, disabled: false, hidden: false, clicks: 0, events: [],
+    classList: { contains: (c) => cls.includes(c), add: (c) => cls.push(c), remove: (c) => cls.splice(cls.indexOf(c) >>> 0, 1) },
+    closest: () => null, getClientRects: () => [1], scrollIntoView() {}, matches: (sel) => (sel === ':disabled' ? e.disabled : /Close$/.test(id)),
+    focus() { globalThis.document.activeElement = e; },
+    blur() { if (globalThis.document.activeElement === e) globalThis.document.activeElement = null; },
+    click() { e.clicks++; e.onclick?.(); },
+    dispatchEvent(ev) { e.events.push(ev.type); },
+    ...rest,
+  };
+  return e;
+}
+function dom({ modal = null, tabs = [] } = {}) {
+  globalThis.document = {
+    activeElement: null,
+    querySelector: (sel) => (sel === '.codex-modal:not([hidden])' ? modal : null),
+    querySelectorAll: (sel) => (sel === '.codex-tab' ? tabs : []),
+  };
+}
+const box = (id, items, scroller = { scrollTop: 0 }) => ({
+  id, scroller, contains: (e) => items.includes(e),
+  querySelectorAll: () => items, querySelector: () => scroller,
+});
+
+// Crystal Synth: face buttons play pads; D-pad reaches the actions, A starts
+// calibration and then hands A back to pad 3
+{
+  const cal = el('synthCalibrateBtn'), chord = el('synthChordBtn'), close = el('synthClose');
+  dom({ modal: box('synthModal', [cal, chord, close]) });
+  const r = rig({ modal: true });
+  const downs = () => r.log.keys.filter((k) => k.startsWith('keydown:Digit'));
+  for (const b of [2, 3, 0, 4, 5]) { r.hold(b); r.step(); r.hold(); r.step(); }
+  assert.deepEqual(downs(), ['keydown:Digit1', 'keydown:Digit2', 'keydown:Digit3', 'keydown:Digit4', 'keydown:Digit5']);
+  r.hold(13); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, cal, 'D-pad down focuses the first synth action');
+  r.hold(0); r.step(); r.hold(); r.step();
+  assert.equal(cal.clicks, 1, 'A starts calibration');
+  assert.equal(downs().length, 5, 'A on a focused action does not also play pad 3');
+  assert.equal(document.activeElement, null, 'calibration clears focus');
+  r.hold(0); r.step(); r.hold(); r.step();
+  assert.equal(downs().at(-1), 'keydown:Digit3', 'A plays pad 3 again during calibration');
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(13); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, chord);
+  r.hold(0); r.step(); r.hold(); r.step();
+  assert.equal(chord.clicks, 1, 'A plays the harmony chord');
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(13); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, null, 'stepping past the last action drops focus');
+  r.hold(0); r.step(); r.hold(); r.step();
+  assert.equal(downs().at(-1), 'keydown:Digit3', 'so A plays pad 3 again');
+  assert.equal(close.clicks, 0);
+}
+
+// Codex: stick/D-pad focus, LB/RB and D-pad left/right on a tab switch tabs,
+// A activates, right stick scrolls, B closes
+{
+  const tabs = ['missions', 'zones', 'archive', 'toys'].map((t, i) => {
+    const tab = el(`tab-${t}`, { cls: i === 0 ? ['codex-tab', 'active'] : ['codex-tab'] });
+    tab.onclick = () => tabs.forEach((x) => (x === tab ? x.classList.add('active') : x.classList.remove('active')));
+    return tab;
+  });
+  const pin = el('pin'), closeBtn = el('codexClose');
+  const modal = box('codexModal', [closeBtn, ...tabs, pin]);
+  dom({ modal, tabs });
+  const r = rig({ modal: true });
+  const active = () => tabs.findIndex((t) => t.classList.contains('active'));
+  r.hold(5); r.step(); r.hold(); r.step();
+  assert.equal(active(), 1, 'RB moves to the next tab');
+  r.hold(4); r.step(); r.hold(); r.step();
+  r.hold(4); r.step(); r.hold(); r.step();
+  assert.equal(active(), 3, 'LB wraps to the last tab');
+  assert.equal(document.activeElement, tabs[3]);
+  r.hold(15); r.step(); r.hold(); r.step();
+  assert.equal(active(), 0, 'D-pad right on a focused tab switches tab');
+  r.hold(13); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, tabs[1], 'D-pad down steps focus without switching tab');
+  r.hold(15); r.step(); r.hold(); r.step();
+  assert.equal(active(), 2, 'D-pad right moves on from the focused tab, not the active one');
+  tabs[0].onclick(); tabs[0].focus();
+  r.step(0.3);
+  r.stick(0, 1, 0, 0); r.step(0.3);
+  assert.equal(document.activeElement, tabs[1], 'left stick steps focus');
+  r.step(0.01);
+  assert.equal(document.activeElement, tabs[1], 'a held stick waits before repeating');
+  r.stick(0, 0, 0, 0); r.step(0.3);
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(13); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, pin);
+  r.hold(0); r.step(); r.hold(); r.step();
+  assert.equal(pin.clicks, 1, 'A pins the focused waypoint');
+  r.stick(0, 0, 0, 1); r.step(0.5);
+  assert.ok(modal.scroller.scrollTop > 0, 'right stick scrolls the codex body');
+  r.stick(0, 0, 0, 0);
+  r.hold(1); r.step();
+  assert.ok(r.log.keys.includes('keydown:Escape'), 'B closes the codex');
+  assert.ok(!r.log.keys.some((k) => k.startsWith('keydown:Digit')), 'no synth digits outside the synth');
+}
+
+// Header close buttons come last, and directional moves pick the nearest
+// control that way on screen (a tab row's D-pad down lands in the body)
+{
+  dom();
+  const at = (e, x, y) => Object.assign(e, { getBoundingClientRect: () => ({ left: x, right: x + 10, top: y, bottom: y + 10 }) });
+  const close = at(el('helpClose'), 300, 0), t1 = at(el('t1'), 0, 40), t2 = at(el('t2'), 100, 40), body = at(el('b'), 10, 120);
+  const items = focusables({ querySelectorAll: () => [close, t1, t2, body] }, 'button', '.codex-head .icon-btn');
+  assert.deepEqual(items.map((e) => e.id), ['t1', 't2', 'b', 'helpClose']);
+  t2.focus();
+  moveFocus(items, 0, 1);
+  assert.equal(document.activeElement, body, 'down from a tab goes into the body');
+  moveFocus(items, 0, 1);
+  assert.equal(document.activeElement, close, 'with nothing below, step on through the list');
+}
+
+// A pressed in the same frame as a D-pad move acts on the new highlight;
+// disabled and hidden controls are skipped; dropdowns skip disabled options;
+// a range without a step moves by the native default of 1
+{
+  const a = el('a'), b = el('b'), off = el('off', { disabled: true }), gone = el('gone', { checkVisibility: () => false });
+  dom({ modal: box('finaleModal', [a, off, gone, b]) });
+  const r = rig({ modal: true });
+  a.focus();
+  r.hold(13, 0); r.step();
+  assert.equal(document.activeElement, b, 'disabled and visibility:hidden controls are skipped');
+  assert.deepEqual([a.clicks, b.clicks], [0, 1], 'A acts on the control just moved to');
+  const sel = el('s', { tag: 'SELECT', selectedIndex: 0, options: [{}, { disabled: true }, { parentElement: { disabled: true } }, {}] });
+  adjustControl(sel, 1);
+  assert.equal(sel.selectedIndex, 3, 'disabled options and optgroups are skipped');
+  const none = el('n', { tag: 'SELECT', selectedIndex: -1, options: [{ disabled: true }] });
+  assert.equal(adjustControl(none, 1), true, 'a dropdown with no usable option is left alone');
+  assert.equal(none.selectedIndex, -1);
+  const unset = el('u', { tag: 'SELECT', selectedIndex: -1, options: [{}, {}, {}] });
+  adjustControl(unset, -1);
+  assert.equal(unset.selectedIndex, 2, 'cycling back from no selection lands on the last option');
+  const range = el('r', { tag: 'INPUT', type: 'range', min: '0', max: '10', step: '', value: '5' });
+  adjustControl(range, -1);
+  assert.equal(range.value, '4');
+}
+
+// Mission Help: with nothing focusable the left stick scrolls .help-body
+{
+  const modal = box('helpModal', []);
+  dom({ modal });
+  const r = rig({ modal: true });
+  r.stick(0, 1, 0, 0); r.step(0.5);
+  assert.ok(modal.scroller.scrollTop > 0, 'left stick scrolls the help body');
+}
+
+// Settings panel opened from Pause: the pad drives the panel, not the walker
+{
+  const range = el('sun', { tag: 'INPUT', type: 'range', min: '0', max: '1', step: '0.25', value: '0.5' });
+  const check = el('dayCycle', { tag: 'INPUT', type: 'checkbox' });
+  const select = el('mode', { tag: 'SELECT', selectedIndex: 0, options: [1, 2, 3] });
+  const go = el('enterHall');
+  const panel = { hidden: false, scrollTop: 0, ...box('panel', [range, check, select, go]) };
+  panel.querySelectorAll = () => [range, check, select, go];
+  dom();
+  const r = rig();
+  let closed = null;
+  r.ui.panel = panel;
+  r.ui.togglePanel = (v) => { closed = v; panel.hidden = !v; };
+  r.stick(1, 0, 0, 0); r.step();
+  assert.equal(r.controls.pad, null, 'the stick does not walk behind the open panel');
+  assert.equal(document.activeElement, range, 'and moves focus into the panel instead');
+  r.stick(0, 0, 0, 0); r.step(0.3);
+  r.hold(15); r.step(); r.hold(); r.step();
+  assert.equal(range.value, '0.75', 'D-pad right steps a slider');
+  assert.deepEqual(range.events, ['input', 'change']);
+  r.hold(15); r.step(); r.hold(); r.step();
+  r.hold(15); r.step(); r.hold(); r.step();
+  assert.equal(range.value, '1', 'sliders clamp at their max');
+  assert.equal(document.activeElement, range, 'left/right on a slider adjusts instead of moving focus');
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(0); r.step(); r.hold(); r.step();
+  assert.equal(check.clicks, 1, 'A toggles a checkbox');
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(14); r.step(); r.hold(); r.step();
+  assert.equal(select.selectedIndex, 2, 'D-pad left cycles a dropdown backwards');
+  r.hold(15); r.step(); r.hold(); r.step();
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(15); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, range, 'D-pad right on a button steps focus, wrapping past the end');
+  assert.equal(range.events.length, 4, 'a slider at its max fires no further events');
+  r.stick(0, 0, 0, 1); r.step(0.5); r.stick(0, 0, 0, 0);
+  assert.ok(panel.scrollTop > 0, 'right stick scrolls the panel');
+  r.hold(8); r.step();
+  assert.equal(closed, false, 'View closes the panel');
+  panel.hidden = false; closed = null; r.hold(); r.step();
+  r.hold(1); r.step();
+  assert.equal(closed, false, 'B closes the panel');
+  assert.equal(r.log.keys.length, 0, 'no gameplay keys fire while the panel has the pad');
+}
+
+// Keyboard players keep walking with the panel open: an inactive pad is ignored
+{
+  dom();
+  const r = rig();
+  r.ui.panel = { hidden: false };
+  r.input._setActive(false);
+  r.step();
+  assert.equal(r.input.active, false);
+}
+
+// Title / Pause Controls drawer: B closes the drawer before leaving the menu
+{
+  dom();
+  let drawer = true;
+  const r = rig({ menu: { open: true, pauseOpen: true } });
+  r.m.closeControls = () => { const was = drawer; drawer = false; return was; };
+  r.hold(1); r.step(); r.hold(); r.step();
+  assert.equal(drawer, false, 'B closes the Controls drawer');
+  assert.deepEqual(r.log.pause, [], 'and does not resume yet');
+  r.hold(1); r.step();
+  assert.deepEqual(r.log.pause, [false], 'a second B resumes');
 }
 
 // disconnect and missing pad

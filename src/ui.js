@@ -93,8 +93,46 @@ export function clearSettings() {
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
 }
 
+// Module-scoped so the fallback overlay (shown before UI exists) has working buttons;
+// the flag keeps UI's constructor from binding them a second time.
+let faultActionsBound = false;
+let copyTimer = 0;
+function bindFaultActions() {
+  if (faultActionsBound) return;
+  const byId = (id) => document.getElementById(id);
+  const reload = byId('faultReload');
+  const faultCopy = byId('faultCopy');
+  if (!reload && !faultCopy) return;
+  faultActionsBound = true;
+  reload?.addEventListener('click', () => location.reload());
+  faultCopy?.addEventListener('click', () => {
+    const pre = byId('faultDetail');
+    const text = pre?.textContent || '';
+    const flashBtn = (label) => {
+      faultCopy.textContent = label;
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => { faultCopy.textContent = 'Copy details'; }, 2000);
+    };
+    const selectFallback = () => {
+      if (!pre) return;
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      flashBtn('Selected');
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => flashBtn('Copied'), selectFallback);
+    } else {
+      selectFallback();
+    }
+  });
+}
+
 export function showFaultOverlay(title, detail, message = 'Reload the page to try again.') {
   try {
+    bindFaultActions();
     const byId = (id) => document.getElementById(id);
     const loading = byId('loading');
     if (loading) loading.hidden = true;
@@ -352,33 +390,7 @@ export class UI {
     });
     this.setMode('walk');
 
-    bindClick('faultReload', () => location.reload());
-    const faultCopy = this.$('faultCopy');
-    if (faultCopy) {
-      faultCopy.addEventListener('click', () => {
-        const pre = this.$('faultDetail');
-        const text = pre?.textContent || '';
-        const flashBtn = (label) => {
-          faultCopy.textContent = label;
-          clearTimeout(this._copyTimer);
-          this._copyTimer = setTimeout(() => { faultCopy.textContent = 'Copy details'; }, 2000);
-        };
-        const selectFallback = () => {
-          if (!pre) return;
-          const range = document.createRange();
-          range.selectNodeContents(pre);
-          const sel = window.getSelection();
-          sel?.removeAllRanges();
-          sel?.addRange(range);
-          flashBtn('Selected');
-        };
-        if (navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(text).then(() => flashBtn('Copied'), selectFallback);
-        } else {
-          selectFallback();
-        }
-      });
-    }
+    bindFaultActions();
 
     window.addEventListener('keydown', (e) => {
       if (this.faultEl && !this.faultEl.hidden) return;
@@ -414,9 +426,18 @@ export class UI {
         return;
       }
 
-      if (e.code === 'Tab') {
+      if (e.code === 'KeyK' && !e.repeat) {
         e.preventDefault();
         this.toggleCodex();
+        return;
+      }
+      // Tab is a Codex shortcut only while the mouse is captured for looking,
+      // when nothing else can hold focus. Otherwise it stays the browser's own
+      // focus navigation so keyboard users can reach the HUD, panel and dialogs.
+      if (e.code === 'Tab' && document.pointerLockElement && !e.repeat
+        && this.codexModal?.hidden && this.panel?.hidden) {
+        e.preventDefault();
+        this.toggleCodex(true);
         return;
       }
       if (e.code === 'Escape' && this.codexModal && !this.codexModal.hidden) {
@@ -562,6 +583,7 @@ export class UI {
   toggleSynth(force) {
     if (!this.synthModal) return;
     const open = force ?? this.synthModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (open) {
       if (this.codexModal) this.codexModal.hidden = true;
       if (this.helpModal) this.helpModal.hidden = true;
@@ -578,6 +600,7 @@ export class UI {
   toggleHelp(force, taskId = null) {
     if (!this.helpModal) return;
     const open = force ?? this.helpModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (taskId) this._helpTaskId = taskId;
     else if (open) this._helpTaskId = null;
     if (open) {
@@ -676,7 +699,7 @@ export class UI {
           </div>
           <div class="help-tile">
             <div class="help-tile-title">TRANSIT PADS &amp; FAST TRAVEL</div>
-            Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>Tab</strong>).
+            Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>K</strong>).
           </div>
         </div>
       </div>
@@ -693,7 +716,7 @@ export class UI {
           <div class="help-key-row"><kbd>T</kbd><span>Orbital Transit Pad</span></div>
           <div class="help-key-row"><kbd>H</kbd><span>Crystal Harmonic Synth</span></div>
           <div class="help-key-row"><kbd>J</kbd><span>Toggle Mission Card</span></div>
-          <div class="help-key-row"><kbd>Tab</kbd><span>Field Survey Codex</span></div>
+          <div class="help-key-row"><kbd>K</kbd><span>Field Survey Codex</span></div>
           <div class="help-key-row"><kbd>?</kbd><span>Mission Help &amp; Hints</span></div>
           <div class="help-key-row"><kbd>I</kbd><span>Settings &amp; Fast Travel</span></div>
         </div>
@@ -734,6 +757,7 @@ export class UI {
   toggleFinale(force) {
     if (!this.finaleModal) return;
     const open = force ?? this.finaleModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (open) {
       if (this.codexModal) this.codexModal.hidden = true;
       if (this.synthModal) this.synthModal.hidden = true;
@@ -1243,6 +1267,7 @@ export class UI {
   toggleCodex(force) {
     if (!this.codexModal) return;
     const open = force ?? this.codexModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     if (open) {
       if (this.synthModal) this.synthModal.hidden = true;
       if (this.helpModal) this.helpModal.hidden = true;
@@ -1300,10 +1325,22 @@ export class UI {
 
   togglePanel(force) {
     const open = force ?? this.panel.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
     this.panel.hidden = !open;
     if (!open) this._disarmResetAll?.();
     this.infoBtn.setAttribute('aria-expanded', String(open));
     this.handlers.onPanel?.(open);
+  }
+
+  // Tear down every overlay and Photo Mode so a Title/New expedition
+  // transition never carries a hidden HUD or stale modal into the next run.
+  closeAllOverlays() {
+    if (this.codexModal && !this.codexModal.hidden) this.toggleCodex(false);
+    if (this.synthModal && !this.synthModal.hidden) this.toggleSynth(false);
+    if (this.helpModal && !this.helpModal.hidden) this.toggleHelp(false);
+    if (this.finaleModal && !this.finaleModal.hidden) this.toggleFinale(false);
+    if (this.panel && !this.panel.hidden) this.togglePanel(false);
+    if (this.photoMode) this.togglePhotoMode(false);
   }
 
   setHint(text) { this.hint.textContent = text; }

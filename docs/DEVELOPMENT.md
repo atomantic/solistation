@@ -112,6 +112,7 @@ src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
 src/rover.js      six-wheel surface rover with spinning wheels & headlights
 src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
 src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Stillwater Lagoon shore cup, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Starwell, the Hourglass, the Sage Tree, the Glowcap Ring, twilight sky rig
+src/landmarks.js  one table per surface landmark: milestone, prompt, cue, flashes, shimmer, update args and hum (main.js wires them all from it)
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
@@ -128,6 +129,7 @@ src/sky.js        seeded sky painting shared by title and arcade
 src/raceway.js    per-twist scenery kits, gates, guide diamonds and wind streaks
 src/flightScore.js  procedural arcade music
 src/gamepad.js    controller input, mapped onto the keyboard bindings
+src/focusNav.js   focus stepping, directional moves and slider/dropdown edits for pad menus
 src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
 src/missions.js   Operation Harmonic Dawn campaign chapters and ranks
 src/toys.js       grav-orbs, rover circuit, crystal synth, aurora finale
@@ -145,6 +147,9 @@ vendor/three/     bundled three.js 0.170 (MIT)
 - Keep it dependency-free: no bundler, no npm runtime packages.
 - New interactables should be reachable by the speedrun in `src/speedrun.js`
   so `npm test` keeps covering the whole world.
+- A new surface landmark gets one row in `LANDMARK_EXCLUSIONS` in
+  `src/outside.js`. Every placement pass (mesas, crystals, boulders, plains
+  sage) then keeps clear of it, and the speedrun checks that no mesa buries it.
 - CI renders on a software GPU about ten times slower than a laptop, so never
   bound a test wait by wall-clock time; bound it by simulation steps instead.
 - Every layer-0 mesh is drawn twice a frame (the normal/depth pass and the lit
