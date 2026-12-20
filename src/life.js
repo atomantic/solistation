@@ -1693,6 +1693,9 @@ export class LivingWorld {
     this.coffeeMug.add(cup, steam);
     this.coffeeMug.position.set(7.64, 0.94, -2.45);
     this.coffeeMug.visible = false;
+    // Logical "brewed" state, kept apart from coffeeMug.visible, which zone
+    // culling rewrites every frame.
+    this.coffeeBrewed = false;
     this.aboardGroup.add(this.coffeeMug);
     this._coffeeSteam = steam;
 
@@ -1764,6 +1767,7 @@ export class LivingWorld {
     this.miningActive = false;
     this.miningRig.laser.visible = false;
     this.miningRig.phase = 0;
+    this.coffeeBrewed = false;
     this.coffeeMug.visible = false;
     this.assayTimer = 0;
     this.assayBeam.visible = false;
@@ -1787,6 +1791,7 @@ export class LivingWorld {
   }
 
   spawnCoffee() {
+    this.coffeeBrewed = true;
     this.coffeeMug.visible = true;
   }
 
@@ -1980,10 +1985,13 @@ export class LivingWorld {
 
     // 6. Aboard animated effects (Coffee steam, Assay beam, Bioscan, Hydro Mist)
     if (aboard) {
-      if (this.coffeeMug.visible) {
-        this._coffeeSteam.position.y = 0.2 + Math.sin(t * 3.5) * 0.03;
-        this._coffeeSteam.rotation.y = t * 1.2;
-        this.coffeeMug.visible = !visibleZones || visibleZones.has('wardroom');
+      if (this.coffeeBrewed) {
+        const showCoffee = !visibleZones || visibleZones.has('wardroom');
+        this.coffeeMug.visible = showCoffee;
+        if (showCoffee) {
+          this._coffeeSteam.position.y = 0.2 + Math.sin(t * 3.5) * 0.03;
+          this._coffeeSteam.rotation.y = t * 1.2;
+        }
       }
       if (this.assayTimer > 0) {
         this.assayTimer = Math.max(0, this.assayTimer - dt);

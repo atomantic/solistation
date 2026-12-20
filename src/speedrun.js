@@ -4396,6 +4396,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       { expectZone: 'wardroom' },
     );
     await interactWith('coffeeStation', { verify: () => life.coffeeMug.visible || 'coffee mug did not spawn' });
+    // Leave the Wardroom for the Medbay (not adjacent, so zone culling hides the
+    // mug) and come back: the brewed mug must reappear, not vanish for the rest
+    // of the expedition.
+    await walkRoute(
+      'Walk: Wardroom -> Medbay',
+      [[10.3, -1.7], [10.3, 0], [8.6, 0], [8.6, 2.1]],
+      { expectZone: 'medbay', tol: 0.35 },
+    );
+    if (life.coffeeMug.visible) throw new Error('coffee mug should be culled while in the Medbay');
+    await walkRoute(
+      'Walk: Medbay -> Wardroom',
+      [[8.6, 0], [10.3, 0], [10.3, -1.7], [8.6, -2.2]],
+      { expectZone: 'wardroom', tol: 0.35 },
+    );
+    if (!life.coffeeMug.visible) throw new Error('coffee mug did not reappear after returning to the Wardroom');
     await walkRoute('Walk: Wardroom -> Food Printer', [[8.6, -3.7]], { expectZone: 'wardroom' });
     await interactWith('foodPrinter', { expectCue: 'print' });
 
