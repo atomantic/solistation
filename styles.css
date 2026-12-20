@@ -39,7 +39,7 @@ body.photo-mode .fps {
 }
 
 .topbar {
-  position: absolute; top: 0; left: 0; right: 0; height: 40px;
+  position: absolute; top: 0; left: 0; right: 0; height: var(--topbar-h);
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 10px 0 16px; background: rgba(11, 10, 14, 0.9); backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
@@ -253,7 +253,7 @@ body.photo-mode .fps {
 }
 
 .panel {
-  position: absolute; top: 40px; right: 0; bottom: 0; width: 252px; z-index: 6;
+  position: absolute; top: var(--topbar-h); right: 0; bottom: 0; width: 252px; z-index: 6;
   background: rgba(11, 10, 14, 0.96); backdrop-filter: blur(10px);
   border-left: 1px solid var(--line); padding: 12px; overflow-y: auto;
   font-size: 11px; letter-spacing: 0.08em; -webkit-overflow-scrolling: touch;
@@ -286,7 +286,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 /* Shared Modal Backdrop & Codex */
 .codex-modal {
-  position: absolute; inset: 40px 0 0 0; display: grid; place-items: center; padding: 20px;
+  position: absolute; inset: var(--topbar-h) 0 0 0; display: grid; place-items: center; padding: 20px;
   background: rgba(9, 9, 14, 0.8); backdrop-filter: blur(10px); z-index: 12;
 }
 .codex-modal[hidden] { display: none; }
@@ -1044,3 +1044,15 @@ body.racing #titleScreen { display:none; }
 
 .style-drawer { display:flex; flex-wrap:wrap; gap:6px; }
 .style-drawer[hidden] { display:none; }
+
+:root { --topbar-h: 40px; }
+.btn.danger { border-color: rgba(255, 138, 138, 0.7); color: #ffb4b4; }
+@media (pointer: coarse) {
+  :root { --topbar-h: 48px; }
+  .topbar .icon-btn, .topbar .pill-btn { min-height: 40px; min-width: 40px; }
+  .topbar { gap: 6px; }
+  .mc-toggle, .mc-link { min-height: 36px; min-width: 36px; padding-inline: 8px; display: inline-flex; align-items: center; justify-content: center; }
+  .utilities { gap: 14px; }
+  .utilities :is(button, a) { min-height: 44px; }
+  .flight .chip { min-height: 36px; }
+}

@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { clamp, damp } from './util.js';
+import { clamp, damp, keyBlockedByTarget } from './util.js';
 
 const TWO_PI = Math.PI * 2;
 const OUTSIDE_MAX_PITCH = (80 * Math.PI) / 180;
 const OUTSIDE_MIN_DIST = 40;
 const OUTSIDE_MAX_DIST = 180;
 const OUTSIDE_IDLE_DELAY = 3;
-const isEditable = (el) => el && /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(el.tagName);
 
 export class Controls {
   static _tmp = new THREE.Vector3();
@@ -88,7 +87,7 @@ export class Controls {
   _bind() {
     const canvas = this.canvas;
     window.addEventListener('keydown', (e) => {
-      if (isEditable(e.target) || this.frozen) return;
+      if (keyBlockedByTarget(e.target, e.code) || this.frozen) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
       this.keys.add(e.code);

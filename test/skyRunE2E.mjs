@@ -1,0 +1,178 @@
+// Sky Run browser checks, run by test/speedrun.mjs inside its headless Chrome.
+// Covers the runtime the pure-simulation test (test/flight.mjs) cannot reach:
+// the course picker, #/sky routing, every twist's scenery kit and HUD gauge,
+// and the finish -> personal-best -> ghost lifecycle. Time is bounded by
+// simulation steps (skyRun.fly), never by wall-clock waits.
+import { COURSES, TWISTS, courseSlug } from '../src/flight.js';
+
+// Twist key -> HUD gauge element id, for the twists that have a gauge.
+const GAUGES = { gale: 'wind', reversal: 'flipped', downdraft: 'sink', thermal: 'lift' };
+for (const k of ['drain', 'heat', 'crescendo', 'swell', 'gyre', 'stall', 'snag', 'knot', 'spark', 'dive', 'weight', 'latch', 'beat', 'spring', 'siphon', 'bloom', 'ledger']) GAUGES[k] = k;
+
+// One representative course per twist: the first course that carries it.
+const twistCourses = Object.keys(TWISTS).map((twist) => ({
+  twist,
+  index: COURSES.findIndex((c) => (c.twist ?? 'classic') === twist),
+  kit: TWISTS[twist].kit,
+}));
+
+export async function runSkyRunE2E({ cdp, baseUrl, pageErrors }) {
+  const checks = [];
+  const check = (name, ok, detail = '') => checks.push({ name, ok: Boolean(ok), detail });
+  const ev = async (expression) => {
+    const res = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description || res.exceptionDetails.text);
+    return res.result?.value;
+  };
+  const errorsBefore = pageErrors.length;
+  const t0 = Date.now();
+
+  // A fresh load with the title forced open, so the arcade is constructed the way a player reaches it.
+  const open = async (hash, query) => {
+    const nav = await cdp.send('Page.navigate', { url: `${baseUrl}/?debug=1&title=1&autoquality=0&nomsaa=1&renderscale=0.5${query ?? ''}${hash}` });
+    if (nav.errorText) throw new Error(`Sky Run navigation failed: ${nav.errorText}`);
+    const start = Date.now();
+    while (Date.now() - start < 120000) {
+      if (await ev('Boolean(window.__lilac?.skyRun)').catch(() => false)) return;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    throw new Error('Sky Run did not construct within 120s');
+  };
+
+  // 1. Picker and course cards.
+  await open('#/sky');
+  const picker = await ev(`(() => {
+    const sr = window.__lilac.skyRun;
+    const cards = [...document.querySelectorAll('#courses .course-card')];
+    const painted = cards.filter((c) => {
+      const cv = c.querySelector('canvas'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      const seen = new Set();
+      for (let i = 0; i < d.length && seen.size < 8; i += 4 * 97) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      return seen.size >= 8;
+    }).length;
+    return { mode: sr.mode, hash: location.hash, flightHidden: document.getElementById('flight').hidden,
+      cards: cards.length, painted, visible: cards.filter((c) => !c.hidden).length };
+  })()`);
+  check('Sky Run: #/sky opens the picker', picker.mode === 'select' && !picker.flightHidden && picker.hash === '#/sky', `mode=${picker.mode}`);
+  check(`Sky Run: ${COURSES.length} course cards render`, picker.cards === COURSES.length && picker.visible === COURSES.length, `${picker.cards} cards`);
+  check('Sky Run: every card preview is painted', picker.painted === COURSES.length, `${picker.painted}/${COURSES.length}`);
+
+  // 2. Filters apply, persist, and clear.
+  const filters = await ev(`(() => {
+    const sr = window.__lilac.skyRun;
+    const shown = () => sr.cards.filter((c) => !c.card.hidden).length;
+    const chip = (label, value) => [...document.querySelectorAll('#filters .chip[data-value]')]
+      .find((b) => b.parentElement.closest('.filter-row, .style-drawer') && (b.parentElement.getAttribute('aria-label') === label || (label === 'Style' && b.parentElement.id === 'styleDrawer')) && b.dataset.value === value);
+    chip('Difficulty', '0').click();
+    const tier = shown(), tierExpect = sr.cards.filter((c) => c.tier === 0).length;
+    chip('Progress', 'medal').click();
+    const none = shown(), noMatch = !document.getElementById('noMatch').hidden;
+    document.getElementById('clearFilters').click();
+    const cleared = shown(), storedAfterClear = localStorage.getItem('solistation-kite-filters');
+    chip('Style', 'gale').click();
+    const style = shown(), styleExpect = sr.cards.filter((c) => c.twist === 'gale').length;
+    const stored = JSON.parse(localStorage.getItem('solistation-kite-filters') || 'null');
+    document.getElementById('clearFilters').click();
+    return { tier, tierExpect, none, noMatch, cleared, storedAfterClear, style, styleExpect, stored, total: sr.cards.length };
+  })()`);
+  check('Sky Run: difficulty chip filters cards', filters.tier === filters.tierExpect && filters.tier > 0 && filters.tier < filters.total, `${filters.tier}/${filters.total}`);
+  check('Sky Run: empty result shows the no-match notice', filters.none === 0 && filters.noMatch);
+  check('Sky Run: Clear filters restores every card and storage', filters.cleared === filters.total && filters.storedAfterClear === null);
+  check('Sky Run: style filter persists solistation-kite-filters', filters.style === filters.styleExpect && filters.stored?.twist === 'gale', `${filters.style} gale courses`);
+
+  // 3. Hash routing: direct launch and fallbacks, on the same page like a player pasting links.
+  const route = (hash) => ev(`(async () => {
+    location.hash = ${JSON.stringify(hash)};
+    await new Promise((r) => setTimeout(r, 60));
+    const sr = window.__lilac.skyRun;
+    return { mode: sr.mode, index: sr.index, hash: location.hash };
+  })()`);
+  const slug = courseSlug(COURSES[0]);
+  const direct = await route(`#/sky/${slug}`);
+  check('Sky Run: #/sky/<slug> launches the course', direct.mode === 'race' && direct.index === 0, `${direct.hash} -> ${direct.mode}`);
+  await route('#/sky');
+  for (const bad of ['#/sky/%', '#/sky/no-such-course']) {
+    const r = await route(bad);
+    check(`Sky Run: ${bad} falls back to the picker`, r.mode === 'select' && r.hash === '#/sky', `${r.hash} -> ${r.mode}`);
+  }
+
+  // 4. Every twist: build the course, fly a few steps, render, and check the HUD gauge.
+  const gauges = [...new Set(Object.values(GAUGES))];
+  const twistRes = await ev(`(() => {
+    const sr = window.__lilac.skyRun;
+    const GAUGES = ${JSON.stringify(GAUGES)}, ALL = ${JSON.stringify(gauges)};
+    const out = [];
+    for (const { twist, index, kit } of ${JSON.stringify(twistCourses)}) {
+      const r = { twist, kit, error: null };
+      try {
+        sr.start(index);
+        for (let i = 0; i < 12; i++) sr.fly(1 / 60);
+        sr.render(1 / 60);
+        r.mode = sr.mode;
+        r.blocks = sr.track.root.children.length ? sr.track.blocks.length : 0;
+        // Reversal's gauge shows only while the controls are flipped, which flight toggles each step.
+        r.visible = ALL.filter((id) => id !== 'flipped' && !document.getElementById(id).hidden);
+        r.expected = GAUGES[twist] && twist !== 'reversal' ? [GAUGES[twist]] : [];
+      } catch (e) { r.error = String(e?.stack || e); }
+      out.push(r);
+    }
+    sr.show('select');
+    return out;
+  })()`);
+  const bad = twistRes.filter((r) => r.error || r.mode !== 'race' || r.blocks !== 3 || r.visible.join() !== r.expected.join());
+  check(`Sky Run: all ${twistCourses.length} twists build, fly and render`, bad.length === 0,
+    bad.length ? bad.map((r) => `${r.twist}: ${r.error?.split('\n')[0] ?? `mode=${r.mode} blocks=${r.blocks} hud=[${r.visible}]`}`).join('; ') : `${twistRes.length} scenery kits, ${gauges.length} gauges`);
+
+  // 5. Full lifecycle on course 0: countdown, pause/resume, finish, PB, ghost.
+  const life = await ev(`(() => {
+    const sr = window.__lilac.skyRun;
+    const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
+    localStorage.removeItem('solistation-kite-v1-0');
+    sr.best[0] = null;
+    sr.start(0);
+    const out = { countdown: sr.countdown };
+    let steps = 0;
+    while (sr.countdown > 0 && steps++ < 400) sr.fly(1 / 60);
+    out.countdownSteps = steps;
+    for (let i = 0; i < 30; i++) sr.fly(1 / 60);
+    const before = sr.run.elapsed;
+    key('keydown', 'Escape'); key('keyup', 'Escape');
+    out.paused = sr.mode === 'paused';
+    out.resumeShown = !document.getElementById('resumeRun').hidden;
+    sr.fly(1 / 60);
+    out.frozen = sr.run.elapsed === before;
+    document.getElementById('resumeRun').click();
+    out.resumed = sr.mode === 'race';
+    steps = 0;
+    while (sr.mode === 'race' && steps++ < 60 * 300) sr.fly(1 / 60);
+    out.finishSteps = steps;
+    out.mode = sr.mode;
+    out.summary = document.getElementById('summary').textContent;
+    out.title = document.getElementById('raceTitle').textContent;
+    out.panelShown = !sr.panel.hidden && !document.getElementById('medalReport').hidden;
+    out.stored = localStorage.getItem('solistation-kite-v1-0');
+    out.time = sr.run.time;
+    // Replay with the line held right so the pilot leaves the best run's path and the ghost shows.
+    sr.start(0);
+    out.ghostLoaded = Array.isArray(sr.best[0]?.samples) && sr.best[0].samples.length > 1;
+    while (sr.countdown > 0) sr.fly(1 / 60);
+    key('keydown', 'ArrowRight');
+    for (let i = 0; i < 90; i++) sr.fly(1 / 60);
+    out.ghostVisible = sr.ghost.visible;
+    key('keyup', 'ArrowRight');
+    sr.show('select');
+    return out;
+  })()`);
+  let pb = null;
+  try { pb = JSON.parse(life.stored); } catch { /* reported below */ }
+  check('Sky Run: countdown elapses before the clock runs', life.countdown > 0 && life.countdownSteps > 1, `${life.countdownSteps} steps`);
+  check('Sky Run: Escape pauses and Resume continues', life.paused && life.resumeShown && life.frozen && life.resumed);
+  check('Sky Run: flight reaches the finish report', life.mode === 'finish' && life.panelShown && life.title === 'Finish' && /gates cleared/.test(life.summary), `${life.finishSteps} steps, ${life.summary}`);
+  check('Sky Run: personal best persists to solistation-kite-v1-0',
+    pb && Number.isFinite(pb.time) && pb.time > 0 && Array.isArray(pb.samples) && pb.samples.length > 1 && Math.abs(pb.time - life.time) < 1e-9,
+    pb ? `${pb.time.toFixed(2)}s, ${pb.samples.length} samples` : 'missing');
+  check('Sky Run: replay activates the ghost from the saved best', life.ghostLoaded && life.ghostVisible);
+
+  check('Sky Run: no page errors while exercising the arcade', pageErrors.length === errorsBefore, pageErrors.slice(errorsBefore).join(' | '));
+  return { checks, elapsedMs: Date.now() - t0 };
+}

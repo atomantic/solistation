@@ -101,6 +101,10 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close before reset');
   await ev(`window.__lilac.ui.togglePanel(true)`);
   // Reset all is ignored while a screen fade is running (slow CI), so retry until it lands.
+  // The button is a two-click confirmation: the first click only arms it.
+  await click('resetAll');
+  const armed = await ev(`document.getElementById('resetAll').classList.contains('danger')`);
+  check('lifecycle: Reset all asks for confirmation first', armed && (await ev('window.__lilac.settings.fov')) === 85);
   for (let i = 0; i < 100 && (await ev('window.__lilac.settings.fov')) !== 70; i++) {
     await click('resetAll');
     await sleep(200);

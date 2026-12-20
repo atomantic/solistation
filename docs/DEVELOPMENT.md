@@ -28,14 +28,17 @@ npm run test:headed  # the playthrough in a visible window
 ```
 
 `npm test` is two layers. The pure-Node unit tests — `test/flight.mjs`, `test/util.mjs`,
-`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs` and `test/gamepad.mjs` —
+`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
 run first and need no browser: they cover the seeded-noise primitives, the
 Field Survey Codex (including persistence round-trips and milestone rules),
 the campaign engine (chapters, contextual notes, ranks, MissionManager
 notifications) and the fixed-step Sky Run simulation. The headless-Chrome
 playthrough — `test/speedrun.mjs` driving `src/speedrun.js` — is last and
 needs a local Chrome or Chromium; set `CHROME_PATH` if it is somewhere
-unusual.
+unusual. After the expedition it reuses the same Chrome for `test/skyRunE2E.mjs`,
+which loads `#/sky` and checks the picker, filters, hash routes, every twist's
+scenery kit and HUD gauge, and the finish, personal-best and ghost lifecycle,
+stepping the simulation rather than waiting on the clock.
 
 Test runs are muted. Add `--audio` to hear one, for example
 `node test/speedrun.mjs --headed --audio`.
@@ -114,7 +117,8 @@ src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight d
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
-src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX, orbital ambience, the Saltmere shimmer, the Frostmere shimmer, the Dunemere shimmer, the Riftmere shimmer, the Tidemere shimmer, the Shardmere glass shimmer, the Umbral Moon rim glimmer, the Ringmere bell shimmer, the Vigil beacon pulse, the Stormmere gust drone, the Aurora veil shimmer, the Stillwater Lagoon lapping shimmer and sip cue, the Driftstones chime shimmer, the Dusk Gate warm triad, the Wayside Shelter lamp glow, the Dry Well hollow drone, the Pale Crag rose shimmer, the Amber Cairn chime shimmer, the Gale Horn airy swell and ring cue, the Windharp reed drone and play cue, the Dust Bell dusty drone and tap cue, the Hearth warm drone and stoke cue, the Sunstalk high shimmer and pinch cue, the Survey Kite whistle and hoist cue, the Starwell shimmer and look cue, the Hourglass instrument shimmer and read cue, the Sage Tree woody shimmer and stir cue, the Sundial instrument shimmer, the Hollow Spire drone, synth pad
+src/audio.js      procedural Web Audio engine: reverb, footsteps, SFX and cues, station/wind/cabin/suit/rover/thruster/EVA beds, synth pad; drives the lazy ambient voices
+src/ambientVoices.js declarative tables (SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS) for every sky-body shimmer and landmark hum, plus the factory that builds a voice only while it is audible
 src/menu.js       title screen and pause menu
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation

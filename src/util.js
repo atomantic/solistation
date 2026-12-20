@@ -50,3 +50,13 @@ export function fbm(x, y, octaves = 4, lacunarity = 2.05, gain = 0.5) {
 export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, lambda, dt) => lerp(a, b, 1 - Math.exp(-lambda * dt));
+
+// Whether a keydown aimed at `el` must be ignored by the movement controls.
+// Text fields swallow everything; a focused button only keeps Space/Enter so
+// keyboard users can activate it while WASD/arrows keep driving movement.
+export function keyBlockedByTarget(el, code) {
+  const tag = el?.tagName;
+  if (!tag) return false;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(tag)) return true;
+  return tag === 'BUTTON' && (code === 'Space' || code === 'Enter');
+}

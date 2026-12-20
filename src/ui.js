@@ -181,7 +181,12 @@ export class UI {
       });
     }
 
-    const bindClick = (id, fn) => this.$(id)?.addEventListener('click', fn);
+    // Pointer clicks (detail > 0) must not strand focus on a HUD button, or
+    // Space would re-click it instead of jumping. Keyboard activation keeps focus.
+    const bindClick = (id, fn) => this.$(id)?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      fn(e);
+    });
     bindClick('enterHall', () => handlers.onGo('hall'));
     bindClick('enterPod', () => handlers.onGo('pod'));
     bindClick('boardShip', () => handlers.onGo('ship'));
@@ -194,7 +199,10 @@ export class UI {
     bindClick('goHydro', () => handlers.onGo('hydroponics'));
     bindClick('goHangar', () => handlers.onGo('flightDeck'));
     this.outsideBtn = this.$('outsideView');
-    this.outsideBtn?.addEventListener('click', () => handlers.onOutside?.());
+    this.outsideBtn?.addEventListener('click', (e) => {
+      if (e.detail > 0) this.outsideBtn.blur();
+      handlers.onOutside?.();
+    });
 
     this.missionBtn?.setAttribute('aria-expanded', String(!!this.missionCard && !this.missionCard.hidden));
     bindClick('missionBtn', () => this.toggleMissionCard());
@@ -247,7 +255,26 @@ export class UI {
 
     this.hud = this.$('hud');
     bindClick('resetPos', () => handlers.onResetPos());
-    bindClick('resetAll', () => handlers.onResetAll());
+    const resetAllBtn = this.$('resetAll');
+    const disarmResetAll = () => {
+      if (!resetAllBtn || !this._confirmResetAll) return;
+      this._confirmResetAll = false;
+      resetAllBtn.textContent = this._resetAllLabel;
+      resetAllBtn.classList.remove('danger');
+    };
+    this._disarmResetAll = disarmResetAll;
+    if (resetAllBtn) this._resetAllLabel = resetAllBtn.textContent;
+    resetAllBtn?.addEventListener('blur', disarmResetAll);
+    resetAllBtn?.addEventListener('click', () => {
+      if (!this._confirmResetAll) {
+        this._confirmResetAll = true;
+        resetAllBtn.textContent = 'Erase all progress & settings?';
+        resetAllBtn.classList.add('danger');
+        return;
+      }
+      disarmResetAll();
+      handlers.onResetAll();
+    });
     this.infoBtn.addEventListener('click', () => this.togglePanel());
 
     this.isTouch = matchMedia('(pointer: coarse)').matches;
@@ -383,7 +410,6 @@ export class UI {
         return;
       }
       if (e.code === 'KeyI' && !e.repeat) this.togglePanel();
-      if (e.code === 'KeyR' && !e.repeat) handlers.onResetPos();
       if (e.code === 'KeyM' && !e.repeat) {
         this.settings.muted = !this.settings.muted;
         this.sync();
@@ -1229,6 +1255,7 @@ export class UI {
   togglePanel(force) {
     const open = force ?? this.panel.hidden;
     this.panel.hidden = !open;
+    if (!open) this._disarmResetAll?.();
     this.infoBtn.setAttribute('aria-expanded', String(open));
     this.handlers.onPanel?.(open);
   }
