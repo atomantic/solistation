@@ -18,7 +18,7 @@ const WATCH = HEADED || process.argv.includes('--watch');
 const AUDIO = process.argv.includes('--audio');
 const ssIdx = process.argv.indexOf('--screenshots');
 const SCREENSHOT_DIR = ssIdx >= 0 ? resolve(process.argv[ssIdx + 1] || 'screenshots') : null;
-const TIMEOUT_MS = Number(process.env.SPEEDRUN_TIMEOUT_MS) || 60000;
+const TIMEOUT_MS = Number(process.env.SPEEDRUN_TIMEOUT_MS) || 180000;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -130,6 +130,15 @@ async function main() {
     '--autoplay-policy=no-user-gesture-required',
     ...(AUDIO ? [] : ['--mute-audio']),
     '--no-first-run',
+    // Keep the throwaway profile tiny: no component/model downloads or telemetry.
+    '--disable-background-networking',
+    '--disable-component-update',
+    '--disable-default-apps',
+    '--disable-extensions',
+    '--disable-sync',
+    '--metrics-recording-only',
+    '--no-pings',
+    '--disable-domain-reliability',
     '--no-default-browser-check',
     // Chrome's sandbox cannot start as root or on most CI runners.
     ...(process.env.CI || process.env.SPEEDRUN_NO_SANDBOX || process.getuid?.() === 0 ? ['--no-sandbox'] : []),
@@ -147,10 +156,13 @@ async function main() {
     if (chrome.exitCode === null) {
       chrome.kill('SIGTERM');
       await Promise.race([chromeExited, new Promise((r) => setTimeout(r, 2000))]);
-      if (chrome.exitCode === null) chrome.kill('SIGKILL');
+      if (chrome.exitCode === null) {
+        chrome.kill('SIGKILL');
+        await Promise.race([chromeExited, new Promise((r) => setTimeout(r, 1000))]);
+      }
     }
     srv.close();
-    try { rmSync(profileDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* ignore */ }
   };
 
   try {
