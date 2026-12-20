@@ -153,6 +153,6 @@ vendor/three/     bundled three.js 0.170 (MIT)
   `setLandmarkLayers(group)` (translucent parts go to layer 1, out of the
   outline pass) and registers `landmarkParts.push([group, movingParts])`.
   Once the surface is built, its static ink and its static meshes that share a
-  material are merged. List every part that an update moves, scales or hides
+  material are merged (translucent ones are left alone for depth sorting). List every part that an update moves, scales or hides
   in `movingParts`, or it is frozen into the merge. Objects handed out by the
   `buildOutside()` return value are never merged away.

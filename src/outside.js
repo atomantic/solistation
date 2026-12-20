@@ -47,14 +47,16 @@ function isFixedPart(o, root, pinned) {
   return true;
 }
 
-// Folds a landmark's static meshes that share a material (and layer and draw
-// order) into one merged mesh, baked into root space.
+// Folds a landmark's static opaque meshes that share a material (and layer
+// and draw order) into one merged mesh, baked into root space.
 function mergeStaticMeshes(root, pinned) {
   root.updateMatrixWorld(true);
   const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const bins = new Map();
   root.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || Array.isArray(o.material)) return;
+    // Translucent parts keep their own per-object depth sort.
+    if (o.material.transparent) return;
     if (o.children.length || !isFixedPart(o, root, pinned)) return;
     // mergeGeometries needs one attribute layout, so the layout is part of the key.
     const layout = Object.entries(o.geometry.attributes).map(([n, a]) => `${n}:${a.itemSize}:${a.array.constructor.name}`).sort().join(',');
