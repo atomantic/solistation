@@ -49,10 +49,12 @@ const ZONE_GROUPS = [
   },
 ];
 
+const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULTS };
+    if (!raw) return { ...DEFAULTS, headBob: !prefersReducedMotion() };
     const parsed = JSON.parse(raw);
     const out = { ...DEFAULTS };
     for (const k of Object.keys(DEFAULTS)) if (k in parsed && typeof parsed[k] === typeof DEFAULTS[k]) out[k] = parsed[k];
@@ -101,6 +103,7 @@ export class UI {
     this.panel = this.$('panel');
     this.infoBtn = this.$('infoBtn');
     this.hint = this.$('hint');
+    this.statusEl = this.$('status');
     this.keysBox = this.$('keys');
     this.fpsBox = this.$('fpsBox');
     this.joystick = this.$('joystick');
@@ -193,6 +196,7 @@ export class UI {
     this.outsideBtn = this.$('outsideView');
     this.outsideBtn?.addEventListener('click', () => handlers.onOutside?.());
 
+    this.missionBtn?.setAttribute('aria-expanded', String(!!this.missionCard && !this.missionCard.hidden));
     bindClick('missionBtn', () => this.toggleMissionCard());
     bindClick('mcCollapse', () => this.toggleMissionCard(false));
     bindClick('mcHelp', () => this.toggleHelp(true));
@@ -459,7 +463,7 @@ export class UI {
     const c = this.synthWave;
     const ctx = c.getContext('2d');
     const w = c.width, h = c.height;
-    this._synthPhase += dt * 7;
+    if (!prefersReducedMotion()) this._synthPhase += dt * 7;
     this._synthRef.waveAmp = Math.max(0.08, this._synthRef.waveAmp * Math.exp(-2.8 * dt));
 
     ctx.fillStyle = '#0d101c';
@@ -694,6 +698,7 @@ export class UI {
     if (!this.missionCard) return;
     const open = force ?? this.missionCard.hidden;
     this.missionCard.hidden = !open;
+    this.missionBtn?.setAttribute('aria-expanded', String(open));
   }
 
   renderMission(state) {
@@ -1234,6 +1239,7 @@ export class UI {
   setFps(n, calls) { this.fpsBox.textContent = `${Math.round(n)} fps · ${calls} draw calls`; }
   flash(text) {
     this.setHint(text);
+    if (this.statusEl) this.statusEl.textContent = text;
     clearTimeout(this._flashTimer);
     this._flashTimer = setTimeout(() => this.handlers.onHintExpire?.(), 4000);
   }

@@ -28,7 +28,7 @@
         <span id="zoneTag" class="zone-tag">OBSERVATION BAY</span>
       </div>
       <div class="top-actions">
-        <button id="missionBtn" class="pill-btn mission-pill" type="button" title="Toggle Mission Tracker (J)">
+        <button id="missionBtn" class="pill-btn mission-pill" type="button" aria-expanded="false" title="Toggle Mission Tracker (J)">
           <span class="pill-dot amber"></span><span id="missionBadge">CH 1/7</span>
         </button>
         <button id="synthBtn" class="pill-btn synth-pill" type="button" title="Crystal Harmonic Synth (H)">
@@ -41,17 +41,17 @@
           <span class="pill-dot cyan"></span><span>HELP ?</span>
         </button>
         <button id="photoBtn" class="icon-btn" type="button" aria-label="Photo mode" title="Photo mode (P)">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6">
             <rect x="3" y="6" width="18" height="13" rx="2" /><circle cx="12" cy="12.5" r="3.4" /><path d="M8.5 6l1.2-2h4.6l1.2 2" />
           </svg>
         </button>
         <button id="pauseBtn" class="icon-btn" type="button" aria-label="Pause menu" title="Pause (Esc)">
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <path d="M9 6v12M15 6v12" />
           </svg>
         </button>
         <button id="infoBtn" class="icon-btn" type="button" aria-label="Toggle panel" aria-expanded="false" title="Panel (I)">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
             <circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" /><circle cx="12" cy="7.5" r="0.9" fill="currentColor" stroke="none" />
           </svg>
         </button>
@@ -345,6 +345,7 @@
     <div id="fpsBox" class="fps" hidden>-- fps</div>
     <div class="bottom-left-hud">
       <div id="hud" class="hud" hidden></div>
+      <div id="status" class="sr-only" role="status" aria-live="polite"></div>
       <div id="hint" class="hint">Click to explore · WASD + mouse · E interact · Q radar · ? help · Tab codex</div>
     </div>
 
@@ -457,11 +458,11 @@
         </div>
         <div class="utilities">
           <button id="titleHow" type="button" aria-expanded="false">
-            <svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg>
             Controls
           </button>
           <button id="titleFullscreen" type="button">
-            <svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg>
             <span>Full screen</span>
           </button>
           <a id="titleGithub" href="https://github.com/atomantic/solistation" target="_blank" rel="noopener noreferrer">
