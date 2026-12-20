@@ -4,6 +4,10 @@ import { circuitMedal } from './circuitMedal.js';
 
 const CODEX_KEY = 'solistation-codex-v1';
 
+// Persisted counters must be finite and non-negative; anything else falls back to the default.
+const isCount = (v) => Number.isFinite(v) && v >= 0;
+const isSpecimen = (v) => !!v && typeof v === 'object' && typeof v.name === 'string' && typeof v.band === 'string';
+
 // Frequency (Hz) of each species' field hum, in the same order as CRYSTAL_TYPES.
 // Unscanned clusters hum louder and scanned clusters settle into a lower shimmer.
 export const CRYSTAL_HZ = [412.0, 528.0, 349.23, 659.25, 784.0];
@@ -193,6 +197,7 @@ export class Codex {
       const raw = localStorage.getItem(CODEX_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
+      if (!d || typeof d !== 'object') return;
       if (Array.isArray(d.zones)) d.zones.forEach((v) => this.zones.add(v));
       if (Array.isArray(d.crystals)) d.crystals.forEach((v) => this.crystals.add(v));
       if (Array.isArray(d.crystalTypes)) d.crystalTypes.forEach((v) => this.crystalTypes.add(v));
@@ -200,11 +205,12 @@ export class Codex {
       if (Array.isArray(d.milestones)) d.milestones.forEach((v) => this.milestones.add(v));
       if (Array.isArray(d.gates)) d.gates.forEach((v) => this.gates.add(v));
       if (Array.isArray(d.hullNodes)) d.hullNodes.forEach((v) => this.hullNodes.add(v));
-      if (d.lastCrystal) this.lastCrystal = d.lastCrystal;
-      if (typeof d.orbBest === 'number') this.orbBest = d.orbBest;
-      if (typeof d.orbBestStreak === 'number') this.orbBestStreak = d.orbBestStreak;
-      if (typeof d.goldenGoals === 'number') this.goldenGoals = d.goldenGoals;
-      if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
+      // Only a specimen with text name/band can render on the Survey Lab display.
+      if (isSpecimen(d.lastCrystal)) this.lastCrystal = d.lastCrystal;
+      if (isCount(d.orbBest)) this.orbBest = d.orbBest;
+      if (isCount(d.orbBestStreak)) this.orbBestStreak = d.orbBestStreak;
+      if (isCount(d.goldenGoals)) this.goldenGoals = d.goldenGoals;
+      if (Number.isFinite(d.roverBestSec) && d.roverBestSec > 0) this.roverBestSec = d.roverBestSec;
       if (Array.isArray(d.circuitMedals)) d.circuitMedals.forEach((v) => this.circuitMedals.add(v));
       // Saves from before medals existed carry only roverBestSec: backfill the
       // tier that best lap already earned so the Codex agrees with the HUD.
@@ -215,7 +221,7 @@ export class Codex {
       if (Array.isArray(d.echoShards)) d.echoShards.forEach((v) => this.echoShards.add(v));
       if (Array.isArray(d.starCatches)) d.starCatches.forEach((v) => this.starCatches.add(v));
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
-      if (typeof d.bellStrikes === 'number') this.bellStrikes = d.bellStrikes;
+      if (isCount(d.bellStrikes)) this.bellStrikes = d.bellStrikes;
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
       if (d.podHoloCycled) this.podHoloCycled = true;
