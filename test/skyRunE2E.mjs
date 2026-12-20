@@ -5,9 +5,10 @@
 // simulation steps (skyRun.fly), never by wall-clock waits.
 import { COURSES, TWISTS, courseSlug } from '../src/flight.js';
 
-// Twist key -> HUD gauge element id, for the twists that have a gauge.
-const GAUGES = { gale: 'wind', reversal: 'flipped', downdraft: 'sink', thermal: 'lift' };
-for (const k of ['drain', 'heat', 'crescendo', 'swell', 'gyre', 'stall', 'snag', 'knot', 'spark', 'dive', 'weight', 'latch', 'beat', 'spring', 'siphon', 'bloom', 'ledger']) GAUGES[k] = k;
+// Twist key -> the label its HUD gauge shows in the shared #twistGauge slot,
+// for the twists that have a gauge.
+const GAUGES = { gale: 'WIND', reversal: 'REVERSED', downdraft: 'SINKING' };
+for (const k of ['thermal', 'drain', 'heat', 'crescendo', 'swell', 'gyre', 'stall', 'snag', 'knot', 'spark', 'dive', 'weight', 'latch', 'beat', 'spring', 'siphon', 'bloom', 'ledger']) GAUGES[k] = k.toUpperCase();
 
 // One representative course per twist: the first course that carries it.
 const twistCourses = Object.keys(TWISTS).map((twist) => ({
@@ -97,31 +98,36 @@ export async function runSkyRunE2E({ cdp, baseUrl, pageErrors }) {
   }
 
   // 4. Every twist: build the course, fly a few steps, render, and check the HUD gauge.
-  const gauges = [...new Set(Object.values(GAUGES))];
   const twistRes = await ev(`(() => {
     const sr = window.__lilac.skyRun;
-    const GAUGES = ${JSON.stringify(GAUGES)}, ALL = ${JSON.stringify(gauges)};
+    const GAUGES = ${JSON.stringify(GAUGES)};
+    const el = document.getElementById('twistGauge');
     const out = [];
     for (const { twist, index, kit } of ${JSON.stringify(twistCourses)}) {
       const r = { twist, kit, error: null };
       try {
         sr.start(index);
+        // Reversal's gauge must stay hidden through the countdown: the controls are not flipped yet.
+        r.countdownHidden = twist !== 'reversal' || el.hidden;
         for (let i = 0; i < 12; i++) sr.fly(1 / 60);
         sr.render(1 / 60);
         r.mode = sr.mode;
         r.blocks = sr.track.root.children.length ? sr.track.blocks.length : 0;
+        r.label = el.querySelector('small').textContent;
+        r.value = el.querySelector('b').textContent;
         // Reversal's gauge shows only while the controls are flipped, which flight toggles each step.
-        r.visible = ALL.filter((id) => id !== 'flipped' && !document.getElementById(id).hidden);
-        r.expected = GAUGES[twist] && twist !== 'reversal' ? [GAUGES[twist]] : [];
+        r.shown = twist === 'reversal' ? el.hidden === !sr.run.inverted : !el.hidden === Boolean(GAUGES[twist]);
+        r.expected = GAUGES[twist] ?? null;
       } catch (e) { r.error = String(e?.stack || e); }
       out.push(r);
     }
     sr.show('select');
     return out;
   })()`);
-  const bad = twistRes.filter((r) => r.error || r.mode !== 'race' || r.blocks !== 3 || r.visible.join() !== r.expected.join());
+  const gaugeOk = (r) => !r.expected || (r.label === r.expected && (r.twist === 'reversal' || r.value !== ''));
+  const bad = twistRes.filter((r) => r.error || r.mode !== 'race' || r.blocks !== 3 || !r.shown || !r.countdownHidden || !gaugeOk(r));
   check(`Sky Run: all ${twistCourses.length} twists build, fly and render`, bad.length === 0,
-    bad.length ? bad.map((r) => `${r.twist}: ${r.error?.split('\n')[0] ?? `mode=${r.mode} blocks=${r.blocks} hud=[${r.visible}]`}`).join('; ') : `${twistRes.length} scenery kits, ${gauges.length} gauges`);
+    bad.length ? bad.map((r) => `${r.twist}: ${r.error?.split('\n')[0] ?? `mode=${r.mode} blocks=${r.blocks} gauge=${r.label}/${r.value} shown=${r.shown} countdownHidden=${r.countdownHidden}`}`).join('; ') : `${twistRes.length} scenery kits, ${Object.keys(GAUGES).length} gauges`);
 
   // 5. Full lifecycle on course 0: countdown, pause/resume, finish, PB, ghost.
   const life = await ev(`(() => {
