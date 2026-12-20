@@ -2338,6 +2338,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       bayOrb.streak = 0;
       bayOrb.vel.set(0, 0, 0);
       for (let i = 0; i < 160; i++) simStep(0.05);
+    } else {
+      record('Toy: Bay Grav-Orb present', false, 'bayOrb missing from speedrun context');
     }
 
     // =========================================================================
@@ -2607,6 +2609,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } finally {
         if (pristinePlay) delete sound.play;
       }
+    } else {
+      record('Circuit: section present', false, 'circuit missing from speedrun context');
     }
 
     leaveVehicle();
@@ -2759,10 +2763,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
       await interactWith('orb-camp', { verify: () => campOrb.vel.length() > 3 || 'camp orb did not launch' });
       // Aim a clean shot into the floating holo-hoop to verify goal scoring
+      const campScoreBefore = codex.orbScore;
       campOrb.group.position.copy(campOrb.hoop).add(new THREE.Vector3(0.4, 0, 0.4));
       campOrb.vel.set(-4.5, 0.6, -4.5);
       for (let i = 0; i < 8; i++) simStep(0.03);
-      record('Toy: Camp Grav-Orb scores through holo-hoop', codex.orbBest >= 1 && codex.milestones.has('orb'), `best=${codex.orbBest}`);
+      record('Toy: Camp Grav-Orb scores through holo-hoop', codex.orbScore > campScoreBefore && campOrb.streak >= 1, `score=${campScoreBefore}->${codex.orbScore} streak=${campOrb.streak}`);
       // The camp hoop must clear the camp equipment and sit above the terrain
       record(
         'Toy: Camp Grav-Orb hoop sits clear of the rig and above the ground',
@@ -2772,6 +2777,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       // Re-home the orb so the return walk and the pristine-reset assertion see it still.
       orbs.resetOrb('orb-camp');
       simStep(0.05);
+    } else {
+      record('Toy: Camp Grav-Orb present', false, 'campOrb missing from speedrun context');
     }
 
     // Scan 3 distinct Serath crystal species & trigger Radar Pulse (completes Chapter 2!)
@@ -4436,6 +4443,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
       await walkRoute('Walk: Concourse -> Grav-Orb toy', [[shipOrb.home.x - 1.4, shipOrb.home.z + 1.0]], { expectZone: 'concourse', tol: 0.7 });
       await interactWith('orb-concourse', { verify: () => shipOrb.vel.length() > 3 || 'concourse orb did not launch' });
+    } else {
+      record('Toy: Concourse Grav-Orb present', false, 'shipOrb missing from speedrun context');
     }
 
     await walkRoute('Walk: Concourse -> GULL-3 Drone', [[3.5, 0]], { expectZone: 'concourse', tol: 1.5 });
@@ -4533,6 +4542,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } finally {
         if (pristinePlay) delete sound.play;
       }
+    } else {
+      record('Synth: section present', false, 'synth missing from speedrun context');
     }
 
     // Survey Lab -> Main Spine (Forward) -> Crew Quarters -> Cabins 1–4
@@ -4649,7 +4660,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     } catch (err) {
       audioSmoke = String(err?.message || err);
     }
-    record('Audio: EVA thruster-pack update path', Boolean(audioSmoke), audioSmoke === true ? '' : audioSmoke);
+    record('Audio: EVA thruster-pack update path', audioSmoke === true, audioSmoke === true ? '' : audioSmoke);
     // Audio: the suit-interior bed (used while aboard the spacewalk) must never throw either.
     let audioSuit = null;
     try {
@@ -4658,7 +4669,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     } catch (err) {
       audioSuit = String(err?.message || err);
     }
-    record('Audio: EVA suit-interior update path', Boolean(audioSuit), audioSuit === true ? '' : audioSuit);
+    record('Audio: EVA suit-interior update path', audioSuit === true, audioSuit === true ? '' : audioSuit);
     // Helmet lamp: L toggles it, and it tracks the camera every frame.
     const lampOn = eva.setLamp(true);
     simStep(0.016);
@@ -4679,7 +4690,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     } catch (err) {
       touchLamp = String(err?.message || err);
     }
-    record('EVA: touch LAMP button toggles the helmet lamp', Boolean(touchLamp), touchLamp === true ? '' : touchLamp);
+    record('EVA: touch LAMP button toggles the helmet lamp', touchLamp === true, touchLamp === true ? '' : touchLamp);
     eva.setLamp(false);
     // collision: turn around and ram the hull; the ray test must stop the suit outside it
     controls.vel.set(0, 0, 0);
@@ -4756,6 +4767,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           `full=${bell.full} strikes=${bell.strikes}`,
         );
       }
+    } else {
+      record('Signal bell: section present', false, 'bell missing from speedrun context');
     }
 
     await walkRoute(
@@ -4881,6 +4894,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } finally {
         if (pristineShard) delete sound.play;
       }
+    } else {
+      record('Echo shards: section present', false, 'echoShards missing from speedrun context');
     }
 
     // Shooting star: the cosmic sky fires a meteor through the same timer/fire
@@ -4904,6 +4919,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } finally {
         if (pristineComet) delete sound.play;
       }
+    } else {
+      record('Cosmic sky: etch section present', false, 'life.cosmicSky missing from speedrun context');
     }
 
     // Starcatch: the reticle on a live comet head offers the catch, and the
@@ -4953,6 +4970,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       } finally {
         if (pristineCatch) delete sound.play;
       }
+    } else {
+      record('Cosmic sky: section present', false, 'life.cosmicSky missing from speedrun context');
     }
 
     // Approach & scan Derelict Relay KSO-R4
@@ -5151,6 +5170,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       }
       ui.toggleFinale(false);
       simStep(0.05);
+    } else {
+      record('Missions: section present', false, 'missions missing from speedrun context');
     }
 
     // Verify all 4 Codex tabs render cleanly without errors
@@ -5217,6 +5238,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         played.includes('shutter'),
         played.includes('shutter') ? '' : `played=[${played.join(', ')}]`,
       );
+    } else {
+      record('Photo: capture path present', false, 'capturePhoto/getPhotoCount missing from speedrun context');
     }
 
     // New expedition must fully tear down toy/life state — the exact path the
