@@ -340,10 +340,10 @@ export const CHAPTERS = [
           return `${Math.min(5, n)}/5`;
         },
         guide: {
-          where: 'Every landmark that rings the road — Signal Ridge to the Glowcap Ring',
+          where: 'Every landmark that rings the road — Signal Ridge to the Moth Roost',
           steps: [
             'Step outside via the north Airlock and walk the road out to Mining Camp 04 — every landmark that rings the way logs once you look.',
-            'Aim at each one until its action appears and press E — the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Stillwater Lagoon, the Starwell, the Hourglass, the Sage Tree and the Glowcap Ring.',
+            'Aim at each one until its action appears and press E — the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Stillwater Lagoon, the Starwell, the Hourglass, the Sage Tree, the Glowcap Ring and the Moth Roost.',
             'Once Chapters 1–6 are complete, the finale can begin — head to the Shearwater Bridge Astrogation Table and press E.',
           ],
           actions: [{ label: 'Fast Travel: Camp 04', go: 'camp' }],
