@@ -29,6 +29,9 @@ import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
 
 const canvas = document.getElementById('scene');
 const settings = loadSettings();
+// Values written to storage. The live sun (day cycle) and the auto-quality
+// render scale are session-only and must never overwrite the player's choice.
+const persisted = { sun: settings.sun, resolution: settings.resolution };
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
 const srMode = params.get('speedrun');
@@ -282,6 +285,7 @@ function apply(key, value) {
     case 'pace': controls.pace = value; break;
     case 'exposure': post.uniforms.uExposure.value = value; break;
     case 'sun': {
+      persisted.sun = value;
       const horizon = outside.setSun(value);
       scene.fog.color.copy(horizon);
       post.clearScene.copy(horizon);
@@ -299,14 +303,14 @@ function apply(key, value) {
     case 'music': sound.setMusic(value); break;
     case 'muted': sound.setMuted(value); break;
     case 'fov': controls.fov = value; break;
-    case 'resolution': resize(); break;
+    case 'resolution': persisted.resolution = value; resize(); break;
     case 'fps': ui.showFps(value); break;
     case 'sensitivity': controls.sensitivity = value; break;
     case 'invertY': controls.invertY = value; break;
     case 'headBob': controls.headBob = value; break;
   }
   ui.setHint(hintText());
-  if (!speedrunActive) saveSettings(settings);
+  if (!speedrunActive) saveSettings({ ...settings, ...persisted });
 }
 
 function resize() {
@@ -1967,6 +1971,8 @@ async function build() {
     onResetAll: () => {
       if (fade) return;
       Object.assign(settings, DEFAULTS);
+      persisted.sun = DEFAULTS.sun;
+      persisted.resolution = DEFAULTS.resolution;
       clearSettings();
       resetExpedition();
       userSet.clear();
@@ -3481,9 +3487,10 @@ function loop(now) {
       const fps = qualityFrames / qualityAcc;
       qualityAcc = 0; qualityFrames = 0; qualityChecks++;
       if (fps < 40 && !userSet.has('resolution') && settings.resolution > 0.55) {
-        settings.resolution = Math.round((settings.resolution - 0.15) * 100) / 100;
+        // Session-only: bypass apply() so the saved render scale is untouched.
+        settings.resolution = Math.max(0.5, Math.round((settings.resolution - 0.15) * 100) / 100);
         ui.sync();
-        apply('resolution', settings.resolution);
+        resize();
         ui.flash(`Render scale lowered to ${settings.resolution.toFixed(2)} to keep things smooth`);
       }
     }

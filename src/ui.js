@@ -51,13 +51,38 @@ const ZONE_GROUPS = [
 
 const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const ENUMS = {
+  mode: ['walk', 'cinematic', 'gaze'],
+  stationMood: ['standard', 'amber', 'night'],
+};
+const RANGES = {
+  pace: [1, 6], exposure: [-2, 2], sun: [0, 1], outline: [0, 1], lineWeight: [0.5, 3],
+  steps: [2, 5], halftone: [0, 1], grain: [0, 0.12], glow: [0, 1.5], vignette: [0, 0.6],
+  volume: [0, 1], fov: [50, 100], resolution: [0.5, 1], sensitivity: [0.3, 2.5],
+};
+// Coerce one persisted value to something the renderer can safely consume;
+// anything of the wrong type, off-enum or non-finite falls back to the default.
+function sanitizeSetting(k, v) {
+  const def = DEFAULTS[k];
+  if (typeof v !== typeof def) return def;
+  if (ENUMS[k]) return ENUMS[k].includes(v) ? v : def;
+  if (typeof def === 'number') {
+    if (!Number.isFinite(v)) return def;
+    const [lo, hi] = RANGES[k] || [-Infinity, Infinity];
+    const c = Math.min(hi, Math.max(lo, v));
+    return k === 'steps' ? Math.round(c) : c;
+  }
+  return v;
+}
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULTS, headBob: !prefersReducedMotion() };
     const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...DEFAULTS };
     const out = { ...DEFAULTS };
-    for (const k of Object.keys(DEFAULTS)) if (k in parsed && typeof parsed[k] === typeof DEFAULTS[k]) out[k] = parsed[k];
+    for (const k of Object.keys(DEFAULTS)) if (k in parsed) out[k] = sanitizeSetting(k, parsed[k]);
     return out;
   } catch { return { ...DEFAULTS }; }
 }
