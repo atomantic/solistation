@@ -4,6 +4,9 @@
 const SETTINGS_KEY = 'lilac-frontier-settings-v1';
 const SAVE_KEY = 'solistation-save-v1';
 const CODEX_KEY = 'solistation-codex-v1';
+const SKY_RECORD = 'solistation-kite-v1-0';
+const SKY_HISTORICAL_RECORD = 'solistation-kite-v1-999';
+const SKY_FILTERS = 'solistation-kite-filters';
 // A reset codex persists as a pristine record (the bay is logged once the world runs) rather than disappearing.
 const pristineCodex = (raw) => {
   if (raw === null) return true;
@@ -79,6 +82,7 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: Title opens with focus on its first action', (await focused()) === 'titleNew', await focused());
   // The title opens before the first frame, so no expedition tick logs the bay.
   check('lifecycle: cold Title boot writes no codex', (await store(CODEX_KEY)) === null, await store(CODEX_KEY));
+  check('lifecycle: cold Title boot writes no settings', (await store(SETTINGS_KEY)) === null);
   await click('titleHow');
   check('lifecycle: Controls overlay opens', await ev(`document.getElementById('titleScreen').classList.contains('show-controls')`));
   await click('titleClose');
@@ -125,6 +129,39 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
     await key('Escape');
     check(`lifecycle: closing ${modal} returns focus to ${btn}`, !(await visible(modal)) && at === btn && (await focused()) === btn, `${at} -> ${await focused()}`);
   }
+  for (const [button, modal] of [['codexBtn', 'codexClose'], ['helpBtn', 'helpClose']]) {
+    await click('synthBtn');
+    await click('synthCalibrateBtn');
+    const playing = await ev(`window.__lilac.synth.mode === 'playing' && window.__lilac.synth._timers.length > 0`);
+    await click(button);
+    const stopped = await ev(`window.__lilac.synth.mode === 'free' && window.__lilac.synth._timers.length === 0`);
+    check(`lifecycle: opening ${button} cancels synth calibration`, playing && stopped);
+    await click(modal);
+  }
+  const chord = await ev(`(async () => {
+    document.getElementById('synthBtn').click();
+    const synth = window.__lilac.synth;
+    const press = synth.pressPad;
+    let presses = 0;
+    synth.pressPad = () => { presses++; };
+    try {
+      document.getElementById('synthChordBtn').click();
+      document.getElementById('synthClose').click();
+      await new Promise(r => setTimeout(r, 300));
+      const afterClose = presses;
+      document.getElementById('synthBtn').click();
+      document.getElementById('synthCalibrateBtn').click();
+      synth.mode = 'listening';
+      document.getElementById('synthChordBtn').click();
+      await new Promise(r => setTimeout(r, 300));
+      return { afterClose, duringCalibration: presses - afterClose };
+    } finally {
+      synth.pressPad = press;
+      document.getElementById('synthClose').click();
+    }
+  })()`);
+  check('lifecycle: closing Synth cancels all preview chord notes', chord.afterClose === 0, chord.afterClose);
+  check('lifecycle: preview chord is ignored during calibration', chord.duringCalibration === 0, chord.duringCalibration);
   await ev(`document.getElementById('scene').focus()`);
   await ev(`(() => { const f = document.getElementById('fov'); f.value = '85'; f.dispatchEvent(new Event('input', { bubbles: true }));
     const m = document.getElementById('muted'); m.checked = true; m.dispatchEvent(new Event('input', { bubbles: true })); m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -168,6 +205,16 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: first New click asks for confirmation', (await text('titleNew')) === 'Erase progress and start over?' && await ev(`document.getElementById('titleNew').classList.contains('danger')`), await text('titleNew'));
   check('lifecycle: confirmation keeps progress and Title', (await store(SAVE_KEY)) !== null && await visible('titleScreen'));
 
+  // Seed both persisted data and the open picker state before the erase.
+  await ev(`(() => {
+    const sky = window.__lilac.skyRun;
+    sky.best[0] = { time: 40, samples: [] };
+    sky.filters.tier = '0';
+    localStorage.setItem('${SKY_RECORD}', JSON.stringify(sky.best[0]));
+    localStorage.setItem('${SKY_HISTORICAL_RECORD}', '{}');
+    localStorage.setItem('${SKY_FILTERS}', JSON.stringify(sky.filters));
+  })()`);
+
   // 4. Reset all
   await click('titleContinue');
   await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close before reset');
@@ -186,11 +233,15 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   const live = JSON.parse(after.settings);
   const want = JSON.parse(defaults);
   check('lifecycle: Reset all restores DEFAULTS', Object.keys(want).every((k) => live[k] === want[k]), after.settings);
-  // apply() re-persists the (now default) settings, so the key may hold DEFAULTS rather than be absent.
-  const leftover = JSON.parse((await store(SETTINGS_KEY)) || 'null');
-  const keys = { settings: leftover, save: await store(SAVE_KEY), codex: await store(CODEX_KEY) };
+  const keys = { settings: await store(SETTINGS_KEY), save: await store(SAVE_KEY), codex: await store(CODEX_KEY),
+    skyRecord: await store(SKY_RECORD), skyHistoricalRecord: await store(SKY_HISTORICAL_RECORD), skyFilters: await store(SKY_FILTERS) };
   check('lifecycle: Reset all clears persisted storage',
-    (leftover === null || Object.keys(want).every((k) => leftover[k] === want[k])) && keys.save === null && pristineCodex(keys.codex), JSON.stringify(keys));
+    keys.settings === null && keys.save === null && pristineCodex(keys.codex)
+    && keys.skyRecord === null && keys.skyHistoricalRecord === null && keys.skyFilters === null, JSON.stringify(keys));
+  check('lifecycle: Reset all clears the live Sky Run records and filters', await ev(`(() => {
+    const sky = window.__lilac.skyRun;
+    return sky.best.every(b => b === null) && Object.values(sky.filters).every(v => v === 'all');
+  })()`));
   await boot();
   // Leaving the world saves the player's position (pagehide), so Continue may legitimately
   // reappear after the reload; what must be gone is the survey progress.

@@ -13,6 +13,16 @@ const $ = id => document.getElementById(id);
 const FILTER_KEY = 'solistation-kite-filters';
 const BEST_KEY = 'solistation-kite-v1-';
 
+export function clearSkyRunData() {
+  try {
+    localStorage.removeItem(FILTER_KEY);
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(BEST_KEY)) localStorage.removeItem(key);
+    }
+  } catch { /* session only */ }
+}
+
 // Read the stored best for a course now, not when the page loaded: another
 // tab may have written a newer record since.
 const readBest = i => {
@@ -31,9 +41,9 @@ const FILTERS = [
     test: (v, c) => c.twist === v },
 ];
 // Saved filter choices, with anything unknown reset to 'all'.
-function loadFilters() {
+function loadFilters({ readSaved = true } = {}) {
   let filters;
-  try { filters = { ...JSON.parse(localStorage.getItem(FILTER_KEY)) }; } catch { filters = {}; }
+  try { filters = { ...JSON.parse(readSaved ? localStorage.getItem(FILTER_KEY) : null) }; } catch { filters = {}; }
   for (const f of FILTERS) {
     if (!f.options.some(([v]) => v === filters[f.key])) filters[f.key] = 'all';
   }
@@ -387,7 +397,10 @@ export class SkyRun {
         chip.append(text, ' ', document.createElement('em'));
         chip.onclick = () => {
           this.filters[f.key] = value;
-          try { localStorage.setItem(FILTER_KEY, JSON.stringify(this.filters)); } catch { /* session only */ }
+          try {
+            if (FILTERS.every(({ key }) => this.filters[key] === 'all')) localStorage.removeItem(FILTER_KEY);
+            else localStorage.setItem(FILTER_KEY, JSON.stringify(this.filters));
+          } catch { /* session only */ }
           this.applyFilters();
         };
         host.append(chip);
@@ -402,6 +415,15 @@ export class SkyRun {
       this.applyFilters();
       this.cards[0].card.focus();
     };
+  }
+
+  clearSavedProgress() {
+    clearSkyRunData();
+    this.best.fill(null);
+    this.filters = loadFilters({ readSaved: false });
+    // Refresh on next open if previews have not yet been built.
+    if (this.previewed) this.refreshPicker();
+    else this.applyFilters();
   }
 
   // Refresh each card's best time and medal, then the filters and progress.

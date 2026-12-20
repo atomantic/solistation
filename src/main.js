@@ -22,7 +22,7 @@ import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
 import { MissionManager } from './missions.js';
 import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSystem, SignalBell } from './toys.js';
-import { SkyRun } from './skyRun.js';
+import { SkyRun, clearSkyRunData } from './skyRun.js';
 import { parseSkyRoute } from './flight.js';
 import { Menu } from './menu.js';
 import { GamepadInput } from './gamepad.js';
@@ -277,7 +277,7 @@ function hintText() {
   return 'Click to explore · WASD + mouse · E interact · Q radar · ? help · K codex';
 }
 
-function apply(key, value) {
+function apply(key, value, { persist = true } = {}) {
   if (fade && key === 'mode') return;
   switch (key) {
     case 'mode':
@@ -316,7 +316,7 @@ function apply(key, value) {
     case 'headBob': controls.headBob = value; break;
   }
   ui.setHint(hintText());
-  if (!speedrunActive) saveSettings({ ...settings, ...persisted });
+  if (persist && !speedrunActive) saveSettings({ ...settings, ...persisted });
 }
 
 function resize() {
@@ -1438,12 +1438,14 @@ async function build() {
       persisted.sun = DEFAULTS.sun;
       persisted.resolution = DEFAULTS.resolution;
       clearSettings();
+      if (skyRun) skyRun.clearSavedProgress();
+      else clearSkyRunData();
       resetExpedition();
       userSet.clear();
       ui.sync();
       if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
       if (controls.mode === 'sit') controls.standUp();
-      for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
+      for (const k of Object.keys(DEFAULTS)) apply(k, settings[k], { persist: false });
       if (controls.pos.y > ABOARD_AT) goTo('bay');
       else controls.reset();
     },
@@ -1855,7 +1857,7 @@ async function build() {
     }
   });
 
-  for (const k of Object.keys(DEFAULTS)) apply(k, settings[k]);
+  for (const k of Object.keys(DEFAULTS)) apply(k, settings[k], { persist: false });
   ui.setMode(controls.mode);
   refreshProgress();
   resize();
