@@ -93,8 +93,46 @@ export function clearSettings() {
   try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
 }
 
+// Module-scoped so the fallback overlay (shown before UI exists) has working buttons;
+// the flag keeps UI's constructor from binding them a second time.
+let faultActionsBound = false;
+let copyTimer = 0;
+function bindFaultActions() {
+  if (faultActionsBound) return;
+  const byId = (id) => document.getElementById(id);
+  const reload = byId('faultReload');
+  const faultCopy = byId('faultCopy');
+  if (!reload && !faultCopy) return;
+  faultActionsBound = true;
+  reload?.addEventListener('click', () => location.reload());
+  faultCopy?.addEventListener('click', () => {
+    const pre = byId('faultDetail');
+    const text = pre?.textContent || '';
+    const flashBtn = (label) => {
+      faultCopy.textContent = label;
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => { faultCopy.textContent = 'Copy details'; }, 2000);
+    };
+    const selectFallback = () => {
+      if (!pre) return;
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      flashBtn('Selected');
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => flashBtn('Copied'), selectFallback);
+    } else {
+      selectFallback();
+    }
+  });
+}
+
 export function showFaultOverlay(title, detail, message = 'Reload the page to try again.') {
   try {
+    bindFaultActions();
     const byId = (id) => document.getElementById(id);
     const loading = byId('loading');
     if (loading) loading.hidden = true;
@@ -352,33 +390,7 @@ export class UI {
     });
     this.setMode('walk');
 
-    bindClick('faultReload', () => location.reload());
-    const faultCopy = this.$('faultCopy');
-    if (faultCopy) {
-      faultCopy.addEventListener('click', () => {
-        const pre = this.$('faultDetail');
-        const text = pre?.textContent || '';
-        const flashBtn = (label) => {
-          faultCopy.textContent = label;
-          clearTimeout(this._copyTimer);
-          this._copyTimer = setTimeout(() => { faultCopy.textContent = 'Copy details'; }, 2000);
-        };
-        const selectFallback = () => {
-          if (!pre) return;
-          const range = document.createRange();
-          range.selectNodeContents(pre);
-          const sel = window.getSelection();
-          sel?.removeAllRanges();
-          sel?.addRange(range);
-          flashBtn('Selected');
-        };
-        if (navigator.clipboard?.writeText) {
-          navigator.clipboard.writeText(text).then(() => flashBtn('Copied'), selectFallback);
-        } else {
-          selectFallback();
-        }
-      });
-    }
+    bindFaultActions();
 
     window.addEventListener('keydown', (e) => {
       if (this.faultEl && !this.faultEl.hidden) return;
