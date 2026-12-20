@@ -508,39 +508,52 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // and once silent past its grace it stops and disconnects them.
     try {
       await ensureAudioRunning();
-      const idleUpdate = (extra = {}) => sound?.update?.({ zone: 'bay', camera, spaceMix: 0, ...extra });
-      // Retirement runs on the audio clock, so bound the wait by audio time
-      // (plus a frame cap), not by wall-clock render speed.
-      const settle = async (done) => {
-        const t0 = sound?.ctx?.currentTime ?? 0;
-        for (let i = 0; i < 900 && (sound?.ctx?.currentTime ?? Infinity) - t0 < 3; i++) {
+      // The live game loop races these checks: it re-engages every dusk sky
+      // shimmer on every frame (sun 0.3 < every duskStart), so the settle loop
+      // below would outrun it or spin on a clock the loop keeps refilling.
+      // Pause the loop for the lifecycle, then restore it — the same pattern
+      // the mining-camp bed check uses further down the run.
+      let loopStopped = false;
+      try {
+        stopLoop?.();
+        loopStopped = true;
+        const idleUpdate = (extra = {}) => sound?.update?.({ zone: 'bay', camera, spaceMix: 0, ...extra });
+        // Retirement runs on the audio clock, so bound the wait by audio time
+        // (plus a frame cap), not by wall-clock render speed.
+        const settle = async (done) => {
+          const t0 = sound?.ctx?.currentTime ?? 0;
+          for (let i = 0; i < 900 && (sound?.ctx?.currentTime ?? Infinity) - t0 < 3; i++) {
+            idleUpdate();
+            if (done()) return true;
+            if (!sound?.ctx || sound.ctx.state !== 'running') return 'context-not-running';
+            await nextFrame();
+          }
           idleUpdate();
-          if (done()) return true;
-          await nextFrame();
-        }
-        idleUpdate();
-        return done();
-      };
-      const idleOk = await settle(() => (sound?.ambientStats?.().voices.length ?? 1) === 0);
-      const idle = sound?.ambientStats?.();
-      record(
-        'Audio: idle ambient voices stay unbuilt',
-        Boolean(idleOk && idle && idle.oscillators <= 20 && idle.panners <= 2),
-        idle ? `oscillators=${idle.oscillators} · panners=${idle.panners} · voices=${idle.voices.join(',') || 'none'}` : 'no stats',
-      );
-      idleUpdate({ landmarks: { gate: { x: 0, y: 2, z: 0, active: true, dist: 8 } } });
-      const engaged = sound?.ambientStats?.();
-      record(
-        'Audio: engaged landmark hum builds its voice',
-        Boolean(engaged?.voices.includes('gate') && engaged.panners === idle.panners + 1 && sound?.gateHum),
-        engaged ? `voices=${engaged.voices.join(',')} · panners=${engaged.panners}` : 'no stats',
-      );
-      const retired = await settle(() => !sound?.ambientStats?.().voices.includes('gate'));
-      record(
-        'Audio: silent landmark hum retires its voice',
-        retired && !sound?.gateHum,
-        retired ? 'stopped and disconnected' : `voices=${sound?.ambientStats?.().voices.join(',')}`,
-      );
+          return done() ? true : 'timeout';
+        };
+        const idleOk = await settle(() => (sound?.ambientStats?.().voices.length ?? 1) === 0);
+        const idle = sound?.ambientStats?.();
+        record(
+          'Audio: idle ambient voices stay unbuilt',
+          idleOk === true && idle && idle.oscillators <= 20 && idle.panners <= 2,
+          idle ? `oscillators=${idle.oscillators} · panners=${idle.panners} · voices=${idle.voices.join(',') || 'none'}` : 'no stats',
+        );
+        idleUpdate({ landmarks: { gate: { x: 0, y: 2, z: 0, active: true, dist: 8 } } });
+        const engaged = sound?.ambientStats?.();
+        record(
+          'Audio: engaged landmark hum builds its voice',
+          Boolean(engaged?.voices.includes('gate') && engaged.panners === idle.panners + 1 && sound?.gateHum),
+          engaged ? `voices=${engaged.voices.join(',')} · panners=${engaged.panners}` : 'no stats',
+        );
+        const retired = await settle(() => !sound?.ambientStats?.().voices.includes('gate'));
+        record(
+          'Audio: silent landmark hum retires its voice',
+          retired === true && !sound?.gateHum,
+          retired === true ? 'stopped and disconnected' : `retire failed (${retired}): voices=${sound?.ambientStats?.().voices.join(',')}`,
+        );
+      } finally {
+        if (loopStopped) restartLoop?.();
+      }
     } catch (err) {
       record('Audio: ambient voice lifecycle never throws', false, String(err?.message || err));
     }
@@ -816,6 +829,38 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           engage: 'Audio: Phasemere cool shimmer engages at dusk', missing: 'shimmer did not engage',
           fade: 'Audio: Phasemere cool shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
           error: 'Audio: Phasemere cool shimmer never throws' },
+      },
+      // The Halomere is the one body in the sky that is a proper ring instead
+      // of a pan or a sphere — a complete torus carrying slow-sweeping bands
+      // and a bead of light riding the frame — hanging high in the center sky
+      // between the Vigil and the Stormmere. A regression here would only be
+      // caught by a human staring at the sky — assert the wiring, the live
+      // drift and the shader clock instead.
+      {
+        body: 'halo',
+        name: 'World: Halomere hangs in the high sky',
+        missing: 'halo missing',
+        check: (halo) => {
+          const driftA = halo.group.position.y;
+          const u0 = halo.uniforms?.uTime?.value ?? 0;
+          simStep(0.5); // live frame advances the drift and the shader clock
+          const driftB = halo.group.position.y;
+          const u1 = halo.uniforms?.uTime?.value ?? 0;
+          record(
+            'World: Halomere hangs in the high sky',
+            Boolean(halo.group?.visible)
+              && halo.group.parent === outside.skyRig
+              && Boolean(halo.mesh && halo.mesh.visible && halo.mesh.parent === halo.group)
+              && u1 > u0
+              && halo.radius > 28 && halo.radius < 46
+              && driftB !== driftA,
+            `group@(${halo.group.position.x.toFixed(0)}, ${halo.group.position.y.toFixed(1)}, ${halo.group.position.z.toFixed(0)}) r=${halo.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)}`,
+          );
+        },
+        hum: { key: 'halo', hum: 'haloHum', max: 0.03,
+          engage: 'Audio: Halomere ring shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Halomere ring shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Halomere ring shimmer never throws' },
       },
       // The Ringmere hangs in the same camera-following sky rig — a small,
       // bright ringed pearl world hanging low in the far western sky beyond the
