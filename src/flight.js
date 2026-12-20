@@ -1912,7 +1912,8 @@ export const formatTime = seconds => {
 
 // What each twist changes about a flight, as optional hooks the Flight calls
 // at fixed points in its step. A twist absent from this map (classic, blackout)
-// flies the plain simulation. Each hook receives the flight itself.
+// flies the plain simulation. Hooks taking `f` receive the flight itself;
+// gateAt and refuel are pure and never see it.
 //   startCharge          boost charge at the launch
 //   gateAt(gate, t)      where a waiting gate sits at time t
 //   liveRadius(f, gate, t) the ring the pilot must fly through
