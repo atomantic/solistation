@@ -1084,6 +1084,59 @@ export function buildCosmicSky(skyRig, r) {
   const phaseGroup = createSkyWorld({ mesh: phaseMesh, uniforms: phaseUniforms, position: [300, 145, -665], bob: [0.076, 3.4], spin: 0.011 });
   const phaseRadius = 26;
 
+  // The Halomere: a ring-shaped world of hard light hanging high in the
+  // center sky, between the Vigil and the Stormmere — the one body in the sky
+  // that is a proper ring instead of a pan or a sphere: a complete torus
+  // carrying broad gold and teal bands that sweep slowly around the frame,
+  // with a single bright bead of light riding the ring on its own clock.
+  // Nothing like the Indigo Giant's flat ring (a disc of light, not a body),
+  // the Ringmere's pearl-with-a-band, or any of the wide pans: a clean torus
+  // that reads as a ringed world of its own. A slow bob and a very slow self-
+  // rotation, never a stored hold, never interactive — the same camera-
+  // following sky rig as every other body.
+  const haloUniforms = { uTime: { value: 0 } };
+  const haloMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: haloUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vPos;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vPos = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vPos;
+      const vec3 cInk = vec3(0.15, 0.13, 0.30);
+      const vec3 cGold = vec3(0.99, 0.78, 0.44);
+      const vec3 cTeal = vec3(0.30, 0.80, 0.82);
+      const vec3 cNight = vec3(0.06, 0.04, 0.11);
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = step(0.05, ndl) * 0.6 + step(0.45, ndl) * 0.4;
+        // Three broad bands sweep slowly around the ring — the frame breathes.
+        float angle = atan(vPos.y, vPos.x);
+        float band = 0.5 + 0.5 * sin(angle * 3.0 - uTime * 0.22);
+        // A single bright bead of light riding the ring on its own clock.
+        float bead = pow(0.5 + 0.5 * cos(angle - uTime * 0.12), 8.0);
+        // The tube shade: the top and bottom of the frame read as facets, so
+        // the ring is an instrument, not a flat disc.
+        float tube = 1.0 - smoothstep(0.0, 8.0, abs(vPos.z));
+        vec3 col = mix(cInk, mix(cTeal, cGold, band), lit * (0.55 + 0.45 * tube));
+        col = mix(col, cGold, bead * 0.9);
+        col = mix(cNight, col * 1.05, lit);
+        gl_FragColor = vec4(col, mix(0.30, 0.85, lit));
+      }`,
+  });
+  const haloMesh = new THREE.Mesh(new THREE.TorusGeometry(30, 8, 14, 64), haloMat);
+  const haloGroup = createSkyWorld({ mesh: haloMesh, uniforms: haloUniforms, position: [0, 192, -682], bob: [0.075, 3.3], spin: 0.006 });
+  const haloRadius = 38;
+
   // The Aurora: a living curtain of pale teal light draped across the high
   // sky, high above the pans and the mesas — the one sky feature that is not a
   // body. A wide plane carrying a slow-drifting fbm shader: a rolling ceiling
@@ -1417,6 +1470,10 @@ export function buildCosmicSky(skyRig, r) {
     // hanging low in the eastern-center sky — a hard day/night terminator
     // sliding slowly around the body, never stored, never interactive.
     phasemere: { group: phaseGroup, mesh: phaseMesh, uniforms: phaseUniforms, radius: phaseRadius },
+    // The Halomere is a long-lived sky landmark: a ring-shaped world of hard
+    // light hanging high in the center sky — a complete torus carrying slow-
+    // sweeping gold and teal bands, never stored, never interactive.
+    halo: { group: haloGroup, mesh: haloMesh, uniforms: haloUniforms, radius: haloRadius },
     // The Aurora is a slow-drifting sky feature: a living veil of teal light
     // draped across the high sky above the pans — the one sky landmark that is
     // not a body, never interactive, never stored.
@@ -1438,6 +1495,7 @@ export function buildCosmicSky(skyRig, r) {
       { key: 'moonlet', humKey: 'umbral', duskStart: 0.44, duskSpan: 0.3 },
       { key: 'ringmere', humKey: 'ringmere', duskStart: 0.4, duskSpan: 0.28 },
       { key: 'vigil', humKey: 'vigil', duskStart: 0.46, duskSpan: 0.34 },
+      { key: 'halo', humKey: 'halo', duskStart: 0.4, duskSpan: 0.28 },
       { key: 'aurora', humKey: 'aurora', duskStart: 0.5, duskSpan: 0.32 },
       { key: 'stormmere', humKey: 'stormmere', duskStart: 0.42, duskSpan: 0.3 },
       { key: 'phasemere', humKey: 'phase', duskStart: 0.4, duskSpan: 0.28 },

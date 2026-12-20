@@ -121,6 +121,13 @@ export const SKY_SHIMMER_DEFS = [
     osc(SINE, 880.0, 0.10, { detune: 5, sweep: [880.0, 16] }),
     osc(TRI, 293.66, 0.09),
   ], [0.08, 130]),
+  // Halomere: a bright, cool, glassy shimmer of the ringed world — the sky's
+  // own halo light, rising with the dusk.
+  sky('halo', 0.026, lowpass(1650, 0.9, [1650, 400]), [
+    osc(SINE, 784.0, 0.19, { sweep: [784.0, 18] }),
+    osc(SINE, 1174.66, 0.10, { detune: 5, sweep: [1174.66, 30] }),
+    osc(TRI, 392.0, 0.085),
+  ], [0.093, 150]),
 ];
 
 // --- Spatial surface-landmark hums: HRTF-panned at the landmark, engaged
