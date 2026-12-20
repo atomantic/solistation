@@ -285,10 +285,15 @@ export class UI {
     bindClick('synthBtn', () => this.toggleSynth());
     bindClick('openSynthPanel', () => { this.togglePanel(false); this.toggleSynth(true); });
     bindClick('synthClose', () => this.toggleSynth(false));
-    bindClick('synthCalibrateBtn', () => this._synthRef?.startCalibration());
+    bindClick('synthCalibrateBtn', () => {
+      this._clearSynthChord();
+      this._synthRef?.startCalibration();
+    });
     bindClick('synthChordBtn', () => {
-      if (!this._synthRef) return;
-      [0, 2, 4].forEach((idx, i) => setTimeout(() => this._synthRef.pressPad(idx), i * 110));
+      const synth = this._synthRef;
+      if (!synth || this.synthModal?.hidden || ['playing', 'listening'].includes(synth.mode)) return;
+      this._clearSynthChord();
+      this._chordTimers = [0, 2, 4].map((idx, i) => setTimeout(() => synth.pressPad(idx), i * 110));
     });
     this.synthModal?.addEventListener('click', (e) => {
       if (e.target === this.synthModal) this.toggleSynth(false);
@@ -352,7 +357,7 @@ export class UI {
     resetAllBtn?.addEventListener('click', () => {
       if (!this._confirmResetAll) {
         this._confirmResetAll = true;
-        resetAllBtn.textContent = 'Erase all progress & settings?';
+        resetAllBtn.textContent = 'Erase all progress, settings & Sky Run records?';
         resetAllBtn.classList.add('danger');
         return;
       }
@@ -516,6 +521,7 @@ export class UI {
     const wasOpen = !el.hidden;
     if (!open) {
       el.hidden = true;
+      if (el === this.synthModal) this._stopSynth();
       if (wasOpen) releaseFocus(el);
       return;
     }
@@ -523,6 +529,7 @@ export class UI {
     for (const m of [this.codexModal, this.synthModal, this.helpModal, this.finaleModal]) {
       if (!m || m === el || m.hidden) continue;
       m.hidden = true;
+      if (m === this.synthModal) this._stopSynth();
       returnTo ??= releaseFocus(m, { restore: false }) ?? undefined;
     }
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
@@ -611,11 +618,21 @@ export class UI {
     ctx.stroke();
   }
 
+  _clearSynthChord() {
+    for (const id of this._chordTimers ?? []) clearTimeout(id);
+    this._chordTimers = [];
+  }
+
+  _stopSynth() {
+    this._clearSynthChord();
+    clearTimeout(this._padUnlitTimer);
+    this._synthRef?.stop();
+  }
+
   toggleSynth(force) {
     if (!this.synthModal) return;
     const open = force ?? this.synthModal.hidden;
     if (open && this.photoMode) this.togglePhotoMode(false);
-    if (!open) this._synthRef?.stop();
     this._setModal(this.synthModal, open);
     if (open) this.updateSynthUI();
     this._notifyModal();

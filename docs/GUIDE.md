@@ -937,8 +937,9 @@ neighbours.
   (bloom around lamps, screens, holograms, crystals and the sun), vignette, grain.
 - **Controls**: look sensitivity, invert vertical look, head bob.
 - **Sound**: master volume, **Ambient synth** toggle, and mute (**M**).
-- **Advanced**: field of view, render scale, FPS/draw-call readout, Reset all &
-  codex.
+- **Advanced**: field of view, render scale, FPS/draw-call readout, and **Reset all
+  saved data**. Confirming it clears settings, expedition progress, and Sky Run
+  records and filters. **New expedition** leaves Sky Run records intact.
 
 Settings and Codex progress persist in `localStorage` per browser. Tabs of the
 same browser share one expedition: progress made in one tab shows up in the
