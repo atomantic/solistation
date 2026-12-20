@@ -3,7 +3,7 @@
 // loop calls _pad() every frame, so it must never throw and must stop polling.
 import assert from 'node:assert/strict';
 import { GamepadInput } from '../src/gamepad.js';
-import { focusables, moveFocus } from '../src/focusNav.js';
+import { adjustControl, focusables, moveFocus } from '../src/focusNav.js';
 
 globalThis.window = { addEventListener() {} };
 globalThis.document = { querySelector: () => null };
@@ -193,7 +193,7 @@ function el(id, { tag = 'BUTTON', type = '', cls = [], ...rest } = {}) {
   const e = {
     id, tagName: tag, type, disabled: false, hidden: false, clicks: 0, events: [],
     classList: { contains: (c) => cls.includes(c), add: (c) => cls.push(c), remove: (c) => cls.splice(cls.indexOf(c) >>> 0, 1) },
-    closest: () => null, getClientRects: () => [1], scrollIntoView() {}, matches: () => /Close$/.test(id),
+    closest: () => null, getClientRects: () => [1], scrollIntoView() {}, matches: (sel) => (sel === ':disabled' ? e.disabled : /Close$/.test(id)),
     focus() { globalThis.document.activeElement = e; },
     blur() { if (globalThis.document.activeElement === e) globalThis.document.activeElement = null; },
     click() { e.clicks++; e.onclick?.(); },
@@ -291,6 +291,25 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   assert.equal(document.activeElement, body, 'down from a tab goes into the body');
   moveFocus(items, 0, 1);
   assert.equal(document.activeElement, close, 'with nothing below, step on through the list');
+}
+
+// A pressed in the same frame as a D-pad move acts on the new highlight;
+// disabled and hidden controls are skipped; dropdowns skip disabled options;
+// a range without a step moves by the native default of 1
+{
+  const a = el('a'), b = el('b'), off = el('off', { disabled: true }), gone = el('gone', { checkVisibility: () => false });
+  dom({ modal: box('finaleModal', [a, off, gone, b]) });
+  const r = rig({ modal: true });
+  a.focus();
+  r.hold(13, 0); r.step();
+  assert.equal(document.activeElement, b, 'disabled and visibility:hidden controls are skipped');
+  assert.deepEqual([a.clicks, b.clicks], [0, 1], 'A acts on the control just moved to');
+  const sel = el('s', { tag: 'SELECT', selectedIndex: 0, options: [{}, { disabled: true }, { parentElement: { disabled: true } }, {}] });
+  adjustControl(sel, 1);
+  assert.equal(sel.selectedIndex, 3, 'disabled options and optgroups are skipped');
+  const range = el('r', { tag: 'INPUT', type: 'range', min: '0', max: '10', step: '', value: '5' });
+  adjustControl(range, -1);
+  assert.equal(range.value, '4');
 }
 
 // Mission Help: with nothing focusable the left stick scrolls .help-body

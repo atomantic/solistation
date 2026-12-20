@@ -215,13 +215,15 @@ export class GamepadInput {
     }
     if (!root) return;
     const items = focusables(root, MODAL_ITEMS[root.id] || FOCUSABLE, CLOSE_BTN);
-    const focused = items.includes(document.activeElement) ? document.activeElement : null;
+    const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
     const [dx, dy] = this._navDir(pressed, lx, ly);
     if (dx || dy) {
-      const tab = focused?.classList.contains('codex-tab');
-      if (tab && dx) this._codexTab(dx);
+      if (dx && current()?.classList.contains('codex-tab')) this._codexTab(dx);
       else moveFocus(items, dx, dy);
     }
+    if (root.id === 'codexModal' && (pressed(4) || pressed(5))) this._codexTab(pressed(4) ? -1 : 1);
+    // read focus after navigating, so A in the same frame acts on the new highlight
+    const focused = current();
     const scroller = root.querySelector(SCROLLER);
     const scroll = ry || (items.length ? 0 : ly);
     if (scroller && scroll) scroller.scrollTop += scroll * 900 * dt;
@@ -239,7 +241,6 @@ export class GamepadInput {
       });
       return;
     }
-    if (root.id === 'codexModal' && (pressed(4) || pressed(5))) this._codexTab(pressed(4) ? -1 : 1);
     if (pressed(0)) {
       if (focused) activateControl(focused);
       else stepFocus(items, 1);
@@ -263,10 +264,11 @@ export class GamepadInput {
       return;
     }
     const items = focusables(panel);
-    const focused = items.includes(document.activeElement) ? document.activeElement : null;
+    const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
     const [dx, dy] = this._navDir(pressed, lx, ly);
-    if (dx && focused && adjustControl(focused, dx)) return;
+    if (dx && current() && adjustControl(current(), dx)) return;
     if (dx || dy) moveFocus(items, dx, dy);
+    const focused = current();
     if (pressed(0)) {
       if (focused) activateControl(focused);
       else stepFocus(items, 1);

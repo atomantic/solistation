@@ -4,7 +4,10 @@
 
 export const FOCUSABLE = 'button, input, select, summary';
 
-const shown = (el) => !el.disabled && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length > 0;
+// :disabled covers a disabled ancestor <fieldset>; checkVisibility catches
+// visibility:hidden, which still has client rects but cannot take focus.
+const shown = (el) => !el.matches(':disabled') && !el.closest('[hidden]') && el.getClientRects().length > 0
+  && (el.checkVisibility?.({ visibilityProperty: true }) ?? true);
 
 // Visible, enabled controls under root in document order; `last` matches the
 // ones to move to the end (a header ✕ should not be the first stop).
@@ -58,12 +61,19 @@ export function moveFocus(items, dx, dy) {
 // el is neither.
 export function adjustControl(el, dir) {
   if (el.tagName === 'SELECT') {
-    const n = el.options.length;
+    // skip disabled options (and ones in a disabled <optgroup>), as arrow keys do
+    const opts = [...el.options];
+    const n = opts.length;
     if (!n) return false;
-    el.selectedIndex = (el.selectedIndex + dir + n) % n;
+    const usable = (o) => !o.disabled && !o.parentElement?.disabled;
+    let i = el.selectedIndex;
+    do i = (i + dir + n) % n; while (i !== el.selectedIndex && !usable(opts[i]));
+    if (i === el.selectedIndex) return true;
+    el.selectedIndex = i;
   } else if (el.tagName === 'INPUT' && el.type === 'range') {
     const min = Number(el.min || 0), max = Number(el.max || 100);
-    const step = Number(el.step) || (max - min) / 20;
+    // native default step is 1; step="any" has none, so move a twentieth
+    const step = el.step === 'any' ? (max - min) / 20 : Number(el.step) || 1;
     const before = el.value;
     el.value = String(Math.min(max, Math.max(min, Number(el.value) + dir * step)));
     if (el.value === before) return true;
