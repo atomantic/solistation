@@ -493,4 +493,40 @@ process.on('exit', () => clearStorage());
   }
 }
 
+// --- mutations adopt another tab's write even before its storage event -----
+{
+  useStorage();
+  const a = new Codex();
+  const b = new Codex();
+  a.visitZone('bay');
+  b.reload(); // b adopts a's write (as its storage event would)
+  b.unlockMilestone('drone'); // newer progress from tab B; tab A has no event yet
+  const erasedFlags = [];
+  a.onReload = ({ erased }) => erasedFlags.push(erased);
+  assert.equal(a.visitZone('bay'), false, 'a known zone never reads storage');
+  assert.equal(erasedFlags.length, 0);
+  a.unlockLog('cabin1');
+  assert.deepEqual(erasedFlags, [false], 'a stale mutation reloads first');
+  const stored = JSON.parse(localStorage.getItem('solistation-codex-v1'));
+  assert.ok(stored.milestones.includes('drone') && stored.logs.includes('cabin1'), 'tab B milestone survives tab A write');
+
+  // Tab B erases; tab A's next mutation starts from the erased store.
+  b.reset();
+  a.scanCrystal(0, 0);
+  assert.deepEqual(erasedFlags, [false, true], 'reload reports the erase');
+  assert.equal(a.milestones.has('drone'), false, 'erased progress is not resurrected');
+  const after = JSON.parse(localStorage.getItem('solistation-codex-v1'));
+  assert.deepEqual(after.logs, [], 'the write after an erase carries no stale logs');
+  assert.deepEqual(after.crystals, [0]);
+
+  // A non-persistent codex never consults storage.
+  const offline = new Codex({ persist: false });
+  let offlineReloads = 0;
+  offline.onReload = () => offlineReloads++;
+  localStorage.setItem('solistation-codex-v1', JSON.stringify({ zones: ['bridge'] }));
+  offline.unlockLog('cabin2');
+  assert.equal(offlineReloads, 0, 'automated runs keep their own state');
+  clearStorage();
+}
+
 console.log('codex OK');

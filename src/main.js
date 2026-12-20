@@ -62,7 +62,7 @@ let nextTask = null;
 let firstEntry = false; // true until the expedition is first entered
 let wasLocked = false;
 let saveAcc = 0;
-let saveClearedExternally = false; // another tab erased SAVE_KEY; see build()'s storage listener
+let saveClearedExternally = false; // another tab erased the expedition: see codex.onReload and build()'s storage listener
 const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
 let rover, shuttle, exhaust = [];
@@ -2035,7 +2035,10 @@ async function build() {
   // Another tab rewrote or erased the codex (Codex.reload ran): adopt its
   // chapters silently, re-sync the world's mirrors of the codex and refresh the
   // title's Continue summary; onChange then refreshes the HUD and Codex panel.
-  codex.onReload = () => {
+  // An erase means a new expedition began elsewhere: removing an already absent
+  // SAVE_KEY fires no storage event, so stop saving this tab's stale spot here too.
+  codex.onReload = ({ erased }) => {
+    if (erased && !speedrunActive) saveClearedExternally = true;
     missions.syncFromCodex();
     eva?.setDone(codex.hullNodes);
     bell?.setRungs(codex.resonance);
