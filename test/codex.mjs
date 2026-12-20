@@ -272,4 +272,18 @@ process.on('exit', () => clearStorage());
   clearStorage();
 }
 
+// Legacy save migration + rounding boundary for Rover Circuit medals (#216).
+{
+  clearStorage();
+  localStorage.setItem('solistation-codex-v1', JSON.stringify({ roverBestSec: 12.4, milestones: ['circuit'] }));
+  const legacy = new Codex();
+  assert.ok(legacy.circuitMedals.has('gold'), 'legacy roverBestSec backfills its medal');
+  clearStorage();
+  const r = new Codex({ persist: false });
+  const lap = r.recordRoverLap(13.004);
+  assert.equal(r.roverBestSec, 13, 'best stored rounded');
+  assert.equal(lap.medal.id, 'gold', 'medal judged on rounded time');
+  assert.ok(r.circuitMedals.has('gold'));
+}
+
 console.log('codex OK');

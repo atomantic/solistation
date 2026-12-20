@@ -206,6 +206,12 @@ export class Codex {
       if (typeof d.goldenGoals === 'number') this.goldenGoals = d.goldenGoals;
       if (typeof d.roverBestSec === 'number') this.roverBestSec = d.roverBestSec;
       if (Array.isArray(d.circuitMedals)) d.circuitMedals.forEach((v) => this.circuitMedals.add(v));
+      // Saves from before medals existed carry only roverBestSec: backfill the
+      // tier that best lap already earned so the Codex agrees with the HUD.
+      if (this.roverBestSec !== null && this.roverBestSec > 0) {
+        const m = circuitMedal(this.roverBestSec);
+        if (m) this.circuitMedals.add(m.id);
+      }
       if (Array.isArray(d.echoShards)) d.echoShards.forEach((v) => this.echoShards.add(v));
       if (Array.isArray(d.starCatches)) d.starCatches.forEach((v) => this.starCatches.add(v));
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
@@ -300,9 +306,11 @@ export class Codex {
   }
 
   recordRoverLap(sec) {
+    // Judge on the rounded, displayed time so stored best and medal agree.
+    sec = Math.round(sec * 100) / 100;
     const medal = circuitMedal(sec);
     const isBest = this.roverBestSec === null || sec < this.roverBestSec;
-    if (isBest) this.roverBestSec = Math.round(sec * 100) / 100;
+    if (isBest) this.roverBestSec = sec;
     // A medal tier is a one-time earned record: track only the first lap that
     // earns it, so the medal ceremony fires once per tier, not per lap.
     const isNewMedal = Boolean(medal) && !this.circuitMedals.has(medal.id);
