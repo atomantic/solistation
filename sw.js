@@ -14,7 +14,10 @@ self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key.startsWith('solistation-') && key !== CACHE) await caches.delete(key);
+    // Stale-cache cleanup is best effort; it must never block clients.claim().
+    try {
+      for (const key of await caches.keys()) if (key.startsWith('solistation-') && key !== CACHE) await caches.delete(key);
+    } catch { /* CacheStorage unavailable */ }
     await self.clients.claim();
   })());
 });
@@ -23,12 +26,15 @@ self.addEventListener('message', (event) => {
   const urls = event.data?.precache;
   if (!Array.isArray(urls)) return;
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    await Promise.all(urls.map(async (url) => {
-      if (new URL(url, self.location.href).origin !== self.location.origin) return;
-      if (await cache.match(url)) return;
-      const res = await fetch(url, { cache: 'no-cache' }).catch(() => null);
-      if (res?.ok) await cache.put(url, res);
+    let cache;
+    try { cache = await caches.open(CACHE); } catch { return; }
+    await Promise.allSettled([...new Set(urls)].map(async (url) => {
+      try {
+        if (typeof url !== 'string' || new URL(url, self.location.href).origin !== self.location.origin) return;
+        if (await cache.match(url)) return;
+        const res = await fetch(url, { cache: 'no-cache' }).catch(() => null);
+        if (res?.status === 200) await cache.put(url, res);
+      } catch { /* one bad entry must not stop the rest */ }
     }));
   })());
 });
@@ -37,13 +43,21 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE);
     try {
       const res = await fetch(req);
-      if (res.ok) cache.put(req, res.clone());
+      // Partial (206) and opaque responses cannot be cached; the write is kept
+      // alive by waitUntil and any CacheStorage failure is swallowed.
+      if (res.status === 200 && res.type === 'basic') {
+        const copy = res.clone();
+        event.waitUntil(caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}));
+      }
       return res;
     } catch (err) {
-      const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
+      let hit;
+      try {
+        const cache = await caches.open(CACHE);
+        hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
+      } catch { /* fall through to the network error */ }
       if (hit) return hit;
       throw err;
     }

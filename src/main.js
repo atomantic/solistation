@@ -2446,7 +2446,7 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || params.get('nosw') === '1' || params.get('debug') === '1') return;
   navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then((reg) => {
     const urls = [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((e) => e.name)];
-    reg.active?.postMessage({ precache: urls.filter((u) => u.startsWith(location.origin)) });
+    reg.active?.postMessage({ precache: [...new Set(urls.filter((u) => u.startsWith(location.origin)))] });
   }).catch(() => { /* offline support is optional */ });
 }
 
