@@ -36,46 +36,6 @@ function tone({ ctx, connectOut }, type, freqSteps, gainSteps, start, stop) {
   return [osc, env];
 }
 
-// Shooting-star shimmer: two detuned glassy threads falling from ~E7 toward
-// ~C6 over a soft bandpass-noise whoosh that dwindles as the comet drops — the
-// "comet wake" that tells the player something tore across the sky. Distinct
-// from the radar pulse (a low sine sweep down to the ground) and the fast-travel
-// cut (a falling airy swipe with a low anchor) — this one is high, glassy and
-// slow-breathing.
-function playCometCue(ctx, now, { vol, pitch, connectOut, cleanup, noiseBuf }) {
-  const nodes = [];
-  const fall = [
-  [2093.0, 1567.98, 0.30], // E7 → G6
-  [1975.5, 1396.91, 0.22], // E6-ish detune → F6
-  ];
-  for (const [f0, f1, gain] of fall) {
-  const [osc, env] = tone({ ctx, connectOut }, 'sine',
-    [['set', f0 * pitch, now], ['exp', f1 * pitch, now + 0.92]],
-    [['set', 0.0006, now], ['lin', gain * vol, now + 0.09], ['exp', 0.0006, now + 1.05]],
-    now, now + 1.10,
-  );
-  nodes.push(osc, env);
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = noiseBuf;
-  const filt = ctx.createBiquadFilter();
-  filt.type = 'bandpass';
-  filt.Q.value = 3.4;
-  filt.frequency.setValueAtTime(2600 * pitch, now);
-  filt.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.85);
-  const nEnv = ctx.createGain();
-  nEnv.gain.setValueAtTime(0.0005, now);
-  nEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.12);
-  nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.0);
-  src.connect(filt).connect(nEnv);
-  connectOut(nEnv);
-  src.start(now, Math.random() * 2, 1.05);
-  nodes.push(src, filt, nEnv);
-
-  // The noise source runs the full 1.05 s envelope, so it drives the cleanup.
-  src.onended = () => cleanup(nodes);
-}
-
 function doorCue({ ctx, now, vol, noise, connectOut, cleanup }) {
   const src = ctx.createBufferSource();
   src.buffer = noise.pink;
@@ -147,8 +107,8 @@ function landingCue(c) {
   osc.onended = () => cleanup([osc, oEnv, src, filt, nEnv]);
 }
 
-  // Autopilot engage: a soft ascending two-tone chime over a low rumble,
-  // clearly distinct from the generic dock-door swoosh and from liftoff.
+// Autopilot engage: a soft ascending two-tone chime over a low rumble,
+// clearly distinct from the generic dock-door swoosh and from liftoff.
 function dockCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const seq = [[440, 0], [554.37, 0.09], [659.25, 0.18]];
@@ -177,8 +137,8 @@ function dockCue(c) {
   rum.onended = () => cleanup([rum, rEnv]);
 }
 
-  // Photo-mode capture: a tight mechanical click (band-limited noise) with
-  // a small reflective ping behind it — the soft "clack" of a shutter.
+// Photo-mode capture: a tight mechanical click (band-limited noise) with
+// a small reflective ping behind it — the soft "clack" of a shutter.
 function shutterCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const src = ctx.createBufferSource();
@@ -246,8 +206,8 @@ function chimeCue({ ctx, now, vol, pitch, name, connectOut, cleanup }) {
   osc.onended = () => cleanup([osc, filt, env]);
 }
 
-  // Reversal field flip: two glassy partials sliding against each other
-  // to make the half-cycle reversal legible as a sound, then settling.
+// Reversal field flip: two glassy partials sliding against each other
+// to make the half-cycle reversal legible as a sound, then settling.
 function flipCue(c) {
   const { now, vol, pitch, cleanup } = c;
   const gates = [[620, 880], [880, 620]];
@@ -263,8 +223,8 @@ function flipCue(c) {
   }
 }
 
-  // Downdraft: a deep air-mass rumble — a heavy sine sagging downward
-  // through a low-pass filter, like the air giving way under the kite.
+// Downdraft: a deep air-mass rumble — a heavy sine sagging downward
+// through a low-pass filter, like the air giving way under the kite.
 function sinkCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.9;
   const osc = ctx.createOscillator();
@@ -285,9 +245,9 @@ function sinkCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   osc.onended = () => cleanup([osc, filt, env]);
 }
 
-  // Echo: a taut glass pluck with the same line replayed a beat later,
-  // quieter and slightly detuned — the stored command coming back out of
-  // the field, like a tape's second pass over the same line.
+// Echo: a taut glass pluck with the same line replayed a beat later,
+// quieter and slightly detuned — the stored command coming back out of
+// the field, like a tape's second pass over the same line.
 function echoCue(c) {
   const { now, vol, pitch, delay, cleanup } = c;
   const dur = 0.24;
@@ -302,9 +262,9 @@ function echoCue(c) {
   }
 }
 
-  // Glide: a soft, weightless swell — a glass tone that rises slowly and
-  // hangs rather than striking, like the kite settling into a long, easy
-  // slide instead of driving it hard.
+// Glide: a soft, weightless swell — a glass tone that rises slowly and
+// hangs rather than striking, like the kite settling into a long, easy
+// slide instead of driving it hard.
 function glideCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.7;
   const osc = ctx.createOscillator();
@@ -326,11 +286,11 @@ function glideCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   osc.onended = () => cleanup([osc, filt, env]);
 }
 
-  // Static: a crackling field-buzz — several short bursts of high-passed
-  // noise over a thin sawtooth tone sagging downward, like static caught
-  // on a band. Distinct from 'sink' (a deep air-mass rumble), 'flip'
-  // (two glass partials) and 'echo' (a pluck replayed): this one is a
-  // swarm of short crackles riding one thin, low-energy tone.
+// Static: a crackling field-buzz — several short bursts of high-passed
+// noise over a thin sawtooth tone sagging downward, like static caught
+// on a band. Distinct from 'sink' (a deep air-mass rumble), 'flip'
+// (two glass partials) and 'echo' (a pluck replayed): this one is a
+// swarm of short crackles riding one thin, low-energy tone.
 function staticCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -361,11 +321,11 @@ function staticCue(c) {
   osc.onended = () => cleanup([...nodes, osc, toneEnv]);
 }
 
-  // Fray: a thin taut string fraying — a sine line sagging a fifth while
-  // a faint bandpass shimmer ticks underneath, like a thread under
-  // tension finally giving. Distinct from 'glide' (a soft weightless
-  // swell) and 'static' (a swarm of crackles): this one is a single tight
-  // tone with a faint fiber-like shimmer, the sound of a window pinching.
+// Fray: a thin taut string fraying — a sine line sagging a fifth while
+// a faint bandpass shimmer ticks underneath, like a thread under
+// tension finally giving. Distinct from 'glide' (a soft weightless
+// swell) and 'static' (a swarm of crackles): this one is a single tight
+// tone with a faint fiber-like shimmer, the sound of a window pinching.
 function frayCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.55;
   const osc = ctx.createOscillator();
@@ -396,12 +356,12 @@ function frayCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   osc.onended = () => cleanup([osc, vib, vibGain, filt, env]);
 }
 
-  // Tether: a slack harness snapping taut — a low heavy sine sagging
-  // gently while a slow spring wobble kicks underneath, like a mooring
-  // line taking the load. Distinct from 'fray' (a thin line sagging a
-  // fifth) and 'glide' (a soft weightless swell): this one is a deep,
-  // elastic twang with a small plucked attack, the sound of a line drawn
-  // tight around the kite.
+// Tether: a slack harness snapping taut — a low heavy sine sagging
+// gently while a slow spring wobble kicks underneath, like a mooring
+// line taking the load. Distinct from 'fray' (a thin line sagging a
+// fifth) and 'glide' (a soft weightless swell): this one is a deep,
+// elastic twang with a small plucked attack, the sound of a line drawn
+// tight around the kite.
 function tetherCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const dur = 0.62;
@@ -438,12 +398,12 @@ function tetherCue(c) {
   osc.onended = () => cleanup([osc, vib, vibGain, filt, env, tick, tickEnv]);
 }
 
-  // Thermal: a rising warm current — a stack of three low-energy tones
-  // climbing in a warm arc while a faint bandpass shimmer trails beneath,
-  // like warm air lifting the kite and carrying it up the lane. Distinct
-  // from 'sink' (a deep sag), 'glide' (a single soft weightless swell)
-  // and 'tether' (a deep elastic twang): this one rises and swells, it
-  // never sinks.
+// Thermal: a rising warm current — a stack of three low-energy tones
+// climbing in a warm arc while a faint bandpass shimmer trails beneath,
+// like warm air lifting the kite and carrying it up the lane. Distinct
+// from 'sink' (a deep sag), 'glide' (a single soft weightless swell)
+// and 'tether' (a deep elastic twang): this one rises and swells, it
+// never sinks.
 function thermalCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const dur = 0.9;
@@ -477,10 +437,10 @@ function thermalCue(c) {
   shimmer.onended = () => cleanup([...nodes, shimmer, filt, sEnv]);
 }
 
-  // Drain: a tank running down — a low sine line stepping down in three
-  // detuning stages while a thin shimmer thins beneath, distinct from
-  // 'fray' (one taut sag) and 'sink' (a single deep plunge): this one
-  // descends in steps, the sound of a charge band emptying toward the finish.
+// Drain: a tank running down — a low sine line stepping down in three
+// detuning stages while a thin shimmer thins beneath, distinct from
+// 'fray' (one taut sag) and 'sink' (a single deep plunge): this one
+// descends in steps, the sound of a charge band emptying toward the finish.
 function drainCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.9;
   const nodes = [];
@@ -524,12 +484,12 @@ function drainCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   shimmer.onended = () => cleanup([...nodes, shimmer, filt2, sEnv]);
 }
 
-  // Heat: the chain clicking into place — a warm sawtooth line climbing
-  // in four bright steps while a soft bandpass shimmer swells beneath,
-  // like a ladder of light cells lighting up one rung at a time. Distinct
-  // from 'thermal' (a smooth warm arc of sines) and 'drain' (a descending
-  // step-tone): this one climbs in steps and never crests, the sound of a
-  // streak building.
+// Heat: the chain clicking into place — a warm sawtooth line climbing
+// in four bright steps while a soft bandpass shimmer swells beneath,
+// like a ladder of light cells lighting up one rung at a time. Distinct
+// from 'thermal' (a smooth warm arc of sines) and 'drain' (a descending
+// step-tone): this one climbs in steps and never crests, the sound of a
+// streak building.
 function heatCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.9;
   const nodes = [];
@@ -573,12 +533,12 @@ function heatCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   shimmer.onended = () => cleanup([...nodes, shimmer, filt2, sEnv]);
 }
 
-  // Crescendo: an accelerando of bright ticks — short sawtooth blips
-  // climbing in pitch as they shorten, the tempo itself building toward
-  // the finish, with a soft triangle riser swelling beneath. Distinct
-  // from 'heat' (a warm sawtooth line climbing in four steady steps) and
-  // 'thermal' (a smooth warm arc of sines): this one races — the pace
-  // builds the whole time, the sound of the course accelerating.
+// Crescendo: an accelerando of bright ticks — short sawtooth blips
+// climbing in pitch as they shorten, the tempo itself building toward
+// the finish, with a soft triangle riser swelling beneath. Distinct
+// from 'heat' (a warm sawtooth line climbing in four steady steps) and
+// 'thermal' (a smooth warm arc of sines): this one races — the pace
+// builds the whole time, the sound of the course accelerating.
 function crescendoCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const dur = 0.62;
@@ -613,12 +573,12 @@ function crescendoCue(c) {
   riser.onended = () => cleanup([...nodes, riser, riserEnv]);
 }
 
-  // Swell: a slow rolling crest — a deep sine whose pitch rides a
-  // quarter arc up and down, like a wave cresting and falling, with a
-  // soft octave shimmer falling in behind it. Distinct from 'sink' (a
-  // single sag), 'thermal' (a rising arc) and 'glide' (a weightless
-  // swell that hangs): this one rises and falls — the crest passes
-  // through, then the swell eases back.
+// Swell: a slow rolling crest — a deep sine whose pitch rides a
+// quarter arc up and down, like a wave cresting and falling, with a
+// soft octave shimmer falling in behind it. Distinct from 'sink' (a
+// single sag), 'thermal' (a rising arc) and 'glide' (a weightless
+// swell that hangs): this one rises and falls — the crest passes
+// through, then the swell eases back.
 function swellCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 1.05;
   const osc = ctx.createOscillator();
@@ -659,12 +619,12 @@ function swellCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   shimmer.onended = () => cleanup([osc, filt, env, shimmer, filt2, sEnv]);
 }
 
-  // Gyre: a slow turning — a low glass hum whose pitch sweeps a full
-  // ratchet-arc with a soft thin spin-shimmer riding in behind it, so the
-  // turning field reads as a spool of thread rather than anything else.
-  // Distinct from 'flip' (two glassy partials sliding) and 'glide'
-  // (a soft weightless rise that hangs): this one winds — the field
-  // itself turns, like an arbor on a thread.
+// Gyre: a slow turning — a low glass hum whose pitch sweeps a full
+// ratchet-arc with a soft thin spin-shimmer riding in behind it, so the
+// turning field reads as a spool of thread rather than anything else.
+// Distinct from 'flip' (two glassy partials sliding) and 'glide'
+// (a soft weightless rise that hangs): this one winds — the field
+// itself turns, like an arbor on a thread.
 function gyreCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.95;
   const osc = ctx.createOscillator();
@@ -704,12 +664,12 @@ function gyreCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   spin.onended = () => cleanup([osc, filt, env, spin, spinFilt, spinEnv]);
 }
 
-  // Stall: a wing losing lift — a low warm tone sagging down through a
-  // low-pass filter, hanging dead at the bottom and then airing itself
-  // back out into a thin release-breath, so the drop and the recovery
-  // read as one gesture. Distinct from 'sink' (a single sag that never
-  // hangs and never recovers) and 'thermal' (a smooth warm rise, never
-  // a drop): this one sags, hangs, and remembers.
+// Stall: a wing losing lift — a low warm tone sagging down through a
+// low-pass filter, hanging dead at the bottom and then airing itself
+// back out into a thin release-breath, so the drop and the recovery
+// read as one gesture. Distinct from 'sink' (a single sag that never
+// hangs and never recovers) and 'thermal' (a smooth warm rise, never
+// a drop): this one sags, hangs, and remembers.
 function stallCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 1.05;
   const osc = ctx.createOscillator();
@@ -751,12 +711,12 @@ function stallCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   breath.onended = () => cleanup([osc, filt, env, breath, breathFilt, breathEnv]);
 }
 
-  // Snag: the line catching and ripping free — a bright, hard snap at
-  // the first yank, a taut low vibration dying off fast underneath,
-  // then a thin airy rip of the line tearing away. Distinct from 'fray'
-  // (a thin string sagging a fifth, no snap) and 'tether' (a deep
-  // elastic twang that tightens): this one starts with the catch and
-  // then lets go, so the whole gesture reads as the line giving.
+// Snag: the line catching and ripping free — a bright, hard snap at
+// the first yank, a taut low vibration dying off fast underneath,
+// then a thin airy rip of the line tearing away. Distinct from 'fray'
+// (a thin string sagging a fifth, no snap) and 'tether' (a deep
+// elastic twang that tightens): this one starts with the catch and
+// then lets go, so the whole gesture reads as the line giving.
 function snagCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.72;
   // The snap — a fast, brief, high attack.
@@ -814,12 +774,12 @@ function snagCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   rip.onended = () => cleanup([snap, snapFilt, snapEnv, taut, tautFilt, tautEnv, rip, ripFilt, ripEnv]);
 }
 
-  // Knot: the line tangles and slips free — a low, straining creak
-  // that the line holds for a beat, then a thin pluck of the knot
-  // letting go. Distinct from 'stall' (a warm tone sagging to a
-  // hang and back), 'snag' (a bright snap) and 'fray' (a thin string
-  // sagging a fifth): this one is a deep strain-and-release, the kite
-  // dragging like a dead weight and then snapping back.
+// Knot: the line tangles and slips free — a low, straining creak
+// that the line holds for a beat, then a thin pluck of the knot
+// letting go. Distinct from 'stall' (a warm tone sagging to a
+// hang and back), 'snag' (a bright snap) and 'fray' (a thin string
+// sagging a fifth): this one is a deep strain-and-release, the kite
+// dragging like a dead weight and then snapping back.
 function knotCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 1.0;
   // The catch — a deep sawtooth straining under the knot, wobbled
@@ -861,14 +821,14 @@ function knotCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   slip.onended = () => cleanup([catch_, catchFilt, catchEnv, slip, slipFilt, slipEnv]);
 }
 
-  // Spark: the flare igniting — a fast, bright zap of sawtooth sweeping
-  // up like a spark thrown outward, scattering a few thin high-passed
-  // crackles over a soft triangle shimmer that blooms and fades, like
-  // a flare bursting and going out. Distinct from 'heat' (a warm
-  // sawtooth line climbing in four steady steps), 'crescendo' (an
-  // accelerando of ticks) and 'static' (a swarm of crackles sagging
-  // under a thin sawtooth): this one snaps up fast and dies in a
-  // flare, never a steady ladder or an accelerando.
+// Spark: the flare igniting — a fast, bright zap of sawtooth sweeping
+// up like a spark thrown outward, scattering a few thin high-passed
+// crackles over a soft triangle shimmer that blooms and fades, like
+// a flare bursting and going out. Distinct from 'heat' (a warm
+// sawtooth line climbing in four steady steps), 'crescendo' (an
+// accelerando of ticks) and 'static' (a swarm of crackles sagging
+// under a thin sawtooth): this one snaps up fast and dies in a
+// flare, never a steady ladder or an accelerando.
 function sparkCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   const dur = 0.62;
   const nodes = [];
@@ -932,12 +892,12 @@ function sparkCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   bloom.onended = () => cleanup([...nodes, bloom, bloomFilt, bloomEnv]);
 }
 
-  // Dive: the kite leaving the cruise — a long, low sweep down through the
-  // air, like a wing dropping into a fall, with a faint thin line-whistle
-  // galloping along the trail behind it. Distinct from 'sink' (a single
-  // sag that never falls far and never whistles) and 'thermal' (a warm
-  // rise, never a fall): this one falls, and keeps falling — the kite
-  // dropping out of the cruise and the pace settling into the drop.
+// Dive: the kite leaving the cruise — a long, low sweep down through the
+// air, like a wing dropping into a fall, with a faint thin line-whistle
+// galloping along the trail behind it. Distinct from 'sink' (a single
+// sag that never falls far and never whistles) and 'thermal' (a warm
+// rise, never a fall): this one falls, and keeps falling — the kite
+// dropping out of the cruise and the pace settling into the drop.
 function diveCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.78;
   // The fall — a sawtooth sweeping down fast, low-passed, like the kite
@@ -978,12 +938,12 @@ function diveCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   whistle.onended = () => cleanup([fall, fallFilt, fallEnv, whistle, whistleFilt, whistleEnv]);
 }
 
-  // Weight: the kite digging into the wind — a heavy thud with a low
-  // groan behind it, like a laden line settling on the windlass.
-  // Distinct from 'stall' (a hard drop and a sharp recover), 'dive' (a
-  // long fall that keeps falling) and 'knot' (a tangled rattle): this one
-  // is heavy and still — a slow thud the line drags after it, never a
-  // flutter, never a lift.
+// Weight: the kite digging into the wind — a heavy thud with a low
+// groan behind it, like a laden line settling on the windlass.
+// Distinct from 'stall' (a hard drop and a sharp recover), 'dive' (a
+// long fall that keeps falling) and 'knot' (a tangled rattle): this one
+// is heavy and still — a slow thud the line drags after it, never a
+// flutter, never a lift.
 function weightCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.66;
   const thud = ctx.createOscillator();
@@ -1022,13 +982,13 @@ function weightCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   groan.onended = () => cleanup([thud, thudFilt, thudEnv, groan, groanFilt, groanEnv]);
 }
 
-  // Latch: the line catching at the gate — a sharp metallic click of
-  // the latch jaws clamping, then a faint feathered release of the
-  // air off the catch, the ratchet working through its catch.
-  // Distinct from 'knot' (a deep sawtooth straining under the line),
-  // 'snag' (a bright snap with a spin-out) and 'stall' (a warm tone
-  // sagging to a hold and back): this one is bright and short — a
-  // quick click of the jaws and a soft let-go, never a long rattle.
+// Latch: the line catching at the gate — a sharp metallic click of
+// the latch jaws clamping, then a faint feathered release of the
+// air off the catch, the ratchet working through its catch.
+// Distinct from 'knot' (a deep sawtooth straining under the line),
+// 'snag' (a bright snap with a spin-out) and 'stall' (a warm tone
+// sagging to a hold and back): this one is bright and short — a
+// quick click of the jaws and a soft let-go, never a long rattle.
 function latchCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const dur = 0.5;
@@ -1079,12 +1039,12 @@ function latchCue(c) {
   rel.onended = () => cleanup([...nodes, rel, relFilt, relEnv]);
 }
 
-  // Beat: the wind shove on a hard beat — a band-passed noise burst
-  // swelling hard off a low body, like the gust itself arriving and
-  // then dying. Distinct from 'static' (a blur of short-period
-  // crackles), 'stall' (a warm tone sagging under itself) and 'latch'
-  // (a sharp click): this is one hard lateral shove with no click and
-  // no sag, so the beat lands as a rhythm rather than a buzz.
+// Beat: the wind shove on a hard beat — a band-passed noise burst
+// swelling hard off a low body, like the gust itself arriving and
+// then dying. Distinct from 'static' (a blur of short-period
+// crackles), 'stall' (a warm tone sagging under itself) and 'latch'
+// (a sharp click): this is one hard lateral shove with no click and
+// no sag, so the beat lands as a rhythm rather than a buzz.
 function beatCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   const dur = 0.62;
   const nodes = [];
@@ -1125,12 +1085,12 @@ function beatCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   body.onended = () => cleanup([...nodes, body, bodyFilt, bodyEnv]);
 }
 
-  // Spring: the elastic harness — a short pitched pluck with a fast
-  // downward pitch slip and a bright shimmer — the spring releasing.
-  // Distinct from 'snag' (a tearing noise burst), 'latch' (a sharp
-  // click) and 'beat' (a hard lateral shove): this is a soft twang,
-  // never a tear, never a click, never a shove — a spring note riding
-  // the line, so the flick reads as the ring rather than as a bang.
+// Spring: the elastic harness — a short pitched pluck with a fast
+// downward pitch slip and a bright shimmer — the spring releasing.
+// Distinct from 'snag' (a tearing noise burst), 'latch' (a sharp
+// click) and 'beat' (a hard lateral shove): this is a soft twang,
+// never a tear, never a click, never a shove — a spring note riding
+// the line, so the flick reads as the ring rather than as a bang.
 function springCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   const dur = 0.46;
   const nodes = [];
@@ -1171,12 +1131,12 @@ function springCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   body.onended = () => cleanup([...nodes, pad, padFilt, padEnv]);
 }
 
-  // Siphon: the line is a siphon — the charge ripped from the kite.
-  // A low whistle sliding down the line, a fine rattle ticking beneath —
-  // the harness draining. Distinct from 'drain' (three descending sine
-  // stages with a thinning shimmer) and 'fray' (one taut sag): this one
-  // slides in a single whistle with a buzz underneath, a siphon drawing
-  // through a line, never a ladder of steps, never a taut sag.
+// Siphon: the line is a siphon — the charge ripped from the kite.
+// A low whistle sliding down the line, a fine rattle ticking beneath —
+// the harness draining. Distinct from 'drain' (three descending sine
+// stages with a thinning shimmer) and 'fray' (one taut sag): this one
+// slides in a single whistle with a buzz underneath, a siphon drawing
+// through a line, never a ladder of steps, never a taut sag.
 function siphonCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.46;
   const nodes = [];
@@ -1218,11 +1178,11 @@ function siphonCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   rattle.onended = () => cleanup([...nodes, rattle, rattleFilt, rattleEnv]);
 }
 
-  // Bloom: the ring opening with the streak — a soft warm swell with a
-  // bright shimmer, petals opening. Distinct from 'spark' (a flare
-  // bursting) and 'heat' (a warm sawtooth line climbing in steps):
-  // this is a slow opening breath, never a burst, never a ladder, so the
-  // perfect pass reads as the window opening rather than a bang.
+// Bloom: the ring opening with the streak — a soft warm swell with a
+// bright shimmer, petals opening. Distinct from 'spark' (a flare
+// bursting) and 'heat' (a warm sawtooth line climbing in steps):
+// this is a slow opening breath, never a burst, never a ladder, so the
+// perfect pass reads as the window opening rather than a bang.
 function bloomCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const dur = 0.5;
   const nodes = [];
@@ -1264,11 +1224,11 @@ function bloomCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   body.onended = () => cleanup([...nodes, pad, padFilt, padEnv]);
 }
 
-  // Ledger: the clock is the streak — a soft register stamp, the banked
-  // seconds taking the credit. Distinct from 'spark' (a flare burst),
-  // 'bloom' (a slow opening breath) and 'heat' (a warm sawtooth line):
-  // this is a sharp, short tick — the register taking the credit — never
-  // a burst, never a breath, never a ladder.
+// Ledger: the clock is the streak — a soft register stamp, the banked
+// seconds taking the credit. Distinct from 'spark' (a flare burst),
+// 'bloom' (a slow opening breath) and 'heat' (a warm sawtooth line):
+// this is a sharp, short tick — the register taking the credit — never
+// a burst, never a breath, never a ladder.
 function ledgerCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const dur = 0.34;
@@ -1384,9 +1344,9 @@ function relayCue({ ctx, now, vol, connectOut, cleanup }) {
   });
 }
 
-  // Signal Ridge beacon re-arm: a low warm "clunk" as the spire locks in,
-  // then a rising servo sweep and a glass ping — a deliberate landmark cue,
-  // distinct from the generic survey chime and from the relay chirp.
+// Signal Ridge beacon re-arm: a low warm "clunk" as the spire locks in,
+// then a rising servo sweep and a glass ping — a deliberate landmark cue,
+// distinct from the generic survey chime and from the relay chirp.
 function signalCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -1423,10 +1383,10 @@ function signalCue(c) {
   ping.onended = () => cleanup(nodes);
 }
 
-  // Resonant Choir Spire: the full 5-species harmonic chord struck as one
-  // toll — a slow-attack pad in the species frequencies (412 / 528 / 349.23 /
-  // 659.25 / 784 Hz) with a faint glass tail, distinct from the beacon's
-  // clunk/sweep/ping and the relay's chirp.
+// Resonant Choir Spire: the full 5-species harmonic chord struck as one
+// toll — a slow-attack pad in the species frequencies (412 / 528 / 349.23 /
+// 659.25 / 784 Hz) with a faint glass tail, distinct from the beacon's
+// clunk/sweep/ping and the relay's chirp.
 function choirCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const nodes = [];
   const species = [412.0, 528.0, 349.23, 659.25, 784.0];
@@ -1449,10 +1409,10 @@ function choirCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   });
 }
 
-  // Piezo Cavity listen: a low deep anchor (slow attack, deep mantle), a
-  // rising piezo sweep, and a glass ping an octave over the spire's top —
-  // a deliberate "the landmark answers" cue, distinct from the beacon's
-  // clunk/sweep/ping and the spire's five-species toll.
+// Piezo Cavity listen: a low deep anchor (slow attack, deep mantle), a
+// rising piezo sweep, and a glass ping an octave over the spire's top —
+// a deliberate "the landmark answers" cue, distinct from the beacon's
+// clunk/sweep/ping and the spire's five-species toll.
 function cavityCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -1489,11 +1449,11 @@ function cavityCue(c) {
   ping.onended = () => cleanup(nodes);
 }
 
-  // Meridian Lens survey: a low warm "thunk" as the instrument settles,
-  // then a thin bright glass chime, then a slow low anchor — a deliberate
-  // "the survey is live" cue, distinct from the beacon's clunk/sweep/ping
-  // and the spire's five-species toll. Kept bright and thin so the ridge
-  // reads as an instrument rather than a waymark.
+// Meridian Lens survey: a low warm "thunk" as the instrument settles,
+// then a thin bright glass chime, then a slow low anchor — a deliberate
+// "the survey is live" cue, distinct from the beacon's clunk/sweep/ping
+// and the spire's five-species toll. Kept bright and thin so the ridge
+// reads as an instrument rather than a waymark.
 function surveyCue(c) {
   const { now, vol, pitch, cleanup } = c;
   const nodes = [];
@@ -1521,11 +1481,11 @@ function surveyCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Windvane wind reading: a soft low notch as the vane settles, then a
-  // thin silver whistle climbing the pitch with a faint catch at the top —
-  // a deliberate "the wind is logged" cue, distinct from the lens's survey
-  // (heavier settle + glass chime) and the cavity's piezo sweep. Thin and
-  // high so the ridge reads as a wind instrument, not a waymark.
+// Windvane wind reading: a soft low notch as the vane settles, then a
+// thin silver whistle climbing the pitch with a faint catch at the top —
+// a deliberate "the wind is logged" cue, distinct from the lens's survey
+// (heavier settle + glass chime) and the cavity's piezo sweep. Thin and
+// high so the ridge reads as a wind instrument, not a waymark.
 function vaneCue(c) {
   const { now, vol, pitch, cleanup } = c;
   const nodes = [];
@@ -1555,11 +1515,11 @@ function vaneCue(c) {
   whistle.onended = () => cleanup(nodes);
 }
 
-  // Driftstones ring: a soft warm notch as the stones catch the air, then a
-  // three-note chime ladder (a fifth and octave) with a slow settle and a
-  // faint breath shimmer at the top — a deliberate "the circle answers"
-  // cue, distinct from the vane's thin whistle, the hollow's thud-ratchet
-  // and the lens's survey chime. Wider and gentler than every instrument cue.
+// Driftstones ring: a soft warm notch as the stones catch the air, then a
+// three-note chime ladder (a fifth and octave) with a slow settle and a
+// faint breath shimmer at the top — a deliberate "the circle answers"
+// cue, distinct from the vane's thin whistle, the hollow's thud-ratchet
+// and the lens's survey chime. Wider and gentler than every instrument cue.
 function driftstoneCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -1611,11 +1571,11 @@ function driftstoneCue(c) {
   nodes.push(src, filt, breathEnv);
 }
 
-  // Dusk Gate opening: a low warm notch as the lintel settles into the
-  // dusk, a two-note ladder (a fifth, then the octave) with a slow settle
-  // and a faint low breath shimmer — a deliberate "the way is open" cue,
-  // distinct from the driftstones' three-note ladder (warmer and lower)
-  // and the hollow's thud-and-ratchet (no ratchet — the gate opens softly).
+// Dusk Gate opening: a low warm notch as the lintel settles into the
+// dusk, a two-note ladder (a fifth, then the octave) with a slow settle
+// and a faint low breath shimmer — a deliberate "the way is open" cue,
+// distinct from the driftstones' three-note ladder (warmer and lower)
+// and the hollow's thud-and-ratchet (no ratchet — the gate opens softly).
 function duskgateCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -1667,12 +1627,12 @@ function duskgateCue(c) {
   nodes.push(src, filt, breathEnv);
 }
 
-  // Wayside Shelter rest: a soft wood settle as the lamp catches, a faint
-  // ceramic tick as the basin settles, a low two-note ladder (a fifth, then
-  // the octave) and a faint breath shimmer — a deliberate "the road rests a
-  // moment" cue, distinct from the vane's thin whistle, the hollow's
-  // thud-ratchet and the lens's survey chime. Warmer and quieter than every
-  // ridge instrument.
+// Wayside Shelter rest: a soft wood settle as the lamp catches, a faint
+// ceramic tick as the basin settles, a low two-note ladder (a fifth, then
+// the octave) and a faint breath shimmer — a deliberate "the road rests a
+// moment" cue, distinct from the vane's thin whistle, the hollow's
+// thud-ratchet and the lens's survey chime. Warmer and quieter than every
+// ridge instrument.
 function shelterCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -1732,10 +1692,10 @@ function shelterCue(c) {
   nodes.push(src, filt, breathEnv);
 }
 
-  // Dry Well look: a deep dry thud as the rope settles over the mouth, a
-  // soft rope-creak, a low two-note ladder and a faint glass echo up through
-  // the shaft — a deliberate "the well answers" cue, distinct from the
-  // shelter's warm lamp rest, the hollow's ratchet and the gate's notch.
+// Dry Well look: a deep dry thud as the rope settles over the mouth, a
+// soft rope-creak, a low two-note ladder and a faint glass echo up through
+// the shaft — a deliberate "the well answers" cue, distinct from the
+// shelter's warm lamp rest, the hollow's ratchet and the gate's notch.
 function wellCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const nodes = [];
@@ -1783,11 +1743,11 @@ function wellCue(c) {
   nodes.push(ping, pingEnv);
 }
 
-  // Hollow Spire awakening: a low warm thud as the broken mechanism locks
-  // in, a two-click ratchet as the dead rotor spools, a slow low sweep and
-  // a cold glass ping — a deliberate "the ruin wakes" cue, distinct from
-  // the beacon's clunk/sweep/ping, the lens's settle/chime and the vane's
-  // whistle. Duller and colder than every engineered landmark.
+// Hollow Spire awakening: a low warm thud as the broken mechanism locks
+// in, a two-click ratchet as the dead rotor spools, a slow low sweep and
+// a cold glass ping — a deliberate "the ruin wakes" cue, distinct from
+// the beacon's clunk/sweep/ping, the lens's settle/chime and the vane's
+// whistle. Duller and colder than every engineered landmark.
 function hollowCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -1843,10 +1803,10 @@ function hollowCue(c) {
   ping.onended = () => cleanup(nodes);
 }
 
-  // Pale Crag read: a soft glassy chime as the quartz seam catches the
-  // light — a bright body and a soft fifth anchor through a slow breath, a
-  // deliberate "the stone answers" cue, distinct from the well's dry thud,
-  // the shelter's warm lamp, the lens's settle chime and the hollow's ratchet.
+// Pale Crag read: a soft glassy chime as the quartz seam catches the
+// light — a bright body and a soft fifth anchor through a slow breath, a
+// deliberate "the stone answers" cue, distinct from the well's dry thud,
+// the shelter's warm lamp, the lens's settle chime and the hollow's ratchet.
 function cragCue(c) {
   const { now, vol, pitch, cleanup } = c;
   const nodes = [];
@@ -1875,11 +1835,11 @@ function cragCue(c) {
   nodes.push(breath, breathEnv);
 }
 
-  // Gale Horn ring: a low warm brass breath rising through a bandpass, a
-  // soft mid-glass bell at the lip and a low rolling rumble — a deliberate
-  // "the horn sounds" cue, distinct from the beacon's clunk/sweep/ping,
-  // the spire's chorus, the lens's settle chime, the well's dry thud and
-  // the hollow's cold ratchet.
+// Gale Horn ring: a low warm brass breath rising through a bandpass, a
+// soft mid-glass bell at the lip and a low rolling rumble — a deliberate
+// "the horn sounds" cue, distinct from the beacon's clunk/sweep/ping,
+// the spire's chorus, the lens's settle chime, the well's dry thud and
+// the hollow's cold ratchet.
 function hornCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -1934,10 +1894,10 @@ function hornCue(c) {
   bell.onended = () => cleanup(nodes);
 }
 
-  // Windharp play: a glassy cascade of six rising reed tones — the
-  // six-note scale of the harp — with a low woody strike anchoring the
-  // bottom and a faint slow swell beneath, distinct from the cairn's
-  // three-note cascade, the dial's wood tick and the horn's brass breath.
+// Windharp play: a glassy cascade of six rising reed tones — the
+// six-note scale of the harp — with a low woody strike anchoring the
+// bottom and a faint slow swell beneath, distinct from the cairn's
+// three-note cascade, the dial's wood tick and the horn's brass breath.
 function harpCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const nodes = [];
@@ -1985,11 +1945,11 @@ function harpCue(c) {
   nodes.push(swell, swellEnv);
 }
 
-  // Survey Kite hoist: a papery lift-off whoosh as the canopy rises, a
-  // bright three-note whistle cascade travelling up the streamer tail,
-  // and a faint slow breath beneath — a distinct "the kite rises" cue,
-  // separate from the horn's brass breath, the harp's six-note cascade
-  // and the sunstalk's papery mint chime.
+// Survey Kite hoist: a papery lift-off whoosh as the canopy rises, a
+// bright three-note whistle cascade travelling up the streamer tail,
+// and a faint slow breath beneath — a distinct "the kite rises" cue,
+// separate from the horn's brass breath, the harp's six-note cascade
+// and the sunstalk's papery mint chime.
 function kiteCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -2041,10 +2001,10 @@ function kiteCue(c) {
   nodes.push(settle, settleEnv);
 }
 
-  // Starwell look: a faint airy sweep as the pool shivers, a three-note
-  // shimmer cascade rising past the rim, and a slow quiet swell beneath —
-  // a deliberate "the well answers" cue, distinct from the kite's papery
-  // whistle, the well's dry rope-creak and the lagoon's glug.
+// Starwell look: a faint airy sweep as the pool shivers, a three-note
+// shimmer cascade rising past the rim, and a slow quiet swell beneath —
+// a deliberate "the well answers" cue, distinct from the kite's papery
+// whistle, the well's dry rope-creak and the lagoon's glug.
 function starwellCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -2095,11 +2055,11 @@ function starwellCue(c) {
   nodes.push(swell, swellEnv);
 }
 
-  // Hourglass read: a warm woody chime as the sand jumps, a fine glassy
-  // cascade rising through the glass and a low slow breath beneath — a
-  // deliberate "the instrument answers" cue, distinct from the kite's
-  // papery whistle, the starwell's starlight shimmer and the well's dry
-  // rope-creak.
+// Hourglass read: a warm woody chime as the sand jumps, a fine glassy
+// cascade rising through the glass and a low slow breath beneath — a
+// deliberate "the instrument answers" cue, distinct from the kite's
+// papery whistle, the starwell's starlight shimmer and the well's dry
+// rope-creak.
 function hourglassCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const nodes = [];
@@ -2147,11 +2107,11 @@ function hourglassCue(c) {
   nodes.push(breath, breathEnv);
 }
 
-  // Sage Tree stir: a soft woody thunk through the bark, a papery leaf
-  // sweep as the crown shivers, a warm three-note wood cascade rising off
-  // the crown and a faint slow breath beneath — the sound of a living tree,
-  // distinct from the sunstalk's mint chime, the kite's papery whoosh and
-  // the starwell's starlight shimmer.
+// Sage Tree stir: a soft woody thunk through the bark, a papery leaf
+// sweep as the crown shivers, a warm three-note wood cascade rising off
+// the crown and a faint slow breath beneath — the sound of a living tree,
+// distinct from the sunstalk's mint chime, the kite's papery whoosh and
+// the starwell's starlight shimmer.
 function sagetreeCue({ ctx, now, vol, pitch, freq, noise, connectOut, cleanup }) {
   const nodes = [];
   // A soft woody thunk at the base — the bark answering the touch.
@@ -2223,10 +2183,10 @@ function sagetreeCue({ ctx, now, vol, pitch, freq, noise, connectOut, cleanup })
   nodes.push(swell, swellEnv);
 }
 
-  // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
-  // whoosh rolling out off the basin and a faint dry low resonance — a
-  // deliberate "the basin exhales" cue, distinct from the horn's brass
-  // breath, the harp's six-note cascade and the well's rope-creak.
+// Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
+// whoosh rolling out off the basin and a faint dry low resonance — a
+// deliberate "the basin exhales" cue, distinct from the horn's brass
+// breath, the harp's six-note cascade and the well's rope-creak.
 function dustbellCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -2267,10 +2227,10 @@ function dustbellCue(c) {
   whooshSrc.onended = () => cleanup(nodes);
 }
 
-  // Hearth stoke: a low warm thud as the log takes the strike, a
-  // stuttering crackle rolling off the fire and a faint warm swell
-  // beneath — the sound of a campfire held, distinct from the dustbell's
-  // wide dust whoosh, the shelter's lamp breath and the lagoon's glug.
+// Hearth stoke: a low warm thud as the log takes the strike, a
+// stuttering crackle rolling off the fire and a faint warm swell
+// beneath — the sound of a campfire held, distinct from the dustbell's
+// wide dust whoosh, the shelter's lamp breath and the lagoon's glug.
 function hearthCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -2312,11 +2272,11 @@ function hearthCue(c) {
   nodes.push(swell, swellEnv);
 }
 
-  // Sunstalk pinch: a soft papery sweep as the petals wake, a soft
-  // clustered chime as the bloom opens — three mint tones riding close
-  // together rather than rising, a held warm breath beneath — the sound
-  // of a living flower, distinct from the cairn's amber cascade, the
-  // hearth's crackle and the crag's glass.
+// Sunstalk pinch: a soft papery sweep as the petals wake, a soft
+// clustered chime as the bloom opens — three mint tones riding close
+// together rather than rising, a held warm breath beneath — the sound
+// of a living flower, distinct from the cairn's amber cascade, the
+// hearth's crackle and the crag's glass.
 function sunstalkCue(c) {
   const { ctx, now, vol, pitch, freq, noise, connectOut, cleanup } = c;
   const nodes = [];
@@ -2367,10 +2327,10 @@ function sunstalkCue(c) {
   nodes.push(swell, swellEnv);
 }
 
-  // Amber Cairn read: a small amber cascade as the seam catches the light —
-  // three rising struck glass tones like a reed comb, with a faint slow swell
-  // beneath — a deliberate "the cairn answers" cue, distinct from the crag's
-  // single chime, the well's dry thud and the shelter's warm lamp.
+// Amber Cairn read: a small amber cascade as the seam catches the light —
+// three rising struck glass tones like a reed comb, with a faint slow swell
+// beneath — a deliberate "the cairn answers" cue, distinct from the crag's
+// single chime, the well's dry thud and the shelter's warm lamp.
 function cairnCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const nodes = [];
@@ -2402,10 +2362,10 @@ function cairnCue(c) {
   nodes.push(swell, swellEnv);
 }
 
-  // Sundial log: a wood tick (the gnomon settling onto the bearing) with a
-  // small glass chime and a faint swell beneath — the sound of the dial
-  // reading the sun, distinct from the well's dry thud, the vane's whistle
-  // and the cairn's amber cascade.
+// Sundial log: a wood tick (the gnomon settling onto the bearing) with a
+// small glass chime and a faint swell beneath — the sound of the dial
+// reading the sun, distinct from the well's dry thud, the vane's whistle
+// and the cairn's amber cascade.
 function dialCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const nodes = [];
@@ -2446,10 +2406,10 @@ function dialCue(c) {
   nodes.push(swell, swellEnv);
 }
 
-  // Sip the Stillwater Lagoon: a soft stone-rim settle as the cup dips, a
-  // low glassy glug, a slow rising lap shimmer and a faint high drip — a
-  // deliberate "the mirror answers" cue, distinct from the well's dry thud,
-  // the dial's knock and the cairn's amber cascade.
+// Sip the Stillwater Lagoon: a soft stone-rim settle as the cup dips, a
+// low glassy glug, a slow rising lap shimmer and a faint high drip — a
+// deliberate "the mirror answers" cue, distinct from the well's dry thud,
+// the dial's knock and the cairn's amber cascade.
 function lagoonCue(c) {
   const { now, vol, pitch, cleanup } = c;
   const nodes = [];
@@ -2522,10 +2482,10 @@ function goalScoreCue({ ctx, now, vol, pitch, name, connectOut, cleanup }) {
   });
 }
 
-  // Survey milestone fanfare: a low warm anchor, a gently rising arpeggio,
-  // and a shimmering top octave — a deliberate "reward earned" motif, kept
-  // distinct from the faster chapter-complete run and the quick goalScore
-  // arpeggio. The anchor is the last node to stop, so cleanup waits for it.
+// Survey milestone fanfare: a low warm anchor, a gently rising arpeggio,
+// and a shimmering top octave — a deliberate "reward earned" motif, kept
+// distinct from the faster chapter-complete run and the quick goalScore
+// arpeggio. The anchor is the last node to stop, so cleanup waits for it.
 function milestoneCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const nodes = [];
@@ -2570,10 +2530,10 @@ function milestoneCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Personal-best fanfare: a sparkling four-note ascent built on a tight low
-  // anchor, distinct from the slower milestone fanfare (a lower anchor, a
-  // gentler arpeggio) and the quick goalScore run (a bright four-note arpeggio
-  // with no anchor). The anchor is the last node to stop, so cleanup waits for it.
+// Personal-best fanfare: a sparkling four-note ascent built on a tight low
+// anchor, distinct from the slower milestone fanfare (a lower anchor, a
+// gentler arpeggio) and the quick goalScore run (a bright four-note arpeggio
+// with no anchor). The anchor is the last node to stop, so cleanup waits for it.
 function newRecordCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const nodes = [];
@@ -2618,10 +2578,10 @@ function newRecordCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Grav-Orb personal-best fanfare: a quick crystal-chime run over a soft
-  // sine anchor — the orb's own record moment, distinct from the circuit's
-  // newRecord (a tighter triangle ascent) and the plain goalScore run.
-  // The anchor is the last node to stop, so cleanup waits for it.
+// Grav-Orb personal-best fanfare: a quick crystal-chime run over a soft
+// sine anchor — the orb's own record moment, distinct from the circuit's
+// newRecord (a tighter triangle ascent) and the plain goalScore run.
+// The anchor is the last node to stop, so cleanup waits for it.
 function orbBestCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const nodes = [];
@@ -2668,12 +2628,12 @@ function orbBestCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Circuit medal stamp: a low warm anchor under a triple-ting ascent (three
-  // quick, bell-like notes instead of a rising arpeggio) with a wide sparkle —
-  // a ceremony motif distinct from the four-note newRecord ascent (tighter
-  // anchor, no triple-ting), the five-note solar golden flourish (warm brassy
-  // anchor, longer decay) and the milestone anchor + gentle arpeggio.
-  // The anchor is the last node to stop, so cleanup waits for it.
+// Circuit medal stamp: a low warm anchor under a triple-ting ascent (three
+// quick, bell-like notes instead of a rising arpeggio) with a wide sparkle —
+// a ceremony motif distinct from the four-note newRecord ascent (tighter
+// anchor, no triple-ting), the five-note solar golden flourish (warm brassy
+// anchor, longer decay) and the milestone anchor + gentle arpeggio.
+// The anchor is the last node to stop, so cleanup waits for it.
 function medalCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const nodes = [];
@@ -2718,13 +2678,13 @@ function medalCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Grav-Orb streak cascade: a rising pentatonic run that snaps in like a
-  // chain of goals clicked into place — quick 5-note ascent on a low warm
-  // anchor, with a sparkling top octave held above it. Pitch escalates with
-  // the streak length so a long chain lands brighter than a short one.
-  // Distinct from the bright goalScore run (no anchor, 4 notes), the
-  // milestone anchor + gentle arpeggio and the newRecord sparkling ascent.
-  // The anchor is the last node to stop, so cleanup waits for it.
+// Grav-Orb streak cascade: a rising pentatonic run that snaps in like a
+// chain of goals clicked into place — quick 5-note ascent on a low warm
+// anchor, with a sparkling top octave held above it. Pitch escalates with
+// the streak length so a long chain lands brighter than a short one.
+// Distinct from the bright goalScore run (no anchor, 4 notes), the
+// milestone anchor + gentle arpeggio and the newRecord sparkling ascent.
+// The anchor is the last node to stop, so cleanup waits for it.
 function streakCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const nodes = [];
@@ -2769,13 +2729,13 @@ function streakCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Grav-Orb dynasty escalation (6+ streak): a grander seven-note cascade than
-  // the 3-5-streak build — a deeper warm anchor, a wider pentatonic ascent,
-  // and two shimmers (octave apart) held above it. Pitch escalates with the
-  // streak length so a longer chain lands brighter. Distinct from the streak
-  // cascade (5 notes, one shimmer) and the overdrive chord-lock (5 crystal
-  // frets in scramble order) — this is the capstone flourish for a long chain.
-  // The anchor is the last node to stop, so cleanup waits for it.
+// Grav-Orb dynasty escalation (6+ streak): a grander seven-note cascade than
+// the 3-5-streak build — a deeper warm anchor, a wider pentatonic ascent,
+// and two shimmers (octave apart) held above it. Pitch escalates with the
+// streak length so a longer chain lands brighter. Distinct from the streak
+// cascade (5 notes, one shimmer) and the overdrive chord-lock (5 crystal
+// frets in scramble order) — this is the capstone flourish for a long chain.
+// The anchor is the last node to stop, so cleanup waits for it.
 function dynastyCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const nodes = [];
@@ -2834,13 +2794,13 @@ function dynastyCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Golden Grav-Orb fanfare: a warm, brassy anchor under a bright five-note
-  // octave-climbing ascent (C5 E5 G5 C6 E6 — a genuine rise through the
-  // major heptatonic, not the pentatonic streak cascade) with one wide
-  // shimmer above and a small sparkle at the top. Distinct from dynasty
-  // (deeper anchor, 7-note pentatonic) and newRecord (tighter anchor, 4
-  // notes) — the golden goal is a triumphant triple-point reward, not a
-  // longer streak. The anchor is the last node to stop, so cleanup waits.
+// Golden Grav-Orb fanfare: a warm, brassy anchor under a bright five-note
+// octave-climbing ascent (C5 E5 G5 C6 E6 — a genuine rise through the
+// major heptatonic, not the pentatonic streak cascade) with one wide
+// shimmer above and a small sparkle at the top. Distinct from dynasty
+// (deeper anchor, 7-note pentatonic) and newRecord (tighter anchor, 4
+// notes) — the golden goal is a triumphant triple-point reward, not a
+// longer streak. The anchor is the last node to stop, so cleanup waits.
 function solarCue(c) {
   const { ctx, now, vol, pitch, delay, connectOut, cleanup } = c;
   const nodes = [];
@@ -2899,13 +2859,13 @@ function solarCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Overdrive chord-lock fanfare: a low power anchor, a five-note ascent
-  // (the 5 crystal channels in the Overdrive scramble order) and a
-  // shimmering top octave. Distinct from milestone (slower anchor + gentle
-  // arpeggio) and newRecord (sparkling ascent, tighter anchor) — this one
-  // lands harder and longer, like the synth's final Overdrive round
-  // seizing the array. The anchor is the last node to stop, so cleanup
-  // waits for it.
+// Overdrive chord-lock fanfare: a low power anchor, a five-note ascent
+// (the 5 crystal channels in the Overdrive scramble order) and a
+// shimmering top octave. Distinct from milestone (slower anchor + gentle
+// arpeggio) and newRecord (sparkling ascent, tighter anchor) — this one
+// lands harder and longer, like the synth's final Overdrive round
+// seizing the array. The anchor is the last node to stop, so cleanup
+// waits for it.
 function overdriveCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const nodes = [];
@@ -2952,11 +2912,11 @@ function overdriveCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Crystal lattice answer to the radar pulse: the marked cluster's species
-  // frequency as a struck-lattice shimmer — fundamental, a high harmonic, and
-  // a slightly detuned overtone, with a gentle wobble on the fundamental so
-  // it reads as a living vibrator rather than a pure tone. Panned to the
-  // cluster, never to a centre speaker, so the pulse genuinely locates it.
+// Crystal lattice answer to the radar pulse: the marked cluster's species
+// frequency as a struck-lattice shimmer — fundamental, a high harmonic, and
+// a slightly detuned overtone, with a gentle wobble on the fundamental so
+// it reads as a living vibrator rather than a pure tone. Panned to the
+// cluster, never to a centre speaker, so the pulse genuinely locates it.
 function crystalPingCue({ ctx, now, vol, pitch, freq, delay, connectOut, cleanup }) {
   const t0 = now + (Number.isFinite(delay) ? Math.max(0, delay) : 0);
   const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 412, 40, 2000) * pitch;
@@ -2999,11 +2959,11 @@ function crystalPingCue({ ctx, now, vol, pitch, freq, delay, connectOut, cleanup
   lastOsc.onended = () => cleanup(nodes);
 }
 
-  // Echo Shard recovery: a single bright glass-bell strike on the shard's own
-  // species frequency — a struck octave over the fundamental and a short
-  // upward shimmer — so a stack of shards reads as a cascade of distinct
-  // pitches rather than one arpeggio. Distinct from crystalPing (a low hum
-  // with wobble), crystal-chime record cues and the chime/alert pair.
+// Echo Shard recovery: a single bright glass-bell strike on the shard's own
+// species frequency — a struck octave over the fundamental and a short
+// upward shimmer — so a stack of shards reads as a cascade of distinct
+// pitches rather than one arpeggio. Distinct from crystalPing (a low hum
+// with wobble), crystal-chime record cues and the chime/alert pair.
 function shardCue(c) {
   const { ctx, now, vol, pitch, freq, connectOut, cleanup } = c;
   const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 659.25, 40, 2000) * pitch;
@@ -3046,11 +3006,11 @@ function shardCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Signal Bell strike: a deep glass gong, not a bright ping — a slowly
-  // attacking fundamental with a long decay, a low 2.76x "gong" partial and
-  // a soft struck-rim noise transient, so the bell reads as a real bell and
-  // stays distinct from the echo shard's bright octave glass-bell and from
-  // the short chime/alert pair.
+// Signal Bell strike: a deep glass gong, not a bright ping — a slowly
+// attacking fundamental with a long decay, a low 2.76x "gong" partial and
+// a soft struck-rim noise transient, so the bell reads as a real bell and
+// stays distinct from the echo shard's bright octave glass-bell and from
+// the short chime/alert pair.
 function bellCue(c) {
   const { ctx, now, vol, pitch, freq, noise, connectOut, cleanup } = c;
   const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 528.0, 40, 2000) * pitch;
@@ -3105,11 +3065,11 @@ function bellCue(c) {
   anchor.onended = () => cleanup(nodes);
 }
 
-  // Orbital relay ping: a low, distant survey-station chirp — one soft
-  // glass bell with a gentle downward drift and a faint high partial, so
-  // it reads as a far station answering in the dark, never a local bell.
-  // Distinct from the bell (a deep gong, no drift), the shard (a bright
-  // octave strike) and the comet (a falling shimmer).
+// Orbital relay ping: a low, distant survey-station chirp — one soft
+// glass bell with a gentle downward drift and a faint high partial, so
+// it reads as a far station answering in the dark, never a local bell.
+// Distinct from the bell (a deep gong, no drift), the shard (a bright
+// octave strike) and the comet (a falling shimmer).
 function orbitPingCue(c) {
   const { now, vol, pitch, freq, cleanup } = c;
   const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 880, 40, 2000) * pitch;
@@ -3130,18 +3090,55 @@ function orbitPingCue(c) {
   bell.onended = () => cleanup(nodes);
 }
 
-  // Shooting star: a falling glass shimmer over a soft whoosh — the same cue
-  // the sky plays when a meteor crosses the sky, so the sky moves like something
-  // quietly tearing the night open.
-function cometCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
-  playCometCue(ctx, now, { vol, pitch, connectOut, cleanup, noiseBuf: noise.pink });
+// Shooting star: a falling glass shimmer over a soft whoosh — the same cue
+// the sky plays when a meteor crosses the sky, so the sky moves like something
+// quietly tearing the night open.
+// Two detuned glassy threads falling from ~E7 toward
+// ~C6 over a soft bandpass-noise whoosh that dwindles as the comet drops — the
+// "comet wake" that tells the player something tore across the sky. Distinct
+// from the radar pulse (a low sine sweep down to the ground) and the fast-travel
+// cut (a falling airy swipe with a low anchor) — this one is high, glassy and
+// slow-breathing.
+function cometCue(c) {
+  const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
+  const nodes = [];
+  const fall = [
+    [2093.0, 1567.98, 0.30], // E7 → G6
+    [1975.5, 1396.91, 0.22], // E6-ish detune → F6
+  ];
+  for (const [f0, f1, gain] of fall) {
+    const [osc, env] = tone(c, 'sine',
+      [['set', f0 * pitch, now], ['exp', f1 * pitch, now + 0.92]],
+      [['set', 0.0006, now], ['lin', gain * vol, now + 0.09], ['exp', 0.0006, now + 1.05]],
+      now, now + 1.10,
+    );
+    nodes.push(osc, env);
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noise.pink;
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'bandpass';
+  filt.Q.value = 3.4;
+  filt.frequency.setValueAtTime(2600 * pitch, now);
+  filt.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.85);
+  const nEnv = ctx.createGain();
+  nEnv.gain.setValueAtTime(0.0005, now);
+  nEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.12);
+  nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.0);
+  src.connect(filt).connect(nEnv);
+  connectOut(nEnv);
+  src.start(now, Math.random() * 2, 1.05);
+  nodes.push(src, filt, nEnv);
+
+  // The noise source runs the full 1.05 s envelope, so it drives the cleanup.
+  src.onended = () => cleanup(nodes);
 }
 
-  // Starcatch: a falling star caught at the reticle — a bright glass arpeggio
-  // climbing from C6, then a glassy downward glide that dwindles like the
-  // comet settling into its etched constellation. Distinct from the quick
-  // goalScore run (a bare 4-note arpeggio) and from the comet wake (a falling
-  // glass shimmer) — this one rises, then breathes out.
+// Starcatch: a falling star caught at the reticle — a bright glass arpeggio
+// climbing from C6, then a glassy downward glide that dwindles like the
+// comet settling into its etched constellation. Distinct from the quick
+// goalScore run (a bare 4-note arpeggio) and from the comet wake (a falling
+// glass shimmer) — this one rises, then breathes out.
 function starCatchCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const nodes = [];
   const ascent = [1046.5, 1318.5, 1567.98, 2093.0]; // C6 E6 G6 C7
@@ -3178,7 +3175,7 @@ function starCatchCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   tail.onended = () => cleanup(nodes);
 }
 
-  // Shimmering 5-crystal Serath harmonic chord swell
+// Shimmering 5-crystal Serath harmonic chord swell
 function finaleFanfareCue({ ctx, now, vol, connectOut, cleanup }) {
   const chord = [174.61, 261.63, 349.23, 412, 528, 659.25, 784];
   const nodes = [];
@@ -3200,9 +3197,9 @@ function finaleFanfareCue({ ctx, now, vol, connectOut, cleanup }) {
   });
 }
 
-  // Transit pad jump: a short rising airy whoosh with a two-note warm
-  // chime — a soft "beam" cue distinct from the door swoosh, liftoff and
-  // the docking chime. Quiet enough to sit under the world fade it accompanies.
+// Transit pad jump: a short rising airy whoosh with a two-note warm
+// chime — a soft "beam" cue distinct from the door swoosh, liftoff and
+// the docking chime. Quiet enough to sit under the world fade it accompanies.
 function transitCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   const src = ctx.createBufferSource();
   src.buffer = noise.pink;
@@ -3239,11 +3236,11 @@ function transitCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   src.onended = () => cleanup(nodes);
 }
 
-  // Fast travel: a short falling "cut" — the same airy pink-noise family as
-  // the transit whoosh but sweeping DOWN into the far side (a portal
-  // pass-through), over a low warm anchor and one faint high shimmer. Distinct
-  // from the rising transit cue and quiet enough to sit under the fade it
-  // accompanies.
+// Fast travel: a short falling "cut" — the same airy pink-noise family as
+// the transit whoosh but sweeping DOWN into the far side (a portal
+// pass-through), over a low warm anchor and one faint high shimmer. Distinct
+// from the rising transit cue and quiet enough to sit under the fade it
+// accompanies.
 function fastTravelCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   const src = ctx.createBufferSource();
   src.buffer = noise.pink;
@@ -3291,9 +3288,9 @@ function fastTravelCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   src.onended = () => cleanup(nodes);
 }
 
-  // Botanical mist sprayers: a soft, low, airy hiss that swells slowly —
-  // a hazy humidity cue, distinct from the crisp transit whoosh and the
-  // coffee pour. Two faint droplet plinks ride above it.
+// Botanical mist sprayers: a soft, low, airy hiss that swells slowly —
+// a hazy humidity cue, distinct from the crisp transit whoosh and the
+// coffee pour. Two faint droplet plinks ride above it.
 function mistCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   const src = ctx.createBufferSource();
   src.buffer = noise.pink;
@@ -3329,9 +3326,9 @@ function mistCue({ ctx, now, vol, pitch, noise, connectOut, cleanup }) {
   src.onended = () => cleanup(nodes);
 }
 
-  // Ration/meal printer: a short servo tick, a paper feed nudge, then a
-  // soft completion beep — the mechanical rhythm of a unit warming up,
-  // distinct from the coffee pour and the generic chime.
+// Ration/meal printer: a short servo tick, a paper feed nudge, then a
+// soft completion beep — the mechanical rhythm of a unit warming up,
+// distinct from the coffee pour and the generic chime.
 function printCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   const nodes = [];
   let lastOsc = null;
@@ -3362,9 +3359,9 @@ function printCue({ ctx, now, vol, pitch, connectOut, cleanup }) {
   lastOsc.onended = () => cleanup(nodes);
 }
 
-  // Holographic projector retune: a crisp rising zap over a soft shimmer
-  // with a slow wobble — a "light refraction" feel, distinct from the
-  // chime and the crystal ping.
+// Holographic projector retune: a crisp rising zap over a soft shimmer
+// with a slow wobble — a "light refraction" feel, distinct from the
+// chime and the crystal ping.
 function holoCue(c) {
   const { ctx, now, vol, pitch, connectOut, cleanup } = c;
   const nodes = [];

@@ -1140,6 +1140,8 @@ export class Sound {
   // world position. Unknown names are ignored.
   play(name, { at, gain = 1, pitch = 1, freq = null, delay = 0 } = {}) {
     if (this.disabled || !this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') return;
+    const cue = Object.hasOwn(CUES, name) ? CUES[name] : null;
+    if (!cue) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const vol = clamp(gain, 0, 2);
@@ -1173,9 +1175,7 @@ export class Sound {
       }
     };
 
-    const cue = Object.hasOwn(CUES, name) ? CUES[name] : null;
-    if (cue) cue({ ctx, now, vol, pitch, freq, delay, name, noise: this._noise, connectOut, cleanup });
-    else if (panner) panner.disconnect();
+    cue({ ctx, now, vol, pitch, freq, delay, name, noise: this._noise, connectOut, cleanup });
   }
 
   playNote(hz, { gain = 0.55, dur = 0.85, type = 'sine' } = {}) {

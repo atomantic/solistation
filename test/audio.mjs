@@ -181,11 +181,8 @@ const everything = (active) => {
   }
   const before = s.ctx.nodes.length;
   s.play('no-such-cue', { at: { x: 0, y: 0, z: 0 } });
-  const panner = s.ctx.nodes.at(-1);
-  assert.equal(s.ctx.nodes.length, before + 1, 'an unknown cue builds only its panner');
-  assert.ok(panner.kind === 'panner' && panner.disconnected, 'and disconnects it');
   s.play('toString');
-  assert.equal(s.ctx.nodes.length, before + 1, 'inherited names are not cues');
+  assert.equal(s.ctx.nodes.length, before, 'unknown and inherited names build nothing');
 }
 
 console.log('audio: all ambient voice and cue tests passed');
