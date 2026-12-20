@@ -251,4 +251,25 @@ process.on('exit', () => clearStorage());
   clearStorage();
 }
 
+// --- non-persistent mode leaves stored progress untouched --------------------
+{
+  useStorage();
+  const saved = new Codex();
+  saved.visitZone('bay');
+  const stored = localStorage.getItem('solistation-codex-v1');
+  assert.ok(stored, 'baseline save written');
+  const mem = new Codex({ persist: false });
+  mem.visitZone('hallway');
+  mem.unlockMilestone('x');
+  assert.ok(mem.zones.has('hallway'), 'in-memory change applied');
+  assert.equal(localStorage.getItem('solistation-codex-v1'), stored, 'no write when persist is false');
+  mem.reset();
+  assert.equal(mem.zones.size, 0, 'in-memory reset applied');
+  assert.equal(localStorage.getItem('solistation-codex-v1'), stored, 'no removal when persist is false');
+  mem.persist = true;
+  mem.reset();
+  assert.equal(localStorage.getItem('solistation-codex-v1'), null, 'persist true removes the key');
+  clearStorage();
+}
+
 console.log('codex OK');

@@ -31,6 +31,9 @@ const canvas = document.getElementById('scene');
 const settings = loadSettings();
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
+const srMode = params.get('speedrun');
+// An automated speedrun never touches the player's saved expedition, position or settings.
+let speedrunActive = srMode === '1' || srMode === 'fast';
 const autoQuality = params.get('autoquality') !== '0';
 const renderScaleParam = clamp(parseFloat(params.get('renderscale')) || 1, 0.1, 1);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -292,7 +295,7 @@ function apply(key, value) {
     case 'headBob': controls.headBob = value; break;
   }
   ui.setHint(hintText());
-  saveSettings(settings);
+  if (!speedrunActive) saveSettings(settings);
 }
 
 function resize() {
@@ -623,7 +626,7 @@ function setPaused(on) {
 
 // --- where you left off
 function savePosition() {
-  if (!controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
+  if (speedrunActive || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
   if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
   try {
     const { x, y, z } = controls.pos;
@@ -682,7 +685,7 @@ function resetExpedition() {
   finale?.reset();
   sound?.setFinale?.(false);
   starship?.setHarmonicDawn(false);
-  try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  if (!speedrunActive) try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
   circuit?.reset();
   echoShards?.reset();
   bell?.reset();
@@ -1891,6 +1894,7 @@ function registerWorldInteractables() {
 
 async function build() {
   codex = new Codex();
+  codex.persist = !speedrunActive;
   missions = new MissionManager(codex, {
     onChapterComplete: (ch) => {
       sound?.play('chapterComplete', { gain: 0.85 });
@@ -2367,7 +2371,18 @@ async function build() {
       missions, orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       capturePhoto, getPhotoCount: () => photoCount, resetExpedition,
-      runSpeedrun: (opts = {}) => import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), opts)),
+      runSpeedrun: async (opts = {}) => {
+        const was = speedrunActive;
+        speedrunActive = true;
+        codex.persist = false;
+        try {
+          const m = await import('./speedrun.js');
+          return await m.runSpeedrun(speedrunCtx(), opts);
+        } finally {
+          speedrunActive = was;
+          codex.persist = !was;
+        }
+      },
     };
   }
   progress(1, 'Ready');
@@ -2379,7 +2394,6 @@ async function build() {
   if (!faulted && !contextLost) {
     ui.finishLoading();
     canvas.focus();
-    const srMode = params.get('speedrun');
     if (srMode === '1' || srMode === 'fast') {
       import('./speedrun.js').then((m) => m.runSpeedrun(speedrunCtx(), { fast: srMode === 'fast', overlay: true }));
     }
