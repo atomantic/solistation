@@ -813,9 +813,7 @@ const KITS = {
 function scenery(kit, seed, palette) {
   const b = new Builder();
   (KITS[kit] ?? KITS.canyon)(b, rng(seed), kitMaterials(palette));
-  const group = b.finish(new THREE.Group());
-  group.children.forEach(mesh => { mesh.frustumCulled = true; });
-  return group;
+  return b.finish(new THREE.Group());
 }
 
 export class Raceway {

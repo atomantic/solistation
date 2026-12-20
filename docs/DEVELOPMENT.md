@@ -152,3 +152,13 @@ vendor/three/     bundled three.js 0.170 (MIT)
   sage) then keeps clear of it, and the speedrun checks that no mesa buries it.
 - CI renders on a software GPU about ten times slower than a laptop, so never
   bound a test wait by wall-clock time; bound it by simulation steps instead.
+- Every layer-0 mesh is drawn twice a frame (the normal/depth pass and the lit
+  pass), so keep draw calls down. `Builder.finish()` merges per material and
+  frustum culls by default. A surface landmark in `src/outside.js` calls
+  `setLandmarkLayers(group)` (every mesh on layer 0, so glass keeps its
+  outline) and registers `landmarkParts.push([group, movingParts])`.
+  Once the surface is built, its static ink and its static opaque meshes that
+  share a material are merged (translucent parts keep their own depth sort).
+  List every part that an update moves, scales or hides in `movingParts`, or
+  it is frozen into the merge. Objects handed out by the `buildOutside()`
+  return value are never merged away.
