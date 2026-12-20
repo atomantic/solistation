@@ -307,6 +307,9 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   const sel = el('s', { tag: 'SELECT', selectedIndex: 0, options: [{}, { disabled: true }, { parentElement: { disabled: true } }, {}] });
   adjustControl(sel, 1);
   assert.equal(sel.selectedIndex, 3, 'disabled options and optgroups are skipped');
+  const none = el('n', { tag: 'SELECT', selectedIndex: -1, options: [{ disabled: true }] });
+  assert.equal(adjustControl(none, 1), true, 'a dropdown with no usable option is left alone');
+  assert.equal(none.selectedIndex, -1);
   const range = el('r', { tag: 'INPUT', type: 'range', min: '0', max: '10', step: '', value: '5' });
   adjustControl(range, -1);
   assert.equal(range.value, '4');

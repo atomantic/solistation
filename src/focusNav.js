@@ -67,8 +67,11 @@ export function adjustControl(el, dir) {
     if (!n) return false;
     const usable = (o) => !o.disabled && !o.parentElement?.disabled;
     let i = el.selectedIndex;
-    do i = (i + dir + n) % n; while (i !== el.selectedIndex && !usable(opts[i]));
-    if (i === el.selectedIndex) return true;
+    for (let k = 0; k < n; k++) {
+      i = (i + dir + n) % n;
+      if (usable(opts[i])) break;
+    }
+    if (i === el.selectedIndex || !usable(opts[i])) return true;
     el.selectedIndex = i;
   } else if (el.tagName === 'INPUT' && el.type === 'range') {
     const min = Number(el.min || 0), max = Number(el.max || 100);
