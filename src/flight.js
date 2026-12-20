@@ -1945,10 +1945,10 @@ const TWIST_BEHAVIOR = {
   },
   downdraft: { wind: f => downdraftAt(f.elapsed, f.seed) },
   // Store the raw stick and read back whatever the pilot pushed lag seconds
-  // ago — the oldest eligible entry — so every flick lands one beat late.
-  // Entries older than the read are stale and pruned; an empty history
-  // (launch, before the first entry ages into range) means zero input, so the
-  // kite holds its line.
+  // ago — the newest entry at or before the lag cutoff — so every flick lands
+  // one beat late. Entries older than the read are stale and pruned; an empty
+  // history (launch, before the first entry ages into range) means zero input,
+  // so the kite holds its line.
   echo: {
     input(f, x, y) {
       f.inputHistory.push([f.elapsed, x, y]);
