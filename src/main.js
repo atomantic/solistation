@@ -3093,6 +3093,16 @@ function loop(now) {
       const fade = clamp((0.50 - settings.sun) / 0.32, 0, 1);
       auroraHum = { active: true, fade };
     }
+    // The Stormmere — a turbulent storm world hanging high in the western
+    // sky, reading thicker as the dusk deepens, so the western high sky
+    // answers the low sun like the pans but rougher. A derived state from the
+    // sun, like the Vigil — no stored hold, and no proximity gate: a sky
+    // landmark ahead of the whole western frontier. Not heard while aboard.
+    let stormmereHum = null;
+    if (!aboard && life?.cosmicSky?.stormmere && settings.sun < 0.42) {
+      const fade = clamp((0.42 - settings.sun) / 0.30, 0, 1);
+      stormmereHum = { active: true, fade };
+    }
     // The Windvane — a thin high whistle from the vane on the Signal Ridge,
     // always on while the player is near it (derived, never a stored hold):
     // the ridge reads the air that sweeps the plains. No hum over an orbiting flight.
@@ -3316,6 +3326,7 @@ function loop(now) {
       ringmere: ringmereHum,
       vigil: vigilHum,
       aurora: auroraHum,
+      stormmere: stormmereHum,
       hollow: hollowHum,
       drift: driftHum,
       gate: gateHum,

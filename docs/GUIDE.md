@@ -360,7 +360,11 @@ Aim the center reticle at objects across both realms and press **E**:
   no ring and no stored hold), the **Ringmere** (a small, bright ringed pearl world hanging low in the far western sky beyond the Lantern Dwarf — a cream-pearl body with a thin bright seam and a broad flat ring band shimmering and tilting with the drift, the one body in the sky with a broad flat ring, slow drift and very slow self-rotation, no stored hold), the **Vigil** (a small, dark beacon world
   hanging high in the eastern sky — a slow-breathing ash band on a cold slate
   body with a warm arc sweeping slowly around its silhouette and a beacon flash riding the equator in step with the sweep, the only moving light in the whole sky, slow drift
-  and very slow self-rotation, no ring and no stored hold), the **Aurora** (a living veil of teal light draped across the high sky above the pans — a wide camera-facing plane carrying a slow-drifting curtain of fbm-driven threads, brightest deep in the dusk, never a stored hold), the **Ember Comet** (a slow-burning
+  and very slow self-rotation, no ring and no stored hold), the **Stormmere**
+  (a wide, turbulent storm world hanging high in the western sky above the pans —
+  fbm-warped bands riding a slate-violet body with a compact dark storm-eye spot
+  whose spiral arms turn slowly on the shader clock, the one body in the sky
+  with weather, slow drift and very slow self-rotation, no ring and no stored hold), the **Aurora** (a living veil of teal light draped across the high sky above the pans — a wide camera-facing plane carrying a slow-drifting curtain of fbm-driven threads, brightest deep in the dusk, never a stored hold), the **Ember Comet** (a slow-burning
   ember world crossing the high sky on an irregular sweep — an ember-lit head with a
   shedding tail, nothing like the 1.1-second shooting star, brighter as the dusk
   deepens, never interactive, never a stored hold), drifting clouds, twilight
@@ -1001,6 +1005,8 @@ reads as a living thing holding its shade, not a tone. The **Piezo Cavity** is d
   that rises with the low western sky as the dusk deepens (never a stored hold, never heard
   while aboard), a slow steady heartbeat pulse for the Vigil
   that rises with the high eastern sky as the beacon light sweeps its body (never a stored hold, never heard
+  while aboard), a low gusting wind drone for the Stormmere
+  that rises with the dusk and thickens as the storm breathes (never a stored hold, never heard
   while aboard), a high airy veil shimmer for the Aurora
   that breathes across the high sky as the dusk deepens (never a stored hold, never heard
   while aboard), a faint ember breath for the Ember Comet that
