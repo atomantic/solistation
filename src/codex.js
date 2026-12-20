@@ -157,7 +157,8 @@ export const MILESTONES = {
 };
 
 export class Codex {
-  constructor() {
+  constructor({ persist = true } = {}) {
+    this.persist = persist; // false keeps every change in memory (automated runs)
     this.zones = new Set();
     this.crystals = new Set(); // crystal indices scanned
     this.crystalTypes = new Set(); // type ids discovered
@@ -218,6 +219,7 @@ export class Codex {
   }
 
   _save() {
+    if (!this.persist) return;
     try {
       localStorage.setItem(CODEX_KEY, JSON.stringify({
         zones: [...this.zones],
@@ -271,7 +273,7 @@ export class Codex {
     this.podHoloCycled = false;
     this.medScanned = false;
     this.hydroMisted = false;
-    try { localStorage.removeItem(CODEX_KEY); } catch { /* ignore */ }
+    if (this.persist) try { localStorage.removeItem(CODEX_KEY); } catch { /* ignore */ }
     this.onChange();
   }
 
