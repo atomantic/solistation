@@ -14,7 +14,8 @@ export function isVisible(el) {
 // The overlay's tabbable elements in document order. Roving-tabindex widgets
 // (the Codex tablist) keep their inactive members at tabindex -1, so those stay out.
 export function focusableIn(root) {
-  return [...root.querySelectorAll(FOCUSABLE)].filter((el) => el.tabIndex >= 0 && isVisible(el));
+  return [...root.querySelectorAll(FOCUSABLE)]
+    .filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') && isVisible(el));
 }
 
 function keyboardFocused(el) {
@@ -52,7 +53,7 @@ function onKeydown(e) {
   const idx = items.indexOf(document.activeElement);
   const dir = e.shiftKey ? -1 : 1;
   const next = idx < 0 ? (dir > 0 ? 0 : items.length - 1) : (idx + dir + items.length) % items.length;
-  items[next].focus({ preventScroll: true });
+  items[next].focus(); // scrolls a control below the fold of a long overlay into view
 }
 
 if (typeof window !== 'undefined') window.addEventListener('keydown', onKeydown, true);
