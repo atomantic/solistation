@@ -145,6 +145,13 @@ export class GamepadInput {
       if (pressed(9)) this.onPause(true);
 
       const map = { ...COMMON, ...(BY_MODE[c.mode] || {}) };
+      if (this.ui.photoMode) {
+        // Photo Mode: A captures, B exits; neither may jump/climb/boost underneath
+        delete map[0];
+        delete map[1];
+        if (pressed(0)) this._key('keydown', 'Enter');
+        if (pressed(1)) this.ui.togglePhotoMode(false);
+      }
       // two buttons can drive one key (A and RT both climb): release only when neither holds it
       const wanted = new Set();
       for (const [idx, code] of Object.entries(map)) if (down[idx]) wanted.add(code);

@@ -46,4 +46,27 @@ const make = () => new GamepadInput({
   withNavigator(() => [null, null, pad], () => assert.equal(input._pad(), pad));
 }
 
+// Photo Mode: A captures (Enter) without jumping, B exits
+{
+  const keys = []; let exited = null;
+  const btn = (n) => Array.from({ length: 16 }, (_, i) => ({ pressed: i === n, value: 0 }));
+  const idle = btn(-1);
+  let buttons = idle;
+  const pad = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], get buttons() { return buttons; } };
+  const input = new GamepadInput({
+    controls: { pad: null, mode: 'walk', _look() {} }, menu: { open: false },
+    ui: { photoMode: true, hasOpenModal: () => false, togglePhotoMode: (v) => { exited = v; } },
+    onPause() {}, onActive() {}, arcade: null,
+  });
+  input._key = (type, code) => keys.push(`${type}:${code}`);
+  withNavigator(() => [pad], () => {
+    input.update(0.016);
+    buttons = btn(0); input.update(0.016);
+    assert.deepEqual(keys, ['keydown:Enter'], 'A captures and does not jump');
+    buttons = idle; input.update(0.016);
+    buttons = btn(1); input.update(0.016);
+  });
+  assert.equal(exited, false, 'B exits Photo Mode');
+}
+
 console.log('gamepad tests passed');
