@@ -34,6 +34,8 @@ const params = new URLSearchParams(location.search);
 const srMode = params.get('speedrun');
 // An automated speedrun never touches the player's saved expedition, position or settings.
 let speedrunActive = srMode === '1' || srMode === 'fast';
+// Diagnostic ?debug=1 visits start in the bay and must not overwrite a player's saved position.
+const debugNoSave = params.get('debug') === '1' && params.get('title') !== '1';
 const autoQuality = params.get('autoquality') !== '0';
 const renderScaleParam = clamp(parseFloat(params.get('renderscale')) || 1, 0.1, 1);
 // rAF is suspended in hidden tabs, so boot would stall forever there; yield via
@@ -47,6 +49,7 @@ const nextFrame = () => new Promise((r) => {
 });
 const SPACE_AT = 300;
 const ABOARD_AT = 2000;
+const SAVE_MAX_RADIUS = 1500; // saved surface positions farther from the origin are rejected
 const FADE_DUR = 0.45;
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
@@ -645,7 +648,7 @@ function setPaused(on) {
 
 // --- where you left off
 function savePosition() {
-  if (speedrunActive || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
+  if (speedrunActive || debugNoSave || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
   if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
   try {
     const { x, y, z } = controls.pos;
@@ -659,9 +662,11 @@ function loadPosition() {
     if (!d || ![d.x, d.y, d.z, d.yaw, d.pitch].every(Number.isFinite)) return null;
     const floor = controls.floorAt(d.x, d.z, { near: d.y });
     if (floor === null || Math.abs(floor - d.y) > 0.6) return null;
+    if (floor <= ABOARD_AT && Math.hypot(d.x, d.z) > SAVE_MAX_RADIUS) return null;
+    if (!controls.canStandAt(d.x, floor, d.z)) return null; // a moved vehicle or new landmark now sits here
     const zone = controls.regionAt(d.x, d.z, d.y)?.zone;
     if (!zone || zone === 'cabin' || zone === 'cockpit') return null;
-    return { pos: new THREE.Vector3(d.x, floor, d.z), yaw: d.yaw, pitch: d.pitch };
+    return { pos: new THREE.Vector3(d.x, floor, d.z), yaw: d.yaw, pitch: clamp(d.pitch, -1.45, 1.45) };
   } catch { return null; }
 }
 
@@ -2421,6 +2426,11 @@ async function build() {
     }
     // Automated runs and debug sessions go straight into the world; ?title=1 forces the title.
     const wantTitle = params.get('title');
+    if (wantTitle === '0' && !srMode && params.get('debug') !== '1' && controls.mode === 'walk') {
+      // Skipping the title must not discard the saved spot: restore it as Continue would.
+      const saved = loadPosition();
+      if (saved) controls.teleport(saved.pos, saved.yaw, saved.pitch);
+    }
     if (wantTitle === '1' || (wantTitle !== '0' && !srMode && params.get('debug') !== '1')) {
       openTitle({ initial: true });
       skyRun?.route();
