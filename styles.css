@@ -127,6 +127,12 @@ body.photo-mode .fps {
 .mission-card.finale-ready { border-color: rgba(245, 210, 122, 0.72); box-shadow: 0 0 24px rgba(245, 210, 122, 0.22); }
 .mission-card.completed { border-color: rgba(255, 166, 230, 0.6); }
 .panel:not([hidden]) ~ .mission-card { right: 268px; }
+@media (max-width: 1500px) {
+  .panel:not([hidden]) ~ .mission-card { right: 16px; opacity: 0; pointer-events: none; }
+}
+@media (max-width: 960px) {
+  .mission-card { top: 86px; }
+}
 .mc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .mc-kicker { font-size: 9px; letter-spacing: 0.18em; color: var(--amber); font-weight: 700; }
 .mc-title { font-size: 12px; font-weight: 700; color: var(--text); margin-top: 2px; font-family: system-ui, -apple-system, sans-serif; letter-spacing: 0.01em; }
@@ -236,8 +242,8 @@ body.photo-mode .fps {
 
 /* Bottom-left contextual hint (never overlaps compass!) */
 .hint {
-  position: absolute; bottom: 16px; left: 16px; font-size: 11px; color: var(--text); letter-spacing: 0.04em;
-  pointer-events: none; z-index: 4; max-width: min(56vw, 520px); line-height: 1.45;
+  position: relative; font-size: 11px; color: var(--text); letter-spacing: 0.04em;
+  pointer-events: none; max-width: min(56vw, 520px); line-height: 1.45;
   background: rgba(11, 10, 14, 0.64); padding: 6px 11px; border-radius: 6px;
   border: 1px solid rgba(43, 39, 51, 0.72); backdrop-filter: blur(6px);
   transition: opacity 220ms ease;
@@ -500,11 +506,14 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 @media (max-width: 760px) {
   .panel { width: min(86vw, 300px); }
   .keys { display: none; }
-  .hint { font-size: 10px; max-width: calc(100vw - 32px); bottom: 12px; }
+  .hint { font-size: 10px; max-width: calc(100vw - 32px); }
+  .bottom-left-hud { bottom: 12px; }
   .zone-tag { display: none; }
   .synth-pill { display: none; }
   .mission-card { width: calc(100vw - 32px); right: 16px; top: 86px; }
   .compass { width: min(320px, 84vw); }
+  .zone-banner { top: auto; bottom: 116px; }
+  .panel:not([hidden]) ~ .touch-btn { opacity: 0; pointer-events: none; }
   .codex-stats { grid-template-columns: repeat(3, 1fr); }
   .synth-pads { grid-template-columns: repeat(5, 1fr); gap: 5px; }
   .finale-actions { grid-template-columns: 1fr; }
@@ -534,7 +543,8 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 .panel:not([hidden]) ~ .action,
 .panel:not([hidden]) ~ .scan { right: 352px; }
 
-.hud { position: absolute; left: 16px; bottom: 56px; font-size: 11px; letter-spacing: 0.16em; color: var(--cyan); background: rgba(11,10,14,0.78); padding: 6px 11px; border: 1px solid rgba(142,244,255,0.32); border-radius: 6px; z-index: 4; pointer-events: none; font-variant-numeric: tabular-nums; backdrop-filter: blur(6px); }
+.bottom-left-hud { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; z-index: 4; }
+.hud { position: relative; font-size: 11px; letter-spacing: 0.16em; color: var(--cyan); background: rgba(11,10,14,0.78); padding: 6px 11px; border: 1px solid rgba(142,244,255,0.32); border-radius: 6px; z-index: 4; pointer-events: none; font-variant-numeric: tabular-nums; backdrop-filter: blur(6px); }
 .hud[hidden] { display: none; }
 
 .fault {
