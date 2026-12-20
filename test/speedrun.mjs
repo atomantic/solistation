@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
+import { runLifecycle } from './lifecycleE2E.mjs';
 import { runSkyRunE2E } from './skyRunE2E.mjs';
 
 const ROOT = resolve(process.cwd());
@@ -257,6 +258,15 @@ async function main() {
     const report = evalRes.result?.value;
     if (!report || !Array.isArray(report.checks)) {
       throw new Error(`Speedrun did not return a valid report: ${JSON.stringify(evalRes)}`);
+    }
+
+    // Boot -> Title -> save -> reload -> Continue -> Pause -> Reset all, in the same Chrome.
+    try {
+      const lifecycle = await runLifecycle(cdp, url.replace('?debug=1&', '?debug=1&title=1&'), { loadMs: LOAD_MS });
+      for (const c of lifecycle) { report.checks.push(c); report.total++; if (c.ok) report.passed++; else { report.failed++; report.ok = false; } }
+    } catch (err) {
+      report.checks.push({ name: 'lifecycle: completed', ok: false, detail: err?.message || String(err) });
+      report.total++; report.failed++; report.ok = false;
     }
 
     // Print full results
