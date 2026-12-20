@@ -2327,6 +2327,58 @@ function roostCue(c) {
   nodes.push(breath, breathEnv);
 }
 
+// Compass: a soft brass tick as the needle catches, a low brass anchor beneath
+// it, and a slow two-note brass cascade rising onto the bearing — a deliberate
+// "the needle reads home" cue, distinct from the dial's pale-gold chime and the
+// cairn's amber cascade.
+function compassCue(c) {
+  const { ctx, now, vol, pitch, connectOut, cleanup } = c;
+  const nodes = [];
+  // A soft brass tick at the foot — the needle catching its bearing.
+  const [tick, tickEnv] = tone(c, 'triangle',
+    [['set', 320 * pitch, now], ['exp', 185 * pitch, now + 0.085]],
+    [['set', 0.001, now], ['lin', 0.30 * vol, now + 0.009], ['exp', 0.0006, now + 0.10]],
+    now, now + 0.12,
+  );
+  nodes.push(tick, tickEnv);
+
+  // A low brass anchor beneath the tick — the post's warm undertow.
+  const [anchor, anchorEnv] = tone(c, 'triangle',
+    [['set', 146.83 * pitch, now], ['exp', 73.41 * pitch, now + 0.24]],
+    [['set', 0.001, now], ['lin', 0.19 * vol, now + 0.026], ['exp', 0.0007, now + 0.40]],
+    now, now + 0.42,
+  );
+  nodes.push(anchor, anchorEnv);
+
+  // A two-note brass cascade rising onto the bearing — D4 into A4.
+  const notes = [293.66, 440.0];
+  notes.forEach((hz, i) => {
+    const st = now + 0.15 + i * 0.16;
+    const tone = ctx.createOscillator();
+    tone.type = 'sine';
+    tone.frequency.setValueAtTime(hz * pitch, st);
+    tone.detune.value = (i - 0.5) * 6;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0005, st);
+    env.gain.linearRampToValueAtTime(0.15 * vol / Math.sqrt(notes.length), st + 0.06);
+    env.gain.exponentialRampToValueAtTime(0.0005, st + 0.88);
+    tone.connect(env);
+    connectOut(env);
+    tone.start(st);
+    tone.stop(st + 0.95);
+    nodes.push(tone, env);
+    if (i === notes.length - 1) tone.onended = () => cleanup(nodes);
+  });
+
+  // A faint slow breath beneath the last note — the needle holding its bearing.
+  const [breath, breathEnv] = tone(c, 'sine',
+    [['set', 220.00 * pitch, now + 0.36]],
+    [['set', 0.0005, now + 0.36], ['lin', 0.055 * vol, now + 0.52], ['exp', 0.0005, now + 1.14]],
+    now + 0.36, now + 1.18,
+  );
+  nodes.push(breath, breathEnv);
+}
+
 // Dust Bell tap: a low woody thud as the stone rings, a wide dry dust
 // whoosh rolling out off the basin and a faint dry low resonance — a
 // deliberate "the basin exhales" cue, distinct from the horn's brass
@@ -3607,6 +3659,7 @@ export const CUES = {
   sagetree: sagetreeCue,
   glowcap: glowcapCue,
   roost: roostCue,
+  compass: compassCue,
   dustbell: dustbellCue,
   hearth: hearthCue,
   sunstalk: sunstalkCue,

@@ -2289,7 +2289,7 @@ function stepSimulation(dt, fadeDt, t) {
     // Proximity shimmer is derived, never stored and never reset: it breathes
     // toward the player from the landmark (or its anchor, e.g. the lagoon's
     // shore-cup dais) out to the landmark's shimmer range.
-    const frame = { t, shimmer: 0, sun: settings.sun, windSwell: life?.windSwellT ?? 0 };
+    const frame = { t, shimmer: 0, sun: settings.sun, windSwell: life?.windSwellT ?? 0, player: controls?.pos ?? null };
     for (const lm of outside.landmarks) {
       frame.shimmer = 0;
       if (lm.shimmer && controls?.pos) {

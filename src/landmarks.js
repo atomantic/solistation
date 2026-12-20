@@ -286,6 +286,17 @@ export const LANDMARKS = [
     hum: { key: 'roost', y: 2.5 },
   },
   {
+    key: 'compass', milestone: 'compass', persistent: false, update: ['shimmer', 'player'],
+    shimmer: { range: 52 },
+    interact: {
+      id: 'compass', y: 3.1, radius: 2.6, maxDist: 11,
+      label: 'READ THE COMPASS', action: 'READ', cue: 'compass', gain: 0.85,
+      flashNew: 'The Compass settles on the way home — the far rim reads the way back.',
+      flashRepeat: 'The Compass points home the same way.',
+    },
+    hum: { key: 'compass', y: 3.3 },
+  },
+  {
     key: 'dial', milestone: 'dial', persistent: false, update: ['shimmer', 'sun'],
     shimmer: { range: 52 },
     interact: {

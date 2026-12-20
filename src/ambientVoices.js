@@ -276,6 +276,11 @@ export const LANDMARK_HUM_DEFS = [
     osc(SINE, 392.0, 0.20, { sweep: [392.0, 52] }),
     osc(TRI, 784.0, 0.075, { detune: 4, sweep: [784.0, 64] }),
   ], [0.24, 88]),
+  // Compass: a soft brass breath held over the post (D3 · A3).
+  landmark('compass', 52, 0.058, [2.7, 52, 1.12], lowpass(620, 0.95, [620, 280]), [
+    osc(SINE, 146.83, 0.22, { sweep: [146.83, 22] }),
+    osc(TRI, 220.0, 0.085, { detune: 4, sweep: [220.0, 40] }),
+  ], [0.17, 110]),
 ];
 
 // --- Voices with bespoke drive logic in Sound.update().
