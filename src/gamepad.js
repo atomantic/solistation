@@ -12,6 +12,7 @@ const COMMON = {
   4: 'KeyQ', // LB
   8: 'Tab', // View / Back
   10: 'Slash', // Guide / Home — Mission Help
+  11: 'KeyG', // R3 — Starcatch
   12: 'KeyJ', // d-pad up
   13: 'KeyH', // d-pad down
   15: 'KeyP', // d-pad right

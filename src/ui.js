@@ -829,7 +829,7 @@ export class UI {
     this.reticle.classList.remove('hidden');
     this.reticle.classList.add('targeted');
     this.interactPrompt.hidden = false;
-    const key = this.padPrompts ? (target.key && target.key !== 'E' ? target.key : 'X') : (target.key || 'E');
+    const key = this.padPrompts ? (target.key === 'G' ? 'R3' : target.key && target.key !== 'E' ? target.key : 'X') : (target.key || 'E');
     if (this.promptKey.textContent !== key) this.promptKey.textContent = key;
     if (this.promptText.textContent !== target.label) this.promptText.textContent = target.label;
   }
