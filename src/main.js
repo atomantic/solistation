@@ -715,6 +715,15 @@ function openTitle({ initial = false } = {}) {
   menu.showTitle(titleSummary());
 }
 
+// KSO-R4 shows cyan once its black box is recovered and red SOS otherwise.
+function setRelayRecovered(on) {
+  const ru = space?.relay?.userData;
+  if (!ru) return;
+  if (on) ru.lampMat.color.setHex(0x8ef4ff);
+  else ru.lampMat.color.copy(mats.redLamp.color);
+  ru.beaconRing.material.color.setHex(on ? 0x8ef4ff : 0xff6a6a);
+}
+
 function resetExpedition() {
   ui.closeAllOverlays();
   codex.reset();
@@ -726,6 +735,7 @@ function resetExpedition() {
   circuit?.reset();
   echoShards?.reset();
   bell?.reset();
+  setRelayRecovered(false);
   synth?.reset();
   orbs?.resetAll();
   life?.reset();
@@ -1652,8 +1662,7 @@ function registerWorldInteractables() {
     label: 'DOWNLOAD KSO-R4 BLACK-BOX TELEMETRY', action: 'LINK',
     onInteract: () => {
       sound.play('relay', { gain: 1.0 });
-      space.relay.userData.lampMat.color.setHex(0x8ef4ff);
-      space.relay.userData.beaconRing.material.color.setHex(0x8ef4ff);
+      setRelayRecovered(true);
       codex.unlockLog('relay');
       codex.unlockMilestone('relay');
       screenMgr.markAllDirty();
@@ -2273,6 +2282,15 @@ async function build() {
   });
   eva = new EvaSystem(starship, { mats, origin: ORBIT, hatchLocal: { x: 8.6, y: DECK.lower + 1.5, z: 4.55 }, scene });
   eva.setDone(codex.hullNodes);
+  // Restore the rest of the persisted world state: recovered echo shards, the
+  // signal bell tally, the held landmarks and the recovered relay beacon.
+  echoShards.setCollected(codex.echoShards);
+  bell.setRungs(codex.resonance);
+  if (codex.milestones.has('ridge')) outside.beacon?.hold?.(true);
+  if (codex.milestones.has('spire')) outside.spire?.hold?.(true);
+  if (codex.milestones.has('lens')) outside.lens?.hold?.(true);
+  if (codex.milestones.has('hollow')) outside.hollow?.hold?.(true);
+  if (codex.logs.has('relay')) setRelayRecovered(true);
   controls.eva = eva;
   controls.onStateChange = () => {
     ui.setHint(hintText());

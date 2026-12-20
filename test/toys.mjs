@@ -11,7 +11,7 @@ register('data:text/javascript,' + encodeURIComponent(`
   }
 `));
 const THREE = await import('three');
-const { GravOrbSystem, RoverCircuit } = await import('../src/toys.js');
+const { GravOrbSystem, RoverCircuit, EchoShardSystem } = await import('../src/toys.js');
 
 // --- Rover Circuit ----------------------------------------------------------
 {
@@ -54,6 +54,19 @@ const { GravOrbSystem, RoverCircuit } = await import('../src/toys.js');
   assert.ok(o.group.position.equals(pos), 'paused: orb does not move');
   orbs.update(1, 0, ctx());
   assert.ok(o.goldenT < 5, 'resumed: goldenT ticks down');
+}
+
+// --- Echo shards: boot hydration ---------------------------------------------
+{
+  let calls = 0;
+  const sys = new EchoShardSystem(new THREE.Scene(), { onCollect: () => calls++ });
+  sys.setCollected(['echo-0', 'echo-3']);
+  assert.equal(sys.collectedCount, 2, 'saved shards hydrate as collected');
+  assert.equal(sys.nextOpen().id, 'echo-1', 'nav marker skips recovered shards');
+  assert.equal(sys.shards[0].pillarMat.opacity, 0, 'husk has no pillar');
+  assert.equal(calls, 0, 'hydration does not fire onCollect');
+  sys.reset();
+  assert.equal(sys.collectedCount, 0, 'reset clears hydrated shards');
 }
 
 console.log('toys tests passed');
