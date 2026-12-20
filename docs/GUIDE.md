@@ -45,7 +45,7 @@ For a short overview see the [README](../README.md).
 | Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
 | Left thumb (touch) | Walk | Drive / steer | Thrust / turn | Thrust |
 | Right thumb (touch) | Look | Orbit the camera | Pitch and turn | Look |
-| JUMP / DOWN (touch) | Jump | Get out | Lift off / climb / descend | Up / down |
+| JUMP / EXIT / UP and DOWN (touch) | Jump | Get out | Lift off / climb / descend | Up / down |
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
