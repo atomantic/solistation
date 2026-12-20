@@ -223,7 +223,7 @@ export const CHAPTERS = [
           where: 'Shearwater Starship in high orbit (~3000m altitude, lower starboard bay)',
           steps: [
             'Fly the Ibis-7 upward following the ◆ SHEARWATER compass marker until you reach the starship.',
-            'Approach the illuminated Flight Deck docking chevrons on its lower starboard side and slow below 34 m/s.',
+            'Approach the illuminated Flight Deck docking chevrons on its lower starboard side and slow below 65 m/s.',
             'When the HUD displays [F] DOCK READY, press F to engage docking autopilot.',
             'Once cradled on the Flight Deck, press F to exit the pilot seat and walk down the ramp into Deck 02!',
           ],

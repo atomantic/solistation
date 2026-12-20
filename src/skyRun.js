@@ -447,7 +447,7 @@ export class SkyRun {
       $('raceTitle').textContent = select ? 'Sky Run' : paused ? 'Paused' : 'Finish';
       if (select) {
         const input = matchMedia('(pointer: coarse)').matches ? 'Drag to steer. Hold BOOST to accelerate.'
-          : 'Steer with WASD or arrows and boost with Space. On gamepad, use the left stick and A.';
+          : 'Steer with WASD or arrows and boost with Space or Shift, and press R to restart. On gamepad, use the left stick and A.';
         $('summary').textContent = input + ' Hit inner rings to refuel faster. Each miss adds 3 seconds to the clock.';
         this.refreshPicker();
       } else this.showReport();
@@ -466,7 +466,7 @@ export class SkyRun {
     const headline = document.createElement('b');
     headline.textContent = r.course.name + ' · ' + formatTime(r.time);
     if (r.finished) headline.textContent += this.record ? ' · Personal best' : ' · Best ' + formatTime(best.time);
-    $('summary').replaceChildren(headline, r.hits + '/' + r.gates.length + ' gates cleared · ' + r.perfect + ' perfect · +' + r.penalty + 's');
+    $('summary').replaceChildren(headline, r.hits + '/' + r.gates.length + ' gates cleared · ' + r.perfect + ' perfect · +' + r.penalty + 's' + (r.rebated > 0 ? ' · −' + r.rebated.toFixed(2) + 's banked' : ''));
     if (r.missed.length) {
       const misses = document.createElement('div');
       misses.textContent = (r.missed.length === 1 ? 'Missed gate ' : 'Missed gates ') + r.missed.join(', ');

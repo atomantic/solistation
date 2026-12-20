@@ -27,8 +27,8 @@ npm test             # unit tests (Node) + full playthrough in headless Chrome
 npm run test:headed  # the playthrough in a visible window
 ```
 
-`npm test` is two layers. The pure-Node unit tests — `test/util.mjs`,
-`test/codex.mjs`, `test/missions.mjs` and `test/flight.mjs` —
+`npm test` is two layers. The pure-Node unit tests — `test/flight.mjs`, `test/util.mjs`,
+`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs` and `test/gamepad.mjs` —
 run first and need no browser: they cover the seeded-noise primitives, the
 Field Survey Codex (including persistence round-trips and milestone rules),
 the campaign engine (chapters, contextual notes, ranks, MissionManager
@@ -57,6 +57,8 @@ time budgets:
 | `SPEEDRUN_START_MS` | 30000 | Chrome starting its DevTools endpoint |
 | `SPEEDRUN_LOAD_MS` | 120000 | the scene loading |
 | `SPEEDRUN_TIMEOUT_MS` | 180000 | the in-world run |
+
+Set `SPEEDRUN_NO_SANDBOX=1` to launch Chrome with `--no-sandbox` (containers; it is implied in CI and as root). `node test/speedrun.mjs --watch` shows the run in a visible window, and `--screenshots <dir>` saves screenshots there.
 
 ```bash
 SPEEDRUN_START_MS=60000 SPEEDRUN_LOAD_MS=180000 SPEEDRUN_TIMEOUT_MS=600000 npm test
