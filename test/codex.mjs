@@ -286,4 +286,39 @@ process.on('exit', () => clearStorage());
   assert.ok(r.circuitMedals.has('gold'));
 }
 
+// --- corrupted persisted payloads fall back to defaults ----------------------
+{
+  const reload = (raw) => {
+    _shimData.clear();
+    if (raw !== undefined) _shimData.set('solistation-codex-v1', raw);
+    return new Codex();
+  };
+  const fresh = new Codex({ persist: false });
+  for (const raw of ['null', '5', '"x"', '[]', 'true', '{not json']) {
+    const c = reload(raw);
+    assert.equal(c.lastCrystal, null, `payload ${raw} leaves no specimen`);
+    assert.equal(c.roverBestSec, fresh.roverBestSec, `payload ${raw} keeps default lap`);
+  }
+  for (const bad of ['"Serath"', '42', '[1,2]', '{"name":"X"}', '{"band":"412 Hz"}', '{"name":3,"band":"x"}', 'null']) {
+    const c = reload(`{"lastCrystal":${bad}}`);
+    assert.equal(c.lastCrystal, null, `lastCrystal ${bad} rejected`);
+  }
+  const specimen = { id: 'serath', name: 'Serath Lilac Quartz', band: '412 Hz · Piezo-Violet' };
+  assert.deepEqual(reload(JSON.stringify({ lastCrystal: specimen })).lastCrystal, specimen, 'valid specimen kept');
+  // Raw JSON: 1e309 parses to Infinity (JSON.stringify would emit null instead).
+  const bad = reload('{"orbBest":-4,"orbBestStreak":1e309,"goldenGoals":"3","bellStrikes":1.5,"roverBestSec":0}');
+  assert.equal(bad.orbBest, 0, 'negative best rejected');
+  assert.equal(bad.orbBestStreak, 0, 'infinite streak rejected');
+  assert.equal(bad.goldenGoals, 0, 'string count rejected');
+  assert.equal(bad.bellStrikes, 0, 'fractional strike count rejected');
+  assert.equal(bad.roverBestSec, null, 'zero lap rejected');
+  const ok = reload(JSON.stringify({ orbBest: 7, orbBestStreak: 2, goldenGoals: 0, bellStrikes: 5, roverBestSec: 12.5 }));
+  assert.equal(ok.orbBest, 7);
+  assert.equal(ok.orbBestStreak, 2);
+  assert.equal(ok.goldenGoals, 0, 'zero counter accepted');
+  assert.equal(ok.bellStrikes, 5);
+  assert.equal(ok.roverBestSec, 12.5);
+  clearStorage();
+}
+
 console.log('codex OK');
