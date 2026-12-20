@@ -101,10 +101,29 @@ export class Menu {
   // save: null for a fresh browser, else { chapter, chapterTitle, rank, score, maxScore, complete }
   showTitle(save) {
     if (!this.titleEl) return;
+    this._renderSave(save);
+    this.titleEl.classList.remove('show-controls');
+    if (this.pauseEl) this.pauseEl.hidden = true;
+    this.titleEl.hidden = false;
+    this.titleEl.classList.remove('leaving');
+    this._sync();
+    (save ? this.continueBtn : this.newBtn).focus({ preventScroll: true });
+  }
+
+  // Another tab changed the stored expedition while the title is open: redraw
+  // Continue / New and the status line in place, without moving focus or
+  // leaving the controls overlay or a Sky Run screen.
+  updateTitleSave(save) {
+    if (!this.titleOpen) return;
+    const hadFocus = document.activeElement === this.continueBtn;
+    this._renderSave(save);
+    if (hadFocus && this.continueBtn.hidden) this.newBtn.focus({ preventScroll: true });
+  }
+
+  _renderSave(save) {
     this._hasSave = Boolean(save);
     this._confirmNew = false;
     this.newBtn.classList.remove('danger');
-    this.titleEl.classList.remove('show-controls');
     if (save) {
       this.continueBtn.hidden = false;
       this.newBtn.textContent = 'New expedition';
@@ -118,11 +137,6 @@ export class Menu {
       this.newBtn.classList.add('accent');
       this.titleStatus.textContent = 'Explore a violet world, from outpost to orbit.';
     }
-    if (this.pauseEl) this.pauseEl.hidden = true;
-    this.titleEl.hidden = false;
-    this.titleEl.classList.remove('leaving');
-    this._sync();
-    (save ? this.continueBtn : this.newBtn).focus({ preventScroll: true });
   }
 
   hideTitle() {

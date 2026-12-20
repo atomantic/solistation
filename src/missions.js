@@ -460,6 +460,15 @@ export class MissionManager {
     this._finaleReadyNotified = false;
   }
 
+  // The codex was reloaded from storage (another tab progressed or erased the
+  // expedition): adopt its chapter state as already announced, so the next
+  // checkProgress() neither replays another tab's chapter toasts nor stays
+  // silent when a chapter that was erased is completed again.
+  syncFromCodex() {
+    this.reset();
+    this._syncInitial();
+  }
+
   evaluate() {
     const c = this.codex;
     const chapters = CHAPTERS.map((ch) => {

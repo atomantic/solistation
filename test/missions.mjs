@@ -247,4 +247,33 @@ function completeChapterSix(c) {
   assert.equal(full.done, true, 'five landmark logs complete the chapter');
 }
 
+// --- syncFromCodex: another tab's progress arrives via Codex.reload ---------
+{
+  const c = freshCodex();
+  let chapterFires = 0;
+  let finaleFires = 0;
+  const m = new MissionManager(c, { onChapterComplete: () => chapterFires++, onFinaleReady: () => finaleFires++ });
+  c.onReload = () => m.syncFromCodex();
+  c.onChange = () => m.checkProgress(); // as main.js refreshProgress does
+
+  // Another tab completed chapters 1-6 and stored them; this tab reloads.
+  const other = new Codex();
+  for (const fn of [completeChapterOne, completeChapterTwo, completeChapterThree, completeChapterFour, completeChapterFive, completeChapterSix]) fn(other);
+  c.reload();
+  assert.equal(m.evaluate().chapters.filter((ch) => ch.done).length, 6, 'reloaded codex carries six chapters');
+  assert.equal(chapterFires, 0, 'chapters completed in another tab do not toast here');
+  assert.equal(finaleFires, 0, 'finale-ready from another tab does not toast here');
+  m.checkProgress();
+  assert.equal(chapterFires, 0, 'a later check stays silent too');
+
+  // The other tab erased the expedition; this tab reloads to empty and a
+  // chapter completed again here is announced again.
+  _shimData.clear();
+  c.reload();
+  assert.equal(m.evaluate().chapters.filter((ch) => ch.done).length, 0, 'erased expedition reloads empty');
+  completeChapterOne(c);
+  m.checkProgress();
+  assert.equal(chapterFires, 1, 'chapter 1 re-completed after an erase is announced');
+}
+
 console.log('missions OK');

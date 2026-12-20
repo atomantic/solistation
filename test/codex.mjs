@@ -412,4 +412,85 @@ process.on('exit', () => clearStorage());
   assert.match(ui, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/, 'arrow/Home/End keyboard handler');
 }
 
+// --- reload(): adopt another tab's stored codex -----------------------------
+{
+  useStorage();
+  const a = new Codex();
+  const hullRef = a.hullNodes;
+  a.visitZone('bay');
+  a.unlockLog('cabin1');
+  a.calibrateHullNode('n1', 'Node 1', 5);
+  a.pinnedWaypoint = 'camp';
+  a.recordOrbGoal(1, false);
+  const sessionScore = a.orbScore;
+
+  // Tab B writes newer progress to the shared store.
+  const b = new Codex();
+  b.visitZone('hallway');
+  b.unlockMilestone('drone');
+  b.recordRoverLap(12.4);
+
+  let reloads = 0;
+  let changes = 0;
+  const order = [];
+  a.onReload = () => { reloads++; order.push('reload'); };
+  a.onChange = () => { changes++; order.push('change'); };
+  a.reload();
+  assert.equal(reloads, 1, 'onReload fires once');
+  assert.equal(changes, 1, 'onChange fires once');
+  assert.deepEqual(order, ['reload', 'change'], 'derived state re-syncs before onChange');
+  assert.ok(a.zones.has('hallway') && a.milestones.has('drone'), 'tab A sees tab B progress');
+  assert.equal(a.roverBestSec, 12.4, 'scalar records reload');
+  assert.ok(a.circuitMedals.has('gold'), 'medals reload');
+  assert.equal(a.hullNodes, hullRef, 'Sets keep their identity (eva holds a reference)');
+  assert.equal(a.pinnedWaypoint, 'camp', 'session-only waypoint pin survives reload');
+  assert.equal(a.orbScore, sessionScore, 'session-only orb score survives reload');
+
+  // A write from tab A now carries tab B's progress instead of overwriting it.
+  assert.equal(a.visitZone('bridge'), true);
+  const stored = JSON.parse(localStorage.getItem('solistation-codex-v1'));
+  assert.ok(stored.zones.includes('hallway') && stored.zones.includes('bridge'), 'next write keeps tab B progress');
+  assert.ok(stored.milestones.includes('drone') && stored.logs.includes('cabin1'), 'and both tabs\' records');
+
+  // Tab B erases the expedition: reload clears tab A in memory and writes nothing.
+  b.reset();
+  a.reload();
+  assert.equal(a.summary().score, 0, 'erased store reloads to an empty codex');
+  assert.equal(a.roverBestSec, null);
+  assert.equal(a.hullNodes.size, 0);
+  assert.equal(localStorage.getItem('solistation-codex-v1'), null, 'reload never resurrects the erased key');
+  clearStorage();
+}
+
+// --- storage events from another tab trigger reload() -----------------------
+{
+  useStorage();
+  const listeners = [];
+  globalThis.window = { addEventListener: (type, fn) => { if (type === 'storage') listeners.push(fn); } };
+  try {
+    const a = new Codex();
+    const offline = new Codex({ persist: false });
+    assert.equal(listeners.length, 2, 'each codex listens for storage events');
+    let aReloads = 0;
+    let offlineReloads = 0;
+    a.onReload = () => aReloads++;
+    offline.onReload = () => offlineReloads++;
+    const fire = (key) => { for (const fn of listeners) fn({ key, newValue: null }); };
+
+    localStorage.setItem('solistation-codex-v1', JSON.stringify({ zones: ['bridge'] }));
+    fire('solistation-codex-v1');
+    assert.equal(aReloads, 1, 'codex key change reloads');
+    assert.ok(a.zones.has('bridge'));
+    fire('solistation-save-v1');
+    fire('solistation-settings-v1');
+    assert.equal(aReloads, 1, 'unrelated keys are ignored');
+    fire(null);
+    assert.equal(aReloads, 2, 'localStorage.clear() (key null) reloads');
+    assert.equal(offlineReloads, 0, 'a non-persistent codex ignores other tabs');
+  } finally {
+    delete globalThis.window;
+    clearStorage();
+  }
+}
+
 console.log('codex OK');

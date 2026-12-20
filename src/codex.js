@@ -161,36 +161,65 @@ export const MILESTONES = {
   glowcap: { title: 'The Glowcap Ring', desc: 'Woke the Glowcap Ring on the open western plains — the pale-teal caps flare and the frontier takes its night-light.' },
 };
 
+// Persisted Set fields: zones visited, crystal indices scanned, species ids
+// discovered, crew/relay log ids read, milestone keys, orbital gate indices,
+// exterior sensor node ids recalibrated on EVA, circuit medal ids, echo shard
+// ids, starcatch ids and signal bell species indices rung.
+const PROGRESS_SETS = [
+  'zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
+  'circuitMedals', 'echoShards', 'starCatches', 'resonance',
+];
+
 export class Codex {
   constructor({ persist = true } = {}) {
     this.persist = persist; // false keeps every change in memory (automated runs)
-    this.zones = new Set();
-    this.crystals = new Set(); // crystal indices scanned
-    this.crystalTypes = new Set(); // type ids discovered
-    this.logs = new Set(); // crew/relay log ids read
-    this.milestones = new Set(); // milestone keys
-    this.gates = new Set(); // orbital gate indices flown through
-    this.hullNodes = new Set(); // exterior sensor node ids recalibrated on EVA
+    this.pinnedWaypoint = null; // session-only: never persisted, kept across reload()
+    this.orbScore = 0; // session-only: the current orb run, kept across reload()
+    this._clearProgress();
+    this.onNotify = () => {};
+    this.onChange = () => {};
+    // Called by reload() before onChange so owners can re-sync derived state
+    // (mission chapters) without replaying notifications for it.
+    this.onReload = () => {};
+    this._load();
+    // Another tab of this origin wrote or erased the codex: adopt its state so
+    // this tab's next _save() does not overwrite newer progress with a stale
+    // snapshot or resurrect an erased expedition. key === null is clear().
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('storage', (e) => {
+        if (!this.persist) return; // automated runs keep their own in-memory state
+        if (e.key === CODEX_KEY || e.key === null) this.reload();
+      });
+    }
+  }
+
+  // Every persisted field back to its empty default (session-only fields untouched).
+  // Sets are cleared in place: other systems hold references (eva.setDone(hullNodes)).
+  _clearProgress() {
+    for (const k of PROGRESS_SETS) {
+      if (this[k]) this[k].clear();
+      else this[k] = new Set();
+    }
     this.lastCrystal = null;
-    this.pinnedWaypoint = null;
-    this.orbScore = 0;
     this.orbBest = 0;
     this.orbBestStreak = 0;
     this.goldenGoals = 0;
     this.roverBestSec = null;
-    this.circuitMedals = new Set(); // medal ids earned (gold/silver/bronze)
-    this.echoShards = new Set(); // echo shard ids recovered
-    this.starCatches = new Set(); // starcatch catch ids
-    this.resonance = new Set(); // signal bell species indices rung
     this.bellStrikes = 0; // total bell strikes this expedition
     this.synthCalibrated = false;
     this.finaleCompleted = false;
     this.podHoloCycled = false;
     this.medScanned = false;
     this.hydroMisted = false;
-    this.onNotify = () => {};
-    this.onChange = () => {};
+  }
+
+  // Re-read the stored codex (an empty store means a fresh expedition) and
+  // replace this tab's in-memory progress with it. Never writes storage.
+  reload() {
+    this._clearProgress();
     this._load();
+    this.onReload();
+    this.onChange();
   }
 
   _load() {
@@ -262,30 +291,9 @@ export class Codex {
   }
 
   reset() {
-    this.zones.clear();
-    this.crystals.clear();
-    this.crystalTypes.clear();
-    this.logs.clear();
-    this.milestones.clear();
-    this.gates.clear();
-    this.hullNodes.clear();
-    this.lastCrystal = null;
+    this._clearProgress();
     this.pinnedWaypoint = null;
     this.orbScore = 0;
-    this.orbBest = 0;
-    this.orbBestStreak = 0;
-    this.goldenGoals = 0;
-    this.roverBestSec = null;
-    this.circuitMedals.clear();
-    this.echoShards.clear();
-    this.starCatches.clear();
-    this.resonance.clear();
-    this.bellStrikes = 0;
-    this.synthCalibrated = false;
-    this.finaleCompleted = false;
-    this.podHoloCycled = false;
-    this.medScanned = false;
-    this.hydroMisted = false;
     if (this.persist) try { localStorage.removeItem(CODEX_KEY); } catch { /* ignore */ }
     this.onChange();
   }
