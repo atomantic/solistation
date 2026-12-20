@@ -606,7 +606,7 @@ export function actionFor() {
 }
 
 function relock() {
-  if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit' && controls.mode !== 'eva')) return;
+  if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit' && controls.mode !== 'eva' && controls.mode !== 'fly')) return;
   try {
     const p = canvas.requestPointerLock();
     if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -2257,7 +2257,10 @@ async function build() {
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
     if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal()
-      && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva')) setPaused(true);
+      && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva' || controls.mode === 'fly')) {
+      if (ui.photoMode) ui.togglePhotoMode(false);
+      else setPaused(true);
+    }
     wasLocked = locked;
   });
   document.getElementById('pauseBtn')?.addEventListener('click', () => {
