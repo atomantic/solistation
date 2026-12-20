@@ -56,7 +56,7 @@ time budgets:
 | --- | --- | --- |
 | `SPEEDRUN_START_MS` | 30000 | Chrome starting its DevTools endpoint |
 | `SPEEDRUN_LOAD_MS` | 120000 | the scene loading |
-| `SPEEDRUN_TIMEOUT_MS` | 60000 | the in-world run |
+| `SPEEDRUN_TIMEOUT_MS` | 180000 | the in-world run |
 
 ```bash
 SPEEDRUN_START_MS=60000 SPEEDRUN_LOAD_MS=180000 SPEEDRUN_TIMEOUT_MS=600000 npm test
