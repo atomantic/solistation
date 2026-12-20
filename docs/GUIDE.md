@@ -73,7 +73,7 @@ priority. Select the same pin again to clear it.
 
 Operation Harmonic Dawn runs in seven chapters. The penultimate chapter,
 **The Frontier Survey**, is the one that finally makes the whole frontier
-worth walking: log any five of the twenty-three landmarks that ring the road —
+worth walking: log any five of the twenty-four landmarks that ring the road —
 the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens,
 the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter,
 the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the
