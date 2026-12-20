@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 let failed = 0;
+const unhandled = [];
+process.on('unhandledRejection', (e) => unhandled.push(e));
 const ok = (c, m) => { if (!c) { failed++; console.error('FAIL', m); } };
 
 function boot({ openFails = false, putFails = false } = {}) {
@@ -13,8 +15,6 @@ function boot({ openFails = false, putFails = false } = {}) {
     match: async () => undefined,
     put: async (k) => { if (putFails) throw new Error('quota'); puts.push(String(k.url ?? k)); },
   };
-  const unhandled = [];
-  process.on('unhandledRejection', (e) => unhandled.push(e));
   const self = {
     location: { href: 'https://x.test/sw.js', origin: 'https://x.test' },
     addEventListener: (t, f) => { handlers[t] = f; },
@@ -30,7 +30,7 @@ function boot({ openFails = false, putFails = false } = {}) {
     fetch: async (r) => ctx.nextRes,
   };
   vm.runInNewContext(src, ctx);
-  return { handlers, ctx, self, puts, unhandled };
+  return { handlers, ctx, self, puts };
 }
 const fetchEvt = (url = 'https://x.test/a.js') => {
   const waits = []; let p;
@@ -84,5 +84,6 @@ const res = (status, type = 'basic') => ({ status, type, ok: status >= 200 && st
   ok(h.self.claimed === true, 'clients.claim after cache failure');
 }
 await new Promise((r) => setTimeout(r, 10));
+ok(unhandled.length === 0, `no unhandled rejections (${unhandled.length})`);
 if (failed) process.exit(1);
 console.log('sw ok');
