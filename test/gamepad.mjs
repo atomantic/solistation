@@ -236,6 +236,12 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   assert.equal(document.activeElement, chord);
   r.hold(0); r.step(); r.hold(); r.step();
   assert.equal(chord.clicks, 1, 'A plays the harmony chord');
+  r.hold(13); r.step(); r.hold(); r.step();
+  r.hold(13); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, null, 'stepping past the last action drops focus');
+  r.hold(0); r.step(); r.hold(); r.step();
+  assert.equal(downs().at(-1), 'keydown:Digit3', 'so A plays pad 3 again');
+  assert.equal(close.clicks, 0);
 }
 
 // Codex: stick/D-pad focus, LB/RB and D-pad left/right on a tab switch tabs,
@@ -259,6 +265,12 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   assert.equal(document.activeElement, tabs[3]);
   r.hold(15); r.step(); r.hold(); r.step();
   assert.equal(active(), 0, 'D-pad right on a focused tab switches tab');
+  r.hold(13); r.step(); r.hold(); r.step();
+  assert.equal(document.activeElement, tabs[1], 'D-pad down steps focus without switching tab');
+  r.hold(15); r.step(); r.hold(); r.step();
+  assert.equal(active(), 2, 'D-pad right moves on from the focused tab, not the active one');
+  tabs[0].onclick(); tabs[0].focus();
+  r.step(0.3);
   r.stick(0, 1, 0, 0); r.step(0.3);
   assert.equal(document.activeElement, tabs[1], 'left stick steps focus');
   r.step(0.01);
@@ -310,6 +322,9 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   const none = el('n', { tag: 'SELECT', selectedIndex: -1, options: [{ disabled: true }] });
   assert.equal(adjustControl(none, 1), true, 'a dropdown with no usable option is left alone');
   assert.equal(none.selectedIndex, -1);
+  const unset = el('u', { tag: 'SELECT', selectedIndex: -1, options: [{}, {}, {}] });
+  adjustControl(unset, -1);
+  assert.equal(unset.selectedIndex, 2, 'cycling back from no selection lands on the last option');
   const range = el('r', { tag: 'INPUT', type: 'range', min: '0', max: '10', step: '', value: '5' });
   adjustControl(range, -1);
   assert.equal(range.value, '4');
@@ -330,7 +345,7 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   const check = el('dayCycle', { tag: 'INPUT', type: 'checkbox' });
   const select = el('mode', { tag: 'SELECT', selectedIndex: 0, options: [1, 2, 3] });
   const go = el('enterHall');
-  const panel = { hidden: false, ...box('panel', [range, check, select, go]) };
+  const panel = { hidden: false, scrollTop: 0, ...box('panel', [range, check, select, go]) };
   panel.querySelectorAll = () => [range, check, select, go];
   dom();
   const r = rig();
@@ -359,6 +374,11 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   r.hold(15); r.step(); r.hold(); r.step();
   assert.equal(document.activeElement, range, 'D-pad right on a button steps focus, wrapping past the end');
   assert.equal(range.events.length, 4, 'a slider at its max fires no further events');
+  r.stick(0, 0, 0, 1); r.step(0.5); r.stick(0, 0, 0, 0);
+  assert.ok(panel.scrollTop > 0, 'right stick scrolls the panel');
+  r.hold(8); r.step();
+  assert.equal(closed, false, 'View closes the panel');
+  panel.hidden = false; closed = null; r.hold(); r.step();
   r.hold(1); r.step();
   assert.equal(closed, false, 'B closes the panel');
   assert.equal(r.log.keys.length, 0, 'no gameplay keys fire while the panel has the pad');

@@ -266,7 +266,8 @@ buttons, A presses the highlighted one, the right stick scrolls long pages, and
 B, Menu or View closes the window. In the Codex, LB / RB (or D-pad left / right
 on a tab) switch tabs. In the Crystal Synth the face buttons keep playing the
 pads; press the D-pad to reach *Start Signal Calibration* or *Play Serath
-Harmony Chord*, and A starts it. Once calibration begins, A plays its pad again.
+Harmony Chord*, and A starts it. Once calibration begins, or when you step
+the D-pad past the first or last button, A plays its pad again.
 In the Settings panel, D-pad left / right moves sliders and cycles dropdowns, A
 ticks checkboxes and opens sections, and B closes the panel. In Sky Run, Menu
 pauses a race and resumes it.

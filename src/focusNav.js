@@ -66,7 +66,8 @@ export function adjustControl(el, dir) {
     const n = opts.length;
     if (!n) return false;
     const usable = (o) => !o.disabled && !o.parentElement?.disabled;
-    let i = el.selectedIndex;
+    // with nothing selected, start just outside the end we are moving from
+    let i = el.selectedIndex < 0 ? (dir > 0 ? -1 : n) : el.selectedIndex;
     for (let k = 0; k < n; k++) {
       i = (i + dir + n) % n;
       if (usable(opts[i])) break;

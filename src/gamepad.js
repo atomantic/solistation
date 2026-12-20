@@ -156,7 +156,7 @@ export class GamepadInput {
       // behind it. Keyboard players (pad inactive) keep walking with it open.
       this._releaseAll();
       this.controls.pad = null;
-      this._panel(pressed, lx, ly);
+      this._panel(pressed, lx, ly, ry, dt);
     } else {
       const c = this.controls;
       c.pad = lx || ly ? { x: lx, y: -ly } : null;
@@ -217,10 +217,15 @@ export class GamepadInput {
     const items = focusables(root, MODAL_ITEMS[root.id] || FOCUSABLE, CLOSE_BTN);
     const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
     const [dx, dy] = this._navDir(pressed, lx, ly);
-    if (dx || dy) {
-      if (dx && current()?.classList.contains('codex-tab')) this._codexTab(dx);
-      else moveFocus(items, dx, dy);
-    }
+    const tab = current()?.classList.contains('codex-tab') ? current() : null;
+    if (root.id === 'synthModal' && (dx || dy)) {
+      // the actions are a short list; stepping off either end drops focus so
+      // A goes back to playing pad 3
+      const next = items.indexOf(current()) + (dx || dy);
+      if (current() && (next < 0 || next >= items.length)) current().blur();
+      else stepFocus(items, dx || dy);
+    } else if (dx && tab) this._codexTab(dx, tab);
+    else if (dx || dy) moveFocus(items, dx, dy);
     if (root.id === 'codexModal' && (pressed(4) || pressed(5))) this._codexTab(pressed(4) ? -1 : 1);
     // read focus after navigating, so A in the same frame acts on the new highlight
     const focused = current();
@@ -247,22 +252,25 @@ export class GamepadInput {
     }
   }
 
-  _codexTab(dir) {
+  // Switch Codex tab: from the focused tab for D-pad moves, from the active
+  // one for the bumpers.
+  _codexTab(dir, from = null) {
     const tabs = focusables(document, '.codex-tab');
     if (!tabs.length) return;
-    const idx = tabs.findIndex((t) => t.classList.contains('active'));
+    const idx = tabs.findIndex((t) => (from ? t === from : t.classList.contains('active')));
     const next = tabs[(idx + dir + tabs.length) % tabs.length];
     next.click();
     next.focus({ preventScroll: true });
   }
 
-  _panel(pressed, lx, ly) {
+  _panel(pressed, lx, ly, ry, dt) {
     const panel = this.ui.panel;
-    if (pressed(1) || pressed(9)) {
+    if (pressed(1) || pressed(9) || pressed(8)) {
       if (panel.contains(document.activeElement)) document.activeElement.blur();
       this.ui.togglePanel(false);
       return;
     }
+    if (ry) panel.scrollTop += ry * 900 * dt;
     const items = focusables(panel);
     const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
     const [dx, dy] = this._navDir(pressed, lx, ly);
