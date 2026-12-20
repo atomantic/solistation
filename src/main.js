@@ -263,12 +263,12 @@ function hintText() {
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
   const pad = activePad();
-  if (pad === 'pod') return 'T to transit to the Shearwater · Tab for Field Survey Codex';
+  if (pad === 'pod') return 'T to transit to the Shearwater · K for Field Survey Codex';
   if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
   if (isTouch) return 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
-  if (controls.locked) return 'WASD move · E interact / board · Q radar · H synth · J missions · ? help · Tab codex · Esc release';
-  if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · ? help · Tab codex';
-  return 'Click to explore · WASD + mouse · E interact · Q radar · ? help · Tab codex';
+  if (controls.locked) return 'WASD move · E interact / board · Q radar · H synth · J missions · ? help · K codex · Esc release';
+  if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · ? help · K codex';
+  return 'Click to explore · WASD + mouse · E interact · Q radar · ? help · K codex';
 }
 
 function apply(key, value) {
@@ -1650,7 +1650,7 @@ function registerWorldInteractables() {
       codex.unlockLog('relay');
       codex.unlockMilestone('relay');
       screenMgr.markAllDirty();
-      ui.showToast('KSO-R4 SIGNAL RECOVERED', 'Black-box archive decoded — read full entry in Codex (Tab)');
+      ui.showToast('KSO-R4 SIGNAL RECOVERED', 'Black-box archive decoded — read full entry in Codex (K)');
     },
   });
 
@@ -1785,7 +1785,7 @@ function registerWorldInteractables() {
       onInteract: () => {
         sound.play('chime', { gain: 0.8, pitch: 1.0 + i * 0.08 });
         const { entry } = codex.unlockLog(cid);
-        ui.showToast(entry.title, `${entry.author}: "${entry.body.slice(0, 118)}…" (Full log in Tab Codex)`);
+        ui.showToast(entry.title, `${entry.author}: "${entry.body.slice(0, 118)}…" (Full log in Codex, K)`);
       },
     });
   });

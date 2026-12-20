@@ -2291,6 +2291,36 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     ui.toggleHelp(false);
     await nextFrame();
 
+    // Keyboard access (#164): without pointer lock Tab is native focus
+    // navigation and never toggles the Codex; K toggles it, Escape closes it.
+    {
+      const key = (code) => {
+        const ev = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });
+        document.body.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      };
+      const isOpen = () => !ui.codexModal.hidden;
+      const tabClosedPrevented = key('Tab');
+      const tabClosedOpen = isOpen();
+      key('KeyK');
+      const kOpens = isOpen();
+      const tabOpenPrevented = key('Tab');
+      const tabKeepsOpen = isOpen();
+      key('KeyK');
+      const kCloses = !isOpen();
+      key('KeyK');
+      key('Escape');
+      const escCloses = !isOpen();
+      record(
+        'UI: Tab navigates focus, K toggles the Codex, Escape closes it',
+        !document.pointerLockElement && !tabClosedPrevented && !tabClosedOpen && kOpens
+          && !tabOpenPrevented && tabKeepsOpen && kCloses && escCloses,
+        `tabPrevented=${tabClosedPrevented}/${tabOpenPrevented} tabOpened=${tabClosedOpen} k=${kOpens}/${kCloses} tabKeeps=${tabKeepsOpen} esc=${escCloses}`,
+      );
+      if (isOpen()) ui.toggleCodex(false);
+      await nextFrame();
+    }
+
     // Test Grav-Orb toy in Kestrel Bay (launch + goal scoring!)
     const bayOrb = orbs?.orbs.find((o) => o.id === 'orb-bay');
     if (bayOrb) {
