@@ -61,9 +61,12 @@ sound Serath's five crystal species — each strike plays the species as a deep
 glass gong.
 
 - **A living planet.** Wind-blown meadows, walking giants, flocks of Skyrays and
-  shy Glimmers. Fly the plains with a suit jetpack, record the three animals'
+  shy Glimmers. Fly the plains with a jetpack, record the three animals'
   songs, and [call the Leviathan](docs/GUIDE.md#the-living-plains) down at dusk
   to ride on her back.
+- **Tools worth finding.** Search the frontier for a mining beam, jetpack,
+  blaster and grappling hook. [Mine resources, build upgrades](docs/GUIDE.md#field-kit)
+  and take Sungold from the Wardens that guard it.
 - **A whole world in one page.** A surface with mesas, a road, sage-dotted
   plains and a mining camp — the **Signal Ridge** beacon spire, the rare
   **Choir Spire** crystal formation, the slender **Meridian Lens** survey post
@@ -166,6 +169,8 @@ Any static file server works instead of `npm run dev` (for example
 | Mouse | Look | Orbit the camera | Pitch and turn | Look |
 | N | Survey map | Survey map | Survey map | Survey map |
 | Space / Shift | Jump, hold to fly / hurry | Boost (Shift) | Climb / descend | Up / down |
+| 1 2 3, left mouse or X | Hold a tool, use it | | | |
+| B | Field Pack and workbench | Field Pack | Field Pack | Field Pack |
 | E | Interact, scan, enter the rover | Scan or get out | Download telemetry | Recalibrate a sensor node |
 | Q | Radar pulse | Ground radar pulse | Orbital range pulse | Ping nearest node |
 | F | Take the pilot seat | | Dock, or leave the seat | Return to the airlock |

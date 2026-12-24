@@ -205,12 +205,28 @@ export class Builder {
     this.inkColor = inkColor;
   }
 
-  add(geometry, material, { ink = true, angle = 24 } = {}) {
+  // Pass `track: []` to learn where the geometry lands in the merged buffers:
+  // finish() pushes one { attr, start, count } per position buffer it joins.
+  add(geometry, material, { ink = true, angle = 24, track = null } = {}) {
     // indexed and non-indexed geometry cannot be merged together, so keep two lists per material
     const key = geometry.index ? material : this._flatKey(material);
     if (!this.groups.has(key)) this.groups.set(key, []);
     this.groups.get(key).push(geometry);
-    if (ink) this.ink.push(new THREE.EdgesGeometry(geometry, angle));
+    const edges = ink ? new THREE.EdgesGeometry(geometry, angle) : null;
+    if (edges) this.ink.push(edges);
+    if (track) {
+      geometry.userData.track = track;
+      if (edges) edges.userData.track = track;
+    }
+  }
+
+  static _report(list, attr) {
+    let start = 0;
+    for (const g of list) {
+      const count = g.attributes.position.count;
+      g.userData.track?.push({ attr, start, count });
+      start += count;
+    }
   }
 
   _flatKey(material) {
@@ -268,6 +284,7 @@ export class Builder {
         for (const g of list) g.dispose();
         continue;
       }
+      Builder._report(list, merged.attributes.position);
       const mesh = new THREE.Mesh(merged, material);
       merged.computeBoundingSphere();
       mesh.layers.set(layer);
@@ -281,6 +298,7 @@ export class Builder {
         console.warn(`Builder: could not merge ${this.ink.length} ink edge set(s) — ink skipped`);
         for (const g of this.ink) g.dispose();
       } else {
+        Builder._report(this.ink, merged.attributes.position);
         const lines = new THREE.LineSegments(merged, new THREE.LineBasicMaterial({ color: this.inkColor }));
         merged.computeBoundingSphere();
         lines.layers.set(1); // excluded from the normal/depth pass

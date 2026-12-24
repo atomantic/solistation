@@ -13,6 +13,7 @@ For a short overview see the [README](../README.md).
 - [Photo Mode](#photo-mode)
 - [The Shearwater](#the-shearwater)
 - [The living plains](#the-living-plains)
+- [Field kit](#field-kit)
 - [Panel](#panel)
 - [Sound](#sound)
 
@@ -23,8 +24,11 @@ For a short overview see the [README](../README.md).
 | W / S | Walk (or stand up when seated) | Drive / reverse | Thrust forward / back | Thrust forward / back |
 | A / D | Strafe | Steer | Turn | Strafe |
 | Mouse or drag | Look | Orbit the camera | Pitch and turn | Look |
-| Space | Jump; hold it in the air outdoors for the jetpack | | Lift off / undock, then climb | Go up |
+| Space | Jump; hold it in the air outdoors for the jetpack, once found | | Lift off / undock, then climb | Go up |
 | Shift | Hurry | Boost | Descend | Go down |
+| 1 / 2 / 3 | Hold the mining beam, blaster or grappling hook (again puts it away); the wheel or R steps through them | | | |
+| Left mouse or X | Use the held tool (outdoors) | | | |
+| B | [Field Pack](#field-kit) and workbench | Field Pack | Field Pack | Field Pack |
 | E | Interact with targeted object, scan crystals, greet drones, sit in command chair (E again stands up), or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
 | Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse | Ping nearest node |
 | F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked | Return to the airlock |
@@ -38,7 +42,7 @@ For a short overview see the [README](../README.md).
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
 | Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
-| I / R | Panel / back to the bay | | | |
+| I | Panel | Panel | Panel | Panel |
 | H | Crystal Harmonic Synth (Esc or H closes) | | | |
 | J | Mission Tracker | Mission Tracker | Mission Tracker | Mission Tracker |
 | ? / F1 | Mission Help & Hints | Mission Help & Hints | Mission Help & Hints | Mission Help & Hints |
@@ -50,6 +54,7 @@ For a short overview see the [README](../README.md).
 | JUMP / EXIT / UP and DOWN (touch) | Jump, hold to fly | Get out | Lift off / climb / descend | Up / down |
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
+| Tool strip and MINE / FIRE / HOOK (touch) | Tap a tool to hold it, hold the orange button to use it and drag on it to aim; the bag opens the Field Pack | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
 | ACTION (touch) | Context action for whatever the reticle is on; the label changes with the target (SCAN, USE, SIT, STAND, BOARD, RING, PLAY, and so on) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
 
@@ -251,12 +256,13 @@ the on-screen hints switch to controller labels while you use it.
 | Y | Take the pilot seat | | Dock / leave seat | Return to the airlock |
 | LB | Radar pulse | Ground radar pulse | Orbital pulse | Ping nearest node |
 | RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
-| RT / LT | Hurry | Boost | Climb / descend | Up / down |
+| RT | Use the held tool, or hurry with empty hands | Boost | Climb | Up |
+| LT | Field Pack | | Descend | Down |
 | View | Field Survey Codex | Codex | Codex | Codex |
 | Guide / L3 | Mission Help | Mission Help | Mission Help | Mission Help |
 | D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
 | R3 (press right stick) | Starcatch | Starcatch | Starcatch | Starcatch |
-| B | Exit Outside View | Exit Outside View | Descend | Descend |
+| B | Next tool, or exit Outside View | Exit Outside View | Descend | Descend |
 | X / Y / A / LB / RB (in Crystal Synth) | Play pads 1–5 | | | |
 | Menu | Pause | Pause | Pause | Pause |
 | A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |
@@ -943,7 +949,7 @@ your feet and light up as a radar pulse rolls through them.
 - **Glimmers** hide in the meadows. They flee from running feet, but stand
   still for a few seconds and they come to look at you.
 
-**Jetpack.** Outdoors, jump and hold **Space**. The gauge under the reticle is
+**Jetpack.** Once you have [found it](#field-kit), jump outdoors and hold **Space**. The gauge under the reticle is
 your fuel; it refills on the ground. Mesa tops are solid, so land on one.
 
 **Survey Map (N).** Shows the mesas, the meadows, every landmark, your vehicles
@@ -968,6 +974,47 @@ On a gamepad: left stick steers, A or RT climbs, B or LT dives, D-pad left
 changes the view and X or Y leaps off. On touch: UP, DOWN and LEAP.
 
 She returns whenever you ring the spire again.
+
+## Field kit
+
+Four expedition lockers stand out on the surface, each under a tall pillar of
+light. The first is beside the airlock ramp; opening one marks the next on your
+compass. Ten smaller salvage pods hold resources, and a radar pulse (**Q**)
+marks the nearest unopened one within 90 m. Unfound lockers and the Warden
+vaults are on the Survey Map.
+
+| Gear | What it does |
+| --- | --- |
+| Mining Beam (1) | Breaks crystals, boulders and lodes into resources. It overheats after about six seconds of use. |
+| Jetpack | Jump, then hold to fly. |
+| Blaster (2) | Fires plasma bolts. It heats up too. |
+| Grappling Hook (3) | Hold to reel in to anything solid within 45 m, let go to fling yourself onward. It climbs rock faces to a mesa's rim. The reticle turns gold when rock is in range. |
+
+Tools work on foot and outdoors; elsewhere they stay holstered.
+
+| Resource | Where |
+| --- | --- |
+| Ferrite | Boulders |
+| Lilac Quartz | Pink crystal clusters |
+| Cyan Beryl | Cyan crystal clusters |
+| Sungold | Lodes on mesa summits, and the three Warden vaults |
+| Warden Core | Defeated Wardens |
+
+Deposits grow back a few minutes after you leave them, and a mined crystal can
+still be scanned.
+
+**Field Pack (B).** Eight slots of up to 100 each. The workbench beside it
+builds seven upgrades: Focus Lens (faster mining), Pack Frame (six more slots),
+Twin Tanks (longer flight), Long Cable (80 m hook), Overcharge Coil (stronger
+bolts), Shield Weave (175 shield) and Sungold Nozzles (faster, higher flight).
+
+**Wardens.** Three old sentries circle each Sungold vault. They leave you alone
+until you mine or shoot there. Their bolts are slow enough to side-step. Your
+suit shield recharges after five quiet seconds; if it runs out, the suit recalls
+you to the bay and you lose nothing. Get 62 m away and they give up.
+
+Gear, upgrades and the pack are saved with the expedition. An expedition from
+before the field kit that had already been outside keeps its jetpack.
 
 ## Panel
 

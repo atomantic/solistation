@@ -8,7 +8,10 @@ const CONTROL_ROWS = [
   ['Move', 'W A S D', 'Left stick'],
   ['Look', 'Mouse', 'Right stick'],
   ['Jump · lift off · climb', 'Space', 'A'],
-  ['Jetpack (outdoors, in the air)', 'Hold Space', 'Hold A'],
+  ['Jetpack (once found, in the air)', 'Hold Space', 'Hold A'],
+  ['Hold mining beam · blaster · grapple', '1 · 2 · 3 · wheel', 'B'],
+  ['Use the held tool', 'Left mouse · X', 'RT'],
+  ['Field pack and workbench', 'B', 'LT on foot'],
   ['Hurry · boost · descend', 'Shift', 'RT · LT'],
   ['Interact · scan · rover', 'E', 'X'],
   ['Pilot seat · dock', 'F', 'Y'],
@@ -76,6 +79,7 @@ export class Menu {
     on('pauseResume', () => handlers.onResume());
     on('pauseSettings', () => handlers.onSettings());
     on('pauseCodex', () => handlers.onCodex());
+    on('pausePack', () => handlers.onPack());
     on('pauseBay', () => handlers.onBay());
     on('pauseTitle', () => handlers.onTitle());
     for (const btn of this.fullscreenBtns) btn.addEventListener('click', () => this.toggleFullscreen());

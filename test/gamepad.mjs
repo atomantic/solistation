@@ -421,3 +421,25 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
 }
 
 console.log('gamepad tests passed');
+
+// RT hurries on foot, and works the held tool once one is ready to fire
+{
+  const sent = [];
+  globalThis.KeyboardEvent ??= class { constructor(type, o) { Object.assign(this, o, { type }); } };
+  document.body = { dispatchEvent: (e) => sent.push(`${e.type} ${e.code}`) };
+  let ready = false;
+  const input = new GamepadInput({
+    controls: { pad: null, mode: 'walk' }, menu: { open: false }, onPause() {}, onActive() {}, arcade: null,
+    ui: { flash() {}, hasOpenModal: () => false }, toolReady: () => ready,
+  });
+  const frame = (...held) => withNavigator(() => [{ index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held.includes(i), value: 0 })) }], () => input.update(0.016));
+  frame(7);
+  frame();
+  ready = true;
+  frame(7);
+  ready = false; // stepped indoors with the trigger down
+  frame(7);
+  frame();
+  frame(1);
+  assert.deepEqual(sent, ['keydown ShiftLeft', 'keyup ShiftLeft', 'keydown KeyX', 'keyup KeyX', 'keydown KeyR']);
+}

@@ -8,6 +8,7 @@ import { POD } from './annex.js';
 import { moteTexture } from './textures.js';
 import { mergeGeometries } from './builder.js';
 import { LANDMARKS } from './landmarks.js';
+import { GEAR_EXCLUSIONS } from './gearSites.js';
 import { bakeField, bakeMesaTops } from './field.js';
 import { createFieldUniforms, tintGround } from './flora.js';
 
@@ -571,6 +572,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'lanternpost', ...LANTERN_POST, mesa: 24, scatter: 20, sage: 18 },
   { name: 'chimetree', ...CHIME_TREE, mesa: 24, scatter: 20, sage: 18 },
   { name: 'ribcage', ...RIBCAGE, mesa: 26, scatter: 21, sage: 19 },
+  ...GEAR_EXCLUSIONS, // lockers, salvage pods and Warden vaults
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or
@@ -892,7 +894,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   pb.add(conv, mats.hullDark);
   pb.box(4, 3, 4, mats.rust, camp.x + 11, cy + 1.5, camp.z + 11);
   for (const [dx, dz] of [[-9, -9], [12, 0], [0, 13]]) { pb.cyl(0.1, 0.14, 4, 6, mats.frame, camp.x + dx, cy + 2, camp.z + dz, { ink: false }); pb.box(0.3, 0.3, 0.3, mats.lightWarm, camp.x + dx, cy + 4.2, camp.z + dz, { ink: false }); }
-  blockers.push({ x: camp.x, z: camp.z, r: 3.2 }, { x: camp.x - 11, z: camp.z + 6, r: 5 }, { x: camp.x + 12, z: camp.z - 8, r: 5 }, { x: camp.x + 11, z: camp.z + 11, r: 3 });
+  blockers.push({ x: camp.x, z: camp.z, r: 3.2, tall: true }, { x: camp.x - 11, z: camp.z + 6, r: 5 }, { x: camp.x + 12, z: camp.z - 8, r: 5 }, { x: camp.x + 11, z: camp.z + 11, r: 3 });
 
   // --- Resonant Choir Spire: a rare triple-axis crystal landmark on the plains
   // beside the road — three silvered pillars fan off a shared dais with a small
@@ -4885,17 +4887,18 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const gy = groundHeight(x, z);
     const isCyan = !r.chance(0.7);
     const mat = isCyan ? mats.crystalCyan : mats.crystal;
-    const n = r.int(3, 6);
+    const n = r.int(3, 6), track = [];
     for (let k = 0; k < n; k++) {
       const cg = new THREE.ConeGeometry(r.range(0.25, 0.7), r.range(1.2, 3.4), 6);
       cg.rotateX(r.range(-0.5, 0.5)); cg.rotateZ(r.range(-0.5, 0.5));
       cg.translate(x + r.range(-1.2, 1.2), gy + 0.6, z + r.range(-1.2, 1.2));
-      pb.add(cg, mat, { angle: 10 });
+      pb.add(cg, mat, { angle: 10, track });
     }
     pb.cyl(1.6, 2.2, 0.8, 7, mats.rock, x, gy + 0.2, z, { angle: 50 });
     blockers.push({ x, z, r: 2.0 });
-    crystals.push({ index: crystals.length, x, y: gy, z, isCyan, typeIndex: isCyan ? (1 + (crystals.length % 4)) : (crystals.length % 5) });
+    crystals.push({ track, index: crystals.length, x, y: gy, z, isCyan, typeIndex: isCyan ? (1 + (crystals.length % 4)) : (crystals.length % 5) });
   }
+  const boulders = [];
   for (let i = 0; i < 36; i++) {
     const a = r.range(0, Math.PI * 2), dist = r.range(60, 560);
     const x = Math.sin(a) * dist, z = Math.cos(a) * dist;
@@ -4911,8 +4914,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     for (let k = 0; k < bp.count; k++) { const f = 1 + (noise2(bp.getX(k) + i, bp.getZ(k) * 1.3) - 0.5) * 0.6; bp.setXYZ(k, bp.getX(k) * f, bp.getY(k) * f * 0.7, bp.getZ(k) * f); }
     bg.computeVertexNormals();
     bg.translate(x, groundHeight(x, z) + rad * 0.4, z);
-    pb.add(bg, mats.rock, { angle: 60 });
+    const track = [];
+    pb.add(bg, mats.rock, { angle: 60, track });
     blockers.push({ x, z, r: rad * 1.1 });
+    boulders.push({ track, x, y: groundHeight(x, z), z, r: rad });
   }
 
   // --- Signal Ridge: a small beacon spire on the plains beside the road, a
@@ -5096,9 +5101,11 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
   const world = {
     group, ground, field, fieldUniforms, mesaTop, sky, skyRig, sunGroup, sun, sunDir: dir, lightDir, hemi, setSun, setSpace, setSurfaceFade, motes,
-    blockers: blockers.map((o) => ({ y0: -20, y1: 80, ...o })),
+    // `low` things can be flown over (see Controls.canStandAt)
+    blockers: blockers.map((o) => ({ y0: -20, y1: 80, low: !o.mesa && !o.tall, ...o })),
     horizon: skyUniforms.uHorizon.value,
     crystals,
+    boulders,
     road,
     camp: { x: camp.x, y: cy, z: camp.z },
     beacon: {

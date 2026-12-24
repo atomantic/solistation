@@ -32,6 +32,12 @@ import { Fauna, SONGS } from './fauna.js';
 import { Leviathan } from './leviathan.js';
 import { SkySong } from './skySong.js';
 import { WorldMap } from './worldMap.js';
+import { Pack, GEAR, TOOLS } from './inventory.js';
+import { VAULTS } from './gearSites.js';
+import { Deposits } from './deposits.js';
+import { Wardens } from './wardens.js';
+import { Gear } from './gear.js';
+import { KitHud } from './kitHud.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
 
 const canvas = document.getElementById('scene');
@@ -68,8 +74,9 @@ let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, s
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
+let pack, deposits, wardens, gear, kitHud;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
-let shake = 0, jetHinted = false, songHinted = false;
+let shake = 0, kitHinted = false, toolHinted = null, songHinted = false;
 let nextTask = null;
 let firstEntry = false; // true until the expedition is first entered
 let wasLocked = false;
@@ -253,6 +260,12 @@ function applySky() {
   return horizon;
 }
 
+// What each held tool does: gamepad, keyboard and mouse, touch.
+const TOOL_HINT = {
+  multitool: ['Hold RT to mine', 'Hold the left mouse button or X to mine', 'Hold MINE on a crystal or boulder · drag to aim'],
+  blaster: ['Hold RT to fire', 'Hold the left mouse button or X to fire', 'Hold FIRE · drag to aim'],
+  grapple: ['Hold RT to hook and reel, let go to fling', 'Hold left mouse or X to reel in · let go to fling', 'Hold HOOK to reel in · let go to fling'],
+};
 function hintText() {
   if (!controls) return '';
   const m = controls.mode;
@@ -275,7 +288,7 @@ function hintText() {
       const padZone = activePad();
       if (padZone === 'pod') return 'RB to transit to the Shearwater · View for the Field Survey Codex';
       if (padZone === 'starship') return 'RB to return to Kestrel Outpost · D-pad left for outside view';
-      return 'Left stick move · right stick look · X interact · LB radar · Y cockpit · View codex · Menu pause';
+      return gear?.ready ? `${TOOL_HINT[gear.tool][0]} · B next tool · LT field pack` : 'Left stick move · right stick look · X interact · LB radar · Y cockpit · View codex · Menu pause';
     }
   }
   if (m === 'sit') return 'Command Chair · drag or move mouse to look · WASD or E to stand up';
@@ -295,8 +308,10 @@ function hintText() {
   const pad = activePad();
   if (pad === 'pod') return 'T to transit to the Shearwater · K for Field Survey Codex';
   if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
-  if (isTouch) return inOpen() ? 'Left thumb walk · right thumb look · JUMP, then hold to fly · PING radar' : 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
-  if (controls.locked) return inOpen() ? 'WASD move · Space jump, hold to fly · E interact / board · Q radar · N map · ? help · Esc release' : 'WASD move · E interact / board · Q radar · N map · J missions · ? help · K codex · Esc release';
+  if (gear?.ready) return isTouch ? TOOL_HINT[gear.tool][2] : `${TOOL_HINT[gear.tool][1]} · ${GEAR[gear.tool].tool} holster · B pack`;
+  const fly = pack?.has('jetpack');
+  if (isTouch) return inOpen() ? `Left thumb walk · right thumb look · ${fly ? 'JUMP, then hold to fly · ' : ''}PING radar` : 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
+  if (controls.locked) return inOpen() ? `WASD move · Space jump${fly ? ', hold to fly' : ''} · E interact / board · B pack · Q radar · N map · ? help` : 'WASD move · E interact / board · Q radar · N map · J missions · ? help · K codex · Esc release';
   if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · ? help · K codex';
   return 'Click to explore · WASD + mouse · E interact · N map · ? help · K codex';
 }
@@ -435,7 +450,7 @@ function leapOff() {
   controls.setMode('walk');
   controls.launch(p, Math.atan2(-f.x, -f.z) + leviathan.lookYaw, f.x * 14, 5, f.z * 14);
   sound.play('gate', { gain: 0.6, pitch: 0.7 });
-  ui.flash(gamepad?.active ? 'Hold A to slow your fall' : isTouch ? 'Hold JUMP to slow your fall' : 'Hold Space to slow your fall');
+  if (pack.has('jetpack')) ui.flash(gamepad?.active ? 'Hold A to slow your fall' : isTouch ? 'Hold JUMP to slow your fall' : 'Hold Space to slow your fall');
   ui.setHint(hintText());
 }
 const inOutpost = (x, z) => x > HALL.x0 - 24 && x < ROOM.W / 2 + 14 && z > -ROOM.D / 2 - 12 && z < ROOM.D / 2 + 14;
@@ -666,7 +681,9 @@ function triggerRadarPulse() {
     .sort((a, b) => a.dist - b.dist)
     .slice(0, 6);
 
-  interactables.triggerPulse(origin, { space: false, pingTargets: unscanned });
+  // The nearest unopened locker or salvage pod always gets one of the pillars.
+  const cache = gear.nearestCache(origin, 90);
+  interactables.triggerPulse(origin, { space: false, pingTargets: cache ? [cache, ...unscanned.slice(0, 5)] : unscanned });
   meadow.ripple(origin.x, origin.z);
   // Crystals within hearing answer the pulse with a resonant shimmer pitched to
   // their species frequency — the radar is a question; the crystals answer it.
@@ -836,6 +853,8 @@ function resetExpedition() {
   bell?.reset();
   setRelayRecovered(false);
   synth?.reset();
+  gear?.reset();
+  kitHinted = false;
   orbs?.resetAll();
   life?.reset();
   if (controls?.mode === 'ride') controls.setMode('walk');
@@ -1011,8 +1030,58 @@ function getWaypoints() {
   const lm = kind === 'lm' && outside.landmarks.find((l) => l.key === key);
   if (lm) pts.push({ id: codex.pinnedWaypoint, label: codex.milestones.has(lm.milestone) ? MILESTONES[lm.milestone].title.toUpperCase() : 'UNSURVEYED SIGNAL', pos: new THREE.Vector3(lm.obj.x, lm.obj.y + 2, lm.obj.z), kind: 'poi', realm: 'surface' });
   const song = kind === 'song' && SONGS.find((s) => s.id === key);
+  const site = kind === 'gear' && (gear.caches.find((c) => c.id === key) ?? VAULTS.find((v) => v.id === key));
+  if (site) pts.push({ id: codex.pinnedWaypoint, label: site.gear ? `${GEAR[site.gear].name.toUpperCase()} LOCKER` : site.give ? 'SALVAGE POD' : 'WARDEN VAULT', pos: new THREE.Vector3(site.x, groundHeight(site.x, site.z) + 2, site.z), kind: 'poi', realm: 'surface' });
   if (song) pts.push({ id: codex.pinnedWaypoint, label: `${song.name.toUpperCase()} SONG`, pos: songSource(key).clone(), kind: 'poi', realm: 'surface' });
   return pts;
+}
+
+// Points the compass at the next locker, unless the player pinned something else.
+function pinNextLocker() {
+  const pin = codex.pinnedWaypoint, next = gear.nextLocker;
+  if (pin && !pin.startsWith('gear:')) return next;
+  codex.pinnedWaypoint = next ? `gear:${next.id}` : null;
+  refreshProgress();
+  return next;
+}
+
+const FOUND = {
+  multitool: { pad: 'Hold RT on a crystal or boulder. B switches tools.', touch: 'Hold MINE on a crystal or boulder.', keys: 'Hold the mouse button or X on a crystal or boulder. 1 puts it away.' },
+  blaster: { pad: 'RT fires. Wardens guard the richest Sungold.', touch: 'FIRE shoots. Wardens guard the richest Sungold.', keys: 'Hold the mouse button or X to fire. Wardens guard the richest Sungold.' },
+  grapple: { pad: 'Aim at rock, hold RT to reel in, let go to fling.', touch: 'Aim at rock, hold HOOK to reel in, let go to fling.', keys: 'Aim at rock, hold the mouse button or X to reel in, let go to fling.' },
+  jetpack: { pad: 'Press A to jump, then hold it to fly. Try for a mesa top.', touch: 'Tap JUMP, then hold it to fly. Try for a mesa top.', keys: 'Press Space to jump, then hold it to fly. Try for a mesa top.' },
+};
+function cacheOpened(cache, fresh) {
+  interactables.triggerScanBeam(new THREE.Vector3(cache.x, cache.y, cache.z), cache.gear ? 0x8ef4ff : 0xffc94d);
+  screenMgr.markAllDirty();
+  if (fresh) {
+    ui.showToast(`${GEAR[cache.gear].name.toUpperCase()} FOUND`, FOUND[cache.gear][gamepad?.active ? 'pad' : isTouch ? 'touch' : 'keys'], 'cyan');
+    const next = pinNextLocker();
+    if (next) ui.flash(`Next locker marked: ${GEAR[next.gear].name}, ${Math.round(Math.hypot(next.x - cache.x, next.z - cache.z))} m away`);
+  } else {
+    if (codex.pinnedWaypoint === `gear:${cache.id}`) codex.pinnedWaypoint = null;
+    ui.flash(cache.gear ? 'You already carry this one. Spare parts recovered.' : 'Salvage recovered. Open your pack to build with it.');
+    refreshProgress();
+  }
+}
+
+// The FIRE button also aims: a thumb held on it looks around as it drags.
+function bindFireButton() {
+  const btn = document.getElementById('fireBtn');
+  let id = null, x = 0, y = 0;
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    id = e.pointerId; x = e.clientX; y = e.clientY;
+    if (!controls.frozen) controls.triggerTouch = true;
+  });
+  btn.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id) return;
+    if (!controls.frozen) controls._look(e.clientX - x, e.clientY - y, 0.005);
+    x = e.clientX; y = e.clientY;
+  });
+  const up = (e) => { if (e.pointerId === id) { id = null; controls.triggerTouch = false; } };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(type, up);
 }
 
 function renderHelpState() {
@@ -1137,6 +1206,18 @@ function registerWorldInteractables() {
           ui.flash(`Harmonic signature confirmed: ${res.type.name} (${res.type.band})`);
         }
       },
+    });
+  }
+
+  // 5'. Field kit lockers and salvage pods.
+  for (const c of gear.caches) {
+    interactables.add({
+      id: `cache-${c.id}`,
+      pos: new THREE.Vector3(c.x, c.y + 0.6, c.z),
+      radius: 1.1, maxDist: 4.6, minDot: 0.8, realm: 'surface', modes: ['walk'],
+      enabled: () => !c.isOpen,
+      label: c.gear ? 'OPEN EXPEDITION LOCKER' : 'OPEN SALVAGE POD', action: 'OPEN',
+      onInteract: () => gear.openCache(c.id),
     });
   }
 
@@ -1554,6 +1635,7 @@ async function build() {
     },
     onHelpOpen: () => renderHelpState(),
     onMapOpen: () => drawMap(),
+    onPackOpen: () => kitHud.render(),
     onPinWaypoint: (wpId) => {
       codex.pinnedWaypoint = wpId;
       refreshProgress();
@@ -1594,6 +1676,7 @@ async function build() {
     onResume: () => setPaused(false),
     onSettings: () => { menu.showPause(false); ui.togglePanel(true); },
     onCodex: () => { menu.showPause(false); ui.setCodexTab('missions'); ui.toggleCodex(true); },
+    onPack: () => { menu.showPause(false); ui.togglePack(true); },
     onBay: () => { menu.showPause(false); canvas.focus(); goTo('bay'); },
     onTitle: () => { menu.showPause(false); openTitle(); },
     onChange: () => ui._notifyModal(),
@@ -1617,6 +1700,7 @@ async function build() {
     missions.syncFromCodex();
     eva?.setDone(codex.hullNodes);
     bell?.setRungs(codex.resonance);
+    gear?.refresh();
     screenMgr?.markAllDirty();
     if (menu?.titleOpen) menu.updateTitleSave(titleSummary());
   };
@@ -1795,6 +1879,25 @@ async function build() {
   outside.ground.castShadow = false;
 
   const surfaceAt = (x, z) => Math.max(groundHeight(x, z), outside.mesaTop(x, z) ?? -Infinity);
+  pack = new Pack(codex);
+  deposits = new Deposits(scene, { mats, outside, ground: groundHeight });
+  wardens = new Wardens(scene, {
+    mats, surfaceAt,
+    on: {
+      warn: () => ui.flash('Wardens are watching. Leave the Sungold alone and they will leave you alone.'),
+      alert: (v) => {
+        sound.play('wardenAlert', { at: v.home, ref: 30, gain: 0.9 });
+        ui.showToast('WARDENS AWAKE', pack.has('blaster') ? 'Draw your blaster and keep moving' : 'Run, or come back with a blaster', 'amber');
+      },
+      shot: (at) => sound.play('wardenShot', { at, ref: 14, gain: 0.7 }),
+      hit: (n) => { gear.hurt(n); shake = Math.min(0.12, shake + 0.08); },
+      down: (w) => gear.wardenDown(w),
+      cleared: () => {
+        ui.showToast('VAULT CLEARED', 'The Sungold is yours', 'amber');
+        codex.unlockMilestone('vaultbreaker');
+      },
+    },
+  });
   fauna = new Fauna(scene, {
     toon, ground: groundHeight, field: outside.field, mesas: outside.blockers.filter((b) => b.mesa),
     on: {
@@ -1941,6 +2044,31 @@ async function build() {
     },
   });
 
+  kitHud = new KitHud(pack, {
+    select: (id) => gear.select(id),
+    pack: () => ui.togglePack(true),
+    build: (id) => gear.build(id),
+    drop: (item, n) => { pack.drop(item, n); sound.play('mineChip', { gain: 0.4, pitch: 0.6 }); },
+  });
+  gear = new Gear(scene, {
+    mats, camera, controls, pack, deposits, wardens, outside, sound, hud: kitHud,
+    solids: [propsGroup, outside.group, deposits.group, roomGroup, hallGroup, ship.group, roverParts.group],
+    ground: groundHeight,
+    flash: (text) => ui.flash(text),
+    on: {
+      milestone: (key) => codex.unlockMilestone(key),
+      recall: () => {
+        ui.showToast('SUIT SHIELD DOWN', 'Emergency recall to Kestrel. Your pack is safe.', 'amber');
+        goTo('bay');
+      },
+      opened: cacheOpened,
+    },
+  });
+  controls.obstacles.push(...deposits.obstacles, ...gear.obstacles);
+  for (const root of [deposits.group, gear.sites]) SunShadow.mark(root);
+  controls.onWheel = (dir) => gear.cycle(dir);
+  bindFireButton();
+
   registerWorldInteractables();
 
   gamepad = new GamepadInput({
@@ -1953,6 +2081,7 @@ async function build() {
       skyRun.gamepad(...args);
       return true;
     },
+    toolReady: () => gear.ready,
     onActive: (on) => {
       ui.padPrompts = on;
       document.body.classList.toggle('pad-active', on);
@@ -2013,6 +2142,8 @@ async function build() {
       if (interactables.active) { interactables.triggerActive(); return; }
       toggleVehicle('rover');
     }
+    if (/^Digit[123]$/.test(e.code) && !e.repeat && controls.mode === 'walk') gear.select(TOOLS[e.code[5] - 1]);
+    if (e.code === 'KeyR' && !e.repeat && controls.mode === 'walk') gear.cycle();
     if (e.code === 'KeyG' && !e.repeat) catchMeteor();
     if (e.code === 'KeyF' && !e.repeat) {
       if (controls.mode === 'eva') endEva();
@@ -2085,7 +2216,7 @@ async function build() {
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+    missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
@@ -2105,7 +2236,7 @@ async function build() {
       get tickWorld() { return speedrunCtx().tickWorld; },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      missions, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       capturePhoto, getPhotoCount: () => photoCount, resetExpedition,
@@ -2335,13 +2466,28 @@ function updateSurface(dt, t) {
 
   // The jetpack, and the ground it opens up.
   const shipRoof = (controls.zone === 'cabin' || controls.zone === 'cockpit') && controls.pos.y > ship.group.position.y + 3.4;
-  controls.jetAllowed = controls.mode === 'walk' && camera.position.y < SPACE_AT && (inOpen() || shipRoof);
-  if (controls.jetAllowed && !jetHinted && controls.grounded && !fade && !controls.frozen) {
-    jetHinted = true;
-    ui.showToast('SUIT JETPACK READY', gamepad?.active ? 'Press A to jump, then hold it to fly. Try for a mesa top.' : isTouch ? 'Tap JUMP, then hold it to fly. Try for a mesa top.' : 'Press Space to jump, then hold it to fly. Try for a mesa top.', 'cyan');
+  controls.canDrop = controls.mode === 'walk' && camera.position.y < SPACE_AT && (inOpen() || shipRoof);
+  controls.jetAllowed = controls.canDrop && pack.has('jetpack');
+  if (controls.canDrop && !kitHinted && controls.grounded && !fade && !controls.frozen) {
+    kitHinted = true;
+    const next = gear.nextLocker;
+    if (next?.id === 'multitool') {
+      pinNextLocker();
+      ui.showToast('FIELD KIT NEARBY', 'There is an expedition locker beside the ramp. Look for the pillar of light.', 'cyan');
+    }
   }
-  if (controls.jetAllowed && controls.grounded && !codex.milestones.has('summit') && (outside.mesaTop(controls.pos.x, controls.pos.z) ?? -Infinity) > groundHeight(controls.pos.x, controls.pos.z) + 6) codex.unlockMilestone('summit');
+  if (controls.canDrop && controls.grounded && !codex.milestones.has('summit') && (outside.mesaTop(controls.pos.x, controls.pos.z) ?? -Infinity) > groundHeight(controls.pos.x, controls.pos.z) + 6) codex.unlockMilestone('summit');
   ui.setJet(controls.jetAllowed && (controls.jetFlight || controls.jetFuel < 0.98) ? controls.jetFuel : null);
+
+  // The field kit. It needs both feet of the player and open sky.
+  const live = awake && !fade && (controls.mode === 'walk' || controls.mode === 'drive' || controls.mode === 'ride');
+  wardens.update(awake && !fade ? dt : 0, t, { target: controls.pos, exposed: live && controls.canDrop, visible: inAir });
+  gear.update(dt, t, {
+    allowed: controls.canDrop && !fade && !ui.photoMode, paused: controls.frozen, visible: inAir,
+    assist: isTouch || Boolean(gamepad?.active),
+  });
+  const held = gear.ready ? gear.tool : null;
+  if (held !== toolHinted && !controls.frozen) { toolHinted = held; ui.setHint(hintText()); }
 
   meadow.update(dt, { camera, sun: sunNow(), gust: clamp((life?.windSwellT ?? 0) / 2.2, 0, 1), visible: onSurface });
   sunShadow.update(camera.position, outside.lightDir, { active: onSurface, strength: clamp(0.35 + sunNow() * 5, 0, 1) });

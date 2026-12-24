@@ -1,6 +1,7 @@
 // Field Survey Codex, original world lore, discovery persistence, and waypoint tracker.
 
 import { circuitMedal } from './circuitMedal.js';
+import { ITEMS } from './inventory.js';
 
 const CODEX_KEY = 'solistation-codex-v1';
 
@@ -132,6 +133,11 @@ export const MILESTONES = {
   songbook: { title: 'Song of the Deep Sky', desc: 'Recorded all three voices of the plains: Strider, Skyray and Glimmer.' },
   leviathan: { title: 'The Leviathan', desc: 'Called the sky whale down from the edge of sight and flew on her back.' },
   summit: { title: 'High Ground', desc: 'Landed on the summit of a mesa with the suit jetpack.' },
+  prospector: { title: 'Prospector', desc: 'Mined a first load of resources with the mining beam.' },
+  outfitted: { title: 'Fully Outfitted', desc: 'Found all four pieces of field gear: mining beam, jetpack, blaster and grappling hook.' },
+  skyhook: { title: 'Skyhook', desc: 'Reeled up onto a mesa summit with the grappling hook.' },
+  vaultbreaker: { title: 'Vaultbreaker', desc: 'Defeated every Warden guarding a Sungold vault.' },
+  tinkerer: { title: 'Tinkerer', desc: 'Built all seven field upgrades.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
   echo: { title: 'Echo Hunter', desc: 'Recovered all five harmonic Echo Shards drifting through Serath’s asteroid belt.' },
   eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },
@@ -173,10 +179,12 @@ export const MILESTONES = {
 // Persisted Set fields: zones visited, crystal indices scanned, species ids
 // discovered, crew/relay log ids read, milestone keys, orbital gate indices,
 // exterior sensor node ids recalibrated on EVA, circuit medal ids, echo shard
-// ids, starcatch ids, signal bell species indices rung and animal songs recorded.
+// ids, starcatch ids, signal bell species indices rung, animal songs recorded,
+// field gear found, upgrades built and lockers and salvage pods opened.
 const PROGRESS_SETS = [
   'zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
   'circuitMedals', 'echoShards', 'starCatches', 'resonance', 'songs',
+  'gear', 'upgrades', 'caches',
 ];
 
 export class Codex {
@@ -210,6 +218,7 @@ export class Codex {
       else this[k] = new Set();
     }
     this._expedition = null; // id of the stored expedition; reset() starts a new one
+    this.pack = {}; // item id -> count carried (src/inventory.js)
     this.lastCrystal = null;
     this.orbBest = 0;
     this.orbBestStreak = 0;
@@ -280,6 +289,13 @@ export class Codex {
       if (Array.isArray(d.starCatches)) d.starCatches.forEach((v) => this.starCatches.add(v));
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
       if (Array.isArray(d.songs)) d.songs.forEach((v) => this.songs.add(v));
+      if (Array.isArray(d.upgrades)) d.upgrades.forEach((v) => this.upgrades.add(v));
+      if (Array.isArray(d.caches)) d.caches.forEach((v) => this.caches.add(v));
+      if (d.pack && typeof d.pack === 'object') for (const id of Object.keys(ITEMS)) if (isCount(d.pack[id])) this.pack[id] = d.pack[id];
+      if (Array.isArray(d.gear)) d.gear.forEach((v) => this.gear.add(v));
+      // The jetpack used to come with the suit: an expedition that had already
+      // been outside keeps it.
+      else if (this.zones.has('outdoors')) this.gear.add('jetpack');
       if (isCount(d.bellStrikes)) this.bellStrikes = d.bellStrikes;
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
@@ -313,6 +329,10 @@ export class Codex {
         starCatches: [...this.starCatches],
         resonance: [...this.resonance],
         songs: [...this.songs],
+        gear: [...this.gear],
+        upgrades: [...this.upgrades],
+        caches: [...this.caches],
+        pack: this.pack,
         bellStrikes: this.bellStrikes,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
@@ -342,6 +362,14 @@ export class Codex {
     this._save();
     this.onChange();
     return true;
+  }
+
+  // One change to the field pack: sync, change, save. Mining calls this several
+  // times a second, so unlike the other records it does not fire onChange.
+  edit(fn) {
+    this.syncFromStorage();
+    fn();
+    this._save();
   }
 
   recordOrbGoal(streak = 1, golden = false) {
