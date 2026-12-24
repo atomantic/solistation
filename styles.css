@@ -556,9 +556,9 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 .joystick { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(20,18,24,0.35); z-index: 4; pointer-events: none; transform: translate(-50%, -50%); }
 .joystick[hidden] { display: none; }
-.joystick::before { content: ''; position: absolute; inset: -15px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, 0.22); }
-.joystick::after { content: 'RUN'; position: absolute; left: 50%; top: -34px; transform: translateX(-50%); font-size: 10px; font-weight: 700; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.5); }
-.joystick.run::before { border: 2px solid var(--amber); }
+.joystick:not([data-far=""])::before { content: ''; position: absolute; inset: -15px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, 0.22); }
+.joystick::after { content: attr(data-far); position: absolute; left: 50%; top: -34px; transform: translateX(-50%); font-size: 10px; font-weight: 700; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.5); }
+.joystick.run:not([data-far=""])::before { border: 2px solid var(--amber); }
 .joystick.run::after { color: var(--amber); }
 .joystick.run .knob { background: var(--amber); }
 .joystick .knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: rgba(217,196,239,0.8); transform: translate(-50%, -50%); }
