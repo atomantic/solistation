@@ -12,6 +12,7 @@ For a short overview see the [README](../README.md).
 - [Interactive world and Field Survey Codex](#interactive-world-and-field-survey-codex)
 - [Photo Mode](#photo-mode)
 - [The Shearwater](#the-shearwater)
+- [The living plains](#the-living-plains)
 - [Panel](#panel)
 - [Sound](#sound)
 
@@ -22,7 +23,7 @@ For a short overview see the [README](../README.md).
 | W / S | Walk (or stand up when seated) | Drive / reverse | Thrust forward / back | Thrust forward / back |
 | A / D | Strafe | Steer | Turn | Strafe |
 | Mouse or drag | Look | Orbit the camera | Pitch and turn | Look |
-| Space | Jump | | Lift off / undock, then climb | Go up |
+| Space | Jump; hold it in the air outdoors for the jetpack | | Lift off / undock, then climb | Go up |
 | Shift | Hurry | Boost | Descend | Go down |
 | E | Interact with targeted object, scan crystals, greet drones, sit in command chair (E again stands up), or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
 | Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse | Ping nearest node |
@@ -32,6 +33,7 @@ For a short overview see the [README](../README.md).
 | T | Transit between the pod and the *Shearwater* (on a pad) | | | |
 | O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
 | V | | | Toggle cockpit and chase view | |
+| N | Survey Map | Survey Map | Survey Map | Survey Map |
 | K | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
 | Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
@@ -45,7 +47,7 @@ For a short overview see the [README](../README.md).
 | Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
 | Left thumb (touch) | Walk | Drive / steer | Thrust / turn | Thrust |
 | Right thumb (touch) | Look | Orbit the camera | Pitch and turn | Look |
-| JUMP / EXIT / UP and DOWN (touch) | Jump | Get out | Lift off / climb / descend | Up / down |
+| JUMP / EXIT / UP and DOWN (touch) | Jump, hold to fly | Get out | Lift off / climb / descend | Up / down |
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
 | HURRY (touch) | Toggle hurry | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
@@ -244,7 +246,7 @@ the on-screen hints switch to controller labels while you use it.
 | --- | --- | --- | --- | --- |
 | Left stick | Walk | Drive / steer | Thrust / turn | Thrust |
 | Right stick | Look | Orbit the camera | Pitch and turn | Look |
-| A | Jump | | Lift off / climb | Up |
+| A | Jump, hold to fly | | Lift off / climb | Up |
 | X | Interact / enter rover | Scan or get out | Download telemetry | Recalibrate node |
 | Y | Take the pilot seat | | Dock / leave seat | Return to the airlock |
 | LB | Radar pulse | Ground radar pulse | Orbital pulse | Ping nearest node |
@@ -930,6 +932,43 @@ A fixed pool of 6 point lights smoothly re-targets as you move between zones,
 and per-zone culling renders only your current compartment and its immediate
 neighbours.
 
+## The living plains
+
+Serath is inhabited. Meadows cover the plains, bend in the wind, part around
+your feet and light up as a radar pulse rolls through them.
+
+- **Striders** are giants that walk the plains north-west of the outpost. You
+  hear and feel their feet land.
+- **Skyrays** fly in a flock that loops over the frontier.
+- **Glimmers** hide in the meadows. They flee from running feet, but stand
+  still for a few seconds and they come to look at you.
+
+**Jetpack.** Outdoors, jump and hold **Space**. The gauge under the reticle is
+your fuel; it refills on the ground. Mesa tops are solid, so land on one.
+
+**Survey Map (N).** Shows the mesas, the meadows, every landmark, your vehicles
+and where the animals are now. Select a landmark to pin it to the compass.
+Landmarks you have not found show as unsurveyed signals.
+
+**The song.** Something vast circles beyond the mesas. Record the songs of all
+three animals (aim at one and press **E**; the map tracks what is left), then
+resonate the **Choir Spire**. Dusk falls and the Leviathan comes. Look up at
+her and press **E** to ride:
+
+| Input | On the Leviathan |
+| --- | --- |
+| A / D | Steer |
+| W / S | Surge / slow |
+| Space / Shift | Climb / dive |
+| Mouse or drag | Look around |
+| V | Switch between her back and a chase view |
+| E or F | Leap off, with the jetpack ready |
+
+On a gamepad: left stick steers, A or RT climbs, B or LT dives, D-pad left
+changes the view and X or Y leaps off. On touch: UP, DOWN and LEAP.
+
+She returns whenever you ring the spire again.
+
 ## Panel
 
 - **Explore**: View mode (*Walk*, *Cinematic drift*, *Window gaze*), Station
@@ -939,7 +978,8 @@ neighbours.
 - **Fast Travel**: direct jumps to Outpost Hallway, Observation Pod, Ibis-7,
   Mining Camp 04, Shearwater Bridge, Drive Core, Hydroponics, and Flight Deck.
 - **Style**: outline strength, line weight, toon steps, halftone amount, glow
-  (bloom around lamps, screens, holograms, crystals and the sun), vignette, grain.
+  (bloom around lamps, screens, holograms, crystals and the sun), vignette, grain,
+  sun shadows and meadow density.
 - **Controls**: look sensitivity, invert vertical look, head bob.
 - **Sound**: master volume, **Ambient synth** toggle, and mute (**M**).
 - **Advanced**: field of view, render scale, FPS/draw-call readout, and **Reset all

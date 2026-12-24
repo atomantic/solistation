@@ -666,7 +666,7 @@ export class UI {
 
   setSongs(count, total) {
     const el = this.$('mapBadge');
-    if (el) el.textContent = `MAP ♪ ${count}/${total}`;
+    if (el) el.textContent = `♪ ${count}/${total}`;
   }
 
   // Jetpack fuel, 0..1; null hides the gauge.

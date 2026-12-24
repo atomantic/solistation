@@ -295,10 +295,10 @@ function hintText() {
   const pad = activePad();
   if (pad === 'pod') return 'T to transit to the Shearwater · K for Field Survey Codex';
   if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
-  if (isTouch) return 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
-  if (controls.locked) return 'WASD move · E interact / board · Q radar · H synth · J missions · ? help · K codex · Esc release';
+  if (isTouch) return inOpen() ? 'Left thumb walk · right thumb look · JUMP, then hold to fly · PING radar' : 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
+  if (controls.locked) return inOpen() ? 'WASD move · Space jump, hold to fly · E interact / board · Q radar · N map · ? help · Esc release' : 'WASD move · E interact / board · Q radar · N map · J missions · ? help · K codex · Esc release';
   if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · ? help · K codex';
-  return 'Click to explore · WASD + mouse · E interact · Q radar · ? help · K codex';
+  return 'Click to explore · WASD + mouse · E interact · N map · ? help · K codex';
 }
 
 function apply(key, value, { persist = true } = {}) {
@@ -2394,6 +2394,7 @@ function stepSimulation(dt, fadeDt, t) {
     codex.visitZone(controls.zone);
     const zt = ZONE_TITLES[controls.zone];
     if (zt) ui.setZoneBanner(zt.title, zt.sub);
+    if (controls.mode === 'walk') ui.setHint(hintText());
   }
 
   // Flight milestones

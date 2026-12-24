@@ -28,7 +28,7 @@ npm run test:headed  # the playthrough in a visible window
 ```
 
 `npm test` is two layers. The pure-Node unit tests — `test/flight.mjs`, `test/util.mjs`,
-`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
+`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/wildlife.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
 run first and need no browser: they cover the seeded-noise primitives, the
 Field Survey Codex (including persistence round-trips and milestone rules),
 the campaign engine (chapters, contextual notes, ranks, MissionManager
@@ -112,6 +112,13 @@ src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
 src/rover.js      six-wheel surface rover with spinning wheels & headlights
 src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
 src/outside.js    terrain, mesas, road, mining camp, crystals, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Stillwater Lagoon shore cup, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Starwell, the Hourglass, the Sage Tree, the Glowcap Ring, the Moth Roost, the Compass, the Orrery, the Lantern Post, the Chime Tree, the Fossil Ribcage, twilight sky rig
+src/field.js      bakes where meadows grow and how high the rock stands into rasters
+src/flora.js      instanced meadow grass and lantern stalks, wind, trails and the glow a radar pulse sends through them
+src/sunShadow.js  one sun shadow map that follows the camera
+src/fauna.js      Striders (planted-foot gait), Skyrays (flock) and Glimmers (hopping, curious), plus the SONGS table
+src/leviathan.js  the sky whale: skinned body on a flight path, calling, circling and the ride
+src/skySong.js    the music of a ride, scheduled note by note
+src/worldMap.js   the survey map and its song tracker
 src/landmarks.js  one table per surface landmark: milestone, prompt, cue, flashes, shimmer, update args and hum (main.js wires them all from it)
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck

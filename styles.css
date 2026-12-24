@@ -1002,3 +1002,11 @@ body.racing #titleScreen { display:none; }
   .map-body { grid-template-columns: 1fr; padding: 12px; }
   .map-frame canvas { width: 100%; }
 }
+@media (max-width: 520px) {
+  #mapBadge, .map-pill .pill-dot, .help-pill .pill-dot { display: none; }
+  .pill-btn { font-size: 9px; }
+}
+@media (max-width: 760px), (max-height: 520px) {
+  #mapModal { overflow-y: auto; align-items: start; }
+  .map-card { max-height: none; overflow: visible; }
+}
