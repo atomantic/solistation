@@ -80,7 +80,7 @@ export class Companion {
     if (line) this.say(line, { wait: 0.3, topic: 'task' });
   }
 
-  finale() { this.task = null; this.say(DONE, { wait: 1.5, topic: 'task' }); }
+  finale() { this.task = null; this.say(DONE, { topic: 'task' }); }
 
   allMet() { this.say(ALL_MET, { wait: 0.6 }); }
 

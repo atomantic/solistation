@@ -24,7 +24,7 @@ export class Comms {
   }
 
   // { who, kind: 'pip' | 'crew', wait: seconds of quiet first, now: drop whatever
-  //   else is being said, topic: replaces older lines on the same topic,
+  //   else is being said, and talk over the card, topic: replaces older lines on it,
   //   still: () => whether it is worth saying when its turn comes, at: where
   //   the voice comes from }
   say(text, { who = '', kind = 'pip', wait = 0, now = false, topic = '', still, pitch = 1, at } = {}) {
@@ -33,7 +33,7 @@ export class Comms {
       this.queue = this.queue.filter((l) => l.topic !== topic);
       if (this.line?.topic === topic) this.line = null; // breaks off in the middle of it
     }
-    this.queue.push({ text, who, kind, wait, topic, still, pitch, at });
+    this.queue.push({ text, who, kind, wait, now, topic, still, pitch, at });
   }
 
   clear() {
@@ -94,7 +94,7 @@ export class Comms {
         return;
       }
       next.wait -= dt;
-      if (next.wait > 0 || this.pause > 0) return;
+      if (next.wait > 0 || this.pause > 0 || (!this.card.hidden && !next.now)) return; // one thing at a time
       this.queue.shift();
       if (next.still && !next.still()) return;
       this._begin(next);

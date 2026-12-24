@@ -83,12 +83,16 @@ run(1);
 assert.equal(comms.line, null, 'a line nobody needs any more is not said');
 
 comms.announce('CHAPTER 1', 'Title', 'Text');
+comms.say('After you.');
 assert.ok(!els.chapterCard.hidden && els.chapterCard.on.has('show'));
-run(6);
-assert.ok(els.chapterCard.hidden, 'the chapter card goes by itself');
+run(4);
+assert.equal(comms.line, null, 'talk waits for the chapter card');
+run(2);
+assert.ok(els.chapterCard.hidden && comms.line.text === 'After you.', 'which goes by itself');
 comms.announce('CHAPTER 2', 'Title', 'Text');
-comms.say('Half a');
+comms.say('Half a', { now: true });
 run(0.1);
+assert.equal(comms.line.text, 'Half a', 'an urgent line does not wait');
 comms.reset();
 assert.ok(els.chapterCard.hidden && !comms.line && !box.on.has('show'), 'a reset clears the screen');
 

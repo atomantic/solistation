@@ -500,7 +500,7 @@ function arriveInBay(skipped) {
   if (pip.met()) resumeExpedition(); // they have only been watching it again
   else {
     pip.next(nextTask, { quiet: true });
-    pip.say(WAKING.welcome, { wait: 2.4, topic: 'task' });
+    pip.say(WAKING.welcome, { topic: 'task' });
   }
   ui.setHint(hintText());
 }
