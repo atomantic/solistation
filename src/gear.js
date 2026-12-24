@@ -549,7 +549,7 @@ export class Gear {
   }
 
   _stepBits(dt) {
-    const p = this.controls.pos;
+    const p = this.controls.pos, eye = this.camera.position;
     let any = false;
     this.bits.forEach((b, i) => {
       if (b.life > 0) {
@@ -563,7 +563,7 @@ export class Gear {
         } else b.vel.y -= 12 * dt;
         b.pos.addScaledVector(b.vel, dt);
       }
-      this.bitMesh.setMatrixAt(i, this._m.makeScale(1, 1, 1).scale(this._s.setScalar(b.life > 0 ? b.size * Math.min(1, b.life * 5) : 0)).setPosition(b.pos));
+      this.bitMesh.setMatrixAt(i, this._m.makeScale(1, 1, 1).scale(this._s.setScalar(b.life > 0 ? b.size * Math.min(1, b.life * 5, b.pos.distanceTo(eye) / 3) : 0)).setPosition(b.pos));
     });
     this.bitMesh.count = any ? this.bits.length : 0;
     this.bitMesh.instanceMatrix.needsUpdate = true;
