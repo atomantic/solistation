@@ -4,6 +4,20 @@ import {
   createAmbientVoice, loopNoise, retireAmbientVoice, setVoiceParam, tuneAmbientVoice,
 } from './ambientVoices.js';
 import { CUES } from './cues.js';
+import { MIX_LEVELS, Soundscape } from './soundscape.js';
+
+// Recorded cues keep the original position and room response. The synthesis
+// below remains available on the very first frame and on a cache miss offline.
+const RECORDINGS = {
+  door: ['door', .35, 1], dockDoor: ['door', .48, .74],
+  landing: ['land', .68, .82], liftoff: ['boost', .59, .78],
+  radar: ['radar', .47, .95], knock: ['lock', .44, .78],
+  leviathanSong: ['whale', .54, .77],
+};
+const DUCK = {
+  radar: 1.5, scan: .9, chapterComplete: 2, milestone: 1.1, finaleFanfare: 4,
+  leviathanSong: 4, striderCall: 2, skyrayCall: 1.5, glimmerCall: .5, bell: 1.4,
+};
 
 const STATION_ZONES = {
   bay: { freq: 340, buzz: 0.011, level: 0.55 },
@@ -341,6 +355,9 @@ export class Sound {
     this.volume = 0.6;
     this.muted = false;
     this.musicEnabled = true;
+    this.levels = { ...MIX_LEVELS };
+    this.mix = null;
+    this.soundscape = null;
     this.unlocked = false;
     this.disabled = false;
     this._warned = false;
@@ -354,7 +371,7 @@ export class Sound {
     this._voices = new Map(); // id -> live lazy ambient voice (see ambientVoices.js)
     this._bedCounts = { oscillators: 0, panners: 0 }; // static beds built at unlock
     this._prepared = null;
-    this._reverbSend = null;
+    this._ambientSend = null;
     this._reverbZones = null;
     this._footsteps = null;
     this._lastFootVariant = {};
@@ -364,6 +381,7 @@ export class Sound {
     for (const def of AMBIENT_VOICE_DEFS) this[def.hum] = null;
     this.orbitHum = null; // { gain, spaceMix } from the last update()
     this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
+    this._finaleUntil = 0;
     this.finaleActive = false; // Operation Harmonic Dawn is burning
     this.finalePad = null; // [hz, ...] of the last finale pad chord, or null
 
@@ -440,6 +458,9 @@ export class Sound {
       this.ctx = ctx;
       this.master = master;
       this.compressor = compressor;
+      this.mix = { music: ctx.createGain(), effects: ctx.createGain(), ambience: ctx.createGain() };
+      for (const bus of Object.values(this.mix)) bus.connect(master);
+      this.soundscape = new Soundscape(ctx, this.mix);
       const prepared = this.prepare(ctx.sampleRate);
       this._noise = {
         white: makeNoiseBuffer(ctx, 4, 'white', 505),
@@ -447,6 +468,10 @@ export class Sound {
       };
       this._footsteps = this._uploadFootsteps(ctx, prepared.footsteps);
       this._nodes = countCreated(ctx, this._bedCounts, () => this._buildGraph(ctx, master, this._noise, prepared.irs));
+      for (const [channel, bus] of Object.entries(this.mix)) {
+        bus.gain.value = channel === 'music' && !this.musicEnabled ? 0 : this.levels[channel + 'Level'];
+      }
+      this._ambientSend.gain.value = this.levels.ambienceLevel;
       return true;
     } catch (err) {
       this._fail(err);
@@ -473,7 +498,7 @@ export class Sound {
     // --- Station room tone (bay / hallway / pod / airlock)
     const stationBus = ctx.createGain();
     stationBus.gain.value = 0;
-    stationBus.connect(master);
+    stationBus.connect(this.mix.ambience);
 
     const stationFilter = ctx.createBiquadFilter();
     stationFilter.type = 'lowpass';
@@ -525,7 +550,7 @@ export class Sound {
     // --- Serath wind (outdoors)
     const windBus = ctx.createGain();
     windBus.gain.value = 0;
-    windBus.connect(master);
+    windBus.connect(this.mix.ambience);
 
     const windNoise = loopNoise(ctx, noise.pink, 1.3);
     const windFilter = ctx.createBiquadFilter();
@@ -572,7 +597,7 @@ export class Sound {
     // --- Shuttle cabin hum (cabin / cockpit / space)
     const cabinBus = ctx.createGain();
     cabinBus.gain.value = 0;
-    cabinBus.connect(master);
+    cabinBus.connect(this.mix.ambience);
 
     const cabinFilter = ctx.createBiquadFilter();
     cabinFilter.type = 'lowpass';
@@ -612,7 +637,7 @@ export class Sound {
     // --- Rover motor (two detuned saw oscillators + filtered noise)
     const roverBus = ctx.createGain();
     roverBus.gain.value = 0;
-    roverBus.connect(master);
+    roverBus.connect(this.mix.effects);
 
     const roverFilter = ctx.createBiquadFilter();
     roverFilter.type = 'lowpass';
@@ -649,7 +674,7 @@ export class Sound {
     // --- Shuttle thruster roar (filtered noise + high-pass that thins in space)
     const thrusterBus = ctx.createGain();
     thrusterBus.gain.value = 0;
-    thrusterBus.connect(master);
+    thrusterBus.connect(this.mix.effects);
 
     const thrusterHP = ctx.createBiquadFilter();
     thrusterHP.type = 'highpass';
@@ -676,7 +701,7 @@ export class Sound {
     // --- EVA thruster pack (low rumble + filtered hiss; fades in with thrust)
     const evaBus = ctx.createGain();
     evaBus.gain.value = 0;
-    evaBus.connect(master);
+    evaBus.connect(this.mix.effects);
 
     const evaFilter = ctx.createBiquadFilter();
     evaFilter.type = 'bandpass';
@@ -710,7 +735,7 @@ export class Sound {
     // spacewalk so the suit reads as isolated from the open vacuum.
     const suitBus = ctx.createGain();
     suitBus.gain.value = 0;
-    suitBus.connect(master);
+    suitBus.connect(this.mix.ambience);
     const suitFilter = ctx.createBiquadFilter();
     suitFilter.type = 'lowpass';
     suitFilter.frequency.value = 170;
@@ -737,7 +762,11 @@ export class Sound {
 
     // --- Per-zone convolution reverb (footsteps, doors, one-shots only; ambient beds stay dry)
     const reverbSend = ctx.createGain();
-    reverbSend.gain.value = 1;
+    // The effects send follows its fader. Only spatial ambient voices
+    // use the separate wet input, at the same level as their dry bus.
+    this.mix.effects.connect(reverbSend);
+    this._ambientSend = ctx.createGain();
+    this._ambientSend.connect(reverbSend);
     const reverbZones = {};
     for (const [zone, ir] of Object.entries(rawIRs)) {
       const irBuf = ctx.createBuffer(2, ir.left.length, ctx.sampleRate);
@@ -756,7 +785,6 @@ export class Sound {
       conv.connect(master);
       reverbZones[zone] = { send, conv, mix: 0 };
     }
-    this._reverbSend = reverbSend;
     this._reverbZones = reverbZones;
 
     // Core drone, crystal, orbit, sky shimmers and landmark hums are lazy
@@ -766,7 +794,7 @@ export class Sound {
     // --- Generative Space-Ambient Pad Synthesizer (subtle, adaptive, toggleable)
     const musicBus = ctx.createGain();
     musicBus.gain.value = 0;
-    musicBus.connect(master);
+    musicBus.connect(this.mix.music);
     const musicFilter = ctx.createBiquadFilter();
     musicFilter.type = 'lowpass';
     musicFilter.frequency.value = 620;
@@ -813,7 +841,7 @@ export class Sound {
     if (target > def.threshold) {
       if (v) v.fresh = false;
       else {
-        v = createAmbientVoice(this.ctx, def, { out: this.master, reverb: this._reverbSend, noise: this._noise });
+        v = createAmbientVoice(this.ctx, def, { out: this.mix.ambience, reverb: this._ambientSend, noise: this._noise });
         this._voices.set(def.id, v);
       }
       v.silentSince = null;
@@ -853,6 +881,15 @@ export class Sound {
     for (const [name, node] of Object.entries(this._nodes)) {
       if (name.endsWith('Bus') && node.gain) node.gain.setTargetAtTime(0, now, .08);
     }
+    this.soundscape.finishFrame(true);
+    if (this._rideBus) {
+      this._rideBus.gain.setTargetAtTime(0, now, .04);
+      this._rideBus = null;
+    }
+    for (const rz of Object.values(this._reverbZones)) {
+      rz.mix = 0;
+      rz.send.gain.setTargetAtTime(0, now, .04);
+    }
     // Lazy ambient voices fade too; a later update() retires them once silent.
     for (const v of this._voices.values()) this._silenceVoice(v, now, .08);
   }
@@ -891,15 +928,41 @@ export class Sound {
     this._syncContextState();
   }
 
+  setLevel(key, value) {
+    if (!Object.hasOwn(this.levels, key)) return;
+    const level = this.levels[key] = clamp(Number(value) || 0, 0, 1);
+    if (!this.mix) return;
+    const channel = key.slice(0, -'Level'.length);
+    const target = channel === 'music' && !this.musicEnabled ? 0 : level;
+    this.mix[channel].gain.setTargetAtTime(target, this.ctx.currentTime, .02);
+    if (channel === 'ambience') this._ambientSend.gain.setTargetAtTime(level, this.ctx.currentTime, .02);
+  }
+
   setMusic(on) {
     this.musicEnabled = Boolean(on);
+    this.setLevel('musicLevel', this.levels.musicLevel);
+  }
+
+  get wantsMusic() { return this.musicEnabled && this.levels.musicLevel > 0; }
+
+  updateArcade(mode, run, countdown) {
+    if (this.disabled || this.muted || this.ctx?.state !== 'running') return false;
+    return this.soundscape.arcade(mode, run, countdown, this.wantsMusic);
+  }
+
+  playEffect(name, level, rate = 1) {
+    if (this.disabled || this.muted || this.ctx?.state !== 'running') return false;
+    return this.soundscape.shot(name, level, rate);
   }
 
   // Arm/disarm the Harmonic Dawn pad reshape. The chord snaps on the very next
   // update() (the breathing timer is zeroed), so the aurora is audibly awake
   // the moment it ignites.
-  setFinale(active) {
+  setFinale(active, { restored = false } = {}) {
     this.finaleActive = Boolean(active);
+    // The finale flag persists forever. Give the original crystal pad
+    // the spotlight for the event, then return to scoring the journey.
+    this._finaleUntil = active && !restored ? (this.ctx?.currentTime ?? 0) + 32 : 0;
     this._musicStep = 0;
     if (this.finaleActive) this._musicNextAt = 0;
     else this.finalePad = null;
@@ -909,6 +972,7 @@ export class Sound {
     if (!camera || !this.ctx) return;
     const m = camera.matrixWorld?.elements;
     if (!m) return;
+    this._listenerPos = m;
     const listener = this.ctx.listener;
     setNodePos(listener, m[12], m[13], m[14], now);
     let fx = -m[8], fy = -m[9], fz = -m[10];
@@ -923,7 +987,7 @@ export class Sound {
   update(opts = {}) {
     const { zone = 'bay', camera, rover, shuttle, spaceMix = 0, coreMode = 'CRUISE', aboard = false, evaThrust = 0, crystal = null } = opts;
     if (this.disabled || !this.ctx || !this.unlocked || !this._nodes) return;
-    if (this.ctx.state !== 'running') {
+    if (this.muted || this.ctx.state !== 'running') {
       if (shuttle) this._lastLanded = shuttle.landed;
       return;
     }
@@ -964,7 +1028,7 @@ export class Sound {
     const altBoost = 1 + clamp(alt / 200, 0, 1) * 0.7;
     const atmo = clamp(1 - spaceMix, 0, 1);
     const windGain = Math.sin(this._bedMix.wind * Math.PI * 0.5) * 0.65 * altBoost * atmo;
-    n.windBus.gain.setTargetAtTime(windGain, now, 0.04);
+    n.windBus.gain.setTargetAtTime(windGain * (1 + .55 * (opts.gust ?? 0)), now, 0.04);
     n.windFilter.frequency.setTargetAtTime(260 + clamp(alt / 250, 0, 1) * 180, now, 0.15);
 
     const cabinLevel = zone === 'space' ? 0.48 : 0.55;
@@ -1030,7 +1094,7 @@ export class Sound {
 
     // --- Engineering Harmonic Drive Core resonant drone (aboard only)
     {
-      const coreZoneGain = !aboard ? 0 : (zone === 'engineering' ? 0.24 : zone === 'concourse' || zone === 'hangar' ? 0.09 : 0.015);
+      const coreZoneGain = !aboard ? 0 : (zone === 'engineering' ? 0.092 : zone === 'concourse' || zone === 'hangar' ? 0.035 : 0.012);
       const modeFreq = coreMode === 'OVERDRIVE' ? 82.4 : coreMode === 'STANDBY' ? 55.0 : 65.4;
       const modeMult = coreMode === 'OVERDRIVE' ? 1.35 : coreMode === 'STANDBY' ? 0.55 : 1.0;
       const v = this._driveVoice(CORE_VOICE, coreZoneGain * modeMult, now);
@@ -1096,7 +1160,7 @@ export class Sound {
       const orbitalness = clamp((spaceMix - 0.42) / 0.5, 0, 1);
       const ease = orbitalness * orbitalness * (3 - 2 * orbitalness);
       const flyingCockpit = Boolean(shuttle && !shuttle.landed && shuttle.cockpit);
-      const target = ease * (flyingCockpit ? 0.14 : 0.34);
+      const target = ease * (aboard || inSuit || flyingCockpit ? .055 : .14);
       this._driveVoice(ORBIT_VOICE, target, now); // no retune: a fixed drone
       this.orbitHum = target > 0.004 ? { gain: target, spaceMix: clamp(spaceMix, 0, 1) } : null;
 
@@ -1113,10 +1177,13 @@ export class Sound {
       }
     }
 
-    // --- Generative Space-Ambient Synth Pad (slow pentatonic harmonic breathing)
+    // Let the crystal synth and the Leviathan's own score have the stage.
+    // Keep the original harmonic pad for the finale and offline fallback.
+    const recorded = this.soundscape.world(opts, this.wantsMusic && now >= this._finaleUntil);
     if (n.musicBus) {
-      const wantMusic = this.musicEnabled ? (this.finaleActive ? 0.09 : 0.075) : 0;
-      n.musicBus.gain.setTargetAtTime(wantMusic, now, 0.8);
+      const pad = this.wantsMusic && !opts.listening && !recorded;
+      const wantMusic = pad ? (this.finaleActive ? 0.09 : 0.075) : 0;
+      n.musicBus.gain.setTargetAtTime(wantMusic, now, pad ? .8 : .18);
       if (this.musicEnabled && now >= this._musicNextAt) {
         // The finale keeps a tighter breathing rhythm (~6.5 s vs ~9.5 s) so the
         // aurora reads as a live spectacle, not a set piece.
@@ -1149,7 +1216,18 @@ export class Sound {
     const now = ctx.currentTime;
     const vol = clamp(gain, 0, 2);
 
-    let dest = this.master;
+    const song = name === 'songNote' || name === 'songPad';
+    if (song && !this.wantsMusic) return;
+    const near = !at || !this._listenerPos || Math.hypot(at.x - this._listenerPos[12],
+      at.y - this._listenerPos[13], at.z - this._listenerPos[14]) <= ref * 2;
+    if (DUCK[name] && near && vol && this.levels.effectsLevel) {
+      this.soundscape.duckUntil = Math.max(this.soundscape.duckUntil, now + DUCK[name]);
+    }
+    if (song && !this._rideBus) {
+      this._rideBus = ctx.createGain();
+      this._rideBus.connect(this.mix.music);
+    }
+    let dest = song ? this._rideBus : this.mix.effects;
     let panner = null;
     if (at && typeof at.x === 'number') {
       panner = ctx.createPanner();
@@ -1159,15 +1237,15 @@ export class Sound {
       panner.maxDistance = Math.max(45, ref * 20);
       panner.rolloffFactor = 1.2;
       setNodePos(panner, at.x, at.y, at.z, now);
-      panner.connect(this.master);
-      if (this._reverbSend) panner.connect(this._reverbSend);
+      panner.connect(dest);
       dest = panner;
     }
 
-    const connectOut = (node) => {
-      node.connect(dest);
-      if (!panner && this._reverbSend) node.connect(this._reverbSend);
-    };
+    const take = RECORDINGS[name];
+    if (take && this.soundscape.shot(take[0], vol * take[1], pitch * take[2], dest)) return;
+    if (name === 'scan' || name === 'dock') this.playEffect('lock', .26 * vol, pitch);
+    if (name === 'transit' || name === 'fastTravel') this.playEffect('rush', .28 * vol);
+    const connectOut = (node) => node.connect(dest);
 
     const cleanup = (nodes) => {
       for (const nd of nodes) {
@@ -1201,8 +1279,7 @@ export class Sound {
 
     osc.connect(env);
     overtone.connect(otGain).connect(env);
-    env.connect(this.master);
-    if (this._reverbSend) env.connect(this._reverbSend);
+    env.connect(this.mix.effects);
     osc.start(now);
     overtone.start(now);
     osc.stop(now + dur + 0.04);
@@ -1246,11 +1323,14 @@ export class Sound {
 
     const env = ctx.createGain();
     const baseGain = kind === 'land' ? 0.36 * impactScale : (hurry ? 0.28 : 0.2);
-    env.gain.value = baseGain * (0.88 + Math.random() * 0.24);
+    const level = baseGain * (0.88 + Math.random() * 0.24);
+    // A physical heel under the material-specific ring and impact filter.
+    const boot = (surface === 'dust' ? 4 : 0) + idx % 4;
+    const recorded = this.playEffect(boot, level * 1.24, src.playbackRate.value);
+    env.gain.value = level * (recorded ? .46 : 1);
 
     src.connect(tone).connect(env);
-    env.connect(this.master);
-    if (this._reverbSend) env.connect(this._reverbSend);
+    env.connect(this.mix.effects);
     src.onended = () => {
       try { src.disconnect(); } catch { /* ignore */ }
       try { tone.disconnect(); } catch { /* ignore */ }

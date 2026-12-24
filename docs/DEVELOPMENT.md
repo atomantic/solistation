@@ -125,7 +125,9 @@ src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight d
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
-src/audio.js      procedural Web Audio engine: reverb, footsteps, footstep and note playback, station/wind/cabin/suit/rover/thruster/EVA beds, synth pad; drives the lazy ambient voices and dispatches play() cues
+src/audio.js      Web Audio mixer, room reverb, generated beds, footsteps, synth pad and cue routing
+src/soundscape.js demand loading, scene transitions, music levels, looping beds and foley playback
+src/sound/        optional music, environmental loops and a mono effects reel
 src/cues.js       one-shot sound cues: the CUES map from every play() name to its handler, plus the shared tone()/automate() helpers
 src/ambientVoices.js declarative tables (SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS) for every sky-body shimmer and landmark hum, plus the factory that builds a voice only while it is audible
 src/menu.js       title screen and pause menu
@@ -136,7 +138,7 @@ src/canvasFilter.js  CSS colour filters for canvases, with a pixel fallback for 
 src/kite.js       procedural racer geometry
 src/sky.js        seeded sky painting shared by title and arcade
 src/raceway.js    per-twist scenery kits, gates, guide diamonds and wind streaks
-src/flightScore.js  procedural arcade music
+src/flightScore.js  procedural fallback for the arcade score
 src/gamepad.js    controller input, mapped onto the keyboard bindings
 src/focusNav.js   focus stepping, directional moves and slider/dropdown edits for pad menus
 src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
@@ -149,10 +151,26 @@ sw.js             network-first service worker for offline play
 vendor/three/     bundled three.js 0.170 (MIT)
 ```
 
+## Sound
+
+The optional recordings in `src/sound/` were generated for SoliStation with
+OpenAI Sound. The eight MP3s total about 3.4 MiB. The game needs no external
+audio service or build step. The Pages job already copies the entire `src/`
+directory. The service worker caches recordings as they are requested.
+The procedural cues, synth pad and FlightScore cover uncached areas offline.
+
+`Soundscape` keeps compressed themes for repeat visits and releases the
+previous decoded track after its fade. Only a frame update can start a
+recording. Completed downloads never trigger late effects. The outpost,
+plains and orbital themes finish naturally. The race, motor, hull and meadow
+loops have 100 ms of wrapped audio at each end outside the loop points.
+`SHOTS` and `BOOTS` index the mono foley reel in seconds. Keep those timings
+in sync with any edits. The Chrome lifecycle test decodes all eight files.
+
 ## Conventions
 
-- Everything is generated in code: geometry, textures, lighting and audio.
-  Please don't add binary assets (models, images, sound files) to the game.
+- Generate geometry, textures, lighting and audio in code. Keep the optional
+  Sound recordings as the exception and avoid other binary game assets.
 - Keep it dependency-free: no bundler, no npm runtime packages.
 - New interactables should be reachable by the speedrun in `src/speedrun.js`
   so `npm test` keeps covering the whole world.

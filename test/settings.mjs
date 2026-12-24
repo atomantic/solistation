@@ -34,6 +34,12 @@ assert.equal(load({ sun: null }).sun, DEFAULTS.sun);
 assert.equal(load({ pace: '3' }).pace, DEFAULTS.pace);
 assert.equal(load({ glow: 0.9, muted: true }).glow, 0.9);
 assert.equal(load({ muted: true }).muted, true);
+for (const key of ['musicLevel', 'effectsLevel', 'ambienceLevel']) {
+  assert.equal(load({ [key]: -1 })[key], 0);
+  assert.equal(load({ [key]: 2 })[key], 1);
+  assert.equal(load({ music: false })[key], DEFAULTS[key], 'legacy saves keep the new defaults');
+}
+assert.equal(load({ music: false }).music, false);
 for (const bad of ['null', '42', '"x"', '[1,2]', '{oops']) {
   assert.deepEqual(load(bad), { ...DEFAULTS }, `non-object ${bad} falls back to defaults`);
 }

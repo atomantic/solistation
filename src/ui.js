@@ -2,21 +2,24 @@ import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES, ZONE_TITLES } from './codex.js';
 import { SYNTH_CHANNELS } from './toys.js';
 import { CIRCUIT_MEDALS } from './circuitMedal.js';
 import { getContextualNote } from './missions.js';
+import { MIX_LEVELS } from './soundscape.js';
 import { trapFocus, releaseFocus } from './focusTrap.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
   pace: 3.4, exposure: 0, sun: 0.3,
   outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
-  volume: 0.6, music: true, muted: false,
+  volume: 0.6, ...MIX_LEVELS, music: true, muted: false,
   fov: 70, resolution: 1, fps: false,
   sensitivity: 1, invertY: false, headBob: true,
   shadows: true, meadow: 1,
 };
+const percent = (v) => Math.round(v * 100) + '%';
 const FORMAT = {
   pace: (v) => v.toFixed(1), exposure: (v) => v.toFixed(2), sun: (v) => v.toFixed(2),
   outline: (v) => v.toFixed(2), lineWeight: (v) => v.toFixed(1), steps: (v) => String(v),
-  halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: (v) => v.toFixed(2),
+  halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: percent,
+  musicLevel: percent, effectsLevel: percent, ambienceLevel: percent,
   glow: (v) => v.toFixed(2), vignette: (v) => v.toFixed(2), sensitivity: (v) => v.toFixed(2),
   meadow: (v) => v.toFixed(2),
   fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
@@ -61,7 +64,8 @@ const ENUMS = {
 const RANGES = {
   pace: [1, 6], exposure: [-2, 2], sun: [0, 1], outline: [0, 1], lineWeight: [0.5, 3],
   steps: [2, 5], halftone: [0, 1], grain: [0, 0.12], glow: [0, 1.5], vignette: [0, 0.6],
-  volume: [0, 1], fov: [50, 100], resolution: [0.5, 1], sensitivity: [0.3, 2.5], meadow: [0, 1],
+  volume: [0, 1], musicLevel: [0, 1], effectsLevel: [0, 1], ambienceLevel: [0, 1],
+  fov: [50, 100], resolution: [0.5, 1], sensitivity: [0.3, 2.5], meadow: [0, 1],
 };
 // Coerce one persisted value to something the renderer can safely consume;
 // anything of the wrong type, off-enum or non-finite falls back to the default.

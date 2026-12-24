@@ -626,11 +626,13 @@ body.title-open .fps {
 .launch:hover { background: #433770; transform: translateX(4px); }
 .launch.accent:hover { background: #ffa277; }
 .launch.danger { background: #8a2248; }
-.utilities { gap: 25px; margin-top: 26px; }
+.utilities { gap: clamp(12px, 3vw, 25px); flex-wrap: wrap; margin-top: 26px; }
 .utilities :is(button, a) { gap: 8px; font: 550 14px system-ui,sans-serif; }
 .utilities a { color: inherit; text-decoration: none; }
 .utilities a:focus-visible { outline: 2px solid white; outline-offset: 4px; }
 .utilities svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#titleSound { padding: 10px; margin: -10px; }
+#titleSound[aria-pressed="true"] .silent, #titleSound[aria-pressed="false"] .waves { display: none; }
 #titleGithub svg { stroke-linecap: round; stroke-linejoin: round; }
 .utilities :is(button, a):hover, #titleClose:hover { color: #ffb089; }
 .title-foot { bottom: 5vh; justify-content: space-between; font-size: 10px; color: #e2d7f4; }

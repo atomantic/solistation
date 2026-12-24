@@ -120,9 +120,11 @@ glass gong.
   with sparse distant relay pings.
 - **Ink-and-halftone look.** Toon shading with ink outlines, halftone shadow
   bands and bloom, all in custom shaders.
-- **Everything is procedural.** Geometry, textures, lighting, lore and every
-  sound effect are generated in code at load time. There are no model, image
-  or audio files.
+- **A soundtrack that follows you.** Hear glass and piano in Kestrel,
+  picked guitar on the plains, strings in orbit and a breakbeat in Sky Run.
+  Set music, ambience and effects separately under **Settings → Sound**.
+  Geometry, textures, lighting and spatial audio are generated in code.
+  The game loads original recordings as you explore.
 - **A short campaign.** *Operation Harmonic Dawn* has seven chapters, a Field
   Survey Codex to fill in, and milestones to earn.
 - **Plays anywhere.** Keyboard and mouse, any standard gamepad, or touch

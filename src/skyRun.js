@@ -230,7 +230,7 @@ export class SkyRun {
     $('titleRun').onclick = () => this.show('select');
     $('exitRun').onclick = () => this.show('title');
     $('routes').onclick = () => this.show('select');
-    $('raceSound').onclick = () => {
+    $('titleSound').onclick = $('raceSound').onclick = () => {
       toggleSound();
       this.syncSound();
     };
@@ -239,7 +239,10 @@ export class SkyRun {
     $('retry').onclick = () => this.start(this.index);
 
     window.addEventListener('keydown', e => {
-      if (this.mode === 'title') return;
+      if (this.mode === 'title') {
+        if (!$('titleScreen').hidden && e.code === 'KeyM' && !e.repeat) $('titleSound').click();
+        return;
+      }
       if (e.code === 'KeyM' && !e.repeat) {
         $('raceSound').click();
       } else if (e.code === 'Escape' && !e.repeat) {
@@ -276,6 +279,7 @@ export class SkyRun {
   }
 
   syncSound() {
+    $('titleSound').setAttribute('aria-pressed', String(!this.sound.muted));
     $('raceSound').textContent = this.sound.muted ? 'Sound off' : 'Sound on';
     $('raceSound').setAttribute('aria-pressed', String(!this.sound.muted));
   }
@@ -568,6 +572,7 @@ export class SkyRun {
       this.camera.fov = 46;
     }
     if (title) {
+      this.syncSound();
       releaseFocus($('flight'), { restore: false });
       $('titleRun').focus();
       return;
@@ -711,10 +716,12 @@ export class SkyRun {
 
   advance(dt) {
     const r = this.run;
-    this.score.update(this.countdown <= 0);
     this.feedback -= dt;
     if (this.countdown > 0) {
+      const previous = Math.ceil(this.countdown / .8);
       this.countdown -= dt;
+      if (this.countdown <= 0) this.sound.playEffect('rush', .5);
+      else if (previous !== Math.ceil(this.countdown / .8)) this.sound.playEffect('click', .52);
       $('cue').textContent = this.countdown > 0 ? Math.ceil(this.countdown / .8) : 'GO';
       this.feedback = .52;
       return;
@@ -783,7 +790,10 @@ export class SkyRun {
       $('cue').textContent = gateCue.text + (result === 'miss' ? '  +3s' : '');
       if (r.chain > 1) $('cue').textContent += '  ×' + r.chain;
       this.feedback = .7;
-      this.sound.play(gateCue.sound);
+      // Keep each twist's confirmation audible over the rush through a gate.
+      const take = result === 'miss' ? 'miss' : result === 'perfect' ? 'ring' : 'rush';
+      const layer = this.sound.playEffect(take, result === 'miss' ? .38 : .22, result === 'perfect' ? 2.4 : 1.65);
+      this.sound.play(gateCue.sound, { gain: layer ? .74 : 1 });
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';
@@ -864,6 +874,8 @@ export class SkyRun {
       this.fly(dt);
     }
     else this.preview(dt, aspect);
+    const scored = this.sound.updateArcade(this.mode, this.run, this.countdown);
+    this.score.update(!scored && this.mode === 'race' && this.countdown <= 0);
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
   }

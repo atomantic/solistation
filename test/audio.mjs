@@ -41,7 +41,7 @@ class MockCtx {
   }
   _source(kind, params) {
     const n = this._node(kind, params);
-    n.start = () => { n.started = true; };
+    n.start = (...args) => { n.started = true; n.args = args; };
     n.stop = () => { n.stopped = true; };
     return n;
   }
@@ -192,6 +192,110 @@ const everything = (active) => {
   s.play('no-such-cue', { at: { x: 0, y: 0, z: 0 } });
   s.play('toString');
   assert.equal(s.ctx.nodes.length, before, 'unknown and inherited names build nothing');
+}
+
+// --- Recordings augment the mix after unlock, with no delayed one-shots. ----
+{
+  const s = new Sound();
+  s.setMusic(false);
+  s.setLevel('ambienceLevel', .3);
+  s.unlock();
+  const { ctx, soundscape: scene, mix } = s;
+  assert.equal(mix.music.gain.eff, 0);
+  assert.equal(mix.ambience.gain.eff, .3);
+  s.setLevel('effectsLevel', 0);
+  assert.equal(mix.effects.gain.eff, 0);
+  assert.equal(s._ambientSend.gain.eff, .3, 'wet ambience follows its own fader');
+  s.setLevel('effectsLevel', .65);
+  s.setMusic(true);
+
+  const realFetch = globalThis.fetch;
+  const requests = [];
+  let finishGlass;
+  globalThis.fetch = async url => {
+    const name = url.pathname.split('/').pop();
+    requests.push(name);
+    if (name === 'glass.mp3') await new Promise(resolve => { finishGlass = resolve; });
+    if (name === 'orbit.mp3') throw new Error('offline');
+    return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) };
+  };
+  ctx.decodeAudioData = async () => ({ duration: 60.2 });
+  const frame = (zone, extra) => s.update({ zone, camera, ...extra });
+  try {
+    frame('bay');
+    frame('bay');
+    assert.equal(requests.filter(x => x === 'glass.mp3').length, 1);
+    assert.ok(s._nodes.musicBus.gain.eff > 0, 'pad fills in before the first decode');
+    assert.equal(s.playEffect('click', .45), false, 'unavailable effects never queue');
+    frame('outdoors');
+    finishGlass();
+    await Promise.all(scene.pending.values());
+    assert.equal(scene.live.size, 0, 'old decodes cannot start playback');
+    assert.ok(!scene.buffers.has('glass'), 'stale themes do not hold decoded memory');
+    frame('outdoors');
+    const plains = scene.live.get('plains');
+    assert.ok(plains && scene.live.has('meadow'));
+    assert.deepEqual(plains.gain.out, [mix.music]);
+    assert.equal(s._nodes.musicBus.gain.eff, 0, 'only one score');
+    const regular = plains.level;
+    s.play('radar');
+    frame('outdoors');
+    assert.ok(plains.level < regular, 'radar makes space in the score');
+    ctx.currentTime += 3;
+    frame('outdoors', { listening: true });
+    assert.ok(plains.src.stopped && !scene.live.has('plains'));
+    frame('outdoors');
+    const resumed = scene.live.get('plains');
+    assert.equal(resumed.src.args[1], 3);
+    plains.src.onended();
+    assert.equal(scene.live.get('plains'), resumed, 'old fade cannot stop the new voice');
+    resumed.src.onended();
+    frame('outdoors');
+    assert.ok(!scene.live.has('plains') && s._nodes.musicBus.gain.eff === 0, 'rest between pieces');
+    ctx.currentTime += 46;
+    frame('outdoors');
+    assert.ok(scene.live.has('plains'));
+
+    frame('eva', { spaceMix: 1 });
+    await Promise.all(scene.pending.values());
+    frame('eva', { spaceMix: 1 });
+    assert.equal(requests.filter(x => x === 'orbit.mp3').length, 1, 'offline retry is bounded');
+    assert.ok(s._nodes.musicBus.gain.eff > 0 && !scene.live.size, 'only procedural audio in uncached orbit');
+    frame('bay');
+    await Promise.all(scene.pending.values());
+    frame('bay');
+    assert.equal(requests.filter(x => x === 'glass.mp3').length, 1, 'reuse compressed recording');
+    assert.ok(scene.live.has('glass'));
+    s.setFinale(true);
+    frame('bay');
+    assert.ok(!scene.live.has('glass') && s.finalePad && s._nodes.musicBus.gain.eff > 0);
+    ctx.currentTime += 33;
+    frame('bay');
+    await Promise.all(scene.pending.values());
+    frame('bay');
+    assert.ok(scene.live.has('glass'), 'the finale does not disable the soundtrack forever');
+    s.fadeWorld();
+    assert.equal(scene.live.size, 0);
+    const run = { course: { speed: 50 }, speed: 50, vx: 0, seed: 0, elapsed: 0 };
+    s.updateArcade('race', run, 1);
+    await Promise.all(scene.pending.values());
+    s.updateArcade('race', run, 1);
+    assert.ok(scene.live.has('slip') && !scene.live.has('kite'));
+    assert.equal(s.updateArcade('race', run, 0), true);
+    const motor = scene.live.get('slip');
+    const rate = motor.rate;
+    run.speed = 75;
+    run.boosting = true;
+    s.updateArcade('race', run, 0);
+    assert.ok(motor.rate > rate && scene.live.get('kite').src.loop);
+    s.setMusic(false);
+    s.updateArcade('race', run, 0);
+    assert.ok(!scene.live.has('kite') && scene.live.has('slip'), 'music toggle keeps the motor');
+    s.updateArcade('paused', run, 0);
+    assert.ok(motor.src.stopped && !scene.live.size);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 }
 
 // --- synthesis: sabineRT60, zone IR and footstep PCM ─────────────────────────

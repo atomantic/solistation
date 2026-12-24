@@ -32,8 +32,10 @@ parameters and test tuning. A few ground rules keep the project what it is:
 
 - **No dependencies and no build step.** The game is plain ES modules served
   as-is, with three.js vendored in `vendor/three/`.
-- **Everything is procedural.** Generate geometry, textures and sound in code;
-  please don't add model, image or audio files to the game.
+- **Keep the world procedural.** Generate geometry, textures and sound in code.
+  The optional soundtrack and effects bank in `src/sound/` are a narrow
+  exception. Keep the game playable without them and avoid adding other
+  binary assets.
 - **Keep the playthrough test whole.** If you add something the player can
   interact with, extend `src/speedrun.js` so `npm test` covers it.
 - **Original work only.** Don't copy code, art, names or audio from other games

@@ -981,7 +981,9 @@ She returns whenever you ring the spire again.
   (bloom around lamps, screens, holograms, crystals and the sun), vignette, grain,
   sun shadows and meadow density.
 - **Controls**: look sensitivity, invert vertical look, head bob.
-- **Sound**: master volume, **Ambient synth** toggle, and mute (**M**).
+- **Sound** lets you set master volume, effects, ambience and music separately.
+  **Play music** switches the score on or off without changing your mix.
+  **M** mutes everything.
 - **Advanced**: field of view, render scale, FPS/draw-call readout, and **Reset all
   saved data**. Confirming it clears settings, expedition progress, and Sky Run
   records and filters. **New expedition** leaves Sky Run records intact.
@@ -993,9 +995,20 @@ their old spot back.
 
 ## Sound
 
-All audio is synthesized in the browser with the Web Audio API
-(`src/audio.js`); there are no sound files. It starts after the first click,
-tap or key press and suspends when the tab is hidden or muted.
+Sound starts after a click, tap or key press. The speaker button on the title
+screen and **M** toggle mute. A hidden or muted tab suspends playback.
+
+Open **Settings → Sound** to adjust the mix. **Effects** controls actions,
+wildlife calls, footsteps and engines. **Ambience** controls the wind, birds,
+room tone and landmark hums. **Music** covers the expedition, Leviathan ride
+and Sky Run. You can still play the crystal synth with the music off.
+
+- **On the surface**, listen for the change from a hollow metal footfall to
+  the crunch of grit. Birds recede at night and as you climb. The music
+  dips for nearby calls and scans, and steps aside during calibration.
+- **In Sky Run**, the motor follows your speed and banks with the Kite.
+  Listen for the countdown clicks, the burst of thrust on boost and the
+  different sounds of a clear, a perfect pass and a miss.
 
 - **Spaces**: room tone and a convolution reverb sized to each compartment,
   Serath wind on the surface (including the Mining Camp 04 ground), a quiet
@@ -1217,6 +1230,10 @@ rim reads as the frontier's own lamp burning in the dark, not a tone. The **Chim
   the water (never heard while aboard), and a falling glass-shimmer whoosh for the shooting
   stars that sweep across the sky (never heard inside the sealed Shearwater
   interior).
-- **Music**: a toggleable generative pentatonic synth pad. While the
-  *Harmonic Dawn* finale is burning it switches to the Serath crystal chord set
-  on a slower breathing rhythm.
+- **Music** moves from piano and glass in Kestrel to picked guitar on the
+  plains and sustained strings aboard the Shearwater. Pieces leave quiet
+  intervals for the world to come through. The Leviathan has her own harp
+  part, and *Harmonic Dawn* brings forward the Serath crystal chords.
+  Sky Run uses a faster electronic score. Tracks load as you visit each
+  area. When a recording is unavailable, the game can still play its
+  synthesized cues and music offline.

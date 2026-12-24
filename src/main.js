@@ -331,6 +331,7 @@ function apply(key, value, { persist = true } = {}) {
     case 'vignette': post.uniforms.uVignette.value = value; break;
     case 'volume': sound.setVolume(value); break;
     case 'music': sound.setMusic(value); break;
+    case 'musicLevel': case 'effectsLevel': case 'ambienceLevel': sound.setLevel(key, value); break;
     case 'muted': sound.setMuted(value); break;
     case 'fov': controls.fov = value; break;
     case 'resolution': persisted.resolution = value; resize(); break;
@@ -811,6 +812,7 @@ function openTitle({ initial = false } = {}) {
     apply('muted', settings.muted);
     ui.sync();
   });
+  skyRun.syncSound();
   menu.showTitle(titleSummary());
 }
 
@@ -1541,6 +1543,7 @@ async function build() {
     onHintExpire: () => ui.setHint(hintText()),
     onModalChange: (open) => {
       if (controls && !fade) {
+        if (open !== controls.frozen) sound?.playEffect(open ? 'click' : 'lock', .16);
         controls.frozen = open;
         if (open) controls.resetInput();
       }
@@ -1854,7 +1857,7 @@ async function build() {
   if (codex.finaleCompleted) {
     finale.ignite();
     starship.setHarmonicDawn(true);
-    sound.setFinale?.(true);
+    sound.setFinale?.(true, { restored: true });
   }
 
   const hw = ROOM.W / 2, hd = ROOM.D / 2;
@@ -2680,6 +2683,12 @@ function loop(now) {
       spaceMix: sm,
       coreMode: starship.coreMode,
       aboard,
+      sun: sunNow(),
+      gust: clamp((life.windSwellT ?? 0) / 2.2, 0, 1),
+      jetting: controls.jetting,
+      riding: controls.mode === 'ride',
+      listening: !ui.synthModal.hidden || skySong.level > .03,
+      paused: menu.pauseOpen,
       evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : controls.jetting ? 0.8 : 0,
       crystal: crystalHum,
       mining: miningHum,

@@ -79,8 +79,8 @@ export class FlightScore {
   constructor(sound) { this.sound = sound; }
 
   update(on) {
-    const { ctx, master, musicEnabled, muted } = this.sound;
-    if (!on || !ctx || ctx.state !== 'running' || !musicEnabled || muted) {
+    const { ctx, mix, wantsMusic, muted } = this.sound;
+    if (!on || !ctx || ctx.state !== 'running' || !wantsMusic || muted) {
       if (this.bus) {
         this.bus.gain.setTargetAtTime(0, ctx.currentTime, .03);
         this.bus = null;
@@ -91,7 +91,7 @@ export class FlightScore {
     if (!this.bus) {
       this.bus = ctx.createGain();
       this.bus.gain.value = .35;
-      this.bus.connect(master);
+      this.bus.connect(mix.music);
       this.synth = instrument(ctx, this.bus);
       this.next = ctx.currentTime + .03;
       this.index = 0;

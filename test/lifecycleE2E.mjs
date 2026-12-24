@@ -104,6 +104,20 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   await key('ArrowUp');
   check('lifecycle: ArrowUp returns to the GitHub link', (await focused()) === 'titleGithub', await focused());
 
+  // A trusted key has unlocked Web Audio. Verify actual MP3 decoding,
+  // including the last footstep in the reel and each loop's guard samples.
+  const audio = await ev(`(async () => {
+    const { ctx } = window.__lilac.sound;
+    const files = { glass: 63, orbit: 63, plains: 59, kite: 60.1, meadow: 17.1, hull: 14.1, slip: 4.6, foley: 17.95 };
+    for (const [name, seconds] of Object.entries(files)) {
+      const r = await fetch('./src/sound/' + name + '.mp3');
+      const b = await ctx.decodeAudioData(await r.arrayBuffer());
+      if (!r.ok || b.duration < seconds || !b.getChannelData(0).some(x => Math.abs(x) > .01)) return name;
+    }
+    return 'ok';
+  })()`);
+  check('lifecycle: all soundtrack and foley files decode', audio === 'ok', audio);
+
   // 2. Begin, change settings, save position, reload
   await click('titleNew');
   await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close');
@@ -179,6 +193,7 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: preview chord is ignored during calibration', chord.duringCalibration === 0, chord.duringCalibration);
   await ev(`document.getElementById('scene').focus()`);
   await ev(`(() => { const f = document.getElementById('fov'); f.value = '85'; f.dispatchEvent(new Event('input', { bubbles: true }));
+    const music = document.getElementById('musicLevel'); music.value = '0.42'; music.dispatchEvent(new Event('input', { bubbles: true }));
     const m = document.getElementById('muted'); m.checked = true; m.dispatchEvent(new Event('input', { bubbles: true })); m.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   const saved = JSON.parse((await store(SETTINGS_KEY)) || 'null');
   check('lifecycle: settings persisted', saved && saved.fov === 85 && saved.muted === true, JSON.stringify(saved));
@@ -194,6 +209,9 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   check('lifecycle: Title status summarises progress', /Chapter \d+ ·/.test(status), status);
   const ui = await ev(`({ fov: window.__lilac.settings.fov, muted: window.__lilac.settings.muted, fovInput: document.getElementById('fov').value, mutedInput: document.getElementById('muted').checked })`);
   check('lifecycle: settings restored into state and controls', ui.fov === 85 && ui.muted === true && ui.fovInput === '85' && ui.mutedInput === true, JSON.stringify(ui));
+  check('lifecycle: mix and title mute restored', await ev(`window.__lilac.sound.levels.musicLevel === .42
+    && document.getElementById('musicLevel-out').value === '42%'
+    && document.getElementById('titleSound').getAttribute('aria-pressed') === 'false'`));
   await click('titleContinue');
   await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close after Continue');
   check('lifecycle: Continue enters the world', !(await visible('titleScreen')));
