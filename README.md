@@ -36,7 +36,10 @@ blackout, fumes, pulse, surge, reversal, downdraft, echo, glide, static, fray, t
 [medal targets](docs/GUIDE.md#sky-run-medals). Fly through the small inner
 rings to recharge your boost faster. Each missed gate adds three seconds.
 
-**Expedition** starts at Kestrel Outpost, a small survey station on Serath. Walk the
+**Expedition** starts in a cryo pod under Kestrel Outpost, a small survey station on
+Serath. A drone called PIP-1 had just enough power to wake one of the crew, and it
+picked you. Wipe the ice off the glass, throw the main breaker, ride the lift up into
+the light, and find out why the valley's crystals lost their tune. Walk the
 observation bay, hallway and round pod; greet the survey drones — PIP-1 in the bay,
 TERN-2 on the apron, VESK-4 escorting the mining rig and GULL-3 on the ship; step
 outside to scan bioluminescent crystal fields with a radar pulse, re-arm the
@@ -129,7 +132,8 @@ glass gong.
   Geometry, textures, lighting and spatial audio are generated in code.
   The game loads original recordings as you explore.
 - **A short campaign.** *Operation Harmonic Dawn* has seven chapters, a Field
-  Survey Codex to fill in, and milestones to earn.
+  Survey Codex to fill in, and milestones to earn. PIP-1 talks you through it, and
+  a marker leads to the next goal, indoors, outdoors and in orbit.
 - **Plays anywhere.** Keyboard and mouse, any standard gamepad, or touch
   controls. It works offline once loaded and installs as an app.
 - **No build, no dependencies.** Plain ES modules and a vendored copy of
@@ -170,7 +174,7 @@ Any static file server works instead of `npm run dev` (for example
 | W A S D | Walk and strafe | Drive and steer | Thrust and turn | Thrust and strafe |
 | Mouse | Look | Orbit the camera | Pitch and turn | Look |
 | N | Survey map | Survey map | Survey map | Survey map |
-| Space / Shift | Jump, hold to fly / hurry | Boost (Shift) | Climb / descend | Up / down |
+| Space / Shift | Jump, hold to fly / run | Boost (Shift) | Climb / descend | Up / down |
 | 1 2 3, left mouse or X | Hold a tool, use it | | | |
 | B | Field Pack and workbench | Field Pack | Field Pack | Field Pack |
 | E | Interact, scan, enter the rover | Scan or get out | Download telemetry | Recalibrate a sensor node |
