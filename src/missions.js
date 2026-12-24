@@ -21,13 +21,14 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_drone',
+        short: 'Say hello to the station drone',
         label: 'Greet an outpost drone (PIP-1, TERN-2, VESK-4, or GULL-3)',
         check: (c) => c.milestones.has('drone'),
         guide: {
           where: 'Kestrel Observation Bay (PIP-1), Outdoor Apron (TERN-2), Mining Camp 04 (VESK-4), or Shearwater Concourse (GULL-3)',
           steps: [
-            'Look around the Observation Bay for PIP-1, the floating spherical drone patrolling near the floor.',
-            'Walk close and aim the center reticle at it until [E] GREET PIP-1 DRONE appears.',
+            'Look around the Observation Bay for the station drone, a white sphere with a blue eye. It is the one that woke you.',
+            'Walk close and aim the center reticle at it until [E] GREET STATION DRONE appears.',
             'Press E to wave and log your first drone greeting.',
           ],
           actions: [{ label: 'Go to Observation Bay', go: 'bay' }],
@@ -35,6 +36,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_holo',
+        short: 'Use the holo table in the pod',
         label: 'Cycle the Observation Pod holo table',
         check: (c) => c.podHoloCycled,
         guide: {
@@ -49,6 +51,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_out',
+        short: 'Step outside through the airlock',
         label: 'Step outside onto the Serath frontier',
         check: (c) => c.zones.has('outdoors'),
         guide: {
@@ -73,6 +76,7 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_mining',
+        short: 'Start the extractor at Camp 04',
         label: 'Bring Mining Camp 04 Deep-Core Extractor online',
         check: (c) => c.milestones.has('mining'),
         guide: {
@@ -93,6 +97,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_crystals',
+        short: 'Scan 3 kinds of crystal',
         label: 'Catalog 3 distinct Serath crystal species',
         check: (c) => c.crystalTypes.size >= 3,
         progress: (c) => `${Math.min(3, c.crystalTypes.size)}/3`,
@@ -114,6 +119,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_toy',
+        short: 'Score an orb or finish a rover lap',
         label: 'Score a Grav-Orb hoop OR finish a Rover Circuit lap',
         check: (c) => c.milestones.has('orb') || c.milestones.has('circuit'),
         guide: {
@@ -131,6 +137,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_well',
+        short: 'Look down the Dry Well',
         label: 'Look into the Dry Well in the lee of Mining Camp 04',
         check: (c) => c.milestones.has('well'),
         guide: {
@@ -158,6 +165,7 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_liftoff',
+        short: 'Lift off in the shuttle',
         label: 'Lift off from Serath in the Ibis-7 shuttle',
         check: (c) => c.milestones.has('liftoff'),
         guide: {
@@ -178,6 +186,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_gates',
+        short: 'Fly through 3 gates',
         label: 'Fly through 3 Orbital Telemetry Gates',
         check: (c) => c.gates.size >= 3,
         progress: (c) => `${Math.min(3, c.gates.size)}/3`,
@@ -197,6 +206,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_relay',
+        short: 'Download the relay’s black box',
         label: 'Recover Derelict Relay KSO-R4 telemetry',
         check: (c) => c.milestones.has('relay'),
         guide: {
@@ -215,6 +225,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_dock',
+        short: 'Dock with the Shearwater',
         label: 'Dock aboard the Shearwater Flight Deck',
         check: (c) => c.milestones.has('dock'),
         guide: {
@@ -243,6 +254,7 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_assay',
+        short: 'Run the crystal assay',
         label: 'Run a Harmonic Crystal Assay in Survey Lab',
         check: (c) => c.milestones.has('assay'),
         guide: {
@@ -257,6 +269,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_logs',
+        short: 'Read 2 crew logs',
         label: 'Recover 2 Crew Logs aboard Deck 01',
         check: (c) => c.logs.size >= 2,
         progress: (c) => `${Math.min(2, c.logs.size)}/2`,
@@ -272,6 +285,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_core',
+        short: 'Tune the drive core',
         label: 'Modulate the Harmonic Drive Core on Deck 02',
         check: (c) => c.milestones.has('overdrive'),
         guide: {
@@ -286,6 +300,7 @@ export const CHAPTERS = [
       },
       {
         id: 't_eva',
+        short: 'Align 5 hull sensors',
         label: 'Align all 5 exterior hull sensor nodes on the Deck 02 spacewalk',
         check: (c) => c.milestones.has('hullSurvey'),
         progress: (c) => `${Math.min(5, c.hullNodes?.size ?? 0)}/5`,
@@ -310,6 +325,7 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_synth',
+        short: 'Tune the crystal synth',
         label: 'Complete the 4-stage Crystal Synth calibration (H)',
         check: (c) => c.synthCalibrated,
         guide: {
@@ -333,6 +349,7 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_survey',
+        short: 'Log 5 frontier landmarks',
         label: `Log 5 of the ${FRONTIER_MILESTONES.length} frontier landmarks`,
         check: (c) => FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length >= 5,
         progress: (c) => {
@@ -360,6 +377,7 @@ export const CHAPTERS = [
     tasks: [
       {
         id: 't_finale',
+        short: 'Wake the aurora from the bridge',
         label: 'Initiate Harmonic Dawn from the Bridge Astrogation Table',
         check: (c) => c.finaleCompleted,
         guide: {
@@ -473,6 +491,7 @@ export class MissionManager {
       const tasks = ch.tasks.map((t) => ({
         id: t.id,
         label: t.label,
+        short: t.short,
         done: Boolean(t.check(c)),
         progress: t.progress ? t.progress(c) : null,
         guide: t.guide || null,
