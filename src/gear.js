@@ -416,7 +416,9 @@ export class Gear {
     const far = foe ? foe.t : Math.min(70, this._reach(70, 1.5));
     b.life = 1.1;
     b.pos.copy(this._tip);
-    b.dir.copy(this._dir).multiplyScalar(Math.max(4, far)).add(eye).sub(b.pos).normalize();
+    b.dir.copy(this._dir).multiplyScalar(Math.max(4, far)).add(eye);
+    if (foe) b.dir.addScaledVector(foe.warden.vel, far / BOLT_SPEED); // it flies on while the bolt does
+    b.dir.sub(b.pos).normalize();
     this._kick = 1;
     this.sound.play('blaster', { gain: 0.6, pitch: 0.94 + Math.random() * 0.12 });
     return true;
