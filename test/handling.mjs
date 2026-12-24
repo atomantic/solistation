@@ -150,6 +150,9 @@ const camera = () => new THREE.PerspectiveCamera(70, 1, 0.1, 100);
   assert.equal(tap(-1.5, 0, -3), undefined, 'what is switched off cannot be used');
   assert.equal(tap(0, 0, 1), undefined, 'nothing behind');
   assert.equal(tap(0.55, 0, -3), 'cup', 'near enough');
+  add('song', [4, 6, -30], { radius: 9, maxDist: 48, near: 12 });
+  assert.equal(tap(4, 3.5, -30), 'cup', 'not the animal singing far behind it');
+  assert.equal(tap(3.5, 8.5, -30), 'song', 'which can be tapped over the top of it');
 }
 
 { // The reticle: a landmark at hand comes before an animal singing far behind it.

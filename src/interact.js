@@ -136,14 +136,15 @@ export class Interactables {
   // What a finger tapped: the thing nearest to the ray through it, within a
   // fingertip of the thing itself and a step or two of its usual reach.
   pick(ray, ctx) {
-    let best = null, bestOff = Infinity;
+    let best = null, bestScore = Infinity;
     for (const item of this.items) {
       if (!this._usable(item, ctx)) continue;
       this._toTarget.subVectors(this._getPos(item, this._targetPos), ray.origin);
       const dist = this._toTarget.length(), along = this._toTarget.dot(ray.direction);
       if (along <= 0 || dist > (item.maxDist ?? 4.2) * 1.25 + 0.6) continue;
       const off = Math.sqrt(Math.max(0, dist * dist - along * along)), size = Math.min(item.radius ?? 0.95, 3) + along * 0.05;
-      if (off < size && off / size < bestOff) { bestOff = off / size; best = item; }
+      const score = off / size + (item.near ? dist / item.near : 0);
+      if (off < size && score < bestScore) { bestScore = score; best = item; }
     }
     return best;
   }
