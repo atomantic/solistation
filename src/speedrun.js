@@ -2088,12 +2088,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     );
     record('Elevation: descended airlock ramp to apron', controls.pos.y < -2.0, `y=${controls.pos.y.toFixed(2)}`);
 
-    // TERN-2 Scout Drone on Apron (wait until it orbits over the clear apron in front of the airlock ramp)
+    // TERN-2 Scout Drone on Apron: round the foot of the ramp to the open apron
+    // beside it, and wait there for the drone to come by on its round (35 s).
+    await walkRoute('Walk: Apron -> TERN-2 Drone', [[AIRLOCK.x1 + 4, AIRLOCK.rampEnd], [-2, -16]], { expectZone: 'outdoors' });
     const tern = life.drones.find((x) => x.id === 'tern');
-    if (tern) {
-      for (let i = 0; i < 800 && !(tern.worldPos.z > -18 && tern.worldPos.x < 4 && tern.worldPos.x > -14); i++) simStep(0.05);
-      await walkRoute('Walk: Apron -> TERN-2 Drone', [[tern.worldPos.x, tern.worldPos.z + 2.0]], { expectZone: 'outdoors', tol: 2.5 });
-    }
+    for (let i = 0; tern && i < 800 && Math.hypot(tern.worldPos.x - controls.pos.x, tern.worldPos.z - controls.pos.z) > 4.5; i++) simStep(0.05);
     await greetDrone('tern');
 
     // Board Ibis-7 Shuttle on foot via its ramp!
@@ -5014,14 +5013,20 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       controls.frozen = false;
       const groundAt = (x, z) => new THREE.Vector3(x, controls.floorAt(x, z, { near: 1 }) ?? 0, z);
       const singers = {
-        strider: () => fauna.herd.members[0].pos.clone().add(new THREE.Vector3(18, 0, 14)),
-        skyray: () => fauna.flock.members[0].pos.clone().add(new THREE.Vector3(12, 0, 12)),
-        glimmer: () => new THREE.Vector3(fauna.warren.home.x + 3, 0, fauna.warren.home.y + 3),
+        strider: () => [fauna.herd.members[0].pos, 23],
+        skyray: () => [fauna.flock.members[0].pos, 17],
+        glimmer: () => [{ x: fauna.warren.home.x, z: fauna.warren.home.y }, 4.2],
       };
       for (const id of ['strider', 'skyray', 'glimmer']) {
-        const at = singers[id]();
-        controls.teleport(groundAt(at.x, at.z), 0, 0);
-        simStep(0.02);
+        // They roam: go round them to a side where nothing nearer is in the view.
+        const singer = interactables.items.find((it) => it.id === `song-${id}`);
+        for (let i = 0; i < 8 && (i === 0 || interactables.active !== singer); i++) {
+          const [at, away] = singers[id](), a = i * 0.8 + 0.66;
+          controls.teleport(groundAt(at.x + Math.cos(a) * away, at.z + Math.sin(a) * away), 0, 0);
+          simStep(0.02);
+          Object.assign(controls, yawPitchTo(camera.position, getItemPos(singer, new THREE.Vector3())));
+          simStep(0.016);
+        }
         const before = codex.songs.size;
         await interactWith(`song-${id}`, {
           label: `Interact: ${id} song`, expectCue: `${id}Call`,
