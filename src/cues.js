@@ -3621,6 +3621,22 @@ function finaleFanfareCue({ ctx, now, vol, connectOut, cleanup }) {
   });
 }
 
+// The valley sings back: the five crystals come in one by one as the aurora
+// climbs, each a slow swell of two voices just out of tune, over a low F.
+function dawnChorusCue(c) {
+  const { now, vol, delay, cleanup } = c;
+  const from = now + delay, end = from + 12.5, nodes = [];
+  [174.61, 349.23, 412, 528, 659.25, 784].forEach((hz, i) => {
+    const t = from + i * 0.8;
+    for (const [k, gain] of [[0.9985, 0.04], [1.0015, 0.04], [2, 0.01]]) {
+      nodes.push(...tone(c, 'sine', [['set', hz * k, t]],
+        [['set', 0.0005, t], ['lin', gain * vol, t + 1.8], ['lin', gain * vol * 0.8, end - 5], ['exp', 0.0006, end]],
+        t, end + 0.05));
+    }
+  });
+  nodes[0].onended = () => cleanup(nodes);
+}
+
 // Transit pad jump: a short rising airy whoosh with a two-note warm
 // chime — a soft "beam" cue distinct from the door swoosh, liftoff and
 // the docking chime. Quiet enough to sit under the world fade it accompanies.
@@ -4080,6 +4096,7 @@ export const CUES = {
   comet: cometCue,
   starCatch: starCatchCue,
   finaleFanfare: finaleFanfareCue,
+  dawnChorus: dawnChorusCue,
   transit: transitCue,
   fastTravel: fastTravelCue,
   mist: mistCue,

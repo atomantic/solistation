@@ -1291,6 +1291,7 @@ function triggerHarmonicDawn({ showModal = true } = {}) {
 
 function watchDawn() {
   comms.announce(...DAWN);
+  sound.play('dawnChorus', { delay: 1.2 }); // as the lights come up
   if (dawn.news) pip.finale();
 }
 
