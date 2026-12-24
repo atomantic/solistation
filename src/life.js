@@ -1205,6 +1205,8 @@ export function buildCosmicSky(skyRig, r) {
         // Fade the far edges of the curtain horizontally, so it reads as a
         // veil, not a hard-edged banner.
         alpha *= smoothstep(0.0, 0.10, uv.x) * (1.0 - smoothstep(0.90, 1.0, uv.x));
+        // Above the lip it dissolves, well before the top edge of the plane.
+        alpha *= 1.0 - smoothstep(min(ceiling, 0.8), 0.98, uv.y);
         // A bright shelf just beneath the ceiling — the curtain's lip.
         alpha *= 0.55 + 0.45 * smoothstep(ceiling - 0.22, ceiling, uv.y);
         vec3 mint = vec3(0.56, 0.98, 0.74);

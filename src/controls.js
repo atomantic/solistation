@@ -67,6 +67,13 @@ export class Controls {
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.evaRoll = 0;
     this.evaThrust = 0;
+    // Jetpack: hold Space (or JUMP) in the air. The owner allows it outdoors.
+    this.jetAllowed = false;
+    this.jetFuel = 1;
+    this.jetting = false;
+    this.jetFlight = false; // true from the first burn until the feet touch down
+    this.jetArm = 0;
+    this.mesaTop = null; // (x, z) => rock height, -Infinity off the rock, undefined off the map
     this.isTouch = matchMedia('(pointer: coarse)').matches;
     this.onStateChange = () => {};
     this.onJoystick = () => {};
@@ -97,7 +104,7 @@ export class Controls {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
     canvas.addEventListener('click', () => {
-      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva' && this.mode !== 'fly') || this.frozen || this.isTouch || this.locked) return;
+      if ((this.mode !== 'walk' && this.mode !== 'sit' && this.mode !== 'eva' && this.mode !== 'fly' && this.mode !== 'ride') || this.frozen || this.isTouch || this.locked) return;
       try {
         const p = canvas.requestPointerLock();
         if (p && typeof p.catch === 'function') p.catch(() => this._lockFailed());
@@ -130,7 +137,7 @@ export class Controls {
           }
         } else {
           const rect = canvas.getBoundingClientRect();
-          const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly' || this.mode === 'eva';
+          const controllable = this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly' || this.mode === 'eva' || this.mode === 'ride';
           if (controllable && !this.joy && e.clientX - rect.left < rect.width * 0.45) {
             this.joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
             this.onJoystick('show', e.clientX, e.clientY, 0, 0);
@@ -210,7 +217,7 @@ export class Controls {
     if (this.frozen || this.mode === 'cinematic') return;
     dx *= this.sensitivity;
     dy *= this.sensitivity * (this.invertY ? -1 : 1);
-    if (this.mode === 'drive' || this.mode === 'fly') { this.lookDX += dx; this.lookDY += dy; return; }
+    if (this.inVehicle) { this.lookDX += dx; this.lookDY += dy; return; }
     if (this.mode === 'outside') {
       this.outsideYaw -= dx * sens;
       this.outsidePitch = clamp(this.outsidePitch + dy * sens, -OUTSIDE_MAX_PITCH, OUTSIDE_MAX_PITCH);
@@ -230,6 +237,8 @@ export class Controls {
     this.yaw -= dx * sens;
     this.pitch = clamp(this.pitch - dy * sens, -1.45, 1.45);
   }
+
+  get inVehicle() { return this.mode === 'drive' || this.mode === 'fly' || this.mode === 'ride'; }
 
   setMode(mode, vehicle = null) {
     if (mode === this.mode && vehicle === this.vehicle) return;
@@ -266,7 +275,7 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     if (vehicle?.cam) vehicle.cam.reset();
-    if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && mode !== 'fly' && this.locked && document.exitPointerLock) document.exitPointerLock();
+    if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && mode !== 'fly' && mode !== 'ride' && this.locked && document.exitPointerLock) document.exitPointerLock();
     if (mode === 'walk' || mode === 'eva') this.vel.set(0, 0, 0);
     this.evaRoll = 0;
     this.evaThrust = 0;
@@ -313,6 +322,18 @@ export class Controls {
     this.yaw = yaw;
     this.pitch = pitch;
     this.vel.set(0, 0, 0);
+    this.jetting = this.jetFlight = false;
+  }
+
+  // Leaves a perch in mid-air, carrying speed, with the jetpack ready to catch the fall.
+  launch(pos, yaw, vx, vy, vz) {
+    this.teleport(pos, yaw, -0.25);
+    this.vel.set(vx, 0, vz);
+    this.vy = vy;
+    this.grounded = false;
+    this.jetFlight = true;
+    this.jetArm = 0.35;
+    this.jetFuel = 1;
   }
 
   reset() {
@@ -354,13 +375,16 @@ export class Controls {
       if (!Controls.inRegion(s, x, z)) continue;
       const [lx, lz] = Controls.toLocal(s, x, z);
       const base = s.frame ? s.frame.position.y : 0;
-      const h = base + (typeof s.y === 'function' ? s.y(lx, lz) : (s.y || 0));
+      let h = base + (typeof s.y === 'function' ? s.y(lx, lz) : (s.y || 0));
       if (vehicle) {
         if (s.vehicleFloor && checkHeight && Math.abs(h - near) > 80) continue;
         if (s.vehicleFloor && !checkHeight && h > 100) continue;
         return h;
       }
       if (!checkHeight) return h;
+      // Coming down on the parked shuttle, the roof is the floor.
+      if (s.frame && s.zone !== 'outdoors' && near > h + 3.2) h += 4.2;
+      if (s.all && this.mesaTop) h = Math.max(h, this.mesaTop(x, z) ?? h);
       if (h > near + 0.7 && h < near + 2.0) {
         if (blocker === null || h < blocker) blocker = h;
       } else if (h <= near + 0.7) {
@@ -414,6 +438,10 @@ export class Controls {
   canStandAt(x, y, z) {
     for (const o of this.obstacles) {
       if (o.vehicleOnly) continue;
+      // On foot the rock itself is solid (see floorAt), not the circle round it.
+      if (o.mesa && this.mesaTop && this.mesaTop(x, z) !== undefined) continue;
+      // Crystals, boulders and landmarks can be flown over.
+      if (this.jetFlight && o.y1 === undefined && !o.mesa && y > (this.floorAt(x, z, { near: y }) ?? y) + 9) continue;
       if (!Controls._obstacleOverlapsY(o, y, 1.8)) continue;
       if (o.except && Controls.inRegion(o.except, x, z)) continue;
       if (Controls.inRegion(o, x, z, 0.35)) return false;
@@ -426,8 +454,20 @@ export class Controls {
     if (floor === null) return false;
     if (floor - this.pos.y > 0.7) return false; // too tall a step
     const here = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
-    if (here - floor > 1.0) return false; // never step onto a floor a storey below (gaps between regions)
+    if (here - floor > 1.0 && !this.jetAllowed) return false; // never step onto a floor a storey below (gaps between regions)
     return this.canStandAt(x, this.pos.y, z);
+  }
+
+  // Coming down beside or on top of something solid slides the walker off it.
+  _shove() {
+    for (const o of this.obstacles) {
+      if (o.vehicleOnly || o.mesa || o.frame || o.r === undefined || o.y1 !== undefined) continue;
+      const dx = this.pos.x - o.x, dz = this.pos.z - o.z, d = Math.hypot(dx, dz), room = o.r + 0.4;
+      if (d >= room || this.pos.y > (this.floorAt(o.x, o.z, { near: this.pos.y }) ?? this.pos.y) + 9) continue;
+      const step = Math.min(0.5, room - d), k = d > 0.01 ? step / d : 0;
+      this.pos.x += k ? dx * k : step;
+      this.pos.z += dz * k;
+    }
   }
 
   jump() { if (!this.frozen) this.jumpQueued = true; }
@@ -435,7 +475,7 @@ export class Controls {
   update(dt) {
     const cam = this.camera;
     if (this.frozen) {
-      if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
+      if (this.inVehicle && this.vehicle) {
         this.vehicle.update(0, { keys: new Set(), lookDX: 0, lookDY: 0, jump: false }, cam);
         this.pos.copy(this.vehicle.group.position);
       } else if (this.mode === 'sit' && this.sitState) {
@@ -464,7 +504,7 @@ export class Controls {
       cam.updateProjectionMatrix();
       return;
     }
-    if ((this.mode === 'drive' || this.mode === 'fly') && this.vehicle) {
+    if (this.inVehicle && this.vehicle) {
       const input = {
         keys: this.keys,
         lookDX: this.lookDX,
@@ -478,7 +518,7 @@ export class Controls {
       this.vehicle.update(dt, input, cam);
       this.pos.copy(this.vehicle.group.position);
       this.moving = true;
-      this.zone = this.mode === 'drive' ? 'outdoors' : (this.pos.y > this.spaceAt ? 'space' : 'cockpit');
+      this.zone = this.mode !== 'fly' ? 'outdoors' : (this.pos.y > this.spaceAt ? 'space' : 'cockpit');
       cam.fov = this.fov;
       cam.updateProjectionMatrix();
       return;
@@ -525,39 +565,53 @@ export class Controls {
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
       const hurrying = k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry;
-      const speed = this.pace * (hurrying ? 1.8 : 1);
+      const speed = this.pace * (this.jetFlight ? 2.7 : 1) * (hurrying ? (this.jetFlight ? 1.45 : 1.8) : 1);
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const tx = (-sy * f + cy * s) * speed;
       const tz = (-cy * f - sy * s) * speed;
-      this.vel.x = damp(this.vel.x, tx, 11, dt);
-      this.vel.z = damp(this.vel.z, tz, 11, dt);
+      const grip = this.jetFlight ? 2.6 : 11;
+      this.vel.x = damp(this.vel.x, tx, grip, dt);
+      this.vel.z = damp(this.vel.z, tz, grip, dt);
       const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
       if (this._free(nx, nz)) { this.pos.x = nx; this.pos.z = nz; }
       else if (this._free(nx, this.pos.z)) { this.pos.x = nx; this.vel.z = 0; }
       else if (this._free(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
       else this.vel.set(0, 0, 0);
+      if (this.jetFlight) this._shove();
 
       const floorY = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
       const wasGrounded = this.grounded;
       let impactSpeed = 0;
-      if (this.jumpQueued && this.grounded) { this.vy = 4.4; this.grounded = false; }
+      if (this.jumpQueued && this.grounded) { this.vy = 4.4; this.grounded = false; this.jetArm = 0.2; }
       this.jumpQueued = false;
       if (!this.grounded) {
         this.vy -= 13 * dt;
+        this.jetArm -= dt;
+        this.jetting = this.jetAllowed && this.jetFuel > 0 && this.jetArm <= 0 && (k.has('Space') || this.touchClimb);
+        if (this.jetting) {
+          this.jetFlight = true;
+          this.jetFuel = Math.max(0, this.jetFuel - dt / 3.6);
+          // full thrust near the ground, easing to a hover at the ceiling
+          this.vy = Math.min(this.vy + 31 * dt, 9 * clamp((floorY + 38 - this.pos.y) / 8, 0, 1));
+        } else this.jetFuel = Math.min(1, this.jetFuel + dt / 9);
+        if (this.jetFlight) this.vy = Math.max(this.vy, -26);
         this.pos.y += this.vy * dt;
         if (this.pos.y <= floorY) {
           impactSpeed = Math.abs(this.vy);
           this.pos.y = floorY;
           this.vy = 0;
           this.grounded = true;
+          this.jetting = this.jetFlight = false;
         }
       } else if (floorY - this.pos.y < -0.45) {
         this.grounded = false; // walked off an edge
         this.vy = 0;
+        this.jetArm = 0;
       } else {
         this.pos.y = damp(this.pos.y, floorY, 24, dt); // ramps and small steps
         if (Math.abs(floorY - this.pos.y) < 0.005) this.pos.y = floorY;
       }
+      if (this.grounded) this.jetFuel = Math.min(1, this.jetFuel + dt / 1.4);
 
       const v = Math.hypot(this.vel.x, this.vel.z);
       this.moving = v > 0.15 && this.grounded;

@@ -158,7 +158,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, interactables, life, codex, ui,
-    missions, orbs, circuit, finale, synth, echoShards, bell, eva,
+    missions, orbs, circuit, finale, synth, echoShards, bell, eva, settings,
+    fauna, leviathan, leapOff, getSun,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
     setRealm, tickWorld, isFading, resetExpedition, stopLoop, restartLoop,
@@ -4823,6 +4824,88 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Photo: capture path present', false, 'capturePhoto/getPhotoCount missing from speedrun context');
     }
 
+    // =========================================================================
+    // 4b. THE LIVING PLAINS: songs, the Leviathan, jetpack and survey map
+    // =========================================================================
+    if (fauna && leviathan) {
+      goTo('camp');
+      await waitFadeClear();
+      controls.frozen = false;
+      const groundAt = (x, z) => new THREE.Vector3(x, controls.floorAt(x, z, { near: 1 }) ?? 0, z);
+      const singers = {
+        strider: () => fauna.herd.members[0].pos.clone().add(new THREE.Vector3(18, 0, 14)),
+        skyray: () => fauna.flock.members[0].pos.clone().add(new THREE.Vector3(12, 0, 12)),
+        glimmer: () => new THREE.Vector3(fauna.warren.home.x + 3, 0, fauna.warren.home.y + 3),
+      };
+      for (const id of ['strider', 'skyray', 'glimmer']) {
+        const at = singers[id]();
+        controls.teleport(groundAt(at.x, at.z), 0, 0);
+        simStep(0.02);
+        const before = codex.songs.size;
+        await interactWith(`song-${id}`, {
+          label: `Interact: ${id} song`, expectCue: `${id}Call`,
+          verify: () => (codex.songs.has(id) && codex.songs.size === before + 1) || 'song not recorded',
+        });
+      }
+      record('Songs: three parts complete the songbook', codex.milestones.has('songbook') && codex.pinnedWaypoint === 'lm:spire', `pinned=${codex.pinnedWaypoint}`);
+
+      const spire = outside.landmarks.find((l) => l.key === 'spire').obj;
+      controls.teleport(groundAt(spire.x + 6, spire.z + 4), 0, 0);
+      simStep(0.02);
+      await interactWith('choirSpire', { label: 'Interact: sing to the Leviathan', verify: () => leviathan.near || 'she did not hear' });
+      let ticks = 0;
+      for (; ticks < 1600 && (leviathan.state !== 'circle' || leviathan.seat.distanceTo(controls.pos) > 100); ticks++) simStep(0.05);
+      record('Leviathan: arrives with the dusk', leviathan.state === 'circle' && getSun() < 0.1, `${(ticks * 0.05).toFixed(0)}s · sun=${getSun().toFixed(2)}`);
+      await interactWith('leviathan', { label: 'Interact: ride the Leviathan', verify: () => (controls.mode === 'ride' && codex.milestones.has('leviathan')) || `mode=${controls.mode}` });
+
+      controls.keys.add('Space');
+      const low = leviathan.pos.y, from = leviathan.pos.clone();
+      for (let i = 0; i < 160; i++) simStep(0.05);
+      controls.keys.delete('Space');
+      record('Leviathan: climbs and carries the rider', leviathan.pos.y > low + 30 && controls.pos.distanceTo(leviathan.seat) < 3, `+${(leviathan.pos.y - low).toFixed(0)}m, ${from.distanceTo(leviathan.pos).toFixed(0)}m flown`);
+      for (let i = 0; i < 400 && controls.mode === 'ride'; i++) { leapOff(); simStep(0.05); }
+      const leapt = controls.mode === 'walk' && !controls.grounded;
+      for (let i = 0; i < 1600 && !controls.grounded; i++) simStep(0.05);
+      record('Leviathan: leap off and land', leapt && controls.grounded, `y=${controls.pos.y.toFixed(1)}`);
+
+      // Jump beside a mesa, hold the jetpack and set down on its summit.
+      const mesa = outside.blockers.filter((b) => b.mesa && Math.hypot(b.x, b.z) < 260)
+        .map((b) => ({ ...b, rise: (outside.mesaTop(b.x, b.z) ?? 0) - controls.floorAt(b.x + b.r + 12, b.z, { near: 1 }) }))
+        .filter((b) => b.rise > 8 && b.rise < 24).sort((a, b) => a.r - b.r)[0];
+      controls.teleport(groundAt(mesa.x + mesa.r + 8, mesa.z), Math.PI / 2, 0);
+      simStep(0.02);
+      controls.jump();
+      controls.keys.add('Space');
+      let top = -Infinity;
+      for (let i = 0; i < 1200; i++) {
+        const over = Math.abs(controls.pos.x - mesa.x) < 3, clear = controls.pos.y > outside.mesaTop(mesa.x, mesa.z) + 3;
+        if (clear && controls.pos.x > mesa.x + 3) controls.keys.add('KeyW'); else controls.keys.delete('KeyW');
+        if (over) controls.keys.delete('Space');
+        simStep(0.03);
+        top = Math.max(top, controls.pos.y);
+        if (i > 5 && controls.grounded) break;
+      }
+      controls.keys.clear();
+      simStep(0.03);
+      record('Jetpack: lands on a mesa summit', controls.grounded && codex.milestones.has('summit'), `rise ${mesa.rise.toFixed(0)}m · peak ${top.toFixed(0)}m · y=${controls.pos.y.toFixed(1)}`);
+      controls.keys.add('KeyW');
+      for (let i = 0; i < 1500 && !(controls.grounded && controls.pos.y < outside.mesaTop(mesa.x, mesa.z) - 5); i++) simStep(0.03);
+      controls.keys.clear();
+      record('Jetpack: walks off the summit and lands below', controls.grounded && controls.pos.y < outside.mesaTop(mesa.x, mesa.z) - 5, `y=${controls.pos.y.toFixed(1)}`);
+
+      ui.toggleMap(true);
+      await nextFrame();
+      const px = document.getElementById('mapCanvas').getContext('2d').getImageData(0, 0, 720, 720).data;
+      const shades = new Set();
+      for (let i = 0; i < px.length; i += 4 * 997) shades.add((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]);
+      const songRows = document.querySelectorAll('#mapSongs li.done').length;
+      record('Survey map: draws the frontier and the song', shades.size > 40 && songRows === 3 && ui.hasOpenModal(), `${shades.size} shades · ${songRows}/3 songs`);
+      ui.toggleMap(false);
+      controls.frozen = false;
+    } else {
+      record('Living plains present in the speedrun context', false, 'fauna/leviathan missing');
+    }
+
     // New expedition must fully tear down toy/life state — the exact path the
     // menu's "New expedition" and the panel's "Reset All" use. The mid-run state
     // is deliberately dirty (everything was exercised above), so a pristine
@@ -4837,6 +4920,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         orbBestStreak: codex.orbBestStreak === 0,
         synthCalibrated: !codex.synthCalibrated,
         hullNodes: codex.hullNodes.size === 0,
+        songs: codex.songs.size === 0,
+        leviathan: leviathan?.state === 'far' && getSun() === settings.sun,
         finale: !finale?.active,
         finaleActive: !sound?.finaleActive,
         harmonicDawn: !starship?.harmonicDawn,

@@ -129,6 +129,9 @@ export const MILESTONES = {
   synth: { title: 'Choir Calibration', desc: 'Tuned all 4 harmonic chord sequences on the Crystal Synth Console.' },
   orb: { title: 'Zero-G Striker', desc: 'Scored a goal with a Harmonic Grav-Orb through a floating holo-hoop.' },
   circuit: { title: 'Frontier Drifter', desc: 'Completed a full lap of the Serath Apron Rover Circuit.' },
+  songbook: { title: 'Song of the Deep Sky', desc: 'Recorded all three voices of the plains: Strider, Skyray and Glimmer.' },
+  leviathan: { title: 'The Leviathan', desc: 'Called the sky whale down from the edge of sight and flew on her back.' },
+  summit: { title: 'High Ground', desc: 'Landed on the summit of a mesa with the suit jetpack.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
   echo: { title: 'Echo Hunter', desc: 'Recovered all five harmonic Echo Shards drifting through Serath’s asteroid belt.' },
   eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },
@@ -170,10 +173,10 @@ export const MILESTONES = {
 // Persisted Set fields: zones visited, crystal indices scanned, species ids
 // discovered, crew/relay log ids read, milestone keys, orbital gate indices,
 // exterior sensor node ids recalibrated on EVA, circuit medal ids, echo shard
-// ids, starcatch ids and signal bell species indices rung.
+// ids, starcatch ids, signal bell species indices rung and animal songs recorded.
 const PROGRESS_SETS = [
   'zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
-  'circuitMedals', 'echoShards', 'starCatches', 'resonance',
+  'circuitMedals', 'echoShards', 'starCatches', 'resonance', 'songs',
 ];
 
 export class Codex {
@@ -276,6 +279,7 @@ export class Codex {
       if (Array.isArray(d.echoShards)) d.echoShards.forEach((v) => this.echoShards.add(v));
       if (Array.isArray(d.starCatches)) d.starCatches.forEach((v) => this.starCatches.add(v));
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
+      if (Array.isArray(d.songs)) d.songs.forEach((v) => this.songs.add(v));
       if (isCount(d.bellStrikes)) this.bellStrikes = d.bellStrikes;
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
@@ -308,6 +312,7 @@ export class Codex {
         echoShards: [...this.echoShards],
         starCatches: [...this.starCatches],
         resonance: [...this.resonance],
+        songs: [...this.songs],
         bellStrikes: this.bellStrikes,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
@@ -391,6 +396,19 @@ export class Codex {
     if (this.echoShards.size === 5) this.unlockMilestone('echo');
     this.onChange();
     return { count: this.echoShards.size, isNew: true };
+  }
+
+  // One animal's part of the Leviathan's song; `total` parts complete it.
+  recordSong(id, total) {
+    this.syncFromStorage();
+    const isNew = !this.songs.has(id);
+    if (isNew) {
+      this.songs.add(id);
+      this._save();
+      if (this.songs.size >= total) this.unlockMilestone('songbook');
+      this.onChange();
+    }
+    return { count: this.songs.size, isNew };
   }
 
   recordBellRing(speciesIdx) {

@@ -60,6 +60,10 @@ around the hull. Descend into the Hangar Bay and ring the glass Signal Bell to
 sound Serath's five crystal species — each strike plays the species as a deep
 glass gong.
 
+- **A living planet.** Wind-blown meadows, walking giants, flocks of Skyrays and
+  shy Glimmers. Fly the plains with a suit jetpack, record the three animals'
+  songs, and [call the Leviathan](docs/GUIDE.md#the-living-plains) down at dusk
+  to ride on her back.
 - **A whole world in one page.** A surface with mesas, a road, sage-dotted
   plains and a mining camp — the **Signal Ridge** beacon spire, the rare
   **Choir Spire** crystal formation, the slender **Meridian Lens** survey post
@@ -160,7 +164,8 @@ Any static file server works instead of `npm run dev` (for example
 | --- | --- | --- | --- | --- |
 | W A S D | Walk and strafe | Drive and steer | Thrust and turn | Thrust and strafe |
 | Mouse | Look | Orbit the camera | Pitch and turn | Look |
-| Space / Shift | Jump / hurry | Boost (Shift) | Climb / descend | Up / down |
+| N | Survey map | Survey map | Survey map | Survey map |
+| Space / Shift | Jump, hold to fly / hurry | Boost (Shift) | Climb / descend | Up / down |
 | E | Interact, scan, enter the rover | Scan or get out | Download telemetry | Recalibrate a sensor node |
 | Q | Radar pulse | Ground radar pulse | Orbital range pulse | Ping nearest node |
 | F | Take the pilot seat | | Dock, or leave the seat | Return to the airlock |

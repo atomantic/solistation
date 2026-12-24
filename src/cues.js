@@ -3824,7 +3824,104 @@ function holoCue(c) {
 }
 
 // One handler per cue name.
+// Several gliding voices under one release: the scaffold of every animal call.
+// Each voice is { type, path: [[seconds, hz], ...], peak, at, dur }.
+function glideVoices(c, voices) {
+  const nodes = [];
+  let last = null, end = 0;
+  for (const v of voices) {
+    const t0 = c.now + (v.at ?? 0), t1 = t0 + v.dur;
+    const freqs = v.path.map(([s, hz], i) => [i ? 'exp' : 'set', hz * c.pitch, t0 + s]);
+    const [osc, env] = tone(c, v.type ?? 'sine', freqs, [
+      ['set', 0.0005, t0], ['lin', v.peak * c.vol, t0 + v.dur * (v.swell ?? 0.3)], ['exp', 0.0005, t1],
+    ], t0, t1 + 0.03);
+    nodes.push(osc, env);
+    if (t1 > end) { end = t1; last = osc; }
+  }
+  last.onended = () => c.cleanup(nodes);
+}
+
+// Strider: a long chest note that sags, rises and settles, with a reedy fifth.
+function striderCallCue(c) {
+  const path = [[0, 74], [0.7, 98], [1.7, 87], [2.8, 58]];
+  const at = (k) => path.map(([s, hz]) => [s, hz * k]);
+  glideVoices(c, [
+    { path, peak: 0.42, dur: 2.9 }, { path: at(2.01), type: 'triangle', peak: 0.2, dur: 2.7 },
+    { path: at(3.0), type: 'triangle', peak: 0.09, dur: 2.2, at: 0.12 }, { path: at(4.98), peak: 0.03, dur: 1.5, at: 0.3 },
+  ]);
+}
+
+// Skyray: two overlapping whistles that swoop past each other.
+function skyrayCallCue(c) {
+  glideVoices(c, [
+    { path: [[0, 784], [0.35, 1318], [0.9, 1047]], peak: 0.13, dur: 1.0, swell: 0.2 },
+    { path: [[0, 1568], [0.35, 2637], [0.9, 2093]], peak: 0.025, dur: 0.8, swell: 0.2 },
+    { path: [[0, 1175], [0.4, 880], [1.1, 1397]], peak: 0.11, dur: 1.25, at: 0.55, swell: 0.25 },
+  ]);
+}
+
+// Glimmer: a run of quick chirps with a skip in it.
+function glimmerCallCue(c) {
+  const notes = [[0, 1319], [0.11, 1568], [0.22, 1319], [0.42, 1976], [0.53, 2349]];
+  glideVoices(c, notes.map(([at, hz]) => ({ at, path: [[0, hz * 0.8], [0.05, hz * 1.08], [0.09, hz]], type: 'triangle', peak: 0.12, dur: 0.12, swell: 0.15 })));
+}
+
+// The Leviathan's song: a slow figure whose lowest voice is felt more than
+// heard, with a glassy overtone that lifts away at the end.
+function leviathanSongCue(c) {
+  const path = [[0, 55], [1.6, 82.4], [3.2, 73.4], [5.0, 110], [7.4, 65.4]];
+  const at = (k) => path.map(([s, hz]) => [s, hz * k]);
+  glideVoices(c, [
+    { path, peak: 0.5, dur: 7.6 }, { path: at(1.5), peak: 0.22, dur: 7.0, at: 0.25 },
+    { path: at(2.005), type: 'triangle', peak: 0.2, dur: 6.8, at: 0.1 }, { path: at(4.01), peak: 0.07, dur: 5.6, at: 0.8 },
+    { path: [[0, 523], [1.4, 784], [3.0, 1175]], peak: 0.035, dur: 3.2, at: 3.6, swell: 0.6 },
+  ]);
+}
+
+// A giant's foot: a deep soft thud with a little grit.
+function stompCue(c) {
+  const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
+  const [osc, env] = tone(c, 'sine',
+    [['set', 74 * pitch, now], ['exp', 28 * pitch, now + 0.3]],
+    [['set', 0.001, now], ['lin', 0.75 * vol, now + 0.012], ['exp', 0.0008, now + 0.5]], now, now + 0.52);
+  const src = ctx.createBufferSource();
+  src.buffer = noise.pink;
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'lowpass';
+  filt.frequency.value = 420;
+  const nEnv = ctx.createGain();
+  automate(nEnv.gain, [['set', 0.001, now], ['lin', 0.3 * vol, now + 0.02], ['exp', 0.0008, now + 0.36]]);
+  src.connect(filt).connect(nEnv);
+  connectOut(nEnv);
+  src.start(now, Math.random(), 0.4);
+  osc.onended = () => cleanup([osc, env, src, filt, nEnv]);
+}
+
+// The ride score (src/skySong.js): one harp pluck, one slow pad note.
+function songNoteCue(c) {
+  const hz = c.freq ?? 440;
+  glideVoices(c, [
+    { path: [[0, hz], [1.6, hz]], peak: 0.2, dur: 1.7, swell: 0.012 },
+    { path: [[0, hz * 2.003], [0.9, hz * 2]], peak: 0.06, dur: 0.9, swell: 0.012 },
+    { path: [[0, hz * 3.01], [0.4, hz * 3]], peak: 0.03, dur: 0.4, swell: 0.02 },
+  ]);
+}
+function songPadCue(c) {
+  const hz = c.freq ?? 220;
+  glideVoices(c, [
+    { path: [[0, hz * 0.998], [8, hz]], peak: 0.13, dur: 8.4, swell: 0.32 },
+    { path: [[0, hz * 1.004], [8, hz * 1.002]], type: 'triangle', peak: 0.07, dur: 8.2, swell: 0.4 },
+  ]);
+}
+
 export const CUES = {
+  striderCall: striderCallCue,
+  skyrayCall: skyrayCallCue,
+  glimmerCall: glimmerCallCue,
+  leviathanSong: leviathanSongCue,
+  stomp: stompCue,
+  songNote: songNoteCue,
+  songPad: songPadCue,
   door: doorCue,
   liftoff: liftoffCue,
   landing: landingCue,

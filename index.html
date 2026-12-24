@@ -36,6 +36,9 @@
         <button id="codexBtn" class="pill-btn" type="button" title="Field Survey Codex (K)">
           <span class="pill-dot"></span><span id="codexBadge">SURVEY 0/0</span>
         </button>
+        <button id="mapBtn" class="pill-btn map-pill" type="button" title="Survey map (N)">
+          <span class="pill-dot violet"></span><span>MAP</span><span id="mapBadge"></span>
+        </button>
         <button id="helpBtn" class="pill-btn help-pill" type="button" title="Mission Help &amp; Hints (?)">
           <span class="pill-dot cyan"></span><span>HELP ?</span>
         </button>
@@ -71,6 +74,7 @@
 
     <div id="reticle" class="reticle" aria-hidden="true">
       <div class="reticle-core"></div>
+      <div id="jetGauge" class="jet-gauge" hidden><i></i></div>
       <div id="interactPrompt" class="interact-prompt" hidden>
         <kbd id="promptKey">E</kbd>
         <span id="promptText"></span>
@@ -231,6 +235,13 @@
           <input id="resolution" type="range" min="0.5" max="1" step="0.05" value="1" />
         </div>
         <label class="row check">
+          <input id="shadows" type="checkbox" checked /><span>Sun shadows</span>
+        </label>
+        <div class="row slider">
+          <label for="meadow">Meadow density</label><output id="meadow-out" for="meadow">1.00</output>
+          <input id="meadow" type="range" min="0" max="1" step="0.05" value="1" />
+        </div>
+        <label class="row check">
           <input id="fps" type="checkbox" /><span>Show frame rate</span>
         </label>
         <button id="resetAll" class="btn" type="button">Reset all saved data</button>
@@ -300,6 +311,26 @@
             <button id="synthCalibrateBtn" class="btn accent" type="button">Start Signal Calibration (4 Rounds)</button>
             <button id="synthChordBtn" class="btn" type="button">Play Serath Harmony Chord</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Survey map (N) -->
+    <div id="mapModal" class="codex-modal" role="dialog" aria-modal="true" aria-labelledby="mapTitle" hidden>
+      <div class="map-card">
+        <div class="codex-head">
+          <div>
+            <div class="codex-kicker">SERATH FRONTIER · LIVE SURVEY</div>
+            <h2 id="mapTitle">Survey Map</h2>
+          </div>
+          <button id="mapClose" class="icon-btn" type="button" aria-label="Close map">✕</button>
+        </div>
+        <div class="map-body">
+          <div class="map-frame">
+            <canvas id="mapCanvas" role="img" aria-label="Map of the frontier around Kestrel Outpost"></canvas>
+            <div id="mapReadout" class="map-readout" role="status"></div>
+          </div>
+          <div id="mapSongs" class="map-songs"></div>
         </div>
       </div>
     </div>

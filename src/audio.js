@@ -1138,7 +1138,8 @@ export class Sound {
 
   // Plays a one-shot cue from CUES (src/cues.js), optionally HRTF-panned `at` a
   // world position. Unknown names are ignored.
-  play(name, { at, gain = 1, pitch = 1, freq = null, delay = 0 } = {}) {
+  play(name, { at, ref = 2.2, gain = 1, pitch = 1, freq = null, delay = 0 } = {}) {
+    // `ref` is the distance in metres a positioned cue carries before it fades.
     if (this.disabled || !this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') return;
     const cue = Object.hasOwn(CUES, name) ? CUES[name] : null;
     if (!cue) return;
@@ -1152,8 +1153,8 @@ export class Sound {
       panner = ctx.createPanner();
       panner.panningModel = 'HRTF';
       panner.distanceModel = 'inverse';
-      panner.refDistance = 2.2;
-      panner.maxDistance = 45;
+      panner.refDistance = ref;
+      panner.maxDistance = Math.max(45, ref * 20);
       panner.rolloffFactor = 1.2;
       setNodePos(panner, at.x, at.y, at.z, now);
       panner.connect(this.master);

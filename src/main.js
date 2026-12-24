@@ -16,7 +16,7 @@ import { Controls } from './controls.js';
 import { UI, DEFAULTS, loadSettings, saveSettings, clearSettings, showFaultOverlay } from './ui.js';
 import { Sound } from './audio.js';
 import { LANDMARK_HUM_DEFS } from './ambientVoices.js';
-import { Codex, ZONE_TITLES, CREW_LOGS, CRYSTAL_HZ, CRYSTAL_TYPES } from './codex.js';
+import { Codex, MILESTONES, ZONE_TITLES, CREW_LOGS, CRYSTAL_HZ, CRYSTAL_TYPES } from './codex.js';
 import { ScreenManager, createWorldScreens } from './screens.js';
 import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
@@ -26,6 +26,12 @@ import { SkyRun, clearSkyRunData } from './skyRun.js';
 import { parseSkyRoute } from './flight.js';
 import { Menu } from './menu.js';
 import { GamepadInput } from './gamepad.js';
+import { Meadow } from './flora.js';
+import { SunShadow } from './sunShadow.js';
+import { Fauna, SONGS } from './fauna.js';
+import { Leviathan } from './leviathan.js';
+import { SkySong } from './skySong.js';
+import { WorldMap } from './worldMap.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
 
 const canvas = document.getElementById('scene');
@@ -61,6 +67,9 @@ const LANDMARK_HUM_RANGE = Object.fromEntries(LANDMARK_HUM_DEFS.map((d) => [d.id
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun;
+let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
+let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
+let shake = 0, jetHinted = false, songHinted = false;
 let nextTask = null;
 let firstEntry = false; // true until the expedition is first entered
 let wasLocked = false;
@@ -170,7 +179,7 @@ function stationExterior(hw, hd) {
   o.push({ x0: -33.6, x1: -26.4, z0: -2.8, z1: -1.2, y0: -4, y1: -1.4 });
   o.push({ x0: AIRLOCK.x0 - 0.6, x1: AIRLOCK.x1 + 0.6, z0: AIRLOCK.rampEnd - 1, z1: -hd + 0.4, vehicleOnly: true });
   o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z0 - 0.4, z1: HALL.z1 + 0.4, vehicleOnly: true });
-  return o.map((item) => ({ y0: -20, y1: 60, ...item }));
+  return o.map((item) => ({ y0: -20, y1: 290, ...item }));
 }
 
 function activePad() {
@@ -233,9 +242,24 @@ function applyStationMood(mood) {
   screenMgr?.markAllDirty();
 }
 
+const inOpen = () => controls.zone === 'outdoors' || controls.zone === 'miningCamp';
+const LEVIATHAN_SUN = 0.05;
+const sunNow = () => lerp(settings.sun, Math.min(settings.sun, LEVIATHAN_SUN), duskMix * duskMix * (3 - 2 * duskMix));
+
+// Lights the sky for the sun as it stands now, dusk included.
+function applySky() {
+  const horizon = outside.setSun(sunNow());
+  if (orbitBackdrop) orbitBackdrop.userData.uSunDir.value.copy(outside.sunDir);
+  return horizon;
+}
+
 function hintText() {
   if (!controls) return '';
   const m = controls.mode;
+  if (m === 'ride') {
+    if (gamepad?.active) return 'Left stick steer and surge · right stick look · A climb · LT dive · D-pad left view · Y to leap off';
+    return isTouch ? 'Left thumb steer and surge · right thumb look · UP / DOWN · LEAP to jump off' : 'A/D steer · W/S surge · Space/Shift climb and dive · mouse look · V view · E to leap off';
+  }
   if (gamepad?.active) {
     if (m === 'sit') return 'Command Chair · right stick to look · A or left stick to stand up';
     if (m === 'drive') return 'Left stick drive · RT boost · LB radar · RB headlights · X to get out';
@@ -271,10 +295,10 @@ function hintText() {
   const pad = activePad();
   if (pad === 'pod') return 'T to transit to the Shearwater · K for Field Survey Codex';
   if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
-  if (isTouch) return 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
-  if (controls.locked) return 'WASD move · E interact / board · Q radar · H synth · J missions · ? help · K codex · Esc release';
+  if (isTouch) return inOpen() ? 'Left thumb walk · right thumb look · JUMP, then hold to fly · PING radar' : 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
+  if (controls.locked) return inOpen() ? 'WASD move · Space jump, hold to fly · E interact / board · Q radar · N map · ? help · Esc release' : 'WASD move · E interact / board · Q radar · N map · J missions · ? help · K codex · Esc release';
   if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · ? help · K codex';
-  return 'Click to explore · WASD + mouse · E interact · Q radar · ? help · K codex';
+  return 'Click to explore · WASD + mouse · E interact · N map · ? help · K codex';
 }
 
 function apply(key, value, { persist = true } = {}) {
@@ -283,6 +307,7 @@ function apply(key, value, { persist = true } = {}) {
     case 'mode':
       if (controls.mode === 'eva') endEva({ instant: true });
       if (controls.mode === 'drive' || controls.mode === 'fly') leaveVehicle();
+      if (controls.mode === 'ride') leapOff();
       if (controls.mode === 'sit') controls.standUp();
       controls.setMode(value);
       break;
@@ -292,10 +317,9 @@ function apply(key, value, { persist = true } = {}) {
     case 'exposure': post.uniforms.uExposure.value = value; break;
     case 'sun': {
       persisted.sun = value;
-      const horizon = outside.setSun(value);
+      const horizon = applySky();
       scene.fog.color.copy(horizon);
       post.clearScene.copy(horizon);
-      if (orbitBackdrop) orbitBackdrop.userData.uSunDir.value.copy(outside.sun.position).normalize();
       break;
     }
     case 'outline': post.uniforms.uOutline.value = value; break;
@@ -314,6 +338,8 @@ function apply(key, value, { persist = true } = {}) {
     case 'sensitivity': controls.sensitivity = value; break;
     case 'invertY': controls.invertY = value; break;
     case 'headBob': controls.headBob = value; break;
+    case 'shadows': sunShadow.setEnabled(value); break;
+    case 'meadow': meadow.setAmount(value * (speedrunActive ? 0.25 : isTouch ? 0.55 : 1)); break;
   }
   ui.setHint(hintText());
   if (persist && !speedrunActive) saveSettings({ ...settings, ...persisted });
@@ -386,6 +412,77 @@ function leaveVehicle() {
     boardShip();
   }
   ui.setHint(hintText());
+}
+
+// --- the Leviathan
+function rideLeviathan() {
+  if (controls.mode !== 'walk' || !leviathan.near) return;
+  settings.mode = 'walk'; ui.sync();
+  leviathan.mount();
+  controls.setMode('ride', leviathan);
+  sound.play('leviathanSong', { gain: 0.6 });
+  if (!codex.unlockMilestone('leviathan')) ui.flash('She remembers you');
+  ui.setHint(hintText());
+}
+
+// Off her back and into the open air, jetpack first.
+function leapOff() {
+  if (controls.mode !== 'ride') return;
+  const p = leviathan.seat.clone(), f = leviathan.forward.clone();
+  p.addScaledVector(leviathan.seatUp, 1.4);
+  if (inOutpost(p.x, p.z)) { ui.flash('Not over the outpost: steer out over the plains, then leap'); return; }
+  leviathan.dismount();
+  controls.setMode('walk');
+  controls.launch(p, Math.atan2(-f.x, -f.z) + leviathan.lookYaw, f.x * 14, 5, f.z * 14);
+  sound.play('gate', { gain: 0.6, pitch: 0.7 });
+  ui.flash(gamepad?.active ? 'Hold A to slow your fall' : isTouch ? 'Hold JUMP to slow your fall' : 'Hold Space to slow your fall');
+  ui.setHint(hintText());
+}
+const inOutpost = (x, z) => x > HALL.x0 - 24 && x < ROOM.W / 2 + 14 && z > -ROOM.D / 2 - 12 && z < ROOM.D / 2 + 14;
+
+function recordSong(id) {
+  const song = SONGS.find((s) => s.id === id);
+  const at = songSource(id);
+  sound.play(`${id}Call`, { at, ref: 30, gain: 0.9 });
+  fauna.answer(id);
+  meadow.ripple(at.x, at.z);
+  const { count, isNew } = codex.recordSong(id, SONGS.length);
+  if (!isNew) return;
+  if (codex.pinnedWaypoint === `song:${id}`) codex.pinnedWaypoint = null;
+  const all = count >= SONGS.length;
+  ui.showToast(`${song.name.toUpperCase()} SONG RECORDED`, all
+    ? 'The song is whole. Play it at the Choir Spire and watch the sky.'
+    : `${song.part} · ${count}/${SONGS.length} parts of a far larger song`, 'cyan');
+  if (all) codex.pinnedWaypoint = 'lm:spire';
+  refreshProgress();
+}
+
+// Where each singer can be found right now.
+const _source = new THREE.Vector3();
+function songSource(id) {
+  if (id === 'strider') return _source.copy(fauna.herd.members[0].pos);
+  if (id === 'skyray') return _source.copy(fauna.flock.members[0].pos);
+  const h = fauna.warren.home;
+  return _source.set(h.x, groundHeight(h.x, h.y), h.y);
+}
+
+function callLeviathan() {
+  if (codex.songs.size < SONGS.length || leviathan.near) return false;
+  leviathan.summon(controls.pos);
+  if (codex.pinnedWaypoint === 'lm:spire') codex.pinnedWaypoint = null;
+  ui.showToast('THE SONG GOES OUT', 'The light is changing. Something answers from beyond the mesas.', 'cyan');
+  refreshProgress();
+  return true;
+}
+
+function drawMap() {
+  if (!worldMap || !ui.mapModal || ui.mapModal.hidden) return;
+  const aboard = controls.pos.y > ABOARD_AT;
+  worldMap.draw({
+    player: aboard ? starship.center : controls.pos, yaw: controls.mode === 'ride' ? leviathan.yaw - Math.PI / 2 : controls.mode === 'drive' ? yawFacing(rover.forward) : controls.mode === 'fly' ? yawFacing(shuttle.forward) : controls.yaw,
+    rover: rover.group.position, shuttle: ship.group.position, codex, names: MILESTONES,
+    herd: fauna.herd.members, flock: fauna.flock.members, warren: fauna.warren.home, leviathan, pinned: codex.pinnedWaypoint,
+  });
 }
 
 // The helmet lamp toggle is shared by the L key, the gamepad RB binding and the
@@ -570,6 +667,7 @@ function triggerRadarPulse() {
     .slice(0, 6);
 
   interactables.triggerPulse(origin, { space: false, pingTargets: unscanned });
+  meadow.ripple(origin.x, origin.z);
   // Crystals within hearing answer the pulse with a resonant shimmer pitched to
   // their species frequency — the radar is a question; the crystals answer it.
   // Hearing range matches the crystal hum's 40 m, so a marked cluster is only
@@ -617,6 +715,7 @@ export function actionFor() {
     if (starcatchTarget()) return STARCATCH_ACTION;
     return shuttle.landed ? { label: 'LEAVE', run: leaveVehicle } : null;
   }
+  if (controls.mode === 'ride') return { label: 'LEAP', run: leapOff };
   if (controls.mode === 'outside') return { label: 'INSIDE', run: toggleOutsideView };
   if (controls.mode === 'eva') {
     if (interactables?.active) return { label: interactables.active.action || 'USE', run: () => interactables.triggerActive() };
@@ -635,7 +734,7 @@ export function actionFor() {
 }
 
 function relock() {
-  if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit' && controls.mode !== 'eva' && controls.mode !== 'fly')) return;
+  if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit' && controls.mode !== 'eva' && controls.mode !== 'fly' && controls.mode !== 'ride')) return;
   try {
     const p = canvas.requestPointerLock();
     if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -739,6 +838,12 @@ function resetExpedition() {
   synth?.reset();
   orbs?.resetAll();
   life?.reset();
+  if (controls?.mode === 'ride') controls.setMode('walk');
+  leviathan?.reset();
+  fauna?.reset();
+  meadow?.reset();
+  skySong?.stop();
+  if (duskMix > 0) { duskMix = 0; applySky(); }
   eva?.setDone(codex.hullNodes);
   // Every surface landmark resets on a fresh expedition. The persistent ones
   // (the beacon, the spire, the lens and the Hollow Spire) drop their held
@@ -833,6 +938,7 @@ function goTo(dest) {
   if (fade) return;
   if (controls.mode === 'sit') controls.standUp();
   if (controls.mode === 'eva') endEva({ instant: true });
+  if (controls.mode === 'ride') { leviathan.dismount(); controls.setMode('walk'); }
   const shipIsAboard = ship.group.position.y > ABOARD_AT;
   if ((dest === 'starship' || dest === 'bay') && (controls.mode === 'drive' || controls.mode === 'fly')) {
     if (controls.mode === 'fly' && !shuttle.landed) {
@@ -900,6 +1006,12 @@ function getWaypoints() {
   if (best) {
     pts.push({ id: 'crystal', label: `CRYSTAL ${Math.round(bestD)}m`, pos: new THREE.Vector3(best.x, best.y, best.z), kind: 'crystal', realm: 'surface' });
   }
+  // Landmarks and singers join the compass only once they are pinned on the map.
+  const [kind, key] = (codex.pinnedWaypoint ?? '').split(':');
+  const lm = kind === 'lm' && outside.landmarks.find((l) => l.key === key);
+  if (lm) pts.push({ id: codex.pinnedWaypoint, label: codex.milestones.has(lm.milestone) ? MILESTONES[lm.milestone].title.toUpperCase() : 'UNSURVEYED SIGNAL', pos: new THREE.Vector3(lm.obj.x, lm.obj.y + 2, lm.obj.z), kind: 'poi', realm: 'surface' });
+  const song = kind === 'song' && SONGS.find((s) => s.id === key);
+  if (song) pts.push({ id: codex.pinnedWaypoint, label: `${song.name.toUpperCase()} SONG`, pos: songSource(key).clone(), kind: 'poi', realm: 'surface' });
   return pts;
 }
 
@@ -919,6 +1031,7 @@ function refreshProgress() {
   if (!missions || !ui || !codex) return;
   const st = missions.checkProgress();
   nextTask = st.active.tasks.find(t => !t.done)?.id;
+  ui.setSongs(codex.songs.size, SONGS.length);
   ui.renderMission(st);
   ui.renderCodex(codex, controls ? getWaypoints() : [], (wpId) => {
     codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
@@ -1040,7 +1153,8 @@ function registerWorldInteractables() {
       id: it.id,
       pos: new THREE.Vector3(at.x, at.y + (it.y ?? 0), at.z),
       radius: it.radius, maxDist: it.maxDist, realm: 'surface', modes: ['walk'],
-      label: it.label, action: it.action,
+      get label() { return lm.key === 'spire' && codex.songs.size >= SONGS.length && !leviathan.near ? 'SING TO THE LEVIATHAN' : it.label; },
+      action: it.action,
       onInteract: () => {
         sound.play(it.cue, { gain: it.gain });
         lm.obj.pulse();
@@ -1048,10 +1162,33 @@ function registerWorldInteractables() {
         for (const key of it.answers ?? []) outside[key]?.pulse?.();
         const isNew = codex.unlockMilestone(lm.milestone);
         const flash = it.onInteract?.({ life, codex }, isNew);
+        if (lm.key === 'spire' && callLeviathan()) return;
         ui.flash(flash ?? (isNew ? it.flashNew : it.flashRepeat));
       },
     });
   }
+
+  // 5b. The singers of the plains, and the one they sing to.
+  const listen = { strider: { radius: 9, maxDist: 48 }, skyray: { radius: 8, maxDist: 78 }, glimmer: { radius: 1.6, maxDist: 9 } };
+  const _gaze = new THREE.Vector3();
+  for (const song of SONGS) {
+    interactables.add({
+      id: `song-${song.id}`,
+      pos: () => fauna.spot(song.id, camera.position, camera.getWorldDirection(_gaze)),
+      ...listen[song.id], realm: 'surface', modes: song.id === 'glimmer' ? ['walk'] : ['walk', 'drive'],
+      enabled: () => !codex.songs.has(song.id) && camera.position.y < SPACE_AT && inOpen(),
+      label: `RECORD THE ${song.name.toUpperCase()} SONG`, action: 'RECORD',
+      onInteract: () => recordSong(song.id),
+    });
+  }
+  interactables.add({
+    id: 'leviathan',
+    pos: () => leviathan.seat,
+    radius: 34, maxDist: 130, minDot: 0.8, realm: 'surface', modes: ['walk'],
+    enabled: () => leviathan.state === 'circle' && inOpen(),
+    label: 'RIDE THE LEVIATHAN', action: 'RIDE',
+    onInteract: () => rideLeviathan(),
+  });
 
   // 6. Autonomous Drones (PIP-1, TERN-2, GULL-3)
   for (const d of life.drones) {
@@ -1416,6 +1553,7 @@ async function build() {
       if (open) refreshProgress();
     },
     onHelpOpen: () => renderHelpState(),
+    onMapOpen: () => drawMap(),
     onPinWaypoint: (wpId) => {
       codex.pinnedWaypoint = wpId;
       refreshProgress();
@@ -1648,6 +1786,49 @@ async function build() {
 
   finale = new HarmonicFinale(scene, outside.skyRig);
 
+  progress(0.9, 'Seeding the meadows…');
+  await nextFrame();
+  if (faulted) return;
+  meadow = new Meadow(scene, toon, outside.fieldUniforms);
+  sunShadow = new SunShadow(renderer, outside.sun, { size: isTouch ? 1024 : 2048, every: isTouch ? 3 : 2 });
+  for (const root of [roomGroup, hallGroup, propsGroup, outside.group, ship.group, roverParts.group, ...room.doors.map((d) => d.mesh)]) SunShadow.mark(root);
+  outside.ground.castShadow = false;
+
+  const surfaceAt = (x, z) => Math.max(groundHeight(x, z), outside.mesaTop(x, z) ?? -Infinity);
+  fauna = new Fauna(scene, {
+    toon, ground: groundHeight, field: outside.field, mesas: outside.blockers.filter((b) => b.mesa),
+    on: {
+      step: (p, size) => {
+        const d = p.distanceTo(controls.pos);
+        if (d > 90) return;
+        sound.play('stomp', { at: p, ref: 9, gain: 0.8 * size, pitch: 1.1 - size * 0.2 });
+        if (d < 34 && settings.headBob) shake = Math.max(shake, (1 - d / 34) * 0.07 * size);
+      },
+      call: (species, p) => {
+        if (camera.position.y > SPACE_AT) return;
+        sound.play(`${species}Call`, { at: p, ref: { strider: 20, skyray: 14, glimmer: 3 }[species], gain: inOpen() ? 0.55 : 0.2 });
+      },
+    },
+  });
+  leviathan = new Leviathan(scene, {
+    toon, mats, surfaceAt,
+    on: {
+      arrive: () => ui.showToast('THE LEVIATHAN', isTouch ? 'She has come. Look up at her and tap RIDE.' : 'She has come. Look up at her and press E to ride.', 'amber'),
+      leave: () => ui.flash('The Leviathan turns for the horizon. Sing at the Choir Spire to call her again.'),
+      song: (p, near) => {
+        if (camera.position.y > SPACE_AT) return;
+        sound.play('leviathanSong', { at: p, ref: near ? 60 : 150, gain: (near ? 0.85 : 0.4) * (inOpen() ? 1 : 0.4) });
+        if (!near && !songHinted && inOpen() && !codex.milestones.has('leviathan')) {
+          songHinted = true;
+          ui.showToast('A SONG BEYOND THE MESAS', `Something vast is singing out there. ${isTouch ? 'Open the MAP' : 'Press N for the survey map'} to follow it.`, 'cyan');
+        }
+      },
+      ripple: (p) => meadow.ripple(p.x, p.z, { reach: 260, speed: 58, strength: 1 }),
+    },
+  });
+  for (const m of leviathan.rider.children) m.castShadow = true;
+  skySong = new SkySong((name, opts) => sound.play(name, opts));
+
   progress(0.91, 'Inking the outlines…');
   await nextFrame();
   if (faulted) return;
@@ -1708,6 +1889,16 @@ async function build() {
   }
   if (codex.logs.has('relay')) setRelayRecovered(true);
   controls.eva = eva;
+  controls.mesaTop = outside.mesaTop;
+  worldMap = new WorldMap({
+    canvas: document.getElementById('mapCanvas'), songsEl: document.getElementById('mapSongs'), readout: document.getElementById('mapReadout'),
+    outside, ground: groundHeight,
+    onPin: (id) => {
+      codex.pinnedWaypoint = codex.pinnedWaypoint === id ? null : id;
+      refreshProgress();
+      drawMap();
+    },
+  });
   controls.onStateChange = () => {
     ui.setHint(hintText());
     ui.setMode(controls.mode);
@@ -1782,7 +1973,7 @@ async function build() {
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
     if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal()
-      && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva' || controls.mode === 'fly')) {
+      && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva' || controls.mode === 'fly' || controls.mode === 'ride')) {
       if (ui.photoMode) ui.togglePhotoMode(false);
       else setPaused(true);
     }
@@ -1821,12 +2012,14 @@ async function build() {
     if (ui.hasOpenModal()) return;
     if (e.code === 'KeyE' && !e.repeat) {
       if (controls.mode === 'sit') { controls.standUp(); return; }
+      if (controls.mode === 'ride') { leapOff(); return; }
       if (interactables.active) { interactables.triggerActive(); return; }
       toggleVehicle('rover');
     }
     if (e.code === 'KeyG' && !e.repeat) catchMeteor();
     if (e.code === 'KeyF' && !e.repeat) {
       if (controls.mode === 'eva') endEva();
+      else if (controls.mode === 'ride') leapOff();
       else toggleVehicle('ship');
     }
     if (e.code === 'KeyQ' && !e.repeat) triggerRadarPulse();
@@ -1844,6 +2037,7 @@ async function build() {
       }
     }
     if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
+    if (e.code === 'KeyV' && controls.mode === 'ride' && !e.repeat) { leviathan.chase = !leviathan.chase; leviathan.lookPitch = -0.12; }
     if (e.code === 'KeyO' && !e.repeat) toggleOutsideView();
     if (e.code === 'Escape' && !e.repeat && controls.mode === 'outside') toggleOutsideView();
     if (e.code === 'KeyT' && !e.repeat) {
@@ -1894,7 +2088,8 @@ async function build() {
     scene, mats, screens,
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
+    missions, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+    orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
     resetExpedition,
@@ -1910,9 +2105,11 @@ async function build() {
 
   if (params.get('debug') === '1') {
     window.__lilac = {
+      get tickWorld() { return speedrunCtx().tickWorld; },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
-      missions, orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
+      missions, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       capturePhoto, getPhotoCount: () => photoCount, resetExpedition,
       runSpeedrun: async (opts = {}) => {
@@ -2033,7 +2230,7 @@ const airlock = new THREE.Vector3((AIRLOCK.x0 + AIRLOCK.x1) / 2, 1.6, AIRLOCK.zO
 const table = new THREE.Vector3(POD.cx, 1.8, POD.cz);
 function surfaceGuide() {
   const { zone, mode, pos } = controls;
-  if (!['walk', 'drive'].includes(mode) || pos.y > SPACE_AT || interactables.active) return null;
+  if (!['walk', 'drive', 'ride'].includes(mode) || pos.y > SPACE_AT || interactables.active) return null;
   const pin = codex.pinnedWaypoint;
   if (!pin && ui.missionCard.hidden) return null;
   const outsideBay = zone === 'hallway' || zone === 'pod';
@@ -2102,6 +2299,57 @@ function updateNavMarkers(now) {
   ui.updateNavMarkers(markers);
 }
 
+// The living surface: animals, the Leviathan, the grass and everything that
+// parts it, and the sun's shadows.
+function updateSurface(dt, t) {
+  const onSurface = camera.position.y < 260;
+  if (onSurface) {
+    const p = controls.pos;
+    if (controls.mode === 'walk') meadow.push(p.x, p.z, 1.5, controls.grounded ? 1 : 0.5);
+    meadow.push(rover.group.position.x, rover.group.position.z, 3, 1);
+    const alt = shuttle.landed ? Infinity : shuttle.altitude;
+    if (alt < 26) meadow.push(shuttle.group.position.x, shuttle.group.position.z, 9 + (26 - alt) * 0.5, 1 - alt / 26);
+  }
+  const night = clamp((0.3 - sunNow()) / 0.25, 0, 1), riding = controls.mode === 'ride';
+  const inAir = camera.position.y < 540, awake = inAir && !controls.frozen;
+  if (awake) leviathan.roam(dt);
+  leviathan.meshes.visible = inAir;
+  leviathan.shine(t, night);
+  fauna.update(awake ? dt : 0, t, {
+    visible: inAir, viewer: controls.pos, night, facing: controls.yaw, outdoors: inOpen(),
+    speed: controls.mode === 'walk' ? controls.vel.length() : 20,
+    calm: leviathan.near && !riding, leader: leviathan.near ? leviathan : null,
+  });
+  if (onSurface) {
+    let near = null, best = 80;
+    for (const m of fauna.herd.members) { const d = m.pos.distanceTo(camera.position); if (d < best) { best = d; near = m; } }
+    if (near) for (const f of near.feet) if (f.t >= 1) meadow.push(f.at.x, f.at.z, 2.4 * near.s, 1);
+  }
+  const wantDusk = inAir && leviathan.near ? 1 : 0;
+  if (duskMix !== wantDusk) {
+    duskMix = clamp(duskMix + (wantDusk ? dt / 12 : -dt / 14), 0, 1);
+    applySky();
+  }
+  skySong.update(dt, inAir && settings.music && !controls.frozen ? (riding ? 1 : leviathan.state === 'circle' ? 0.45 : 0) : 0);
+  if (shake > 0.001) {
+    shake *= Math.exp(-7 * dt);
+    if (controls.mode === 'walk') camera.position.y -= Math.abs(Math.sin(t * 34)) * shake;
+  }
+
+  // The jetpack, and the ground it opens up.
+  const shipRoof = (controls.zone === 'cabin' || controls.zone === 'cockpit') && controls.pos.y > ship.group.position.y + 3.4;
+  controls.jetAllowed = controls.mode === 'walk' && camera.position.y < SPACE_AT && (inOpen() || shipRoof);
+  if (controls.jetAllowed && !jetHinted && controls.grounded && !fade && !controls.frozen) {
+    jetHinted = true;
+    ui.showToast('SUIT JETPACK READY', gamepad?.active ? 'Press A to jump, then hold it to fly. Try for a mesa top.' : isTouch ? 'Tap JUMP, then hold it to fly. Try for a mesa top.' : 'Press Space to jump, then hold it to fly. Try for a mesa top.', 'cyan');
+  }
+  if (controls.jetAllowed && controls.grounded && !codex.milestones.has('summit') && (outside.mesaTop(controls.pos.x, controls.pos.z) ?? -Infinity) > groundHeight(controls.pos.x, controls.pos.z) + 6) codex.unlockMilestone('summit');
+  ui.setJet(controls.jetAllowed && (controls.jetFlight || controls.jetFuel < 0.98) ? controls.jetFuel : null);
+
+  meadow.update(dt, { camera, sun: sunNow(), gust: clamp((life?.windSwellT ?? 0) / 2.2, 0, 1), visible: onSurface });
+  sunShadow.update(camera.position, outside.lightDir, { active: onSurface, strength: clamp(0.35 + sunNow() * 5, 0, 1) });
+}
+
 function stepSimulation(dt, fadeDt, t) {
   if (fade) {
     if (fade.phase === 'hold') {
@@ -2133,8 +2381,7 @@ function stepSimulation(dt, fadeDt, t) {
     dayPhase += dt * 0.055;
     const sunVal = 0.04 + 0.88 * (0.5 + 0.5 * Math.sin(dayPhase));
     settings.sun = Math.round(sunVal * 100) / 100;
-    outside.setSun(sunVal);
-    if (orbitBackdrop) orbitBackdrop.userData.uSunDir.value.copy(outside.sun.position).normalize();
+    applySky();
   }
 
   controls.update(dt);
@@ -2147,6 +2394,7 @@ function stepSimulation(dt, fadeDt, t) {
     codex.visitZone(controls.zone);
     const zt = ZONE_TITLES[controls.zone];
     if (zt) ui.setZoneBanner(zt.title, zt.sub);
+    if (controls.mode === 'walk') ui.setHint(hintText());
   }
 
   // Flight milestones
@@ -2238,7 +2486,7 @@ function stepSimulation(dt, fadeDt, t) {
     clamp((camera.position.y - 180) / 240, 0, 1),
     clamp((camera.position.y - 240) / 1260, 0, 1),
   );
-  const twilightStars = clamp((0.24 - settings.sun) / 0.22, 0, 1) * 0.72;
+  const twilightStars = clamp((0.24 - sunNow()) / 0.22, 0, 1) * 0.72;
   outside.skyRig.children.forEach((c) => { if (c.isPoints) c.material.opacity = Math.max(sm, twilightStars); });
 
   fogColor.copy(outside.horizon).lerp(darkSky, sm);
@@ -2251,7 +2499,7 @@ function stepSimulation(dt, fadeDt, t) {
   life.update(dt, t, {
     aboard,
     spaceMix: sm,
-    sunHeight: settings.sun,
+    sunHeight: sunNow(),
     rover,
     shuttle,
     visibleZones: starship.visibleZones,
@@ -2291,7 +2539,7 @@ function stepSimulation(dt, fadeDt, t) {
     // Proximity shimmer is derived, never stored and never reset: it breathes
     // toward the player from the landmark (or its anchor, e.g. the lagoon's
     // shore-cup dais) out to the landmark's shimmer range.
-    const frame = { t, shimmer: 0, sun: settings.sun, windSwell: life?.windSwellT ?? 0, player: controls?.pos ?? null };
+    const frame = { t, shimmer: 0, sun: sunNow(), windSwell: life?.windSwellT ?? 0, player: controls?.pos ?? null };
     for (const lm of outside.landmarks) {
       frame.shimmer = 0;
       if (lm.shimmer && controls?.pos) {
@@ -2303,6 +2551,7 @@ function stepSimulation(dt, fadeDt, t) {
     }
   }
   finale.update(dt, t);
+  updateSurface(dt, t);
 
   // Gaze interactables & center reticle prompt
   camera.updateMatrixWorld();
@@ -2343,7 +2592,7 @@ function loop(now) {
       visibleZones: starship.visibleZones,
       shuttle,
       rover,
-      sun: settings.sun,
+      sun: sunNow(),
       stationMood: settings.stationMood,
       coreMode: starship.coreMode,
       miningActive: life.miningActive,
@@ -2393,7 +2642,7 @@ function loop(now) {
     // Lantern Dwarf — no stored hold, and no proximity gate: the whole sky
     // reads the ember. Not heard while aboard.
     let cometHum = null;
-    if (!aboard && life?.cosmicSky?.comet && settings.sun < 0.62) {
+    if (!aboard && life?.cosmicSky?.comet && sunNow() < 0.62) {
       const cs = life.cosmicSky.cometState?.();
       if (cs?.active && cs.fade > 0.05) {
         cometHum = { active: true, fade: cs.fade };
@@ -2420,8 +2669,8 @@ function loop(now) {
     const skyHumPayloads = {};
     if (!aboard && life?.cosmicSky) {
       for (const { key, humKey, duskStart, duskSpan } of life.cosmicSky.skyHums) {
-        if (life.cosmicSky[key] && settings.sun < duskStart) {
-          skyHumPayloads[humKey] = { active: true, fade: clamp((duskStart - settings.sun) / duskSpan, 0, 1) };
+        if (life.cosmicSky[key] && sunNow() < duskStart) {
+          skyHumPayloads[humKey] = { active: true, fade: clamp((duskStart - sunNow()) / duskSpan, 0, 1) };
         }
       }
     }
@@ -2434,7 +2683,7 @@ function loop(now) {
       spaceMix: sm,
       coreMode: starship.coreMode,
       aboard,
-      evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : 0,
+      evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : controls.jetting ? 0.8 : 0,
       crystal: crystalHum,
       mining: miningHum,
       landmarks: landmarkHums,
@@ -2465,8 +2714,9 @@ function loop(now) {
 
     if (hudAcc > 0.14) {
       hudAcc = 0;
+      drawMap();
       // Compass (outdoors, driving, or flying)
-      const showCompass = controls.mode === 'drive' || controls.mode === 'fly'
+      const showCompass = controls.mode === 'ride' || controls.mode === 'drive' || controls.mode === 'fly'
         || (controls.mode === 'walk' && !aboard && (controls.zone === 'outdoors' || controls.zone === 'miningCamp'));
       if (showCompass) {
         camera.getWorldDirection(_camFwd);
@@ -2500,6 +2750,8 @@ function loop(now) {
       } else if (controls.mode === 'drive') {
         const circuitTag = circuit.statusText ? ` · ${circuit.statusText}` : '';
         ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : '[L] LIGHTS'} · [Q] RADAR${circuitTag}`);
+      } else if (controls.mode === 'ride') {
+        ui.setHud(`THE LEVIATHAN · ${Math.max(0, leviathan.pos.y - groundHeight(leviathan.pos.x, leviathan.pos.z)).toFixed(0)} m up · ${leviathan.speed.toFixed(0)} m/s`);
       } else if (controls.mode === 'eva') {
         const next = eva.nearestOpenNode(controls.pos);
         const tether = `${Math.round(eva.tetherLength || 0)}/${TETHER_MAX} m${eva.taut ? ' TAUT' : ''}`;

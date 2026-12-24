@@ -11,12 +11,14 @@ export const DEFAULTS = {
   volume: 0.6, music: true, muted: false,
   fov: 70, resolution: 1, fps: false,
   sensitivity: 1, invertY: false, headBob: true,
+  shadows: true, meadow: 1,
 };
 const FORMAT = {
   pace: (v) => v.toFixed(1), exposure: (v) => v.toFixed(2), sun: (v) => v.toFixed(2),
   outline: (v) => v.toFixed(2), lineWeight: (v) => v.toFixed(1), steps: (v) => String(v),
   halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: (v) => v.toFixed(2),
   glow: (v) => v.toFixed(2), vignette: (v) => v.toFixed(2), sensitivity: (v) => v.toFixed(2),
+  meadow: (v) => v.toFixed(2),
   fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
 };
 const STORAGE_KEY = 'lilac-frontier-settings-v1';
@@ -59,7 +61,7 @@ const ENUMS = {
 const RANGES = {
   pace: [1, 6], exposure: [-2, 2], sun: [0, 1], outline: [0, 1], lineWeight: [0.5, 3],
   steps: [2, 5], halftone: [0, 1], grain: [0, 0.12], glow: [0, 1.5], vignette: [0, 0.6],
-  volume: [0, 1], fov: [50, 100], resolution: [0.5, 1], sensitivity: [0.3, 2.5],
+  volume: [0, 1], fov: [50, 100], resolution: [0.5, 1], sensitivity: [0.3, 2.5], meadow: [0, 1],
 };
 // Coerce one persisted value to something the renderer can safely consume;
 // anything of the wrong type, off-enum or non-finite falls back to the default.
@@ -216,6 +218,8 @@ export class UI {
     this.finaleStats = this.$('finaleStats');
 
     this.helpModal = this.$('helpModal');
+    this.mapModal = this.$('mapModal');
+    this.jetGauge = this.$('jetGauge');
     this.helpBody = this.$('helpBody');
     this._helpTaskId = null;
     this._lastMissionState = null;
@@ -282,6 +286,9 @@ export class UI {
     this.helpModal?.addEventListener('click', (e) => {
       if (e.target === this.helpModal) this.toggleHelp(false);
     });
+    bindClick('mapBtn', () => this.toggleMap());
+    bindClick('mapClose', () => this.toggleMap(false));
+    this.mapModal?.addEventListener('click', (e) => { if (e.target === this.mapModal) this.toggleMap(false); });
     bindClick('synthBtn', () => this.toggleSynth());
     bindClick('openSynthPanel', () => { this.togglePanel(false); this.toggleSynth(true); });
     bindClick('synthClose', () => this.toggleSynth(false));
@@ -427,6 +434,11 @@ export class UI {
         return;
       }
 
+      if (this.mapModal && !this.mapModal.hidden) {
+        if (e.code === 'Escape' || (e.code === 'KeyN' && !e.repeat)) { e.preventDefault(); this.toggleMap(false); }
+        return;
+      }
+
       if (this.helpModal && !this.helpModal.hidden) {
         if (e.code === 'Escape' || ((e.code === 'Slash' || e.key === '?' || e.code === 'F1') && !e.repeat)) {
           e.preventDefault();
@@ -463,6 +475,10 @@ export class UI {
 
       if (e.code === 'KeyH' && !e.repeat) {
         this.toggleSynth();
+        return;
+      }
+      if (e.code === 'KeyN' && !e.repeat) {
+        this.toggleMap();
         return;
       }
       if (e.code === 'KeyJ' && !e.repeat) {
@@ -510,11 +526,12 @@ export class UI {
       || (this.codexModal && !this.codexModal.hidden)
       || (this.synthModal && !this.synthModal.hidden)
       || (this.helpModal && !this.helpModal.hidden)
+      || (this.mapModal && !this.mapModal.hidden)
       || (this.finaleModal && !this.finaleModal.hidden),
     );
   }
 
-  // Show or hide one of the four HUD modals, moving keyboard focus with it.
+  // Show or hide one of the HUD modals, moving keyboard focus with it.
   // Opening one hides the others, and the new one inherits their saved
   // trigger, so closing it returns focus to whatever opened the first.
   _setModal(el, open) {
@@ -526,7 +543,7 @@ export class UI {
       return;
     }
     let returnTo;
-    for (const m of [this.codexModal, this.synthModal, this.helpModal, this.finaleModal]) {
+    for (const m of [this.codexModal, this.synthModal, this.helpModal, this.mapModal, this.finaleModal]) {
       if (!m || m === el || m.hidden) continue;
       m.hidden = true;
       if (m === this.synthModal) this._stopSynth();
@@ -636,6 +653,30 @@ export class UI {
     this._setModal(this.synthModal, open);
     if (open) this.updateSynthUI();
     this._notifyModal();
+  }
+
+  toggleMap(force) {
+    if (!this.mapModal) return;
+    const open = force ?? this.mapModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
+    this._setModal(this.mapModal, open);
+    if (open) this.handlers.onMapOpen?.();
+    this._notifyModal();
+  }
+
+  setSongs(count, total) {
+    const el = this.$('mapBadge');
+    if (el) el.textContent = `♪ ${count}/${total}`;
+  }
+
+  // Jetpack fuel, 0..1; null hides the gauge.
+  setJet(fuel) {
+    if (!this.jetGauge) return;
+    const hide = fuel === null;
+    if (this.jetGauge.hidden !== hide) this.jetGauge.hidden = hide;
+    if (hide) return;
+    this.jetGauge.firstElementChild.style.transform = `scaleX(${fuel.toFixed(3)})`;
+    this.jetGauge.classList.toggle('low', fuel < 0.25);
   }
 
   toggleHelp(force, taskId = null) {
@@ -925,12 +966,13 @@ export class UI {
     this._mode = mode;
     this._releaseJump();
     this._releaseDown();
-    const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly' || mode === 'eva';
+    const controllable = mode === 'walk' || mode === 'drive' || mode === 'fly' || mode === 'eva' || mode === 'ride';
+    const climbs = mode === 'fly' || mode === 'eva' || mode === 'ride';
     if (this.jumpBtn) {
       this.jumpBtn.hidden = !this.isTouch || !controllable;
-      this.jumpBtn.textContent = mode === 'drive' ? 'EXIT' : (mode === 'fly' || mode === 'eva') ? 'UP' : 'JUMP';
+      this.jumpBtn.textContent = mode === 'drive' ? 'EXIT' : climbs ? 'UP' : 'JUMP';
     }
-    if (this.downBtn) this.downBtn.hidden = !this.isTouch || (mode !== 'fly' && mode !== 'eva');
+    if (this.downBtn) this.downBtn.hidden = !this.isTouch || !climbs;
     if (this.lampBtn) {
       this.lampBtn.hidden = !this.isTouch || mode !== 'eva';
       // never show a stale pressed state from a previous spacewalk
@@ -1361,6 +1403,7 @@ export class UI {
     if (this.codexModal && !this.codexModal.hidden) this.toggleCodex(false);
     if (this.synthModal && !this.synthModal.hidden) this.toggleSynth(false);
     if (this.helpModal && !this.helpModal.hidden) this.toggleHelp(false);
+    if (this.mapModal && !this.mapModal.hidden) this.toggleMap(false);
     if (this.finaleModal && !this.finaleModal.hidden) this.toggleFinale(false);
     if (this.panel && !this.panel.hidden) this.togglePanel(false);
     if (this.photoMode) this.togglePhotoMode(false);
