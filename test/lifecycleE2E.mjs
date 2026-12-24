@@ -126,6 +126,21 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
     check(`lifecycle: ${modal} takes focus when opened`, await focusIn(modal), await focused());
     wrap = await wraps(modal);
     check(`lifecycle: Tab wraps inside ${modal}`, wrap.ok, wrap.detail);
+    if (modal === 'helpModal') {
+      // Survey progress (such as a first zone visit) re-renders Help while it is open.
+      const kept = await ev(`(() => {
+        const { codex, ui } = window.__lilac;
+        const last = () => [...document.querySelectorAll('#helpBody button')].at(-1);
+        const button = last();
+        button.focus();
+        codex.onChange();
+        const same = document.activeElement === button;
+        ui._helpHtml = null; // stands in for changed content, which does rebuild the body
+        codex.onChange();
+        return { same, rebuilt: !button.isConnected, moved: document.activeElement === last() };
+      })()`);
+      check('lifecycle: Help keeps focus when survey progress re-renders it', kept.same && kept.rebuilt && kept.moved, JSON.stringify(kept));
+    }
     await key('Escape');
     check(`lifecycle: closing ${modal} returns focus to ${btn}`, !(await visible(modal)) && at === btn && (await focused()) === btn, `${at} -> ${await focused()}`);
   }
