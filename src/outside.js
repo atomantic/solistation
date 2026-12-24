@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { fbm, noise2, clamp, lerp, damp } from './util.js';
 import { ROOM, AIRLOCK } from './room.js';
+import { slabWithShaft } from './vault.js';
 const AIRLOCK_X = (AIRLOCK.x0 + AIRLOCK.x1) / 2;
 const aw = AIRLOCK.x1 - AIRLOCK.x0;
 import { HALL } from './hallway.js';
@@ -724,9 +725,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   // the station's foundations, apron, and outlying base props
   // foundations stop 0.3 m below the deck so their tops never z-fight with the floor plates
-  const base = new THREE.Mesh(new THREE.BoxGeometry(ROOM.W + 2.4, 3.1, ROOM.D + 2.4), mats.base);
-  base.position.y = -1.85;
-  group.add(base);
+  group.add(new THREE.Mesh(slabWithShaft(ROOM.W + 2.4, ROOM.D + 2.4, 3.1, -0.3), mats.base));
   const hallBase = new THREE.Mesh(new THREE.BoxGeometry(HALL.x1 - HALL.x0 + 1, 3.1, HALL.z1 - HALL.z0 + 1.6), mats.base);
   hallBase.position.set((HALL.x0 + HALL.x1) / 2, -1.85, (HALL.z0 + HALL.z1) / 2);
   group.add(hallBase);
@@ -5067,6 +5066,9 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   // of the dusk still rakes across the plains instead of coming from below.
   const lightDir = new THREE.Vector3();
   const MIN_LIGHT_ELEVATION = 0.24;
+  // Underground neither the sun nor the sky reaches the player: see setShade().
+  const open = { sun: 1, sky: 1 };
+  let sunLight = 2.1, skyLight = 1.35;
 
   function setSun(t) {
     const elev = lerp(-0.02, 0.48, t);
@@ -5084,23 +5086,32 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       skyUniforms.uHorizon.value.copy(horNight).lerp(horLow, u);
       skyUniforms.uGround.value.copy(gndNight).lerp(gndDay, u);
       sun.color.copy(sunNight).lerp(sunDay, u);
-      sun.intensity = lerp(0.55, 1.6, u);
-      hemi.intensity = lerp(0.72, 1.35, u);
+      sunLight = lerp(0.55, 1.6, u);
+      skyLight = lerp(0.72, 1.35, u);
     } else {
       const u = clamp((t - 0.22) / 0.78, 0, 1);
       skyUniforms.uTop.value.copy(topLow).lerp(topHigh, u);
       skyUniforms.uHorizon.value.copy(horLow).lerp(horHigh, u);
       skyUniforms.uGround.value.copy(gndDay);
       sun.color.copy(sunDay);
-      sun.intensity = lerp(1.6, 2.4, u);
-      hemi.intensity = 1.35;
+      sunLight = lerp(1.6, 2.4, u);
+      skyLight = 1.35;
     }
+    setShade(open.sun, open.sky);
     return skyUniforms.uHorizon.value;
+  }
+
+  // How much of the sunlight and of the sky's glow reaches the player, 0..1.
+  function setShade(sunK, skyK) {
+    open.sun = sunK;
+    open.sky = skyK;
+    sun.intensity = sunLight * sunK;
+    hemi.intensity = skyLight * skyK;
   }
 
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
   const world = {
-    group, ground, field, fieldUniforms, mesaTop, sky, skyRig, sunGroup, sun, sunDir: dir, lightDir, hemi, setSun, setSpace, setSurfaceFade, motes,
+    group, ground, field, fieldUniforms, mesaTop, sky, skyRig, sunGroup, sun, sunDir: dir, lightDir, hemi, setSun, setShade, setSpace, setSurfaceFade, motes,
     // `low` things can be flown over (see Controls.canStandAt)
     blockers: blockers.map((o) => ({ y0: -20, y1: 80, low: !o.mesa && !o.tall, ...o })),
     horizon: skyUniforms.uHorizon.value,

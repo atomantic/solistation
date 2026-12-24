@@ -3966,6 +3966,21 @@ const KIT_CUES = {
   shieldHit: { tones: [[0, 0.3, 0.3, 190, 60, 'triangle'], [0, 0.22, 0.12, 880, 440]], hiss: [[0, 0.25, 0.45, 1500, 400]] },
 };
 
+// The cryo vault and its lift.
+const VAULT_CUES = {
+  heartbeat: { tones: [[0, 0.16, 0.5, 62, 40], [0.24, 0.2, 0.36, 54, 36]] },
+  cryoWarn: { tones: [[0, 0.16, 0.12, 740, 738, 'triangle'], [0.2, 0.22, 0.12, 587, 585, 'triangle']] },
+  wipe: { tones: [[0, 0.12, 0.02, 1500, 1900, 'triangle']], hiss: [[0, 0.16, 0.3, 2100, 3300, 'bandpass', 2.2]] },
+  podOpen: { tones: [[0, 0.09, 0.4, 150, 70, 'square'], [0.5, 1.5, 0.1, 86, 122, 'sawtooth'], [2.05, 0.12, 0.3, 120, 62, 'triangle']], hiss: [[0.04, 1.5, 0.75, 5200, 700, 'bandpass', 0.8], [0.1, 0.7, 0.4, 900, 2600, 'highpass', 0.7]] },
+  breaker: { tones: [[0, 0.1, 0.5, 210, 60, 'square'], [0.02, 0.5, 0.42, 74, 38, 'triangle'], [0.5, 1.6, 0.13, 50, 100, 'sawtooth'], [0.9, 1.4, 0.07, 200, 201]], hiss: [[0, 0.09, 0.8, 3400, 900, 'bandpass', 1.4]] },
+  lampOn: { tones: [[0, 0.05, 0.22, 1900, 900, 'square'], [0.03, 0.4, 0.07, 120, 120, 'sawtooth']], hiss: [[0, 0.06, 0.4, 4200, 2200, 'bandpass', 2]] },
+  liftStart: { tones: [[0, 0.14, 0.34, 130, 60, 'square'], [0.1, 3.4, 0.13, 44, 74, 'sawtooth'], [0.1, 3.4, 0.1, 88, 149, 'triangle'], [3.3, 3.6, 0.13, 74, 46, 'sawtooth'], [3.3, 3.6, 0.09, 149, 92, 'triangle']], hiss: [[0.1, 6.6, 0.2, 420, 640, 'bandpass', 0.8]] },
+  liftStop: { tones: [[0, 0.2, 0.36, 110, 52, 'triangle'], [0.1, 0.5, 0.12, 784, 786], [0.26, 0.7, 0.12, 1047, 1049]], hiss: [[0, 0.3, 0.4, 1800, 500, 'bandpass', 1]] },
+  hatchOpen: { tones: [[0, 0.1, 0.34, 170, 80, 'square'], [0.06, 1.3, 0.12, 70, 96, 'sawtooth']], hiss: [[0.04, 1.2, 0.5, 1100, 2700, 'bandpass', 0.8]] },
+  pipTalk: { tones: [[0, 0.07, 0.16, 1175, 1400], [0.09, 0.06, 0.14, 1568, 1480], [0.17, 0.1, 0.15, 1245, 1760]] },
+  crewTalk: { tones: [[0, 0.11, 0.2, 196, 222, 'triangle'], [0.13, 0.09, 0.17, 236, 208, 'triangle'], [0.25, 0.17, 0.18, 208, 172, 'triangle']], hiss: [[0, 0.36, 0.06, 900, 1500, 'bandpass', 3]] },
+};
+
 export const CUES = {
   striderCall: striderCallCue,
   skyrayCall: skyrayCallCue,
@@ -4070,5 +4085,5 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
-  ...Object.fromEntries(Object.entries(KIT_CUES).map(([name, layers]) => [name, (c) => layered(c, layers)])),
+  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };

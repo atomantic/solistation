@@ -37,13 +37,19 @@
           <span class="pill-dot pink"></span><span>SYNTH</span>
         </button>
         <button id="codexBtn" class="pill-btn" type="button" title="Field Survey Codex (K)">
-          <span class="pill-dot"></span><span id="codexBadge">SURVEY 0/0</span>
+          <span class="pill-dot"></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20" /></svg>
+          <span>SURVEY</span><span id="codexBadge">0/0</span>
         </button>
         <button id="mapBtn" class="pill-btn map-pill" type="button" title="Survey map (N)">
-          <span class="pill-dot violet"></span><span>MAP</span><span id="mapBadge"></span>
+          <span class="pill-dot violet"></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3.5 6.5V20L9 17.5l6 2.5 5.5-2.5V4L15 6.5 9 4zM9 4v13.5M15 6.5V20" /></svg>
+          <span>MAP</span><span id="mapBadge"></span>
         </button>
         <button id="helpBtn" class="pill-btn help-pill" type="button" title="Mission Help &amp; Hints (?)">
-          <span class="pill-dot cyan"></span><span>HELP ?</span>
+          <span class="pill-dot cyan"></span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.3 9.4a2.8 2.8 0 1 1 4 2.5c-.9.5-1.3 1-1.3 2M12 17.2v.1" /></svg>
+          <span>HELP</span><span class="keys-only">?</span>
         </button>
         <button id="photoBtn" class="icon-btn" type="button" aria-label="Photo mode" title="Photo mode (P)">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -54,6 +60,7 @@
           <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <path d="M9 6v12M15 6v12" />
           </svg>
+          <span>PAUSE</span>
         </button>
         <button id="infoBtn" class="icon-btn" type="button" aria-label="Toggle panel" aria-expanded="false" title="Panel (I)">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -70,10 +77,32 @@
       <div class="compass-caret"></div>
     </div>
 
-    <div id="zoneBanner" class="zone-banner" aria-live="polite" hidden>
-      <div id="zoneBannerTitle" class="zb-title"></div>
-      <div id="zoneBannerSub" class="zb-sub"></div>
+    <!-- The next goal on a phone, where the mission card would cover the view -->
+    <button id="goalBar" class="goal-bar" type="button" hidden>
+      <i aria-hidden="true"></i><span id="goalText"></span><b id="goalDist"></b>
+    </button>
+
+    <!-- What comes up for a moment: where you are, what you found, who is talking -->
+    <div id="feed" class="feed">
+      <div id="zoneBanner" class="zone-banner" aria-live="polite" hidden>
+        <div id="zoneBannerTitle" class="zb-title"></div>
+        <div id="zoneBannerSub" class="zb-sub"></div>
+      </div>
+      <div id="toast" class="toast" aria-live="polite" hidden>
+        <div id="toastKicker" class="toast-kicker"></div>
+        <div id="toastBody" class="toast-body"></div>
+      </div>
+      <div id="caption" class="caption" aria-hidden="true" hidden>
+        <b></b>
+        <p><span class="said"></span><span class="rest"></span></p>
+      </div>
+      <div id="chapterCard" class="title-card" aria-live="polite" hidden>
+        <div class="tc-kicker"></div>
+        <h2></h2>
+        <p></p>
+      </div>
     </div>
+    <div id="captionLive" class="sr-only" aria-live="polite"></div>
 
     <div id="reticle" class="reticle" aria-hidden="true">
       <div class="reticle-core"></div>
@@ -86,10 +115,10 @@
       </div>
     </div>
 
-    <div id="toast" class="toast" aria-live="polite" hidden>
-      <div id="toastKicker" class="toast-kicker"></div>
-      <div id="toastBody" class="toast-body"></div>
-    </div>
+    <!-- Waking from cryo sleep (src/intro.js) -->
+    <div id="wake" class="wake" hidden><p id="wakeText"></p></div>
+    <p id="coach" class="coach" role="status" hidden></p>
+    <button id="skipIntro" class="skip-btn" type="button" hidden>Skip <kbd class="keys-only">Enter</kbd></button>
 
     <div id="photoCapture" class="photo-capture" aria-label="Photo capture controls">
       <span class="photo-count" id="photoCount" aria-live="polite">0 PHOTOS</span>
@@ -108,6 +137,7 @@
 
 
     <aside id="panel" class="panel" hidden>
+      <button id="panelClose" class="btn accent panel-close" type="button">Done</button>
       <div class="card">
         <h1>Kestrel Outpost</h1>
         <p>Complete <strong>Operation Harmonic Dawn</strong> across Serath and the two-deck <em>Shearwater</em>: sample resonant crystals, play with low-G Grav-Orbs &amp; the Crystal Synth, race the Rover Circuit, fly the Ibis-7 to dock in orbit, and ignite the planetary aurora.</p>
@@ -212,6 +242,9 @@
         </label>
         <label class="row check">
           <input id="headBob" type="checkbox" checked /><span>Head bob while walking</span>
+        </label>
+        <label class="row check">
+          <input id="guide" type="checkbox" checked /><span>Marker on the next goal</span>
         </label>
         <p class="note">A gamepad works as soon as you press a button on it. <span class="keys-only">Press <kbd>Esc</kbd> for the pause menu and the full control list.</span><span class="touch-only">The pause menu has the full control list.</span></p>
       </details>
@@ -420,7 +453,6 @@
     <button id="jumpBtn" class="touch-btn jump" type="button" hidden>JUMP</button>
     <button id="downBtn" class="touch-btn down" type="button" hidden>DOWN</button>
     <button id="lampBtn" class="touch-btn lamp" type="button" aria-pressed="false" hidden>LAMP</button>
-    <button id="hurryBtn" class="touch-btn hurry" type="button" aria-pressed="false" hidden>HURRY</button>
     <button id="scanBtn" class="touch-btn scan" type="button" hidden>PING</button>
     <button id="fireBtn" class="touch-btn fire" type="button" hidden>FIRE</button>
     <button id="actionBtn" class="touch-btn action" type="button" hidden></button>
@@ -510,6 +542,10 @@
             <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg>
             Controls
           </button>
+          <button id="titleReplay" type="button" title="Play the opening again and keep all progress" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3v6h6M4.6 9A9 9 0 1 1 3 14"/><path d="m10 10 6 4-6 4z"/></svg>
+            Replay intro
+          </button>
           <button id="titleSound" type="button" aria-label="Sound" aria-pressed="true" title="Toggle sound (M)">
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M3 9h4l5-4v14l-5-4H3z"/>
@@ -544,6 +580,8 @@
           <button id="pauseResume" class="btn accent menu-btn" type="button">Resume</button>
           <button id="pauseCodex" class="btn menu-btn" type="button">Field Survey Codex</button>
           <button id="pausePack" class="btn menu-btn" type="button">Field pack</button>
+          <button id="pauseSynth" class="btn menu-btn" type="button">Crystal synth</button>
+          <button id="pausePhoto" class="btn menu-btn" type="button">Photo mode</button>
           <button id="pauseSettings" class="btn menu-btn" type="button">Settings</button>
           <button id="pauseBay" class="btn menu-btn" type="button">Return to the bay</button>
           <button id="pauseFullscreen" class="btn menu-btn" type="button">Full screen</button>

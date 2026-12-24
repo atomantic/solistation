@@ -1676,6 +1676,7 @@ export function buildOrbitalGates(scene, mats) {
 
 // Complete Living World manager: drones, mining extractor, dust puffs, crystal motes,
 // brewing props, orbital gates, and kinetic animations.
+const _goal = new THREE.Vector3(), _to = new THREE.Vector3(), _face = new THREE.Vector3();
 export class LivingWorld {
   constructor(scene, { mats, outside, pod, starship, skyRig, rng: r }) {
     this.scene = scene;
@@ -1732,6 +1733,8 @@ export class LivingWorld {
       { id: 'vesk', name: 'VESK-4', mesh: vesk, realm: 'surface', greetT: 0, worldPos: new THREE.Vector3() },
       { id: 'gull', name: 'GULL-3', mesh: gull, realm: 'aboard', greetT: 0, worldPos: new THREE.Vector3() },
     ];
+    this.errand = null; // where PIP-1 has been sent, see sendPip()
+    this.pipAway = false; // off its patrol, or on the way back to it
 
     // 5. Animated Mining Camp Deep-Core Extractor
     this.miningActive = false;
@@ -1912,6 +1915,14 @@ export class LivingWorld {
     d.mesh.userData.greetYaw = Math.atan2(localPlayer.x - d.mesh.position.x, localPlayer.z - d.mesh.position.z);
   }
 
+  // Takes PIP-1 off its rounds to hover at `to`, looking at `face`. Call with
+  // nothing to send it back; `now` puts it there at once.
+  sendPip(to = null, face = to, { now = false } = {}) {
+    this.errand = to && { to: _to.copy(to), face: _face.copy(face) };
+    this.pipAway = true;
+    if (to && now) this.drones[0].mesh.position.copy(to);
+  }
+
   toggleMining() {
     this.miningActive = !this.miningActive;
     this.miningRig.laser.visible = this.miningActive;
@@ -1932,6 +1943,7 @@ export class LivingWorld {
     this.bioscanBeam.visible = false;
     this.mistTimer = 0;
     for (const d of this.drones) d.greetT = 0;
+    this.errand = null;
     this.podHolo.reset();
     this.cosmicSky.clearEtches();
     this.cosmicSky.resetComet?.();
@@ -2010,7 +2022,19 @@ export class LivingWorld {
         const px = Math.sin(t * 0.32) * 4.4;
         const pz = Math.sin(t * 0.64) * 2.8 + 0.8;
         const py = 2.35 + Math.sin(t * 2.1) * 0.16;
-        if (d.greetT <= 0) {
+        if (this.pipAway) {
+          // on an errand, or flying back from one
+          const job = this.errand, way = job ? _goal.copy(job.to) : _goal.set(px, py, pz);
+          if (job) way.y += Math.sin(t * 2.1) * 0.07;
+          const dist = way.sub(m.position).length(), step = Math.min(dist * (1 - Math.exp(-3.2 * dt)), 5.5 * dt);
+          if (dist > 1e-4) m.position.addScaledVector(way, step / dist);
+          if (!job && dist < 0.3) this.pipAway = false;
+          if (d.greetT > 0) m.position.y += Math.sin(d.greetT * 10) * 0.012;
+          else {
+            const look = job && step < 0.9 * dt ? Math.atan2(job.face.x - m.position.x, job.face.z - m.position.z) : Math.atan2(way.x, way.z);
+            m.rotation.y += Math.atan2(Math.sin(look - m.rotation.y), Math.cos(look - m.rotation.y)) * (1 - Math.exp(-6 * dt));
+          }
+        } else if (d.greetT <= 0) {
           const vx = Math.cos(t * 0.32) * 4.4 * 0.32;
           const vz = Math.cos(t * 0.64) * 2.8 * 0.64;
           m.position.set(px, py, pz);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { wallFrame, decorateWall, screen, pipeH } from './greebles.js';
+import { LIFT, slabWithShaft, hatchFloor } from './vault.js';
 
 export const ROOM = { W: 18, D: 16, H: 5.2, T: 0.4 };
 export const DOOR = { z0: 1.0, z1: 3.4, h: 2.8, x: -9 };
@@ -12,15 +13,18 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   const sMat = (key, fallback) => (screens?.[key]?.material) || fallback;
 
   // --- floor and ceiling deck plates
-  b.box(W, 0.1, D, mats.dark, 0, -0.2, 0, { ink: false });
+  b.add(slabWithShaft(W, D, 0.1, -0.15), mats.dark, { ink: false });
   b.box(W + 1, 0.2, D + 1, mats.dark, 0, H + 0.3, 0, { ink: false });
   for (let x = -hw + 1; x < hw; x += 2) {
     for (let z = -hd + 1; z < hd; z += 2) {
-      b.box(1.92, 0.12, 1.92, mats.floor, x, -0.06, z);
-      if (r.chance(0.22)) b.box(1.2, 0.02, 1.2, mats.floor, x + r.range(-0.2, 0.2), 0.01, z + r.range(-0.2, 0.2));
+      const patch = r.chance(0.22) && [x + r.range(-0.2, 0.2), z + r.range(-0.2, 0.2)];
       b.box(1.92, 0.12, 1.92, mats.ceiling, x, H + 0.06, z);
+      if (Math.abs(x - LIFT.x) < 3 && Math.abs(z - LIFT.z) < 3) continue; // the lift comes up here
+      b.box(1.92, 0.12, 1.92, mats.floor, x, -0.06, z);
+      if (patch) b.box(1.2, 0.02, 1.2, mats.floor, patch[0], 0.01, patch[1]);
     }
   }
+  hatchFloor(b, mats);
   // ceiling beams grid
   for (const x of [-6, -2, 2, 6]) b.box(0.28, 0.22, D, mats.frame, x, H - 0.1, 0);
   for (const z of [-4, 0, 4]) b.box(W, 0.22, 0.28, mats.frame, 0, H - 0.1, z);

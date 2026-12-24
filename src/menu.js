@@ -14,16 +14,17 @@ const CONTROL_ROWS = [
   ['Hold mining beam · blaster · grapple', '1 · 2 · 3 · wheel', 'B', 'Tool icons'],
   ['Use the held tool', 'Left mouse · X', 'RT', 'MINE · FIRE · HOOK'],
   ['Field pack and workbench', 'B', 'LT on foot', 'Bag icon'],
-  ['Hurry · boost · descend', 'Shift', 'RT · LT', 'HURRY · DOWN'],
-  ['Interact · scan · rover', 'E', 'X', 'Blue action button'],
+  ['Run · boost', 'Shift', 'RT', 'Push left thumb further'],
+  ['Descend', 'Shift', 'LT', 'DOWN'],
+  ['Interact · scan · rover', 'E', 'X', 'Tap it, or the blue button'],
   ['Pilot seat · dock', 'F', 'Y', 'SEAT · DOCK'],
   ['Radar pulse', 'Q', 'LB', 'PING'],
   ['Starcatch (reticle on comet head)', 'G', 'R3', 'STARCATCH'],
   ['Lights · transit pad', 'L · T', 'RB', 'LAMP · TRANSIT'],
   ['Field Survey Codex', 'K', 'View', 'SURVEY'],
   ['Survey map', 'N', '–', 'MAP'],
-  ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓', 'CH · ⓘ panel'],
-  ['Photo mode · outside view', 'P · O', 'D-pad → ←', 'Camera icon · ⓘ panel'],
+  ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓', '◆ goal · pause menu'],
+  ['Photo mode · outside view', 'P · O', 'D-pad → ←', 'Pause menu · Settings'],
   ['Mission Help', '?', 'Guide · L3', 'HELP'],
   ['Pause', 'Esc', 'Menu', '❚❚'],
 ];
@@ -39,6 +40,7 @@ export class Menu {
     this.titleStatus = $('titleStatus');
     this.continueBtn = $('titleContinue');
     this.newBtn = $('titleNew');
+    this.replayBtn = $('titleReplay');
     this.fullscreenBtns = [$('titleFullscreen'), $('pauseFullscreen')].filter(Boolean);
     this._confirmNew = false;
     this._hasSave = false;
@@ -67,6 +69,7 @@ export class Menu {
       }
       handlers.onStart('new');
     });
+    on('titleReplay', () => handlers.onStart('replay'));
     on('titleHow', () => this._showTitleControls(true));
     on('titleClose', () => this._showTitleControls(false));
     this.titleEl.addEventListener('keydown', e => {
@@ -82,6 +85,8 @@ export class Menu {
     on('pauseSettings', () => handlers.onSettings());
     on('pauseCodex', () => handlers.onCodex());
     on('pausePack', () => handlers.onPack());
+    on('pauseSynth', () => handlers.onSynth());
+    on('pausePhoto', () => handlers.onPhoto());
     on('pauseBay', () => handlers.onBay());
     on('pauseTitle', () => handlers.onTitle());
     for (const btn of this.fullscreenBtns) btn.addEventListener('click', () => this.toggleFullscreen());
@@ -141,15 +146,16 @@ export class Menu {
   // leaving the controls overlay or a Sky Run screen.
   updateTitleSave(save) {
     if (!this.titleOpen) return;
-    const hadFocus = document.activeElement === this.continueBtn;
+    const had = document.activeElement;
     this._renderSave(save);
-    if (hadFocus && this.continueBtn.hidden) this.newBtn.focus({ preventScroll: true });
+    if (had?.hidden && this.titleEl.contains(had)) this.newBtn.focus({ preventScroll: true });
   }
 
   _renderSave(save) {
     this._hasSave = Boolean(save);
     this._confirmNew = false;
     this.newBtn.classList.remove('danger');
+    this.replayBtn.hidden = !save;
     if (save) {
       this.continueBtn.hidden = false;
       this.newBtn.textContent = 'New expedition';
