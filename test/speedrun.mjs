@@ -419,7 +419,8 @@ async function main() {
         l.ui.toggleSynth(false);
         l.controls.teleport(new l.THREE.Vector3(-4, -2.25, -18), 0, 0.25);
         l.controls.update(0.02);
-        l.triggerHarmonicDawn({ showModal: true });
+        l.triggerHarmonicDawn({ showModal: false });
+        l.ui.showFinale(l.missions.evaluate(), l.codex);
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       })()`);
       // 6. Photo Mode capture strip over the bay (new Photo Capture feature)
