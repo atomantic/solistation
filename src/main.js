@@ -1453,7 +1453,7 @@ function registerWorldInteractables() {
   }
 
   // 5b. The singers of the plains, and the one they sing to.
-  const listen = { strider: { radius: 9, maxDist: 48 }, skyray: { radius: 8, maxDist: 78 }, glimmer: { radius: 1.6, maxDist: 9 } };
+  const listen = { strider: { radius: 9, maxDist: 48, near: 12 }, skyray: { radius: 8, maxDist: 78, near: 12 }, glimmer: { radius: 1.6, maxDist: 9 } };
   const _gaze = new THREE.Vector3();
   for (const song of SONGS) {
     interactables.add({

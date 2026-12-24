@@ -151,4 +151,17 @@ const camera = () => new THREE.PerspectiveCamera(70, 1, 0.1, 100);
   assert.equal(tap(0, 0, 1), undefined, 'nothing behind');
   assert.equal(tap(0.55, 0, -3), 'cup', 'near enough');
 }
-console.log('handling: rover, shuttle, view and touch tests passed');
+
+{ // The reticle: a landmark at hand comes before an animal singing far behind it.
+  const things = Object.create(Interactables.prototype);
+  Object.assign(things, { items: [], pingBeacons: [], marker: new THREE.Mesh(), _camDir: new THREE.Vector3(), _toTarget: new THREE.Vector3(), _targetPos: new THREE.Vector3() });
+  const cam = camera();
+  const aim = () => things.update(DT, 0, cam, { mode: 'walk', aboard: false })?.id;
+  things.add({ id: 'song', pos: new THREE.Vector3(0, 2, -14), radius: 9, maxDist: 48, near: 12 });
+  assert.equal(aim(), 'song', 'heard from afar');
+  things.add({ id: 'spire', pos: new THREE.Vector3(0, 0, -6), radius: 3.4, maxDist: 11 });
+  assert.equal(aim(), 'spire');
+  cam.rotation.y = 0.9;
+  assert.equal(aim(), undefined);
+}
+console.log('handling: rover, shuttle, view, touch and reticle tests passed');

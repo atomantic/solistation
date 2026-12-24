@@ -71,6 +71,7 @@ export class Interactables {
 
   add(item) {
     // item: { id, pos (Vector3 or () => Vector3), radius, maxDist, realm, label, action, badge, onInteract, enabled? }
+    // `near`: for a thing that reaches far, the distance to judge it by, so that what is at hand comes first
     this.items.push(item);
     return item;
   }
@@ -225,7 +226,7 @@ export class Interactables {
       const touching = mode === 'walk' && dist < 1.5 && dot > 0.4 && perp < rad;
       if (!touching && (dot < minDot || (perp > rad && dot < 0.96))) continue;
 
-      const score = (1 - dot) * 4 + dist / maxDist;
+      const score = (1 - dot) * 4 + dist / (item.near ?? maxDist);
       if (score < bestScore) {
         bestScore = score;
         bestItem = item;
