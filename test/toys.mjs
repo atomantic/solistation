@@ -28,7 +28,7 @@ const { GravOrbSystem, RoverCircuit, EchoShardSystem } = await import('../src/to
   // Resume: lap starts.
   circuit.update(0.1, 0, ctx());
   assert.equal(circuit.active, true, 'resumed: lap starts');
-  rover.x = 1e4; // leave the gate
+  rover.x += 60; // leave the gate
   circuit.update(0.5, 0, ctx());
   const el = circuit.elapsed;
   const cd = circuit.cooldown;
@@ -38,6 +38,12 @@ const { GravOrbSystem, RoverCircuit, EchoShardSystem } = await import('../src/to
   assert.equal(circuit.active, true, 'paused: lap not aborted');
   circuit.update(1, 0, ctx());
   assert.ok(circuit.elapsed > el, 'resumed: elapsed advances');
+
+  // Driving away from the course ends the lap.
+  rover.x = 1e4;
+  circuit.update(0.1, 0, ctx());
+  assert.equal(circuit.active, false, 'far from the course: lap over');
+  assert.equal(circuit.statusText, null, 'and no clock on the HUD');
 }
 
 // --- Grav-Orb golden window -------------------------------------------------

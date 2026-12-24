@@ -380,7 +380,9 @@ export class RoverCircuit {
     if (!paused && this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.active && !paused) {
       this.elapsed += dt;
-      if (this.elapsed > 180 || mode !== 'drive') {
+      const next = this.gates[this.nextIndex].pos;
+      const gone = rover && Math.hypot(rover.x - next.x, rover.z - next.z) > 120; // off somewhere else
+      if (this.elapsed > 180 || mode !== 'drive' || gone) {
         this.active = false;
         this.nextIndex = 0;
         this.elapsed = 0;

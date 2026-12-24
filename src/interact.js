@@ -124,7 +124,31 @@ export class Interactables {
     return out.copy(item.pos);
   }
 
-  update(dt, t, camera, { mode, aboard, visibleZones }) {
+  _usable(item, { mode, aboard, visibleZones }) {
+    if (item.enabled && !item.enabled()) return false;
+    if (item.modes ? !item.modes.includes(mode) : mode !== 'walk') return false;
+    if (item.realm === 'surface' && aboard) return false;
+    if (item.realm === 'aboard' && !aboard) return false;
+    return !(item.zone && aboard && visibleZones && !visibleZones.has(item.zone));
+  }
+
+  // What a finger tapped: the thing nearest to the ray through it, within a
+  // fingertip of the thing itself and a step or two of its usual reach.
+  pick(ray, ctx) {
+    let best = null, bestOff = Infinity;
+    for (const item of this.items) {
+      if (!this._usable(item, ctx)) continue;
+      this._toTarget.subVectors(this._getPos(item, this._targetPos), ray.origin);
+      const dist = this._toTarget.length(), along = this._toTarget.dot(ray.direction);
+      if (along <= 0 || dist > (item.maxDist ?? 4.2) * 1.25 + 0.6) continue;
+      const off = Math.sqrt(Math.max(0, dist * dist - along * along)), size = Math.min(item.radius ?? 0.95, 3) + along * 0.05;
+      if (off < size && off / size < bestOff) { bestOff = off / size; best = item; }
+    }
+    return best;
+  }
+
+  update(dt, t, camera, ctx) {
+    const { mode } = ctx;
     // Animate radar pulse
     if (this.pulse) {
       this.pulse.age += dt;
@@ -184,12 +208,7 @@ export class Interactables {
     let bestPos = null;
 
     for (const item of this.items) {
-      if (item.enabled && !item.enabled()) continue;
-      if (item.modes && !item.modes.includes(mode)) continue;
-      if (!item.modes && mode !== 'walk') continue;
-      if (item.realm === 'surface' && aboard) continue;
-      if (item.realm === 'aboard' && !aboard) continue;
-      if (item.zone && aboard && visibleZones && !visibleZones.has(item.zone)) continue;
+      if (!this._usable(item, ctx)) continue;
 
       this._getPos(item, this._targetPos);
       this._toTarget.subVectors(this._targetPos, camPos);
@@ -199,12 +218,12 @@ export class Interactables {
 
       const dot = this._toTarget.dot(this._camDir) / dist;
       const minDot = item.minDot ?? (mode === 'fly' ? 0.5 : mode === 'eva' ? 0.8 : 0.88);
-      if (dot < minDot) continue;
-
       // Also check angular radius around target so small props are forgiving to aim at
       const perp = Math.sqrt(Math.max(0, 1 - dot * dot)) * dist;
       const rad = item.radius ?? 0.95;
-      if (perp > rad && dot < 0.96) continue;
+      // Standing right up against a thing puts it below the view: still in hand.
+      const touching = mode === 'walk' && dist < 1.5 && dot > 0.4 && perp < rad;
+      if (!touching && (dot < minDot || (perp > rad && dot < 0.96))) continue;
 
       const score = (1 - dot) * 4 + dist / maxDist;
       if (score < bestScore) {
@@ -231,9 +250,10 @@ export class Interactables {
     return bestItem;
   }
 
-  triggerActive() {
-    if (!this.active) return false;
-    const item = this.active;
+  triggerActive() { return this.trigger(this.active); }
+
+  trigger(item) {
+    if (!item) return false;
     item.onInteract?.(item);
     return true;
   }

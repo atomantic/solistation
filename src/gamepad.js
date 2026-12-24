@@ -21,7 +21,7 @@ const COMMON = {
 };
 const BY_MODE = {
   walk: { 0: 'Space', 1: 'KeyR', 6: 'KeyB', 7: 'ShiftLeft', 5: 'KeyT', 14: 'KeyO' }, // RT is KeyX with a tool in hand
-  sit: { 0: 'Space', 14: 'KeyO' },
+  sit: { 0: 'Space', 1: 'Enter', 14: 'KeyO' }, // B skips the opening
   drive: { 0: 'Space', 7: 'ShiftLeft', 5: 'KeyL' },
   fly: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL', 14: 'KeyV' },
   ride: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 14: 'KeyV' },
