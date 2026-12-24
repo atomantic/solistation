@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isTouch } from './touchText.js';
 
 // Live procedural canvas displays, doorway wayfinding nameplates, and "you are here"
 // deck directory maps. Strictly budgets canvas texture uploads (<= 4 / sec) and only
@@ -583,7 +584,7 @@ export function createWorldScreens(mgr, zones = []) {
       ctx.stroke();
       ctx.fillStyle = PAL.amber;
       ctx.font = `700 24px ${FONT}`;
-      ctx.fillText('PRESS [T]', w / 2, 236);
+      ctx.fillText(isTouch ? 'TAP TRANSIT' : 'PRESS [T]', w / 2, 236);
 
       ctx.fillStyle = PAL.muted;
       ctx.font = `600 20px ${FONT}`;
@@ -671,7 +672,7 @@ export function createWorldScreens(mgr, zones = []) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = PAL.amber;
       ctx.font = `700 20px ${FONT}`;
-      ctx.fillText('PRESS [E] TO READ CREW LOG', 34, 342);
+      ctx.fillText(isTouch ? 'TAP READ FOR CREW LOG' : 'PRESS [E] TO READ CREW LOG', 34, 342);
     },
   }));
 
@@ -727,7 +728,7 @@ export function createWorldScreens(mgr, zones = []) {
       ctx.font = `600 20px ${FONT}`;
       ctx.fillText(`RANGE: ${rDist} m · SPD: ${rSpd} m/s`, 48, 150);
       ctx.fillStyle = PAL.teal;
-      ctx.fillText(rv?.headlights ? 'LIGHTS: ON · RADAR READY' : 'LIGHTS: OFF · [L] TOGGLE', 48, 178);
+      ctx.fillText(rv?.headlights ? 'LIGHTS: ON · RADAR READY' : isTouch ? 'LIGHTS: OFF' : 'LIGHTS: OFF · [L] TOGGLE', 48, 178);
 
       // Shuttle card
       ctx.fillStyle = PAL.bg2;
@@ -742,7 +743,7 @@ export function createWorldScreens(mgr, zones = []) {
       ctx.fillText(shStatus, 48, 286);
       ctx.fillStyle = PAL.pink;
       ctx.font = `600 20px ${FONT}`;
-      ctx.fillText(`BELT GATES: ${st.gatesPassed ?? 0}/6 · [F] PILOT`, 48, 322);
+      ctx.fillText(`BELT GATES: ${st.gatesPassed ?? 0}/6${isTouch ? '' : ' · [F] PILOT'}`, 48, 322);
     },
   });
 

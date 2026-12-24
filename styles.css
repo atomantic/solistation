@@ -533,8 +533,10 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
   .synth-pads { grid-template-columns: repeat(5, 1fr); gap: 5px; }
   .finale-actions { grid-template-columns: 1fr; }
 }
+kbd[hidden], .touch-only { display: none; }
 @media (pointer: coarse) {
-  .keys { display: none; }
+  .keys, .keys-only { display: none; }
+  .touch-only { display: inline; }
 }
 
 .touch-btn {
@@ -1118,6 +1120,7 @@ body.racing #titleScreen { display:none; }
 .pack-bench .cost em::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--c); transform: rotate(45deg); }
 .pack-bench .cost em.ok { color: var(--text); }
 @media (pointer: coarse) {
+  .hint, .hud { max-width: calc(100vw - 200px - var(--sl) - var(--sr)); } /* clear of the round buttons */
   .toolbelt { right: 104px; bottom: 192px; }
   .tool-slot { width: 44px; height: 44px; }
   .tool-slot kbd { display: none; }

@@ -3,27 +3,29 @@
 // which the rest of the UI treats like an open modal.
 
 import { trapFocus, releaseFocus } from './focusTrap.js';
+import { isTouch } from './touchText.js';
 
+// Action, keyboard, gamepad, touch. The table shows touch or keyboard, never both.
 const CONTROL_ROWS = [
-  ['Move', 'W A S D', 'Left stick'],
-  ['Look', 'Mouse', 'Right stick'],
-  ['Jump · lift off · climb', 'Space', 'A'],
-  ['Jetpack (once found, in the air)', 'Hold Space', 'Hold A'],
-  ['Hold mining beam · blaster · grapple', '1 · 2 · 3 · wheel', 'B'],
-  ['Use the held tool', 'Left mouse · X', 'RT'],
-  ['Field pack and workbench', 'B', 'LT on foot'],
-  ['Hurry · boost · descend', 'Shift', 'RT · LT'],
-  ['Interact · scan · rover', 'E', 'X'],
-  ['Pilot seat · dock', 'F', 'Y'],
-  ['Radar pulse', 'Q', 'LB'],
-  ['Starcatch (reticle on comet head)', 'G', 'R3'],
-  ['Lights · transit pad', 'L · T', 'RB'],
-  ['Field Survey Codex', 'K', 'View'],
-  ['Survey map', 'N', '–'],
-  ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓'],
-  ['Photo mode · outside view', 'P · O', 'D-pad → ←'],
-  ['Mission Help', '?', 'Guide · L3'],
-  ['Pause', 'Esc', 'Menu'],
+  ['Move', 'W A S D', 'Left stick', 'Left thumb'],
+  ['Look', 'Mouse', 'Right stick', 'Right thumb'],
+  ['Jump · lift off · climb', 'Space', 'A', 'JUMP · UP'],
+  ['Jetpack (once found, in the air)', 'Hold Space', 'Hold A', 'Hold JUMP'],
+  ['Hold mining beam · blaster · grapple', '1 · 2 · 3 · wheel', 'B', 'Tool icons'],
+  ['Use the held tool', 'Left mouse · X', 'RT', 'MINE · FIRE · HOOK'],
+  ['Field pack and workbench', 'B', 'LT on foot', 'Bag icon'],
+  ['Hurry · boost · descend', 'Shift', 'RT · LT', 'HURRY · DOWN'],
+  ['Interact · scan · rover', 'E', 'X', 'Blue action button'],
+  ['Pilot seat · dock', 'F', 'Y', 'SEAT · DOCK'],
+  ['Radar pulse', 'Q', 'LB', 'PING'],
+  ['Starcatch (reticle on comet head)', 'G', 'R3', 'STARCATCH'],
+  ['Lights · transit pad', 'L · T', 'RB', 'LAMP · TRANSIT'],
+  ['Field Survey Codex', 'K', 'View', 'SURVEY'],
+  ['Survey map', 'N', '–', 'MAP'],
+  ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓', 'CH · ⓘ panel'],
+  ['Photo mode · outside view', 'P · O', 'D-pad → ←', 'Camera icon · ⓘ panel'],
+  ['Mission Help', '?', 'Guide · L3', 'HELP'],
+  ['Pause', 'Esc', 'Menu', '❚❚'],
 ];
 
 const MENU_ITEMS = 'button, a[href]';
@@ -44,8 +46,8 @@ export class Menu {
     for (const id of ['titleControls', 'pauseControls']) {
       const el = $(id);
       if (!el) continue;
-      el.innerHTML = `<table><thead><tr><th scope="col">Action</th><th scope="col">Keyboard</th><th scope="col">Gamepad</th></tr></thead><tbody>${
-        CONTROL_ROWS.map(([a, k, g]) => `<tr><td>${a}</td><td>${k}</td><td>${g}</td></tr>`).join('')}</tbody></table>`;
+      el.innerHTML = `<table><thead><tr><th scope="col">Action</th><th scope="col">${isTouch ? 'Touch' : 'Keyboard'}</th><th scope="col">Gamepad</th></tr></thead><tbody>${
+        CONTROL_ROWS.map(([a, k, g, t]) => `<tr><td>${a}</td><td>${isTouch ? t : k}</td><td>${g}</td></tr>`).join('')}</tbody></table>`;
     }
 
     const on = (id, fn) => $(id)?.addEventListener('click', fn);
