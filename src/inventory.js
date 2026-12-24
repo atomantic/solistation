@@ -1,0 +1,110 @@
+// The field pack: what can be carried, what each find unlocks and what can be
+// built from it. Pure data and arithmetic over the codex, so it saves, resets
+// and follows other tabs exactly as the rest of an expedition does.
+export const ITEMS = {
+  ferrite: { name: 'Ferrite', color: '#c3b6d6', from: 'Boulders' },
+  quartz: { name: 'Lilac Quartz', color: '#ffa6e6', from: 'Pink crystal clusters' },
+  beryl: { name: 'Cyan Beryl', color: '#9df3ff', from: 'Cyan crystal clusters' },
+  sungold: { name: 'Sungold', color: '#ffc94d', from: 'Mesa summits and Warden vaults' },
+  core: { name: 'Warden Core', color: '#ff7a6a', from: 'Defeated Wardens' },
+};
+
+// `tool` gear is held in the hand and takes a number key.
+export const GEAR = {
+  multitool: { name: 'Mining Beam', tool: 1, desc: 'Breaks crystals, boulders and lodes into resources. Overheats if held too long.' },
+  blaster: { name: 'Blaster', tool: 2, desc: 'Fires plasma bolts. The only thing a Warden respects.' },
+  grapple: { name: 'Grappling Hook', tool: 3, desc: 'Hold to reel yourself in, let go to fling. Reaches mesa rims.' },
+  jetpack: { name: 'Jetpack', desc: 'Jump, then hold to fly. Refuels on the ground.' },
+};
+export const TOOLS = Object.keys(GEAR).filter((id) => GEAR[id].tool).sort((a, b) => GEAR[a].tool - GEAR[b].tool);
+
+export const UPGRADES = {
+  lens: { name: 'Focus Lens', needs: 'multitool', cost: { ferrite: 40, quartz: 40 }, desc: 'Mines almost twice as fast.' },
+  frame: { name: 'Pack Frame', cost: { ferrite: 60, quartz: 20 }, desc: 'Six more pack slots.' },
+  tanks: { name: 'Twin Tanks', needs: 'jetpack', cost: { ferrite: 50, beryl: 50 }, desc: 'Fly for much longer on one fill.' },
+  cable: { name: 'Long Cable', needs: 'grapple', cost: { ferrite: 60, beryl: 30 }, desc: 'Hook range from 45 m to 80 m.' },
+  coil: { name: 'Overcharge Coil', needs: 'blaster', cost: { beryl: 40, core: 2 }, desc: 'Bolts hit far harder.' },
+  weave: { name: 'Shield Weave', cost: { quartz: 60, core: 2 }, desc: 'Suit shield from 100 to 175.' },
+  nozzles: { name: 'Sungold Nozzles', needs: 'jetpack', cost: { sungold: 50, core: 3 }, desc: 'Fly faster and higher.' },
+};
+
+export const STACK = 100;
+const SLOTS = 8;
+const FRAME_SLOTS = 6;
+
+export class Pack {
+  constructor(codex) {
+    this.codex = codex;
+    this.onChange = () => {};
+  }
+
+  has(gear) { return this.codex.gear.has(gear); }
+  built(upgrade) { return this.codex.upgrades.has(upgrade); }
+  count(item) { return this.codex.pack[item] ?? 0; }
+  get capacity() { return SLOTS + (this.built('frame') ? FRAME_SLOTS : 0); }
+  get tools() { return TOOLS.filter((id) => this.has(id)); }
+
+  // One entry per occupied slot; a full stack spills into the next slot.
+  get slots() {
+    const out = [];
+    for (const id of Object.keys(ITEMS)) for (let n = this.count(id); n > 0; n -= STACK) out.push({ id, n: Math.min(STACK, n) });
+    return out;
+  }
+
+  // How many more of an item fit.
+  room(item) {
+    const loose = this.count(item) % STACK;
+    return Math.max(0, this.capacity - this.slots.length) * STACK + (loose ? STACK - loose : 0);
+  }
+
+  // Adds what fits and returns how many that was.
+  add(item, n) {
+    let took = 0;
+    this._edit(() => {
+      took = Math.min(n, this.room(item));
+      if (took > 0) this.codex.pack[item] = this.count(item) + took;
+    });
+    return took;
+  }
+
+  drop(item, n) {
+    this._edit(() => { this.codex.pack[item] = Math.max(0, this.count(item) - n); });
+  }
+
+  grant(gear) {
+    if (this.has(gear)) return false;
+    this._edit(() => this.codex.gear.add(gear));
+    return true;
+  }
+
+  // null when the upgrade can be built, otherwise the reason it cannot.
+  blocked(id) {
+    const u = UPGRADES[id];
+    if (!u) return 'unknown';
+    if (this.built(id)) return 'built';
+    if (u.needs && !this.has(u.needs)) return 'gear';
+    return Object.entries(u.cost).every(([item, n]) => this.count(item) >= n) ? null : 'cost';
+  }
+
+  build(id) {
+    let done = false;
+    this._edit(() => {
+      if (this.blocked(id)) return; // checked after the sync: another tab may have spent it
+      for (const [item, n] of Object.entries(UPGRADES[id].cost)) this.codex.pack[item] -= n;
+      this.codex.upgrades.add(id);
+      done = true;
+    });
+    return done;
+  }
+
+  open(cache) {
+    if (this.codex.caches.has(cache)) return false;
+    this._edit(() => this.codex.caches.add(cache));
+    return true;
+  }
+
+  _edit(fn) {
+    this.codex.edit(fn);
+    this.onChange();
+  }
+}

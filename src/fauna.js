@@ -537,7 +537,8 @@ export class Fauna {
     for (const m of list) {
       _a.subVectors(m.pos, eye);
       const d = _a.length();
-      const s = (1 - _a.dot(dir) / d) * 60 + d * (species === 'skyray' ? 0.25 : 1);
+      // Skyrays are aimed at from far off: one under the reticle must beat a nearer one beside it.
+      const s = (1 - _a.dot(dir) / d) * 60 + d * (species === 'skyray' ? 0.09 : 1);
       if (s < score) { score = s; best = m; }
     }
     const out = this._spot[species].copy(best.pos);

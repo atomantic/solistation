@@ -32,6 +32,15 @@ const finite = (v) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isF
   });
   const viewer = new THREE.Vector3(0, -3, -60);
   const ctx = { visible: true, viewer, speed: 0, facing: 0, night: 0, outdoors: true, calm: false, leader: null };
+  // A distant Skyray under the reticle wins over a near one outside the prompt's cone.
+  {
+    const spots = fauna.flock.members.map((m) => m.pos.clone()), eye = new THREE.Vector3(), [far, close, ...rest] = fauna.flock.members;
+    for (const m of rest) m.pos.set(0, 0, 400);
+    far.pos.set(0, 0, -50);
+    close.pos.set(12 * Math.sin(0.56), 0, -12 * Math.cos(0.56));
+    assert.ok(fauna.spot('skyray', eye, new THREE.Vector3(0, 0, -1)).equals(far.pos));
+    fauna.flock.members.forEach((m, i) => m.pos.copy(spots[i]));
+  }
   const start = fauna.herd.members[0].pos.clone();
   let far = 0;
   for (let i = 0; i < 12000; i++) {

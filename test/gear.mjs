@@ -1,0 +1,180 @@
+// Unit tests for the field kit: the pack, the workbench, deposits, Wardens and
+// the grappling hook's pull. No browser needed.
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function resolve(spec, ctx, next) {
+    const root = ${JSON.stringify(new URL('../vendor/three/', import.meta.url).href)};
+    if (spec === 'three') return { url: root + 'three.module.min.js', shortCircuit: true };
+    return next(spec, ctx);
+  }
+`));
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
+globalThis.matchMedia ??= () => ({ matches: false });
+const THREE = await import('three');
+const { Codex } = await import('../src/codex.js');
+const { Pack, UPGRADES, STACK, ITEMS, GEAR } = await import('../src/inventory.js');
+const { Deposits } = await import('../src/deposits.js');
+const { Wardens, WARDEN_HP } = await import('../src/wardens.js');
+const { Controls } = await import('../src/controls.js');
+const { Builder } = await import('../src/builder.js');
+const { CACHES, LOCKERS, VAULTS } = await import('../src/gearSites.js');
+const near = (a, b, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} is not ${b}`);
+
+// --- Pack: stacks, slots, capacity, building, saving.
+{
+  const pack = new Pack(new Codex());
+  let changes = 0;
+  pack.onChange = () => changes++;
+  assert.equal(pack.add('ferrite', 150), 150);
+  assert.deepEqual(pack.slots.map((s) => s.n), [STACK, 50], 'a full stack spills into a new slot');
+  assert.equal(pack.room('ferrite'), 50 + 6 * STACK);
+  assert.equal(pack.add('ferrite', 10_000), 650, 'only what fits goes in');
+  assert.equal(pack.add('quartz', 1), 0, 'no slot left for something new');
+  pack.drop('ferrite', 700);
+  assert.equal(pack.count('ferrite'), 100);
+  assert.equal(pack.blocked('frame'), 'cost');
+  assert.equal(pack.build('frame'), false);
+  pack.add('quartz', 100);
+  const slots = pack.capacity;
+  assert.equal(pack.build('frame'), true);
+  assert.equal(pack.capacity, slots + 6);
+  assert.equal(pack.count('ferrite'), 100 - UPGRADES.frame.cost.ferrite);
+  assert.equal(pack.build('frame'), false, 'never built or paid for twice');
+  assert.equal(pack.blocked('lens'), 'gear', 'an upgrade waits for its tool');
+  assert.equal(pack.grant('multitool'), true);
+  assert.equal(pack.grant('multitool'), false);
+  assert.deepEqual(pack.tools, ['multitool']);
+  assert.equal(pack.open('pod-1'), true);
+  assert.equal(pack.open('pod-1'), false);
+  assert.ok(changes > 5);
+
+  const again = new Codex(), copy = new Pack(again);
+  assert.ok(copy.built('frame') && copy.has('multitool') && again.caches.has('pod-1'));
+  assert.equal(copy.count('quartz'), 100 - UPGRADES.frame.cost.quartz, 'the pack survives a reload');
+  again.reset();
+  assert.ok(!copy.built('frame') && !copy.has('multitool') && copy.slots.length === 0 && again.caches.size === 0);
+}
+for (const u of Object.values(UPGRADES)) {
+  assert.ok(!u.needs || GEAR[u.needs]);
+  for (const item of Object.keys(u.cost)) assert.ok(ITEMS[item]);
+}
+
+// --- Saves from before the field kit: whoever had been outside keeps the jetpack.
+{
+  const save = (zones) => { store.clear(); const c = new Codex(); for (const z of zones) c.visitZone(z); const k = [...store.keys()][0], d = JSON.parse(store.get(k)); delete d.gear; store.set(k, JSON.stringify(d)); return new Codex(); };
+  assert.ok(save(['bay', 'outdoors']).gear.has('jetpack'));
+  assert.ok(!save(['bay']).gear.has('jetpack'));
+  store.clear();
+}
+
+// --- Sites: unique ids, one locker per piece of gear, and room to stand.
+assert.equal(new Set([...CACHES, ...VAULTS].map((c) => c.id)).size, CACHES.length + VAULTS.length);
+assert.deepEqual(LOCKERS.map((l) => l.gear).sort(), Object.keys(GEAR).sort());
+
+// --- Deposits shrink inside the shared buffers and grow back once left alone.
+const ground = () => 0;
+const mat = () => new THREE.MeshBasicMaterial();
+{
+  const b = new Builder(), track = [], rock = { x: 20, z: 0, r: 2 };
+  b.add(new THREE.BoxGeometry(1, 1, 1), mat());
+  const m = mat();
+  b.add(new THREE.BoxGeometry(1, 1, 1).translate(-9, 0, 0), m);
+  b.add(new THREE.ConeGeometry(1, 3, 5).translate(20, 1, 0), m, { track });
+  b.finish(new THREE.Scene());
+  assert.equal(track.length, 2, 'one range in the surface and one in the ink');
+  const before = track[0].attr.array.slice();
+  const outside = { crystals: [], boulders: [{ track, x: 20, y: 0, z: 0, r: 2 }], blockers: [rock], mesaTop: () => undefined };
+  const dep = new Deposits(new THREE.Scene(), { mats: { sungold: mat(), rock: mat() }, outside, ground });
+  const at = new THREE.Vector3(), eye = new THREE.Vector3(12, 0.8, 0), dir = new THREE.Vector3(1, 0, 0);
+  const d = dep.hit(eye, dir, 15, at);
+  assert.equal(d.item, 'ferrite');
+  assert.equal(dep.hit(eye, dir, 3, at), null, 'out of range');
+  assert.equal(dep.hit(eye, dir.clone().negate(), 15, at), null, 'behind');
+  assert.equal(dep.take(d, 5), 5);
+  assert.ok(rock.r < 2 && track[0].attr.array.some((v, i) => v !== before[i]));
+  for (let i = 0; i < track[0].start * 3; i++) assert.equal(track[0].attr.array[i], before[i], 'the neighbour in the buffer is untouched');
+  assert.equal(dep.take(d, 1000), d.full - 5, 'never more than it held');
+  assert.ok(rock.r < 0 && dep.hit(eye, dir, 15, at) === null && !dep.pristine);
+  dep.update(300, { x: 15, z: 0 });
+  assert.equal(d.left, 0, 'does not grow back in front of the player');
+  dep.update(1, { x: 500, z: 0 });
+  assert.ok(dep.pristine && rock.r === 2);
+  track[0].attr.array.forEach((v, i) => near(v, before[i], 1e-5));
+}
+
+// --- Wardens: quiet until provoked, dangerous, beatable, and they let you go.
+{
+  const mats = { shipHullDark: mat(), rust: mat() }, log = [];
+  const ward = new Wardens(new THREE.Scene(), {
+    mats, surfaceAt: ground,
+    on: { alert: () => log.push('alert'), warn: () => log.push('warn'), hit: (n) => log.push(n), down: () => log.push('down'), cleared: () => log.push('cleared') },
+  });
+  const v = VAULTS[0], target = new THREE.Vector3(v.x + 10, 0, v.z);
+  let t = 0;
+  const run = (secs, opts = {}) => { for (let i = 0; i < secs * 20; i++) { t += 0.05; ward.update(0.05, t, { target, exposed: true, visible: true, ...opts }); } };
+  run(20);
+  assert.deepEqual(log, ['warn'], 'visitors are warned once and left alone');
+  assert.ok(ward.provoke(v.id) && ward.fighting);
+  run(20);
+  assert.ok(log.filter((e) => typeof e === 'number').length >= 2, 'standing still gets you hit');
+  for (const w of ward.members) assert.ok([w.pos.x, w.pos.y, w.pos.z].every(Number.isFinite) && w.pos.y >= 1.7 - 1e-6);
+  run(5, { exposed: false });
+  assert.ok(!ward.fighting, 'they give up once the player is inside');
+  const mine = ward.members.filter((w) => w.site.id === v.id), eye = new THREE.Vector3(v.x, 3, v.z + 30);
+  const dir = mine[0].pos.clone().sub(eye).normalize();
+  assert.ok(ward.hit(eye, dir, 60) && !ward.hit(eye, dir.clone().negate(), 60));
+  for (const w of mine) ward.damage(w, WARDEN_HP);
+  assert.equal(log.at(-1), 'cleared');
+  assert.ok(!ward.fighting && !ward.provoke(v.id) && !ward.pristine);
+  ward.reset();
+  assert.ok(ward.pristine);
+}
+
+// --- The grappling hook pulls a walker over open ground, up a wall and lets go.
+{
+  const make = (floor, mesaTop) => {
+    const c = Object.create(Controls.prototype);
+    Object.assign(c, {
+      camera: new THREE.PerspectiveCamera(), mode: 'walk', frozen: false, keys: new Set(), pos: new THREE.Vector3(0, 0, 0), vel: new THREE.Vector3(), vy: 0,
+      yaw: 0, pitch: 0, pace: 3.4, grounded: true, obstacles: [], tether: null, reelSpeed: 24, jetFuel: 1, jetBurn: 3.6, jetPower: 1, jetAllowed: false, canDrop: true, mesaTop,
+      bobPhase: 0, headBob: false, fov: 70, onStep() {}, onStateChange() {},
+    });
+    c.floorAt = floor;
+    c.regionAt = () => ({ zone: 'outdoors', surface: 'dust' });
+    return c;
+  };
+  const flat = make(() => 0);
+  flat.tether = { x: 0, y: 1, z: -30, climbTo: 2 };
+  for (let i = 0; i < 90 && flat.tether; i++) flat.update(1 / 30);
+  assert.equal(flat.tether, null, 'arrives and unhooks by itself');
+  near(flat.pos.z, -30, 2);
+
+  const top = (x, z) => (z < -10 ? 12 : undefined);
+  const cliff = make((x, z) => top(x, z) ?? 0, top);
+  cliff.tether = { x: 0, y: 10, z: -12, climbTo: 13.4 };
+  for (let i = 0; i < 240 && !(cliff.grounded && !cliff.tether); i++) cliff.update(1 / 30);
+  assert.ok(cliff.pos.z < -10 && Math.abs(cliff.pos.y - 12) < 0.1, `on top of the wall, not at ${cliff.pos.y.toFixed(1)}`);
+
+  const cut = make(() => 0);
+  cut.tether = { x: 0, y: 20, z: -40, climbTo: 21 };
+  for (let i = 0; i < 20; i++) cut.update(1 / 30);
+  cut.tether = null;
+  const speed = -cut.vel.z;
+  cut.update(1 / 30);
+  assert.ok(speed > 8 && -cut.vel.z > speed * 0.85, 'letting go keeps the speed');
+}
+
+// --- Trigger: only on foot and never with a window open.
+{
+  const c = Object.create(Controls.prototype);
+  Object.assign(c, { frozen: false, mode: 'walk', keys: new Set(['KeyX']), triggerMouse: false, triggerTouch: false });
+  assert.ok(c.trigger);
+  c.frozen = true;
+  assert.ok(!c.trigger);
+  Object.assign(c, { frozen: false, mode: 'fly' });
+  assert.ok(!c.trigger, 'X is the shuttle brake');
+}
+console.log('gear: ok');

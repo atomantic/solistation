@@ -56,6 +56,8 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     this.hurry = false;
+    this.triggerMouse = false; // left button while the mouse is captured
+    this.triggerTouch = false;
     this.lookDX = 0;
     this.lookDY = 0;
     this.vehicle = null;
@@ -67,8 +69,15 @@ export class Controls {
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.evaRoll = 0;
     this.evaThrust = 0;
-    // Jetpack: hold Space (or JUMP) in the air. The owner allows it outdoors.
+    // Jetpack: hold Space (or JUMP) in the air. The owner allows it outdoors,
+    // once the pack has been found, and sets what its upgrades are worth.
     this.jetAllowed = false;
+    this.canDrop = false; // may step off a rim: true anywhere in the open
+    this.jetBurn = 3.6; // seconds of thrust in a full tank
+    this.jetPower = 1;
+    // The grappling hook's anchor while it reels: { x, y, z, climbTo }.
+    this.tether = null;
+    this.reelSpeed = 24;
     this.jetFuel = 1;
     this.jetting = false;
     this.jetFlight = false; // true from the first burn until the feet touch down
@@ -78,6 +87,7 @@ export class Controls {
     this.onStateChange = () => {};
     this.onJoystick = () => {};
     this.onStep = () => {};
+    this.onWheel = () => {}; // (+1 | -1) while walking with the mouse captured
 
     this._buildCinematic(cinematic);
     this._bind();
@@ -117,6 +127,10 @@ export class Controls {
     });
     document.addEventListener('pointerlockerror', () => this._lockFailed());
 
+    canvas.addEventListener('mousedown', (e) => {
+      if (this.locked && e.button === 0 && !this.frozen) this.triggerMouse = true;
+    });
+    window.addEventListener('mouseup', (e) => { if (e.button === 0) this.triggerMouse = false; });
     canvas.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
       this._look(e.movementX, e.movementY, 0.0022);
@@ -202,6 +216,9 @@ export class Controls {
         e.preventDefault();
         this.outsideDist = clamp(this.outsideDist * Math.exp(e.deltaY * 0.0012), OUTSIDE_MIN_DIST, OUTSIDE_MAX_DIST);
         this.outsideIdle = 0;
+      } else if (this.mode === 'walk' && this.locked && e.deltaY) {
+        e.preventDefault();
+        this.onWheel(Math.sign(e.deltaY));
       }
     }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -237,6 +254,9 @@ export class Controls {
     this.yaw -= dx * sens;
     this.pitch = clamp(this.pitch - dy * sens, -1.45, 1.45);
   }
+
+  // Held tools fire while this is true: mouse, FIRE button, X or a pad trigger.
+  get trigger() { return !this.frozen && this.mode === 'walk' && (this.triggerMouse || this.triggerTouch || this.keys.has('KeyX')); }
 
   get inVehicle() { return this.mode === 'drive' || this.mode === 'fly' || this.mode === 'ride'; }
 
@@ -297,6 +317,8 @@ export class Controls {
     this.touchClimb = false;
     this.touchDescend = false;
     this.hurry = false;
+    this.triggerMouse = false;
+    this.triggerTouch = false;
     this.pad = null;
   }
 
@@ -323,6 +345,7 @@ export class Controls {
     this.pitch = pitch;
     this.vel.set(0, 0, 0);
     this.jetting = this.jetFlight = false;
+    this.tether = null;
   }
 
   // Leaves a perch in mid-air, carrying speed, with the jetpack ready to catch the fall.
@@ -441,7 +464,7 @@ export class Controls {
       // On foot the rock itself is solid (see floorAt), not the circle round it.
       if (o.mesa && this.mesaTop && this.mesaTop(x, z) !== undefined) continue;
       // Crystals, boulders and landmarks can be flown over.
-      if (this.jetFlight && o.y1 === undefined && !o.mesa && y > (this.floorAt(x, z, { near: y }) ?? y) + 9) continue;
+      if (this.jetFlight && o.low && y > (this.floorAt(x, z, { near: y }) ?? y) + 9) continue;
       if (!Controls._obstacleOverlapsY(o, y, 1.8)) continue;
       if (o.except && Controls.inRegion(o.except, x, z)) continue;
       if (Controls.inRegion(o, x, z, 0.35)) return false;
@@ -454,14 +477,14 @@ export class Controls {
     if (floor === null) return false;
     if (floor - this.pos.y > 0.7) return false; // too tall a step
     const here = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
-    if (here - floor > 1.0 && !this.jetAllowed) return false; // never step onto a floor a storey below (gaps between regions)
+    if (here - floor > 1.0 && !this.canDrop) return false; // never step onto a floor a storey below (gaps between regions)
     return this.canStandAt(x, this.pos.y, z);
   }
 
   // Coming down beside or on top of something solid slides the walker off it.
   _shove() {
     for (const o of this.obstacles) {
-      if (o.vehicleOnly || o.mesa || o.frame || o.r === undefined || o.y1 !== undefined) continue;
+      if (!o.low) continue;
       const dx = this.pos.x - o.x, dz = this.pos.z - o.z, d = Math.hypot(dx, dz), room = o.r + 0.4;
       if (d >= room || this.pos.y > (this.floorAt(o.x, o.z, { near: this.pos.y }) ?? this.pos.y) + 9) continue;
       const step = Math.min(0.5, room - d), k = d > 0.01 ? step / d : 0;
@@ -565,15 +588,26 @@ export class Controls {
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
       const hurrying = k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry;
-      const speed = this.pace * (this.jetFlight ? 2.7 : 1) * (hurrying ? (this.jetFlight ? 1.45 : 1.8) : 1);
+      const speed = this.pace * (this.jetFlight ? 2.7 * this.jetPower : 1) * (hurrying ? (this.jetFlight ? 1.45 : 1.8) : 1);
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const tx = (-sy * f + cy * s) * speed;
       const tz = (-cy * f - sy * s) * speed;
       const grip = this.jetFlight ? 2.6 : 11;
-      this.vel.x = damp(this.vel.x, tx, grip, dt);
-      this.vel.z = damp(this.vel.z, tz, grip, dt);
+      const line = this.tether;
+      let pullX = 0, pullY = 0, pullZ = 0;
+      if (line) {
+        pullX = line.x - this.pos.x; pullY = line.y - this.pos.y - 1.1; pullZ = line.z - this.pos.z;
+        const d = Math.hypot(pullX, pullY, pullZ) || 1, reel = Math.min(this.reelSpeed, d * 4) / d;
+        pullX *= reel; pullY *= reel; pullZ *= reel;
+        this.vel.x = damp(this.vel.x, pullX + tx * 0.3, 5, dt);
+        this.vel.z = damp(this.vel.z, pullZ + tz * 0.3, 5, dt);
+      } else {
+        this.vel.x = damp(this.vel.x, tx, grip, dt);
+        this.vel.z = damp(this.vel.z, tz, grip, dt);
+      }
       const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
-      if (this._free(nx, nz)) { this.pos.x = nx; this.pos.z = nz; }
+      const open = this._free(nx, nz);
+      if (open) { this.pos.x = nx; this.pos.z = nz; }
       else if (this._free(nx, this.pos.z)) { this.pos.x = nx; this.vel.z = 0; }
       else if (this._free(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
       else this.vel.set(0, 0, 0);
@@ -584,15 +618,23 @@ export class Controls {
       let impactSpeed = 0;
       if (this.jumpQueued && this.grounded) { this.vy = 4.4; this.grounded = false; this.jetArm = 0.2; }
       this.jumpQueued = false;
-      if (!this.grounded) {
+      if (line) {
+        // Reeling in: the line carries the weight, and a rock face in the way is climbed.
+        const climb = !open && this.pos.y < line.climbTo;
+        this.vy = damp(this.vy, climb ? Math.max(pullY, 8) : pullY, 7, dt);
+        this.pos.y = Math.max(floorY, this.pos.y + this.vy * dt);
+        this.grounded = this.jetting = false;
+        this.jetFlight = true;
+        if (Math.hypot(line.x - this.pos.x, line.z - this.pos.z) < 1.6 && this.pos.y - floorY < 0.6) this.tether = null; // arrived
+      } else if (!this.grounded) {
         this.vy -= 13 * dt;
         this.jetArm -= dt;
         this.jetting = this.jetAllowed && this.jetFuel > 0 && this.jetArm <= 0 && (k.has('Space') || this.touchClimb);
         if (this.jetting) {
           this.jetFlight = true;
-          this.jetFuel = Math.max(0, this.jetFuel - dt / 3.6);
+          this.jetFuel = Math.max(0, this.jetFuel - dt / this.jetBurn);
           // full thrust near the ground, easing to a hover at the ceiling
-          this.vy = Math.min(this.vy + 31 * dt, 9 * clamp((floorY + 38 - this.pos.y) / 8, 0, 1));
+          this.vy = Math.min(this.vy + 31 * dt, 9 * this.jetPower * clamp((floorY + 38 * this.jetPower - this.pos.y) / 8, 0, 1));
         } else this.jetFuel = Math.min(1, this.jetFuel + dt / 9);
         if (this.jetFlight) this.vy = Math.max(this.vy, -26);
         this.pos.y += this.vy * dt;

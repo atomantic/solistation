@@ -159,7 +159,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     controls, camera, starship, room, pod, ship, rover, shuttle, sound,
     outside, space, interactables, life, codex, ui,
     missions, orbs, circuit, finale, synth, echoShards, bell, eva, settings,
-    fauna, leviathan, leapOff, getSun,
+    fauna, leviathan, leapOff, getSun, pack, deposits, wardens, gear,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
     setRealm, tickWorld, isFading, resetExpedition, stopLoop, restartLoop,
@@ -4825,6 +4825,83 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // =========================================================================
+    // 4a. THE FIELD KIT: lockers, mining, workbench, blaster and grappling hook
+    // =========================================================================
+    if (gear) {
+      goTo('camp');
+      await waitFadeClear();
+      controls.frozen = false;
+      const stand = (x, z) => { controls.teleport(new THREE.Vector3(x, controls.floorAt(x, z, { near: 1 }) ?? 0, z), 0, 0); simStep(0.02); };
+      const aim = (x, y, z) => { const a = yawPitchTo(camera.position, new THREE.Vector3(x, y, z)); controls.yaw = a.yaw; controls.pitch = a.pitch; };
+      const fire = (secs, each = null) => {
+        controls.triggerTouch = true;
+        for (let i = 0; i < secs * 30; i++) { each?.(); simStep(1 / 30); }
+        controls.triggerTouch = false;
+      };
+      stand(gear.caches[0].x + 6, gear.caches[0].z);
+      controls.jump();
+      controls.touchClimb = true;
+      for (let i = 0; i < 40; i++) simStep(0.03);
+      controls.touchClimb = false;
+      record('Field kit: no jetpack before its locker is found', !controls.jetFlight && !pack.has('jetpack'), `flight=${controls.jetFlight}`);
+
+      for (const c of gear.caches) {
+        stand(c.x + 2.2, c.z + 1.2);
+        await interactWith(`cache-${c.id}`, {
+          label: `Interact: ${c.gear ? `${c.gear} locker` : `salvage ${c.id}`}`, expectCue: 'cacheOpen',
+          verify: () => (codex.caches.has(c.id) && (!c.gear || pack.has(c.gear))) || 'nothing recovered',
+        });
+      }
+      record('Field kit: all four finds complete the outfit', codex.gear.size === 4 && codex.milestones.has('outfitted'), [...codex.gear].join(', '));
+
+      if (gear.tool !== 'multitool') gear.select('multitool');
+      const vein = deposits.list.find((d) => d.item === 'quartz');
+      stand(vein.x + 6, vein.z + 3);
+      aim(vein.x, vein.y + vein.lift, vein.z);
+      const had = pack.count('quartz');
+      fire(3);
+      const mined = pack.count('quartz') - had;
+      record('Mining beam: a crystal breaks into quartz', mined >= 20 && vein.left === vein.full - mined && vein.size < 1 && codex.milestones.has('prospector'), `+${mined} quartz · heat ${gear.heat.toFixed(2)}`);
+      fire(5);
+      const jammed = gear.jammed;
+      for (let i = 0; i < 90; i++) simStep(1 / 30);
+      record('Mining beam: overheats, then cools', jammed && !gear.jammed, `jammed=${jammed}`);
+
+      ui.togglePack(true);
+      const slots = pack.capacity;
+      document.querySelector('#packBody [data-build="frame"]')?.click();
+      record('Workbench: builds a pack frame from the pack window', pack.built('frame') && pack.capacity > slots && document.querySelectorAll('#packBody .pack-grid li').length === pack.capacity, `${slots} to ${pack.capacity} slots`);
+      ui.togglePack(false);
+      controls.frozen = false;
+
+      gear.select('blaster');
+      const site = wardens.sites[0], home = site.home;
+      stand(home.x + 13, home.z + 8);
+      const cores = pack.count('core');
+      wardens.provoke(site.id);
+      const foes = wardens.members.filter((w) => w.site === site);
+      let spent = 0;
+      for (; spent < 60 && !site.cleared; spent++) fire(0.5, () => { const w = foes.find((o) => !o.dead); if (w) aim(w.pos.x, w.pos.y, w.pos.z); controls.triggerTouch = !gear.jammed; });
+      record('Blaster: clears a Warden vault for its cores', site.cleared && pack.count('core') === cores + 3 && codex.milestones.has('vaultbreaker'), `${(spent * 0.5).toFixed(0)}s · shield ${Math.round(gear.shield)}`);
+
+      gear.select('grapple');
+      const wall = outside.blockers.filter((b) => b.mesa && Math.hypot(b.x, b.z) < 260)
+        .map((b) => ({ ...b, rise: (outside.mesaTop(b.x, b.z) ?? 0) - controls.floorAt(b.x + b.r + 12, b.z, { near: 1 }) }))
+        .filter((b) => b.rise > 8 && b.rise < 24).sort((a, b) => a.r - b.r)[0];
+      let rim = wall.x + wall.r + 4;
+      while ((outside.mesaTop(rim, wall.z) ?? -99) < outside.mesaTop(wall.x, wall.z) - 5) rim -= 0.4;
+      stand(wall.x + wall.r + 10, wall.z);
+      aim(rim, outside.mesaTop(wall.x, wall.z) - 3, wall.z);
+      for (let i = 0; i < 10; i++) simStep(1 / 30);
+      fire(5);
+      for (let i = 0; i < 200 && !controls.grounded; i++) simStep(1 / 30);
+      record('Grappling hook: reels up a mesa', codex.milestones.has('skyhook') && controls.grounded && controls.tether === null, `rise ${wall.rise.toFixed(0)}m · y=${controls.pos.y.toFixed(1)}`);
+      gear.select(null);
+    } else {
+      record('Field kit present in the speedrun context', false, 'gear missing');
+    }
+
+    // =========================================================================
     // 4b. THE LIVING PLAINS: songs, the Leviathan, jetpack and survey map
     // =========================================================================
     if (fauna && leviathan) {
@@ -4921,6 +4998,10 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         synthCalibrated: !codex.synthCalibrated,
         hullNodes: codex.hullNodes.size === 0,
         songs: codex.songs.size === 0,
+        fieldKit: codex.gear.size === 0 && codex.upgrades.size === 0 && codex.caches.size === 0 && Object.keys(codex.pack).length === 0,
+        gear: !gear?.tool && gear?.caches.every((c) => !c.isOpen) && controls.jetBurn === 3.6,
+        deposits: deposits?.pristine,
+        wardens: wardens?.pristine,
         leviathan: leviathan?.state === 'far' && getSun() === settings.sun,
         finale: !finale?.active,
         finaleActive: !sound?.finaleActive,

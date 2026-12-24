@@ -3,6 +3,8 @@
 // call the Leviathan alongside. Clicking a landmark pins it to the compass.
 import { clamp } from './util.js';
 import { SONGS } from './fauna.js';
+import { GEAR } from './inventory.js';
+import { LOCKERS, PODS, VAULTS } from './gearSites.js';
 
 const VIEW = { x: 2, z: -112, half: 215 }; // the known frontier, in metres
 const SIZE = 720;
@@ -112,6 +114,17 @@ export class WorldMap {
     place('camp', 'Camp 04', outside.camp.x, outside.camp.z, '#ffe9c4');
     place('rover', 'Rover', rover.x, rover.z, '#ff8a6a');
     if (shuttle.y < 300) place('shuttle', 'Ibis-7', shuttle.x, shuttle.z, '#7fe3c8');
+    // Lockers still holding gear, opened pods and the vaults.
+    const box = (id, name, x, z, color, r = 5) => {
+      const [px, py] = toMap(x, z);
+      g.fillStyle = color; g.strokeStyle = pinned === id ? '#8ef4ff' : '#17111f'; g.lineWidth = 2;
+      g.beginPath(); g.rect(px - r, py - r, r * 2, r * 2); g.fill(); g.stroke();
+      add(id, name, px, py);
+      return [px, py];
+    };
+    for (const l of LOCKERS) if (!codex.gear.has(l.gear)) label(GEAR[l.gear].name, ...box(`gear:${l.id}`, `${GEAR[l.gear].name} locker`, l.x, l.z, '#8ef4ff'), '#8ef4ff');
+    for (const p of PODS) if (codex.caches.has(p.id)) box(`gear:${p.id}`, 'Salvage pod, emptied', p.x, p.z, '#5f5570', 3.5);
+    for (const v of VAULTS) box(`gear:${v.id}`, 'Warden vault: Sungold, guarded', v.x, v.z, '#ff7a5a');
     for (const m of herd) dot(m.pos.x, m.pos.z, 2 + m.s * 2, '#c9a8ff', '#241c2e');
     label('Striders', ...toMap(herd[0].pos.x, herd[0].pos.z), '#d9c2ff');
     for (const m of flock) dot(m.pos.x, m.pos.z, 1.6, '#9ff2e4');

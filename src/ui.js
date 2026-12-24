@@ -143,7 +143,7 @@ export function showFaultOverlay(title, detail, message = 'Reload the page to tr
     const byId = (id) => document.getElementById(id);
     const loading = byId('loading');
     if (loading) loading.hidden = true;
-    for (const id of ['joystick', 'jumpBtn', 'downBtn', 'lampBtn', 'hurryBtn', 'scanBtn', 'actionBtn']) {
+    for (const id of ['joystick', 'jumpBtn', 'downBtn', 'lampBtn', 'hurryBtn', 'scanBtn', 'fireBtn', 'actionBtn']) {
       const el = byId(id);
       if (el) el.hidden = true;
     }
@@ -223,6 +223,7 @@ export class UI {
 
     this.helpModal = this.$('helpModal');
     this.mapModal = this.$('mapModal');
+    this.packModal = this.$('packModal');
     this.jetGauge = this.$('jetGauge');
     this.helpBody = this.$('helpBody');
     this._helpTaskId = null;
@@ -293,6 +294,9 @@ export class UI {
     bindClick('mapBtn', () => this.toggleMap());
     bindClick('mapClose', () => this.toggleMap(false));
     this.mapModal?.addEventListener('click', (e) => { if (e.target === this.mapModal) this.toggleMap(false); });
+    bindClick('packClose', () => this.togglePack(false));
+    bindClick('openPackPanel', () => { this.togglePanel(false); this.togglePack(true); });
+    this.packModal?.addEventListener('click', (e) => { if (e.target === this.packModal) this.togglePack(false); });
     bindClick('synthBtn', () => this.toggleSynth());
     bindClick('openSynthPanel', () => { this.togglePanel(false); this.toggleSynth(true); });
     bindClick('synthClose', () => this.toggleSynth(false));
@@ -443,6 +447,11 @@ export class UI {
         return;
       }
 
+      if (this.packModal && !this.packModal.hidden) {
+        if (e.code === 'Escape' || (e.code === 'KeyB' && !e.repeat)) { e.preventDefault(); this.togglePack(false); }
+        return;
+      }
+
       if (this.helpModal && !this.helpModal.hidden) {
         if (e.code === 'Escape' || ((e.code === 'Slash' || e.key === '?' || e.code === 'F1') && !e.repeat)) {
           e.preventDefault();
@@ -483,6 +492,10 @@ export class UI {
       }
       if (e.code === 'KeyN' && !e.repeat) {
         this.toggleMap();
+        return;
+      }
+      if (e.code === 'KeyB' && !e.repeat) {
+        this.togglePack();
         return;
       }
       if (e.code === 'KeyJ' && !e.repeat) {
@@ -531,6 +544,7 @@ export class UI {
       || (this.synthModal && !this.synthModal.hidden)
       || (this.helpModal && !this.helpModal.hidden)
       || (this.mapModal && !this.mapModal.hidden)
+      || (this.packModal && !this.packModal.hidden)
       || (this.finaleModal && !this.finaleModal.hidden),
     );
   }
@@ -547,7 +561,7 @@ export class UI {
       return;
     }
     let returnTo;
-    for (const m of [this.codexModal, this.synthModal, this.helpModal, this.mapModal, this.finaleModal]) {
+    for (const m of [this.codexModal, this.synthModal, this.helpModal, this.mapModal, this.packModal, this.finaleModal]) {
       if (!m || m === el || m.hidden) continue;
       m.hidden = true;
       if (m === this.synthModal) this._stopSynth();
@@ -665,6 +679,15 @@ export class UI {
     if (open && this.photoMode) this.togglePhotoMode(false);
     this._setModal(this.mapModal, open);
     if (open) this.handlers.onMapOpen?.();
+    this._notifyModal();
+  }
+
+  togglePack(force) {
+    if (!this.packModal) return;
+    const open = force ?? this.packModal.hidden;
+    if (open && this.photoMode) this.togglePhotoMode(false);
+    this._setModal(this.packModal, open);
+    if (open) this.handlers.onPackOpen?.();
     this._notifyModal();
   }
 
@@ -794,6 +817,9 @@ export class UI {
           <div class="help-key-row"><kbd>↑ ↓ / X</kbd><span>Flight Pitch / Hover-Brake</span></div>
           <div class="help-key-row"><kbd>Q</kbd><span>Radar Pulse (ping crystals)</span></div>
           <div class="help-key-row"><kbd>T</kbd><span>Orbital Transit Pad</span></div>
+          <div class="help-key-row"><kbd>1 2 3</kbd><span>Mining Beam / Blaster / Grapple</span></div>
+          <div class="help-key-row"><kbd>Click / X</kbd><span>Use the Held Tool</span></div>
+          <div class="help-key-row"><kbd>B</kbd><span>Field Pack &amp; Workbench</span></div>
           <div class="help-key-row"><kbd>H</kbd><span>Crystal Harmonic Synth</span></div>
           <div class="help-key-row"><kbd>J</kbd><span>Toggle Mission Card</span></div>
           <div class="help-key-row"><kbd>K</kbd><span>Field Survey Codex</span></div>
@@ -1304,6 +1330,11 @@ export class UI {
             <p>Walk into or press E to launch the glowing 0.72G orbs in Kestrel Bay, the Shearwater Concourse or Mining Camp 04 through the floating holo-hoops. Chain goals without the orb settling to build a streak — ×3 earns the streak cascade, ×6 the grand dynasty flourish. A plain goal that sets a new personal best earns its own crystal-chime record fanfare and a NEW GRAV-ORB RECORD! toast. Break the chain and the next goal is worth triple in a golden window.</p>
           </div>
           <div class="codex-item found">
+            <div class="codex-item-title">FIELD KIT</div>
+            <div class="codex-item-sub">GEAR: ${codex.gear.size}/4 · UPGRADES: ${codex.upgrades.size}/7 · CACHES: ${codex.caches.size}/14</div>
+            <p>Four lockers on the surface hold a mining beam, a jetpack, a blaster and a grappling hook; each one marks the next on your compass. Mine crystals, boulders and Sungold for the workbench in your pack (B). The richest lodes are guarded by Wardens, who only fight if you touch their vault.</p>
+          </div>
+          <div class="codex-item found">
             <div class="codex-item-title">SERATH ROVER CIRCUIT</div>
             <div class="codex-item-sub">BEST LAP: ${codex.roverBestSec !== null ? `${codex.roverBestSec.toFixed(2)} s` : 'NOT YET SET'} · MEDALS: ${meds.length ? meds.map((m) => m.label).join(' · ') : 'NONE YET'}</div>
             <p>Board the Rover on the apron and drive through the glowing golden Start Gate to race all 5 checkpoint arches. The HUD shows your live medal pace — GOLD, SILVER or BRONZE — alongside the elapsed time and your best lap, and the next gate pulses in the projected medal's color while you race. A finished lap stamps a medal for its tier — GOLD at 13 s or better, SILVER at 19 s or better, BRONZE at 30 s or better — recorded under MEDALS above, and the first lap to earn a tier gets its own fanfare.</p>
@@ -1418,6 +1449,7 @@ export class UI {
     if (this.synthModal && !this.synthModal.hidden) this.toggleSynth(false);
     if (this.helpModal && !this.helpModal.hidden) this.toggleHelp(false);
     if (this.mapModal && !this.mapModal.hidden) this.toggleMap(false);
+    if (this.packModal && !this.packModal.hidden) this.togglePack(false);
     if (this.finaleModal && !this.finaleModal.hidden) this.toggleFinale(false);
     if (this.panel && !this.panel.hidden) this.togglePanel(false);
     if (this.photoMode) this.togglePhotoMode(false);

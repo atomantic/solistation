@@ -20,7 +20,7 @@ const COMMON = {
   15: 'KeyP', // d-pad right
 };
 const BY_MODE = {
-  walk: { 0: 'Space', 7: 'ShiftLeft', 5: 'KeyT', 14: 'KeyO' },
+  walk: { 0: 'Space', 1: 'KeyR', 6: 'KeyB', 7: 'ShiftLeft', 5: 'KeyT', 14: 'KeyO' }, // RT is KeyX with a tool in hand
   sit: { 0: 'Space', 14: 'KeyO' },
   drive: { 0: 'Space', 7: 'ShiftLeft', 5: 'KeyL' },
   fly: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL', 14: 'KeyV' },
@@ -35,7 +35,7 @@ const SYNTH_PADS = [2, 3, 0, 4, 5];
 // and close button take focus.
 const MODAL_ITEMS = { synthModal: '.synth-actions button, #synthClose' };
 const CLOSE_BTN = '.codex-head .icon-btn';
-const SCROLLER = '.codex-body, .help-body, .synth-body, .finale-card';
+const SCROLLER = '.codex-body, .help-body, .synth-body, .finale-card, .pack-body';
 
 const axis = (v) => {
   const a = Math.abs(v);
@@ -44,13 +44,14 @@ const axis = (v) => {
 };
 
 export class GamepadInput {
-  constructor({ controls, menu, ui, onPause, onActive, arcade }) {
+  constructor({ controls, menu, ui, onPause, onActive, arcade, toolReady }) {
     this.controls = controls;
     this.menu = menu;
     this.ui = ui;
     this.onPause = onPause;
     this.arcade = arcade;
     this.onActive = onActive;
+    this.toolReady = toolReady; // true while a held tool can fire
     this.active = false; // true while the pad is the most recently used input
     this.connected = false;
     this._prev = [];
@@ -165,6 +166,7 @@ export class GamepadInput {
       if (pressed(9)) this.onPause(true);
 
       const map = { ...COMMON, ...(BY_MODE[c.mode] || {}) };
+      if (c.mode === 'walk' && this.toolReady?.()) map[7] = 'KeyX';
       if (this.ui.photoMode) {
         // Photo Mode: A captures, B exits; neither may jump/climb/boost underneath
         delete map[0];

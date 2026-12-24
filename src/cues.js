@@ -3914,6 +3914,58 @@ function songPadCue(c) {
   ]);
 }
 
+// --- Field kit. Each cue is a few layers, tones and filtered noise, all given
+// as [seconds in, seconds long, peak gain, from Hz, to Hz]. A tone adds its
+// waveform; noise adds its filter type and Q.
+function layered(c, { tones = [], hiss = [] }) {
+  const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
+  const nodes = [];
+  let last = null, end = 0;
+  const track = (src, at, len) => { if (at + len >= end) { end = at + len; last = src; } };
+  for (const [at, len, gain, f0, f1, type = 'sine'] of tones) {
+    const t = now + at;
+    const [osc, env] = tone(c, type,
+      [['set', f0 * pitch, t], ['exp', f1 * pitch, t + len]],
+      [['set', 0.0008, t], ['lin', gain * vol, t + Math.min(0.012, len * 0.2)], ['exp', 0.0006, t + len]],
+      t, t + len + 0.02);
+    nodes.push(osc, env);
+    track(osc, at, len);
+  }
+  for (const [at, len, gain, f0, f1, type = 'bandpass', q = 1.2] of hiss) {
+    const t = now + at, src = ctx.createBufferSource(), filt = ctx.createBiquadFilter(), env = ctx.createGain();
+    src.buffer = noise.pink;
+    filt.type = type;
+    filt.Q.value = q;
+    automate(filt.frequency, [['set', f0 * pitch, t], ['exp', f1 * pitch, t + len]]);
+    automate(env.gain, [['set', 0.0008, t], ['lin', gain * vol, t + Math.min(0.01, len * 0.2)], ['exp', 0.0006, t + len]]);
+    src.connect(filt).connect(env);
+    connectOut(env);
+    src.start(t, Math.random() * 1.5, len + 0.02);
+    nodes.push(src, filt, env);
+    track(src, at, len);
+  }
+  last.onended = () => cleanup(nodes);
+}
+
+const KIT_CUES = {
+  toolReady: { tones: [[0, 0.09, 0.2, 520, 780, 'triangle'], [0.07, 0.16, 0.16, 980, 1040]], hiss: [[0, 0.05, 0.3, 2600, 1400, 'bandpass', 3]] },
+  // Overlapping slices, one every 0.16 s while the beam is on.
+  mineBeam: { tones: [[0, 0.24, 0.1, 176, 182, 'sawtooth'], [0, 0.24, 0.08, 352, 358, 'triangle'], [0, 0.22, 0.03, 1410, 1430]], hiss: [[0, 0.22, 0.12, 2400, 2900, 'bandpass', 4]] },
+  mineChip: { tones: [[0, 0.14, 0.17, 1180, 1560], [0.03, 0.2, 0.1, 1770, 2090]], hiss: [[0, 0.06, 0.4, 3200, 1500, 'bandpass', 2]] },
+  mineBreak: { tones: [[0, 0.3, 0.34, 150, 48, 'triangle'], [0.05, 0.35, 0.1, 1240, 830], [0.1, 0.4, 0.08, 1660, 1110]], hiss: [[0, 0.4, 0.55, 1900, 260, 'lowpass', 0.8]] },
+  overheat: { tones: [[0, 0.14, 0.2, 440, 430, 'square'], [0.18, 0.2, 0.2, 330, 320, 'square']], hiss: [[0, 0.7, 0.4, 5200, 1800, 'highpass', 0.7]] },
+  blaster: { tones: [[0, 0.16, 0.3, 1250, 190, 'sawtooth'], [0, 0.12, 0.3, 210, 70, 'triangle']], hiss: [[0, 0.08, 0.35, 4200, 900, 'bandpass', 1]] },
+  boltHit: { tones: [[0, 0.1, 0.18, 520, 160, 'square']], hiss: [[0, 0.14, 0.5, 2600, 500, 'bandpass', 1]] },
+  hookFire: { tones: [[0, 0.12, 0.3, 240, 90, 'triangle']], hiss: [[0, 0.05, 0.5, 2200, 1200, 'bandpass', 2], [0.03, 0.35, 0.22, 900, 3400, 'bandpass', 5]] },
+  hookLatch: { tones: [[0, 0.09, 0.3, 720, 540, 'square'], [0.02, 0.3, 0.16, 1430, 1390]], hiss: [[0, 0.05, 0.6, 3000, 1600, 'bandpass', 2]] },
+  cacheOpen: { tones: [[0.12, 0.3, 0.14, 392, 394], [0.22, 0.34, 0.14, 523, 525], [0.32, 0.55, 0.16, 784, 786]], hiss: [[0, 0.4, 0.45, 500, 2600, 'bandpass', 1.6]] },
+  craft: { tones: [[0, 0.08, 0.24, 900, 700, 'square'], [0.14, 0.08, 0.24, 1100, 860, 'square'], [0.3, 0.5, 0.18, 659, 660], [0.38, 0.6, 0.16, 988, 990]], hiss: [[0, 0.06, 0.5, 2800, 1500], [0.14, 0.06, 0.5, 3200, 1700]] },
+  wardenAlert: { tones: [[0, 0.22, 0.2, 310, 620, 'sawtooth'], [0.26, 0.22, 0.2, 310, 620, 'sawtooth'], [0.52, 0.34, 0.22, 310, 780, 'sawtooth']] },
+  wardenShot: { tones: [[0, 0.24, 0.34, 640, 150, 'square'], [0, 0.2, 0.24, 320, 90, 'triangle']] },
+  wardenDown: { tones: [[0, 0.7, 0.3, 520, 45, 'sawtooth'], [0, 0.4, 0.34, 110, 34, 'triangle']], hiss: [[0, 0.8, 0.7, 2400, 160, 'lowpass', 0.8]] },
+  shieldHit: { tones: [[0, 0.3, 0.3, 190, 60, 'triangle'], [0, 0.22, 0.12, 880, 440]], hiss: [[0, 0.25, 0.45, 1500, 400]] },
+};
+
 export const CUES = {
   striderCall: striderCallCue,
   skyrayCall: skyrayCallCue,
@@ -4018,4 +4070,5 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
+  ...Object.fromEntries(Object.entries(KIT_CUES).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };

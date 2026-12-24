@@ -28,7 +28,7 @@ npm run test:headed  # the playthrough in a visible window
 ```
 
 `npm test` is two layers. The pure-Node unit tests — `test/flight.mjs`, `test/util.mjs`,
-`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/wildlife.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
+`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/wildlife.mjs`, `test/gear.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
 run first and need no browser: they cover the seeded-noise primitives, the
 Field Survey Codex (including persistence round-trips and milestone rules),
 the campaign engine (chapters, contextual notes, ranks, MissionManager
@@ -118,6 +118,12 @@ src/sunShadow.js  one sun shadow map that follows the camera
 src/fauna.js      Striders (planted-foot gait), Skyrays (flock) and Glimmers (hopping, curious), plus the SONGS table
 src/leviathan.js  the sky whale: skinned body on a flight path, calling, circling and the ride
 src/skySong.js    the music of a ride, scheduled note by note
+src/inventory.js  field pack items, gear, upgrades and the Pack (pure, saved by the codex)
+src/gearSites.js  where lockers, salvage pods and Warden vaults stand
+src/gear.js       lockers and the held tools: mining beam, blaster, grappling hook, suit shield
+src/deposits.js   mineable crystals, boulders and lodes, shrunk inside the merged geometry
+src/wardens.js    the sentries that guard the vaults
+src/kitHud.js     toolbelt, shield, pickup ticker and the pack window
 src/worldMap.js   the survey map and its song tracker
 src/landmarks.js  one table per surface landmark: milestone, prompt, cue, flashes, shimmer, update args and hum (main.js wires them all from it)
 src/space.js      asteroid belt, interactive derelict relay, stars, Serath orbit

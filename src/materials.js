@@ -47,6 +47,7 @@ export function createMaterials(toon) {
     rock: toon.make({ color: 0x8f859c }),
     crystal: basic({ color: 0xffa6e6 }),
     crystalCyan: basic({ color: 0x9df3ff }),
+    sungold: basic({ color: 0xffc94d }),
     crystalScanned: basic({ color: 0x7fffe0 }),
     growLight: basic({ color: 0xffc8ff }),
     corePlasma: basic({ color: 0x7ef6ff }),
