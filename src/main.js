@@ -1996,15 +1996,12 @@ async function build() {
   window.addEventListener('pagehide', savePosition);
   document.addEventListener('visibilitychange', () => { if (document.hidden) savePosition(); });
 
+  // Safari on iOS only lets sound start as a touch ends, and stops it again
+  // after a call or a locked screen, so every gesture may (re)start it.
   const unlockSound = () => {
-    sound.unlock();
-    if (sound.unlocked || sound.disabled) {
-      window.removeEventListener('pointerdown', unlockSound);
-      window.removeEventListener('keydown', unlockSound);
-    }
+    if (!sound.disabled && sound.ctx?.state !== 'running') sound.unlock();
   };
-  window.addEventListener('pointerdown', unlockSound);
-  window.addEventListener('keydown', unlockSound);
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(type, unlockSound, { passive: true });
 
   window.addEventListener('keydown', (e) => {
     if (faulted || contextLost) return;
@@ -2771,7 +2768,12 @@ function loop(now) {
     if (autoQuality && qualityAcc >= 3 && qualityChecks < 3) {
       const fps = qualityFrames / qualityAcc;
       qualityAcc = 0; qualityFrames = 0; qualityChecks++;
-      if (fps < 40 && !userSet.has('resolution') && settings.resolution > 0.55) {
+      // iOS Low Power Mode holds every page at 30 fps, which is not a slow GPU.
+      const slow = fps < (isTouch ? 27 : 40);
+      if (slow && qualityChecks === 1 && !userSet.has('meadow') && settings.meadow > 0.5) {
+        meadow.setAmount(meadow.amount * 0.5); // session-only, like the render scale below
+      }
+      if (slow && !userSet.has('resolution') && settings.resolution > 0.55) {
         // Session-only: bypass apply() so the saved render scale is untouched.
         settings.resolution = Math.max(0.5, Math.round((settings.resolution - 0.15) * 100) / 100);
         ui.sync();

@@ -34,7 +34,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A closed PR's ref is its base branch, so key PR runs by number: keyed by ref,
+  # merging a PR cancelled the main run that deploys it.
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

@@ -862,13 +862,15 @@ export class Sound {
     const hidden = typeof document !== 'undefined' && document.hidden;
     if (this.muted || hidden || !this.unlocked) {
       if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
-    } else if (this.ctx.state === 'suspended') {
+    } else if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') { // iOS adds 'interrupted' after a call or lock
       this.ctx.resume().catch(() => {});
     }
   }
 
   unlock() {
     if (this.disabled) return;
+    // iOS mutes Web Audio with the ring switch unless the page asks to play media.
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* unsupported */ }
     if (!this._init()) return;
     this.unlocked = true;
     this._syncContextState();

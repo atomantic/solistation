@@ -132,6 +132,7 @@ src/menu.js       title screen and pause menu
 src/focusTrap.js  focus entry, Tab wrapping and focus return for modal overlays
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation
+src/canvasFilter.js  CSS colour filters for canvases, with a pixel fallback for Safari
 src/kite.js       procedural racer geometry
 src/sky.js        seeded sky painting shared by title and arcade
 src/raceway.js    per-twist scenery kits, gates, guide diamonds and wind streaks
