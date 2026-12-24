@@ -783,7 +783,7 @@ export class UI {
       `;
     }
 
-    this.helpBody.innerHTML = `
+    const html = `
       ${spotlightHtml}
       <div class="codex-sec">
         <h3>Boarding Vehicles &amp; Orbital Travel</h3>
@@ -824,6 +824,16 @@ export class UI {
         </div>
       </div>
     `;
+    // Survey progress re-renders Help while it is open. Leave an unchanged body
+    // alone, and keep keyboard focus on the same button when it did change.
+    if (html === this._helpHtml) return;
+    const focusedAt = [...this.helpBody.querySelectorAll('button')].indexOf(document.activeElement);
+    this._helpHtml = html;
+    this.helpBody.innerHTML = html;
+    if (focusedAt >= 0) {
+      const buttons = this.helpBody.querySelectorAll('button');
+      buttons[Math.min(focusedAt, buttons.length - 1)]?.focus({ preventScroll: true });
+    }
 
     this.helpBody.querySelectorAll('[data-help-task]').forEach((btn) => {
       btn.addEventListener('click', () => {
