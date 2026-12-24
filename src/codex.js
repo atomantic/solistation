@@ -86,6 +86,7 @@ export const CREW_LOGS = {
 
 export const ZONE_TITLES = {
   bay: { title: 'OBSERVATION BAY', sub: 'Kestrel Outpost · Serath Surface' },
+  cryo: { title: 'CRYO VAULT', sub: 'Kestrel Outpost · Under the Bay' },
   hallway: { title: 'ACCESS CORRIDOR', sub: 'Kestrel Outpost · West Wing' },
   pod: { title: 'OBSERVATION POD', sub: 'Kestrel Outpost · Orbital Transit' },
   airlock: { title: 'AIRLOCK VESTIBULE', sub: 'Kestrel Outpost · Surface Egress' },
@@ -227,6 +228,7 @@ export class Codex {
     this.bellStrikes = 0; // total bell strikes this expedition
     this.synthCalibrated = false;
     this.finaleCompleted = false;
+    this.crewMet = false; // said hello to all four, once they were up
     this.podHoloCycled = false;
     this.medScanned = false;
     this.hydroMisted = false;
@@ -299,6 +301,7 @@ export class Codex {
       if (isCount(d.bellStrikes)) this.bellStrikes = d.bellStrikes;
       if (d.synthCalibrated) this.synthCalibrated = true;
       if (d.finaleCompleted) this.finaleCompleted = true;
+      if (d.crewMet) this.crewMet = true;
       if (d.podHoloCycled) this.podHoloCycled = true;
       if (d.medScanned) this.medScanned = true;
       if (d.hydroMisted) this.hydroMisted = true;
@@ -336,6 +339,7 @@ export class Codex {
         bellStrikes: this.bellStrikes,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
+        crewMet: this.crewMet,
         podHoloCycled: this.podHoloCycled,
         medScanned: this.medScanned,
         hydroMisted: this.hydroMisted,

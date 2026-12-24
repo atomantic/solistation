@@ -1,5 +1,6 @@
-// Node test for Controls.canStandAt (src/controls.js): saved positions inside
-// on-foot obstacles must be rejected; vehicle-only obstacles must not count.
+// Node test for src/controls.js: saved positions inside on-foot obstacles must
+// be rejected (vehicle-only ones do not count), the lift, the pod's seat, and
+// turning to a tapped marker.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
@@ -11,6 +12,7 @@ register('data:text/javascript,' + encodeURIComponent(`
     return next(spec, ctx);
   }
 `));
+const THREE = await import('three');
 const { Controls } = await import('../src/controls.js');
 
 const ctl = Object.create(Controls.prototype);
@@ -22,4 +24,42 @@ assert.equal(ctl.canStandAt(8, -2.75, -22), false, 'inside the rover obstacle');
 assert.equal(ctl.canStandAt(5.7, -2.75, -22), false, 'inside the walker margin');
 assert.equal(ctl.canStandAt(0, -2.75, 0), true, 'open ground');
 assert.equal(ctl.canStandAt(21, -2.75, 1), true, 'vehicle-only obstacles do not trap walkers');
+
+// A lift is the only floor there is while it moves (Controls.confined).
+const upstairs = { x0: -5, x1: 5, z0: -5, z1: 5, y: 0, zone: 'bay' };
+const platform = { x: 0, z: 0, r: 1, y: () => -4, zone: 'cryo' };
+ctl.allowed = [upstairs, platform];
+ctl.confined = null;
+assert.equal(ctl.floorAt(0, 0, { near: 0 }), 0, 'the room has its own floor');
+assert.equal(ctl.regionAt(0, 0, 0).zone, 'bay');
+ctl.confined = [platform];
+assert.equal(ctl.floorAt(0, 0, { near: -4 }), -4, 'the platform carries whoever is on it');
+assert.equal(ctl.floorAt(3, 0, { near: -4 }), null, 'and there is nothing to step off onto');
+assert.equal(ctl.regionAt(0, 0, 0).zone, 'cryo');
+
+// The pod keeps the player in until it opens, and their head inside it.
+const sitter = Object.assign(Object.create(Controls.prototype), {
+  mode: 'walk', pos: new THREE.Vector3(), vel: new THREE.Vector3(), keys: new Set(), sensitivity: 1, invertY: false,
+  pinchPointers: new Map(), onStateChange() {}, isTouch: true,
+});
+sitter.sitAt(new THREE.Vector3(0, 1.7, 0), 0, new THREE.Vector3(0, 0, 1), { locked: true, reach: 0.8, tilt: 0.5 });
+sitter._look(-9000, -9000, 0.002);
+assert.deepEqual([sitter.sitState.lookYaw, sitter.sitState.lookPitch], [0.8, 0.5], 'the head turns only so far');
+sitter.standUp();
+assert.equal(sitter.mode, 'sit', 'a locked seat holds the player');
+sitter.sitState.locked = false;
+sitter.standUp();
+assert.equal(sitter.mode, 'walk');
+assert.deepEqual(sitter.pos.toArray(), [0, 0, 1], 'and stands them up where it was told to');
+
+// On foot a tapped marker is one turn of the head, dropped as soon as they look round themselves.
+sitter.yaw = sitter.pitch = 0;
+sitter.eye = 1.65;
+sitter.faceTo({ pos: new THREE.Vector3(10, 1.65, 1) });
+for (let i = 0; i < 90; i++) sitter._turn(1 / 30);
+assert.ok(Math.abs(sitter.yaw + Math.PI / 2) < 0.02, `turned to ${sitter.yaw}`);
+assert.equal(sitter.facing, null, 'done once it is ahead');
+sitter.faceTo({ pos: new THREE.Vector3(-10, 1.65, 1) });
+sitter._look(5, 0, 0.002);
+assert.equal(sitter.facing, null, 'a look round cancels it');
 console.log('controls: ok');

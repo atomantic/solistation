@@ -6,6 +6,10 @@ const OUTSIDE_MAX_PITCH = (80 * Math.PI) / 180;
 const OUTSIDE_MIN_DIST = 40;
 const OUTSIDE_MAX_DIST = 180;
 const OUTSIDE_IDLE_DELAY = 3;
+const STICK = 48; // px from the touch stick's centre to its ring
+const RUN = 1.55; // drag this many rings out to run
+const TAP_MS = 280, TAP_PX = 12;
+const WIDE = 57; // degrees a tall screen shows across at the default field of view
 
 export class Controls {
   static _tmp = new THREE.Vector3();
@@ -84,6 +88,11 @@ export class Controls {
     this.jetArm = 0;
     this.mesaTop = null; // (x, z) => rock height, -Infinity off the rock, undefined off the map
     this.isTouch = matchMedia('(pointer: coarse)').matches;
+    this.confined = null; // [region]: the only floor there is, while a lift moves
+    this.touchGlass = null; // (x, y) => {}: takes touches instead of the view
+    this.facing = null; // { pos }: what the view is turning to
+    this.taps = new Map(); // touches that may still turn out to be taps
+    this.onTap = () => {}; // (x, y) in client pixels
     this.onStateChange = () => {};
     this.onJoystick = () => {};
     this.onStep = () => {};
@@ -140,7 +149,11 @@ export class Controls {
       canvas.focus();
       if (this.frozen) return;
       if (e.pointerType === 'touch') {
-        if (this.mode === 'outside') {
+        this.taps.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+        if (this.touchGlass) {
+          this.touchLook = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+          this.touchGlass(e.clientX, e.clientY);
+        } else if (this.mode === 'outside') {
           this.pinchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
           if (this.pinchPointers.size === 1) {
             this.touchLook = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
@@ -161,6 +174,7 @@ export class Controls {
         }
       } else if (!this.locked) {
         this.drag = { id: e.pointerId, lx: e.clientX, ly: e.clientY };
+        this.touchGlass?.(e.clientX, e.clientY);
       }
       try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
@@ -178,18 +192,23 @@ export class Controls {
           return;
         }
       }
+      const tap = this.taps.get(e.pointerId);
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_PX) this.taps.delete(e.pointerId);
       if (this.joy && e.pointerId === this.joy.id) {
-        const R = 48;
         let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
-        const len = Math.hypot(dx, dy);
-        if (len > R) { dx *= R / len; dy *= R / len; }
-        this.joy.x = dx / R; this.joy.y = -dy / R;
-        this.onJoystick('move', this.joy.ox, this.joy.oy, dx, dy);
+        const out = Math.hypot(dx, dy) / STICK;
+        // past the ring the walk breaks into a run (or the rover boosts) until the thumb comes well back
+        this.joy.run = (this.mode === 'walk' || this.mode === 'drive') && out > (this.joy.run ? RUN * 0.8 : RUN);
+        if (out > 1) { dx /= out; dy /= out; }
+        this.joy.x = dx / STICK; this.joy.y = -dy / STICK;
+        this.onJoystick('move', this.joy.ox, this.joy.oy, dx, dy, this.joy.run);
       } else if (this.touchLook && e.pointerId === this.touchLook.id) {
-        this._look(e.clientX - this.touchLook.lx, e.clientY - this.touchLook.ly, 0.005);
+        if (this.touchGlass) this.touchGlass(e.clientX, e.clientY);
+        else this._look(e.clientX - this.touchLook.lx, e.clientY - this.touchLook.ly, 0.005);
         this.touchLook.lx = e.clientX; this.touchLook.ly = e.clientY;
       } else if (this.drag && e.pointerId === this.drag.id) {
-        this._look(e.clientX - this.drag.lx, e.clientY - this.drag.ly, 0.0042);
+        if (this.touchGlass) this.touchGlass(e.clientX, e.clientY);
+        else this._look(e.clientX - this.drag.lx, e.clientY - this.drag.ly, 0.0042);
         this.drag.lx = e.clientX; this.drag.ly = e.clientY;
       }
     });
@@ -205,6 +224,9 @@ export class Controls {
       if (this.joy && e.pointerId === this.joy.id) { this.joy = null; this.onJoystick('hide'); }
       if (this.touchLook && e.pointerId === this.touchLook.id) this.touchLook = null;
       if (this.drag && e.pointerId === this.drag.id) this.drag = null;
+      const tap = this.taps.get(e.pointerId);
+      this.taps.delete(e.pointerId);
+      if (tap && e.type === 'pointerup' && !this.frozen && e.timeStamp - tap.at < TAP_MS) this.onTap(e.clientX, e.clientY);
     };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
@@ -222,6 +244,13 @@ export class Controls {
       }
     }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  // Hands touches and drags to `fn` instead of the view, or back again with null.
+  // One that is still going on does not end up swinging the view round.
+  takeTouches(fn) {
+    this.touchGlass = fn;
+    if (!fn) this.touchLook = this.drag = null;
   }
 
   _lockFailed() {
@@ -247,18 +276,45 @@ export class Controls {
       return;
     }
     if (this.mode === 'sit' && this.sitState) {
-      this.sitState.lookYaw = clamp(this.sitState.lookYaw - dx * sens, -1.45, 1.45);
-      this.sitState.lookPitch = clamp(this.sitState.lookPitch - dy * sens, -0.75, 0.75);
+      const { reach, tilt } = this.sitState;
+      this.sitState.lookYaw = clamp(this.sitState.lookYaw - dx * sens, -reach, reach);
+      this.sitState.lookPitch = clamp(this.sitState.lookPitch - dy * sens, -tilt, tilt);
       return;
     }
     this.yaw -= dx * sens;
     this.pitch = clamp(this.pitch - dy * sens, -1.45, 1.45);
+    this.facing = null;
+  }
+
+  // Turns the view, or the nose of what is being driven, to a target's `pos`.
+  // A vehicle holds that heading until the player steers.
+  faceTo(target) { (this.inVehicle ? this.vehicle : this).facing = target; }
+
+  // On foot it is one turn of the head. Floating, it follows the target.
+  _turn(dt) {
+    const at = this.facing?.pos;
+    if (!at) { this.facing = null; return; }
+    const walking = this.mode === 'walk', reach = walking ? 0.6 : 1.4;
+    const dx = at.x - this.pos.x, dy = at.y - this.pos.y - (walking ? this.eye : 0), dz = at.z - this.pos.z;
+    const off = Math.atan2(-dx, -dz) - this.yaw, turn = Math.atan2(Math.sin(off), Math.cos(off));
+    const tilt = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -reach, reach) - this.pitch;
+    const k = 1 - Math.exp(-(walking ? 7 : 3) * dt);
+    this.yaw += turn * k;
+    this.pitch += tilt * k;
+    if (walking && Math.abs(turn) < 0.02 && Math.abs(tilt) < 0.02) this.facing = null;
   }
 
   // Held tools fire while this is true: mouse, FIRE button, X or a pad trigger.
   get trigger() { return !this.frozen && this.mode === 'walk' && (this.triggerMouse || this.triggerTouch || this.keys.has('KeyX')); }
 
   get inVehicle() { return this.mode === 'drive' || this.mode === 'fly' || this.mode === 'ride'; }
+
+  // The field of view setting is a vertical angle, which on a phone held upright
+  // is a keyhole. A tall screen looks up and down further so it can look wider.
+  get view() {
+    const half = Math.tan(WIDE * Math.PI / 360) * Math.tan(this.fov * Math.PI / 360) / Math.tan(70 * Math.PI / 360);
+    return clamp(Math.atan(half / this.camera.aspect) * 360 / Math.PI, this.fov, Math.max(this.fov, 100));
+  }
 
   setMode(mode, vehicle = null) {
     if (mode === this.mode && vehicle === this.vehicle) return;
@@ -285,6 +341,8 @@ export class Controls {
     } else if (prev === 'sit') {
       this.sitState = null;
     }
+    this.facing = null;
+    if (this.vehicle) this.vehicle.facing = null;
     this.mode = mode;
     this.vehicle = vehicle;
     this.lookDX = 0; this.lookDY = 0;
@@ -306,6 +364,7 @@ export class Controls {
 
   resetInput() {
     this.keys.clear();
+    this.taps.clear();
     if (this.joy) { this.joy = null; this.onJoystick('hide'); }
     this.touchLook = null;
     this.drag = null;
@@ -322,19 +381,33 @@ export class Controls {
     this.pad = null;
   }
 
-  sitAt(seatEyePos, baseYaw, returnPos = null) {
+  // `locked` keeps the player seated until the owner lets them up; `reach` and
+  // `tilt` are how far they can turn their head, and lift or drop it.
+  sitAt(seatEyePos, baseYaw, returnPos = null, { locked = false, reach = 1.45, tilt = 0.75 } = {}) {
     this.sitState = {
       eyePos: seatEyePos.clone(),
       baseYaw,
       lookYaw: 0,
       lookPitch: 0,
       returnPos: (returnPos || this.pos).clone(),
+      locked,
+      reach,
+      tilt,
     };
     this.setMode('sit');
   }
 
   standUp() {
-    if (this.mode === 'sit') this.setMode('walk');
+    if (this.mode === 'sit' && !this.sitState?.locked) this.setMode('walk');
+  }
+
+  _placeSeated(cam, dt) {
+    const seat = this.sitState;
+    cam.position.lerp(seat.eyePos, 1 - Math.exp(-10 * dt));
+    this.yaw = seat.baseYaw + seat.lookYaw;
+    this.pitch = seat.lookPitch;
+    cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
+    this.moving = false;
   }
 
   teleport(pos, yaw, pitch = 0) {
@@ -393,7 +466,7 @@ export class Controls {
     const checkHeight = near !== undefined && near !== null;
     let best = null;
     let blocker = null;
-    for (const s of this.allowed) {
+    for (const s of this.confined ?? this.allowed) {
       if (vehicle && (s.frame || (s.indoor && !s.vehicleFloor))) continue;
       if (!Controls.inRegion(s, x, z)) continue;
       const [lx, lz] = Controls.toLocal(s, x, z);
@@ -421,7 +494,7 @@ export class Controls {
     const checkHeight = y !== undefined && y !== null;
     let best = null;
     let bestH = -Infinity;
-    for (const s of this.allowed) {
+    for (const s of this.confined ?? this.allowed) {
       if (vehicle && (s.frame || s.indoor)) continue;
       if (!Controls.inRegion(s, x, z)) continue;
       if (!checkHeight) return s;
@@ -502,19 +575,8 @@ export class Controls {
         this.vehicle.update(0, { keys: new Set(), lookDX: 0, lookDY: 0, jump: false }, cam);
         this.pos.copy(this.vehicle.group.position);
       } else if (this.mode === 'sit' && this.sitState) {
-      const k = this.keys;
-      if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {
-        this.jumpQueued = false;
-        this.standUp();
-      } else {
-        cam.position.lerp(this.sitState.eyePos, 1 - Math.exp(-10 * dt));
-        this.yaw = this.sitState.baseYaw + this.sitState.lookYaw;
-        this.pitch = this.sitState.lookPitch;
-        cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-        cam.fov = this.fov;
-        this.moving = false;
-      }
-    } else if (this.mode === 'outside') {
+        this._placeSeated(cam, dt);
+      } else if (this.mode === 'outside') {
         this._placeOutsideCam(cam);
       } else if (this.mode === 'eva') {
         cam.position.copy(this.pos);
@@ -523,7 +585,7 @@ export class Controls {
         cam.position.set(this.pos.x, this.pos.y + this.eye, this.pos.z);
         cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
       }
-      cam.fov = this.fov;
+      cam.fov = this.view;
       cam.updateProjectionMatrix();
       return;
     }
@@ -536,16 +598,18 @@ export class Controls {
         axis: this.joy ? { x: this.joy.x, y: this.joy.y } : this.pad ? { x: this.pad.x, y: this.pad.y } : { x: 0, y: 0 },
         climb: this.touchClimb,
         descend: this.touchDescend,
+        boost: Boolean(this.joy?.run),
       };
       this.lookDX = 0; this.lookDY = 0; this.jumpQueued = false;
       this.vehicle.update(dt, input, cam);
       this.pos.copy(this.vehicle.group.position);
       this.moving = true;
       this.zone = this.mode !== 'fly' ? 'outdoors' : (this.pos.y > this.spaceAt ? 'space' : 'cockpit');
-      cam.fov = this.fov;
+      cam.fov = this.view;
       cam.updateProjectionMatrix();
       return;
     }
+    this._turn(dt);
     if (this.mode === 'eva') {
       // Thruster pack: thrust follows the view, Space and Shift go up and down,
       // and the suit's stabilisers bleed off speed when the sticks are released.
@@ -573,7 +637,7 @@ export class Controls {
       this.evaRoll = damp(this.evaRoll || 0, -s * 0.07, 4, dt);
       cam.position.copy(this.pos);
       cam.rotation.set(this.pitch, this.yaw, this.evaRoll, 'YXZ');
-      cam.fov = this.fov;
+      cam.fov = this.view;
       this.moving = false;
       this.zone = 'eva';
       cam.updateProjectionMatrix();
@@ -587,7 +651,7 @@ export class Controls {
       if (this.pad) { f += this.pad.y; s += this.pad.x; }
       const len = Math.hypot(f, s);
       if (len > 1) { f /= len; s /= len; }
-      const hurrying = k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry;
+      const hurrying = k.has('ShiftLeft') || k.has('ShiftRight') || this.hurry || Boolean(this.joy?.run);
       const speed = this.pace * (this.jetFlight ? 2.7 * this.jetPower : 1) * (hurrying ? (this.jetFlight ? 1.45 : 1.8) : 1);
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const tx = (-sy * f + cy * s) * speed;
@@ -672,20 +736,15 @@ export class Controls {
 
       cam.position.set(this.pos.x, this.pos.y + this.eye + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
       cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-      cam.fov = this.fov;
+      cam.fov = this.view;
     } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
       if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {
         this.jumpQueued = false;
         this.standUp();
-      } else {
-        cam.position.lerp(this.sitState.eyePos, 1 - Math.exp(-10 * dt));
-        this.yaw = this.sitState.baseYaw + this.sitState.lookYaw;
-        this.pitch = this.sitState.lookPitch;
-        cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-        cam.fov = this.fov;
-        this.moving = false;
       }
+      if (this.sitState) this._placeSeated(cam, dt);
+      cam.fov = this.view;
     } else if (this.mode === 'outside') {
       this.jumpQueued = false;
       this.outsideIdle += dt;
@@ -693,7 +752,7 @@ export class Controls {
         this.outsideYaw += dt * 0.12;
       }
       this._placeOutsideCam(cam);
-      cam.fov = this.fov;
+      cam.fov = this.view;
       this.moving = false;
       this.zone = 'space';
       cam.updateProjectionMatrix();
@@ -706,7 +765,7 @@ export class Controls {
       this.yaw = a.x; this.pitch = a.y;
       cam.position.set(p.x, this.eye + 0.05, p.z);
       cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-      cam.fov = this.fov;
+      cam.fov = this.view;
       this.moving = true;
     } else {
       const g = this.gazeSpot;
@@ -715,7 +774,7 @@ export class Controls {
       this.pitch = g.pitch + this.gazePitch;
       cam.position.set(g.pos.x, g.pos.y + this.eye, g.pos.z);
       cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-      cam.fov = this.fov / this.gazeZoom;
+      cam.fov = this.view / this.gazeZoom;
       this.moving = false;
     }
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';

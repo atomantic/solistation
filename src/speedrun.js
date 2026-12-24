@@ -4,6 +4,7 @@ import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { ORBIT, DECK, ZONES } from './starship.js';
 import { PAD, LANDMARK_EXCLUSIONS, groundHeight } from './outside.js';
+import { VAULT, LIFT } from './vault.js';
 import { CRYSTAL_HZ } from './codex.js';
 import { CALIBRATION_ROUNDS } from './toys.js';
 
@@ -162,7 +163,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     fauna, leviathan, leapOff, getSun, pack, deposits, wardens, gear,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
-    setRealm, tickWorld, isFading, resetExpedition, stopLoop, restartLoop,
+    vault, rideLift, intro, comms, crew,
+    setRealm, tickWorld, isFading, resetExpedition, triggerHarmonicDawn, stopLoop, restartLoop,
   } = ctx;
 
   const hud = overlay ? createOverlay() : null;
@@ -486,7 +488,8 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const dist = Math.hypot(dx, dz);
     if (dist > 4.8) {
       const ratio = (dist - 2.2) / dist;
-      await walkRoute(`Approach ${d.name}`, [[controls.pos.x + dx * ratio, controls.pos.z + dz * ratio]], { tol: 0.9 });
+      // Anywhere within reach of it will do: a prop may stand on the straight line.
+      await walkRoute(`Approach ${d.name}`, [[controls.pos.x + dx * ratio, controls.pos.z + dz * ratio]], { tol: 1.4 });
     }
     return interactWith(`drone-${droneId}`, {
       verify: () => d.greetT > 0 || 'drone did not react',
@@ -1952,6 +1955,80 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     }
 
     // =========================================================================
+    // 0.9 THE OPENING: the cryo vault, its breaker, and the lift up to the bay
+    // =========================================================================
+    const passTime = (sec, done) => { for (let t = 0; t < sec && !done(); t += 0.05) simStep(0.05); return done(); };
+    intro.start();
+    simStep(0.02);
+    controls.standUp();
+    record(
+      'Opening: wakes shut in a pod, in a dark vault',
+      controls.mode === 'sit' && !vault.power && vault.level(controls.pos) === 1 && !document.getElementById('wake').hidden,
+      `mode=${controls.mode} · power=${vault.power} · level=${vault.level(controls.pos)}`,
+    );
+    intro.hurry();
+    passTime(14, () => intro.stage === 'wipe');
+    // With a mouse the hand goes where the eyes do: look back and forth across the ice.
+    for (let i = 0; i < 200 && intro.stage === 'wipe'; i++) {
+      controls.sitState.lookYaw = Math.sin(i * 0.3) * 0.6;
+      controls.sitState.lookPitch = 0.3 - (i % 60) * 0.01;
+      simStep(0.03);
+    }
+    record('Opening: wiping the glass clears it', intro.stage === 'ready' && vault.frost.cleared > 0.3, `stage=${intro.stage} · ${(vault.frost.cleared * 100).toFixed(0)}% clear`);
+    passTime(1, () => false);
+    const wakePrompt = intro.prompt()?.action;
+    intro.use();
+    record(
+      'Opening: the pod lets the surveyor out',
+      wakePrompt === 'OPEN' && passTime(8, () => controls.mode === 'walk') && vault.pods[0].open,
+      `prompt=${wakePrompt} · mode=${controls.mode}`,
+    );
+    await walkRoute('Walk: Cryo pod -> Main breaker', [[VAULT.x, VAULT.z - 1.1]], { expectZone: 'cryo' });
+    const light = () => vault.lamps.reduce((sum, l) => sum + l.intensity, 0), gloom = light();
+    await interactWith('vaultBreaker', { expectCue: 'breaker', verify: () => vault.power || 'still dark' });
+    passTime(2.2, () => false);
+    record('Opening: the vault is dark until the breaker is thrown', gloom < 30 && light() > 55, `light ${gloom.toFixed(0)} -> ${light().toFixed(0)}`);
+    await walkRoute('Walk: Main breaker -> Lift', [[LIFT.x, LIFT.z]], { expectZone: 'cryo' });
+    record(
+      'Opening: the lift carries the surveyor up into the bay',
+      passTime(45, () => !intro.running) && controls.pos.y === 0 && controls.grounded && !controls.confined && !vault.group.visible,
+      `stage=${intro.stage || 'over'} · y=${controls.pos.y.toFixed(2)}`,
+    );
+
+    // Once more for whoever leaves the ice alone and won't wait to be told to ride.
+    intro.start();
+    intro.hurry();
+    record('Opening: the ice melts if nobody wipes it', passTime(45, () => intro.prompt()?.action === 'OPEN'), `stage=${intro.stage} · ${(vault.frost.cleared * 100).toFixed(0)}% clear`);
+    intro.use();
+    passTime(8, () => controls.mode === 'walk');
+    await walkRoute('Walk: Cryo pod -> Lift', [[LIFT.x, LIFT.z]], { expectZone: 'cryo' });
+    intro.power();
+    simStep(0.05);
+    const blackout = actionFor(), lit = passTime(5, () => actionFor()?.label === 'LIFT');
+    actionFor()?.run();
+    let top = vault.y, fell = false;
+    const up = passTime(20, () => { fell ||= vault.y < top; top = vault.y; return !intro.running; });
+    record('Opening: the lift goes up once when asked early', !blackout && lit && up && !fell && controls.pos.y === 0, `blackout=${blackout?.label ?? 'no prompt'} · lit=${lit} · up=${up} · fell=${fell} · y=${controls.pos.y.toFixed(2)}`);
+
+    // Back down for a look at the others, who sleep until the finale.
+    await walkRoute('Walk: off the lift and back on', [[0, 2.6], [LIFT.x, LIFT.z]], { expectZone: 'bay' });
+    const liftPrompt = actionFor()?.label;
+    rideLift();
+    record(
+      'Lift: rides down to the cryo vault',
+      liftPrompt === 'LIFT' && passTime(14, () => !vault.riding && vault.below) && Math.abs(controls.pos.y - VAULT.y) < 0.01,
+      `prompt=${liftPrompt} · y=${controls.pos.y.toFixed(2)}`,
+    );
+    for (const pod of vault.pods.filter((p) => p.who)) {
+      const a = (pod.i * Math.PI * 2) / 5;
+      await walkRoute(`Walk: Lift -> Berth of ${pod.who.name}`, [[LIFT.x, LIFT.z], [VAULT.x + Math.sin(a) * 2.6, VAULT.z + Math.cos(a) * 2.6]], { expectZone: 'cryo' });
+      await interactWith(`berth-${pod.who.id}`, { expectCue: 'heartbeat' });
+    }
+    await walkRoute('Walk: Cryo vault -> Lift', [[LIFT.x, LIFT.z]], { expectZone: 'cryo' });
+    rideLift();
+    record('Lift: rides back up to the bay', passTime(14, () => !vault.riding && !vault.below) && controls.pos.y === 0, `y=${controls.pos.y.toFixed(2)}`);
+
+    // =========================================================================
     // 1. KESTREL OUTPOST (SURFACE) — WALKING & INTERACTIONS
     // =========================================================================
     const hw = ROOM.W / 2;
@@ -1960,7 +2037,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const airX = (AIRLOCK.x0 + AIRLOCK.x1) / 2;
 
     // Observation Bay interactables
-    await walkRoute('Walk: Bay start -> Sealed Bulkhead', [[0, hd - 2.0]], { expectZone: 'bay' });
+    await walkRoute('Walk: Bay start -> Sealed Bulkhead', [[0, hd - 1.1]], { expectZone: 'bay' });
     await interactWith('bayHatch');
 
     await walkRoute('Walk: Bay -> Command Console', [[hw - 2.4, -5.0]], { expectZone: 'bay' });
@@ -2011,12 +2088,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     );
     record('Elevation: descended airlock ramp to apron', controls.pos.y < -2.0, `y=${controls.pos.y.toFixed(2)}`);
 
-    // TERN-2 Scout Drone on Apron (wait until it orbits over the clear apron in front of the airlock ramp)
+    // TERN-2 Scout Drone on Apron: round the foot of the ramp to the open apron
+    // beside it, and wait there for the drone to come by on its round (35 s).
+    await walkRoute('Walk: Apron -> TERN-2 Drone', [[AIRLOCK.x1 + 4, AIRLOCK.rampEnd], [-2, -16]], { expectZone: 'outdoors' });
     const tern = life.drones.find((x) => x.id === 'tern');
-    if (tern) {
-      for (let i = 0; i < 800 && !(tern.worldPos.z > -18 && tern.worldPos.x < 4 && tern.worldPos.x > -14); i++) simStep(0.05);
-      await walkRoute('Walk: Apron -> TERN-2 Drone', [[tern.worldPos.x, tern.worldPos.z + 2.0]], { expectZone: 'outdoors', tol: 2.5 });
-    }
+    for (let i = 0; tern && i < 800 && Math.hypot(tern.worldPos.x - controls.pos.x, tern.worldPos.z - controls.pos.z) > 4.5; i++) simStep(0.05);
     await greetDrone('tern');
 
     // Board Ibis-7 Shuttle on foot via its ramp!
@@ -4726,8 +4802,16 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       await walkRoute('Walk: Bridge -> Astrogation Finale Ignition', [[20.9, -1.3], [23.4, -1.2]], { expectZone: 'bridge' });
       await interactWith('astrogation', {
         label: 'Finale: Initiate Operation Harmonic Dawn',
-        verify: () => (finale?.active && codex.finaleCompleted && ui.finaleModal && !ui.finaleModal.hidden) || 'finale did not ignite',
+        verify: () => (finale?.active && codex.finaleCompleted) || 'finale did not ignite',
       });
+      const early = !ui.finaleModal.hidden;
+      let outside = false;
+      for (let i = 0; i < 400 && ui.finaleModal.hidden; i++) { simStep(0.05); outside ||= controls.mode === 'outside'; }
+      record(
+        'Finale: the sky first, from outside the ship, then the summary',
+        !early && outside && !ui.finaleModal.hidden && controls.mode === 'walk' && controls.zone === 'bridge',
+        `${early ? 'summary came up at once' : 'summary waited'} · ${outside ? 'seen from outside' : 'never went outside'} · ${ui.finaleModal.hidden ? 'and never came' : 'then opened'} · ${controls.mode} in ${controls.zone}`,
+      );
       const postState = missions.evaluate();
       record(
         'Campaign: 7/7 Chapters Complete & Aurora Active',
@@ -4752,6 +4836,14 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       }
       ui.toggleFinale(false);
       simStep(0.05);
+
+      // Watching it again, and going back in before it is over.
+      triggerHarmonicDawn({ showModal: false });
+      for (let i = 0; i < 60 && (controls.mode !== 'outside' || isFading()); i++) simStep(0.05);
+      const leave = actionFor()?.label;
+      actionFor()?.run();
+      for (let i = 0; i < 40; i++) simStep(0.05);
+      record('Finale: INSIDE leaves it early', leave === 'INSIDE' && controls.mode === 'walk' && !document.body.classList.contains('cinema') && ui.finaleModal.hidden, `prompt=${leave} · mode=${controls.mode}`);
     } else {
       record('Missions: section present', false, 'missions missing from speedrun context');
     }
@@ -4778,6 +4870,17 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await nextFrame();
     record('UI: Mission Help post-campaign state renders cleanly', !ui.helpModal.hidden && ui.helpBody.innerHTML.includes('All 7 Campaign Chapters Finished'), 'post-campaign hints');
     ui.toggleHelp(false);
+
+    // The crew are up, and waiting in the bay.
+    goTo('bay');
+    await waitFadeClear();
+    record('Crew: up and about once the campaign is over', crew.up && vault.awake && crew.strangers.length === crew.members.length, `up=${crew.up} · ${crew.strangers.length} to meet`);
+    for (const { who, figure } of crew.members) {
+      const { x, z } = figure.position, d = Math.hypot(x, z);
+      await walkRoute(`Walk: Bay -> ${who.name}`, [[0, 0], [x - (x / d) * 1.8, z - (z / d) * 1.8]], { expectZone: 'bay' });
+      await interactWith(`crew-${who.id}`, { verify: () => comms.line?.who === who.name || `${comms.line?.who ?? 'nobody'} is talking` });
+    }
+    record('Crew: everyone met', codex.crewMet && !crew.strangers.length, `${crew.strangers.length} left to meet`);
 
     // Verify zero HUD overlap outdoors (with Compass active!)
     goTo('camp');
@@ -4910,14 +5013,20 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       controls.frozen = false;
       const groundAt = (x, z) => new THREE.Vector3(x, controls.floorAt(x, z, { near: 1 }) ?? 0, z);
       const singers = {
-        strider: () => fauna.herd.members[0].pos.clone().add(new THREE.Vector3(18, 0, 14)),
-        skyray: () => fauna.flock.members[0].pos.clone().add(new THREE.Vector3(12, 0, 12)),
-        glimmer: () => new THREE.Vector3(fauna.warren.home.x + 3, 0, fauna.warren.home.y + 3),
+        strider: () => [fauna.herd.members[0].pos, 23],
+        skyray: () => [fauna.flock.members[0].pos, 17],
+        glimmer: () => [{ x: fauna.warren.home.x, z: fauna.warren.home.y }, 4.2],
       };
       for (const id of ['strider', 'skyray', 'glimmer']) {
-        const at = singers[id]();
-        controls.teleport(groundAt(at.x, at.z), 0, 0);
-        simStep(0.02);
+        // They roam: go round them to a side where nothing nearer is in the view.
+        const singer = interactables.items.find((it) => it.id === `song-${id}`);
+        for (let i = 0; i < 8 && (i === 0 || interactables.active !== singer); i++) {
+          const [at, away] = singers[id](), a = i * 0.8 + 0.66;
+          controls.teleport(groundAt(at.x + Math.cos(a) * away, at.z + Math.sin(a) * away), 0, 0);
+          simStep(0.02);
+          Object.assign(controls, yawPitchTo(camera.position, getItemPos(singer, new THREE.Vector3())));
+          simStep(0.016);
+        }
         const before = codex.songs.size;
         await interactWith(`song-${id}`, {
           label: `Interact: ${id} song`, expectCue: `${id}Call`,

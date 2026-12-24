@@ -42,7 +42,7 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   const text = (id) => ev(`document.getElementById(${JSON.stringify(id)}).textContent`);
   const store = (key) => ev(`localStorage.getItem(${JSON.stringify(key)})`);
   // Trusted key presses through CDP, so the browser's own Tab handling and focus-visible apply.
-  const VK = { Tab: [9, 'Tab'], Escape: [27, 'Escape'], ArrowUp: [38, 'ArrowUp'], ArrowDown: [40, 'ArrowDown'], KeyK: [75, 'k'] };
+  const VK = { Tab: [9, 'Tab'], Enter: [13, 'Enter'], Escape: [27, 'Escape'], ArrowUp: [38, 'ArrowUp'], ArrowDown: [40, 'ArrowDown'], KeyK: [75, 'k'] };
   const key = async (code, { shift = false } = {}) => {
     const [vk, name] = VK[code];
     const base = { key: name, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: shift ? 8 : 0 };
@@ -122,6 +122,14 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   await click('titleNew');
   await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close');
   check('lifecycle: Begin closes Title', !(await visible('titleScreen')));
+
+  // A new expedition wakes up in the cryo vault. Enter skips to the bay.
+  await waitFor(`window.__lilac.intro.running`, 'the opening');
+  check('lifecycle: a new expedition wakes in the cryo vault', await ev(`window.__lilac.controls.mode === 'sit' && window.__lilac.controls.pos.y < -7`) && await visible('skipIntro'));
+  await ev(`document.getElementById('scene').focus()`);
+  await key('Enter');
+  await waitFor(`!window.__lilac.intro.running && !window.__lilac.fading`, 'the opening to be skipped', 60000);
+  check('lifecycle: Enter skips the opening', await ev(`window.__lilac.controls.mode === 'walk' && window.__lilac.controls.pos.y === 0 && window.__lilac.vault.power`) && !(await visible('skipIntro')));
 
   // Modal focus in the world (issue #165): entry, wrap, and restoration on close.
   await ev(`document.getElementById('scene').focus()`);
@@ -214,7 +222,7 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
     && document.getElementById('titleSound').getAttribute('aria-pressed') === 'false'`));
   await click('titleContinue');
   await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close after Continue');
-  check('lifecycle: Continue enters the world', !(await visible('titleScreen')));
+  check('lifecycle: Continue enters the world, past the opening', !(await visible('titleScreen')) && !(await ev('window.__lilac.intro.running')));
 
   // Pause menu: open, resume, return to Title, two-click erase guard
   await waitFor(`window.__lilac.controls.grounded`, 'player grounded after Continue');
@@ -237,6 +245,19 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   await click('titleNew');
   check('lifecycle: first New click asks for confirmation', (await text('titleNew')) === 'Erase progress and start over?' && await ev(`document.getElementById('titleNew').classList.contains('danger')`), await text('titleNew'));
   check('lifecycle: confirmation keeps progress and Title', (await store(SAVE_KEY)) !== null && await visible('titleScreen'));
+
+  // The opening plays again over a saved expedition, and quitting it half way costs nothing.
+  const kept = () => ev(`JSON.stringify([window.__lilac.codex.summary().score, localStorage.getItem('${SAVE_KEY}')])`);
+  const before = await kept();
+  await click('titleReplay');
+  await waitFor(`window.__lilac.intro.running && !window.__lilac.menu.titleOpen`, 'the opening to play again');
+  check('lifecycle: Replay intro wakes in the vault with all progress kept', await ev('window.__lilac.controls.pos.y < -7') && (await kept()) === before, `${before} -> ${await kept()}`);
+  await ev('window.__lilac.openTitle()');
+  await click('titleContinue');
+  await waitFor(`!window.__lilac.menu.titleOpen`, 'Title to close on a replayed opening');
+  const back = await ev(`(() => { const s = JSON.parse(localStorage.getItem('${SAVE_KEY}')), { pos } = window.__lilac.controls; return Math.hypot(s.x - pos.x, s.y - pos.y, s.z - pos.z); })()`);
+  check('lifecycle: Continue leaves a replayed opening for the saved spot', !(await ev('window.__lilac.intro.running')) && back < 0.5, `${back} m off`);
+  await ev('window.__lilac.openTitle()');
 
   // Seed both persisted data and the open picker state before the erase.
   await ev(`(() => {
@@ -275,6 +296,7 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
     const sky = window.__lilac.skyRun;
     return sky.best.every(b => b === null) && Object.values(sky.filters).every(v => v === 'all');
   })()`));
+  check('lifecycle: Reset all starts the story over', await ev('window.__lilac.intro.running && window.__lilac.controls.pos.y < -7') && !(await visible('panel')));
   await boot();
   // Leaving the world saves the player's position (pagehide), so Continue may legitimately
   // reappear after the reload; what must be gone is the survey progress.

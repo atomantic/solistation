@@ -12,7 +12,7 @@ export const DEFAULTS = {
   outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
   volume: 0.6, ...MIX_LEVELS, music: true, muted: false,
   fov: 70, resolution: 1, fps: false,
-  sensitivity: 1, invertY: false, headBob: true,
+  sensitivity: 1, invertY: false, headBob: true, guide: true,
   shadows: true, meadow: 1,
 };
 const percent = (v) => Math.round(v * 100) + '%';
@@ -44,7 +44,7 @@ const ZONE_GO_MAP = {
 const ZONE_GROUPS = [
   {
     title: 'Kestrel Outpost & Serath Frontier',
-    ids: ['bay', 'hallway', 'pod', 'airlock', 'outdoors', 'miningCamp', 'cabin', 'cockpit', 'space'],
+    ids: ['bay', 'cryo', 'hallway', 'pod', 'airlock', 'outdoors', 'miningCamp', 'cabin', 'cockpit', 'space'],
   },
   {
     title: 'Shearwater KSO-1 · Deck 01 (Habitation & Bridge)',
@@ -144,7 +144,7 @@ export function showFaultOverlay(title, detail, message = 'Reload the page to tr
     const byId = (id) => document.getElementById(id);
     const loading = byId('loading');
     if (loading) loading.hidden = true;
-    for (const id of ['joystick', 'jumpBtn', 'downBtn', 'lampBtn', 'hurryBtn', 'scanBtn', 'fireBtn', 'actionBtn']) {
+    for (const id of ['joystick', 'jumpBtn', 'downBtn', 'lampBtn', 'scanBtn', 'fireBtn', 'actionBtn']) {
       const el = byId(id);
       if (el) el.hidden = true;
     }
@@ -188,20 +188,21 @@ const KEY_CONTROLS = [
 ];
 const TOUCH_CONTROLS = [
   ['Left thumb', 'Move / Drive / Thrust'],
+  ['Left thumb, further', 'Run / Rover Boost'],
   ['Right thumb', 'Look / Aim / Flight Pitch'],
-  ['OPEN · SCAN · …', 'Blue action button: named for what is in reach'],
+  ['Tap a thing', 'Use it, scan it, get in'],
+  ['OPEN · SCAN · …', 'Blue action button: the thing you are facing'],
   ['JUMP', 'Jump, then hold to fly with a jetpack'],
   ['UP / DOWN', 'Lift off / Climb / Descend'],
-  ['HURRY', 'Run'],
   ['PING', 'Radar Pulse (ping crystals)'],
   ['MINE · FIRE · HOOK', 'Use the Held Tool'],
   ['Tool icons', 'Mining Beam / Blaster / Grapple'],
   ['Bag icon', 'Field Pack &amp; Workbench'],
-  ['CH', 'Toggle Mission Card'],
+  ['◆ Goal', 'Open the Mission Card'],
   ['SURVEY', 'Field Survey Codex'],
   ['MAP', 'Survey Map'],
-  ['HELP ?', 'Mission Help &amp; Hints'],
-  ['ⓘ', 'Settings, Synth &amp; Fast Travel'],
+  ['HELP', 'Mission Help &amp; Hints'],
+  ['PAUSE', 'Settings, Synth &amp; Photo Mode'],
 ];
 const PAD_PROMPT_KEYS = { E: 'X', F: 'Y', T: 'RB', Space: 'A', G: 'R3' };
 
@@ -424,15 +425,29 @@ export class UI {
       for (const el of document.querySelectorAll('#panel .btn, #synthStatus')) {
         if (!el.childElementCount) el.textContent = keyText(el.textContent);
       }
+      // where the captions and cards under the top bar end, for the markers to keep clear of
+      const feed = this.$('feed');
+      new ResizeObserver(() => { this._feedEnd = feed.getBoundingClientRect().bottom; }).observe(feed);
     }
-    if (this.isTouch && this.missionCard) this.missionCard.hidden = true;
+    this._feedEnd = 0;
+    // the notch, whichever side it is on
+    const insets = () => {
+      const css = getComputedStyle(document.documentElement);
+      this._sides = ['--sl', '--sr'].map((side) => parseFloat(css.getPropertyValue(side)) || 0);
+    };
+    insets();
+    window.addEventListener('resize', insets);
+    this.goalBar = this.$('goalBar');
+    this.goalText = this.$('goalText');
+    this.goalDist = this.$('goalDist');
+    bindClick('goalBar', () => this.toggleMissionCard(true));
+    bindClick('panelClose', () => this.togglePanel(false));
+    if (this.isTouch) this.toggleMissionCard(false);
     this.jumpBtn = this.$('jumpBtn');
     this.downBtn = this.$('downBtn');
     this.lampBtn = this.$('lampBtn');
-    this.hurryBtn = this.$('hurryBtn');
     this.scanBtn = this.$('scanBtn');
     this.actionBtn = this.$('actionBtn');
-    this._hurry = false;
     this._lamp = false;
     this._action = null;
     this._mode = 'walk';
@@ -442,10 +457,6 @@ export class UI {
       e.preventDefault();
       const on = this.handlers.onLamp?.();
       if (typeof on === 'boolean') this.setLampState(on);
-    });
-    this.hurryBtn?.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      this.setHurry(!this._hurry);
     });
     this.scanBtn?.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -850,7 +861,7 @@ export class UI {
           <div class="help-tile">
             <div class="help-tile-title">TRANSIT PADS &amp; FAST TRAVEL</div>
             ${isTouch
-              ? `Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and tap <strong>TRANSIT</strong> to beam between planet and orbit. You can also jump directly from the <strong>ⓘ</strong> panel or the <strong>SURVEY</strong> codex.`
+              ? `Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and tap <strong>TRANSIT</strong> to beam between planet and orbit. You can also travel from <strong>PAUSE</strong>, then Settings, or from the <strong>SURVEY</strong> codex.`
               : `Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>K</strong>).`}
           </div>
         </div>
@@ -935,6 +946,21 @@ export class UI {
     const open = force ?? this.missionCard.hidden;
     this.missionCard.hidden = !open;
     this.missionBtn?.setAttribute('aria-expanded', String(open));
+    this._showGoal();
+  }
+
+  // The goal bar stands in for the mission card on a touch screen.
+  setGoal(text, dist = '') {
+    if (!this.goalBar) return;
+    if (this.goalText.textContent !== text) this.goalText.textContent = text;
+    if (this.goalDist.textContent !== dist) this.goalDist.textContent = dist;
+    this._showGoal();
+  }
+
+  _showGoal() {
+    if (!this.goalBar) return;
+    const hide = !this.isTouch || !this.goalText.textContent || !this.missionCard.hidden;
+    if (this.goalBar.hidden !== hide) this.goalBar.hidden = hide;
   }
 
   renderMission(state) {
@@ -1023,12 +1049,6 @@ export class UI {
     return release;
   }
 
-  setHurry(on) {
-    this._hurry = !!on;
-    this.hurryBtn?.setAttribute('aria-pressed', String(this._hurry));
-    this.handlers.onHurry?.(this._hurry);
-  }
-
   // Presentational only: the helmet lamp state lives in eva.js, so main.js
   // refreshes this every frame to keep the button honest for every toggle path.
   setLampState(on) {
@@ -1053,9 +1073,7 @@ export class UI {
       if (mode !== 'eva') this.setLampState(false);
     }
     document.body.classList.toggle('eva-active', mode === 'eva');
-    if (this.hurryBtn) this.hurryBtn.hidden = !this.isTouch || mode !== 'walk';
     if (this.scanBtn) this.scanBtn.hidden = !this.isTouch || !controllable;
-    if (mode !== 'walk' && this._hurry) this.setHurry(false);
     if (this.reticle) {
       this.reticle.classList.toggle('hidden', mode !== 'walk' && mode !== 'eva');
     }
@@ -1064,12 +1082,29 @@ export class UI {
   setAction(action) {
     this._action = action;
     if (!this.actionBtn) return;
-    if (!this.isTouch || !action) {
+    if (!this.isTouch || !action || (this._mode === 'drive' && action.label === 'EXIT')) { // JUMP already says EXIT
       if (!this.actionBtn.hidden) this.actionBtn.hidden = true;
       return;
     }
     if (this.actionBtn.hidden) this.actionBtn.hidden = false;
     if (this.actionBtn.textContent !== action.label) this.actionBtn.textContent = action.label;
+  }
+
+  // Whether a point is on the prompt, give or take a fingertip.
+  onPrompt(x, y) {
+    if (!this.interactPrompt || this.interactPrompt.hidden) return false;
+    const r = this.interactPrompt.getBoundingClientRect();
+    return r.width > 0 && x > r.left - 14 && x < r.right + 14 && y > r.top - 40 && y < r.bottom + 14;
+  }
+
+  // A ring under the finger that just used something.
+  tapRing(x, y) {
+    const ring = this._ring ??= document.body.appendChild(Object.assign(document.createElement('i'), { className: 'tap-ring' }));
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    ring.classList.remove('on');
+    void ring.offsetWidth; // start over
+    ring.classList.add('on');
   }
 
   setInteractPrompt(target) {
@@ -1091,7 +1126,12 @@ export class UI {
   }
 
   setZoneBanner(title, sub) {
-    if (this.zoneTag && title) this.zoneTag.textContent = title;
+    if (this.zoneTag && title) {
+      this.zoneTag.textContent = title;
+      this.zoneTag.classList.remove('fresh');
+      void this.zoneTag.offsetWidth; // so that it lights up again
+      this.zoneTag.classList.add('fresh');
+    }
     if (!this.zoneBanner || !title) return;
     this.zoneBannerTitle.textContent = title;
     this.zoneBannerSub.textContent = sub || '';
@@ -1167,7 +1207,8 @@ export class UI {
     const root = this.navMarkers || (this.navMarkers = document.getElementById('navMarkers'));
     if (!root) return;
     this._navEls ??= new Map();
-    const seen = new Set();
+    const seen = new Set(), prompt = this.interactPrompt, placed = [];
+    if (prompt && !prompt.hidden) placed.push({ x: window.innerWidth / 2, y: window.innerHeight / 2 + 32, half: prompt.offsetWidth / 2 });
     for (const m of markers) {
       seen.add(m.id);
       let el = this._navEls.get(m.id);
@@ -1188,13 +1229,28 @@ export class UI {
         el.lastChild.textContent = m.label;
         el._halfW = el.offsetWidth / 2;
       }
-      // keep the whole label on screen, clear of the top bar/compass and the bottom hint bar
-      const vw = window.innerWidth, vh = window.innerHeight;
-      const x = Math.min(Math.max(m.x, (el._halfW || 60) + 8), vw - (el._halfW || 60) - 8);
-      const y = Math.min(Math.max(m.y, 104), vh - 100);
+      // keep the whole label on screen, clear of the top bar/compass and the bottom hint bar;
+      // on touch, arrows also stay between the captions and the buttons
+      const vw = window.innerWidth, vh = window.innerHeight, half = el._halfW || 60, band = m.edge && this.isTouch;
+      const [left, right] = this._sides, buttons = band && vh <= 520 ? 92 : 0; // a phone on its side has them all the way up
+      const x = Math.min(Math.max(m.x, half + 8 + left), vw - half - 8 - right - buttons);
+      const top = this.isTouch && vh > vw ? Math.max(104, this._feedEnd + 26) : 104;
+      let y = Math.min(Math.max(m.y, band ? Math.max(vh * 0.36, top) : top), band ? vh * 0.58 : vh - 100);
+      if (m.kind === 'guide' && !m.edge) y = Math.max(y - 46, top); // over the thing, not on it
+      // one label above the other, rather than both in a heap
+      const under = placed.find((p) => Math.abs(p.x - x) < p.half + half + 6 && Math.abs(p.y - y) < 42);
+      el._side = under ? el._side || (y < under.y ? -1 : 1) : 0;
+      if (under) y = under.y + el._side * 42;
+      placed.push({ id: m.id, edge: m.edge, x, y, half });
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -12px)`;
     }
     for (const [id, el] of this._navEls) if (!seen.has(id)) el.hidden = true;
+    this._placed = placed;
+  }
+
+  // The marker at a point, give or take a fingertip.
+  markerAt(x, y) {
+    return this._placed?.find((p) => p.id && Math.abs(x - p.x) < p.half + 10 && y > p.y - 24 && y < p.y + 38);
   }
 
   updateCompass(show, headingRad, markers = []) {
@@ -1249,7 +1305,7 @@ export class UI {
     if (!codex) return;
     this._lastCodexArgs = { codex, waypoints, onPin, missionState };
     const sum = codex.summary();
-    if (this.codexBadge) this.codexBadge.textContent = `SURVEY ${sum.score}/${sum.maxScore}`;
+    if (this.codexBadge) this.codexBadge.textContent = `${sum.score}/${sum.maxScore}`;
     if (missionState && this.codexRankBadge) {
       this.codexRankBadge.textContent = `RANK ${missionState.rank.tier} · ${missionState.rank.title}`;
     }
@@ -1454,7 +1510,6 @@ export class UI {
   resetTouchButtons() {
     this._releaseJump();
     this._releaseDown();
-    if (this._hurry) this.setHurry(false);
   }
 
   _refreshOutput(key) {
@@ -1492,7 +1547,18 @@ export class UI {
     if (this.photoMode) this.togglePhotoMode(false);
   }
 
-  setHint(text) { this.hint.textContent = keyText(text); }
+  // On a phone the hint sits between the thumbs, so it bows out once it has
+  // been read. New words bring it back; the same ones do not.
+  setHint(text, { passing = false } = {}) {
+    text = keyText(text);
+    if (this.hint.textContent === text) return;
+    this.hint.textContent = text;
+    if (!this.isTouch) return;
+    const read = !passing && text === this._readHint;
+    this.hint.classList.toggle('faded', read);
+    clearTimeout(this._hintTimer);
+    if (!read && !passing) this._hintTimer = setTimeout(() => { this._readHint = text; this.hint.classList.add('faded'); }, this._mode === 'walk' ? 7000 : 14000);
+  }
   setHud(text) {
     text = keyText(text);
     if (this.hud.textContent !== text) { this.hud.textContent = text; this.hud.hidden = !text; }
@@ -1501,14 +1567,16 @@ export class UI {
   setFps(n, calls) { this.fpsBox.textContent = `${Math.round(n)} fps · ${calls} draw calls`; }
   flash(text) {
     text = keyText(text);
-    this.setHint(text);
+    this.setHint(text, { passing: true });
     if (this.statusEl) this.statusEl.textContent = text;
     clearTimeout(this._flashTimer);
     this._flashTimer = setTimeout(() => this.handlers.onHintExpire?.(), 4000);
   }
 
-  joystickEvent(kind, x, y, dx, dy) {
+  joystickEvent(kind, x, y, dx, dy, run = false) {
     if (kind === 'hide') { this.joystick.hidden = true; return; }
+    this.joystick.classList.toggle('run', run);
+    this.joystick.dataset.far = { walk: 'RUN', drive: 'BOOST' }[this._mode] ?? ''; // what going past the ring does
     this.joystick.hidden = false;
     this.joystick.style.left = `${x}px`;
     this.joystick.style.top = `${y}px`;

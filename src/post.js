@@ -3,6 +3,9 @@ import * as THREE from 'three';
 // Two passes: a normal+depth pass of layer 0 (room, hallway, terrain), then
 // the lit scene. A composite pass inks silhouettes and creases, applies
 // exposure and a little paper grain.
+//
+// Layer 2 holds veils: frosted glass that hides the ink of whatever is behind
+// it. A veil's material only thins the alpha of the normal target (see veil()).
 export class ToonPost {
   constructor(renderer, scene, camera, { samples = 4, stencil = false } = {}) {
     this.renderer = renderer;
@@ -13,6 +16,7 @@ export class ToonPost {
     this.normalRT = new THREE.WebGLRenderTarget(2, 2, { depthBuffer: true });
     this.normalRT.depthTexture = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
     this.normalMat = new THREE.MeshNormalMaterial();
+    this.veiled = false; // set while there is anything on layer 2 to draw
 
     this.uniforms = {
       tScene: { value: this.sceneRT.texture },
@@ -32,6 +36,7 @@ export class ToonPost {
       tBloom: { value: null },
       uBloom: { value: 0.7 },
       uVignette: { value: 0.22 },
+      uWake: { value: new THREE.Vector3() }, // eyes: how far shut, how unfocused, how cold (0..1)
     };
     this._initBloom();
 
@@ -50,7 +55,7 @@ export class ToonPost {
         uniform sampler2D tBloom;
         uniform float uBloom, uVignette;
         uniform float uNear, uFar, uOutline, uThickness, uExposure, uGrain, uTime, uFade;
-        uniform vec3 uInk, uFadeColor;
+        uniform vec3 uInk, uFadeColor, uWake;
         varying vec2 vUv;
         float linDepth(vec2 uv) {
           float z = texture2D(tDepth, uv).r;
@@ -71,6 +76,16 @@ export class ToonPost {
         vec3 nrm(vec2 uv) { return texture2D(tNormal, uv).xyz * 2.0 - 1.0; }
         void main() {
           vec3 col = texture2D(tScene, vUv).rgb;
+          if (uWake.y > 0.0) {
+            // eyes that will not focus yet: a wide, grainy disc of samples
+            float spin = hash21(gl_FragCoord.xy) * 6.2832;
+            vec2 wide = uTexel * (uWake.y * 0.032 / uTexel.y);
+            for (int i = 0; i < 14; i++) {
+              float a = spin + float(i) * 2.39996;
+              col += texture2D(tScene, vUv + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 14.0) * wide).rgb;
+            }
+            col /= 15.0;
+          }
           // Sample whole texels around this one: when the scene renders below
           // canvas resolution, offsets from an off-centre point land unevenly
           // and ink stripes across flat ground.
@@ -90,7 +105,7 @@ export class ToonPost {
                         + (1.0 - dot(n, nrm(c0 - vec2(0.0, o.y))));
             nEdge = smoothstep(0.3, 0.9, nEdge);
             float fade = 1.0 - smoothstep(60.0, 450.0, min(d, dl)) * 0.75;
-            float edge = max(dEdge, nEdge) * uOutline * fade;
+            float edge = max(dEdge, nEdge) * uOutline * fade * texture2D(tNormal, c0).a * (1.0 - smoothstep(0.0, 0.3, uWake.y));
             col = mix(col, uInk, edge);
           }
           if (uBloom > 0.0) {
@@ -104,6 +119,16 @@ export class ToonPost {
           col *= exp2(uExposure);
           float g = hash21(floor(gl_FragCoord.xy * 0.5) + fract(uTime) * 17.0);
           col += (g - 0.5) * uGrain;
+          if (uWake.z > 0.0) {
+            float grey = dot(col, vec3(0.3, 0.59, 0.11));
+            col = mix(col, grey * vec3(0.7, 0.98, 1.2), uWake.z * 0.75);
+          }
+          if (uWake.x > 0.0) {
+            // two eyelids meeting on a shallow curve
+            float x = vUv.x * 2.0 - 1.0, y = abs(vUv.y * 2.0 - 1.0);
+            float gap = ((1.0 - uWake.x) * 2.3 - 0.1) * (1.0 - 0.32 * x * x);
+            col = mix(col, vec3(0.012, 0.004, 0.012), smoothstep(gap - 0.3, gap + 0.05, y));
+          }
           col = mix(col, uFadeColor, uFade);
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
@@ -258,6 +283,12 @@ export class ToonPost {
       renderer.clear();
       renderer.render(scene, camera);
       scene.overrideMaterial = null;
+      if (this.veiled) {
+        camera.layers.set(2);
+        renderer.autoClear = false;
+        renderer.render(scene, camera);
+        renderer.autoClear = true;
+      }
       camera.layers.mask = mask;
     }
 
@@ -271,4 +302,17 @@ export class ToonPost {
     renderer.setRenderTarget(null);
     renderer.render(this.quadScene, this.quadCam);
   }
+}
+
+// The layer 2 twin of a pane of glass. `glass` says how thick the frost is:
+// its map's alpha, or an alphaMap.
+export function veil(pane, glass) {
+  const material = new THREE.MeshBasicMaterial({
+    ...glass, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor,
+    blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+  });
+  const twin = new THREE.Mesh(pane.geometry, material);
+  twin.layers.set(2);
+  return twin;
 }

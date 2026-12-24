@@ -1,0 +1,117 @@
+// What comes up over the view while playing: captions for what people say, one
+// line at a time, and the card that opens a chapter. Both run on the game
+// clock, so they wait while the game is paused or a panel is open.
+const LETTERS = 52; // typed per second
+const reading = (text) => 1.3 + text.length * 0.043; // seconds a finished line stays up
+const GAP = 0.35;
+const CARD_SEC = 4.6, CARD_FADE = 0.8;
+
+export class Comms {
+  // `voice(line, first)` makes the sound of someone talking.
+  constructor({ voice = () => {}, instant = false } = {}) {
+    this.voice = voice;
+    this.instant = instant; // reduced motion: show whole lines
+    this.box = document.getElementById('caption');
+    this.name = this.box.querySelector('b');
+    this.said = this.box.querySelector('.said');
+    this.rest = this.box.querySelector('.rest');
+    this.live = document.getElementById('captionLive');
+    this.card = document.getElementById('chapterCard');
+    this.queue = [];
+    this.line = null;
+    this.pause = 0;
+    this.cardT = 0;
+  }
+
+  // { who, kind: 'pip' | 'crew', wait: seconds of quiet first, now: drop whatever
+  //   else is being said, and talk over the card, topic: replaces older lines on it,
+  //   still: () => whether it is worth saying when its turn comes, at: where
+  //   the voice comes from }
+  say(text, { who = '', kind = 'pip', wait = 0, now = false, topic = '', still, pitch = 1, at } = {}) {
+    if (now) this.clear();
+    else if (topic) {
+      this.queue = this.queue.filter((l) => l.topic !== topic);
+      if (this.line?.topic === topic) this.line = null; // breaks off in the middle of it
+    }
+    this.queue.push({ text, who, kind, wait, now, topic, still, pitch, at });
+  }
+
+  clear() {
+    this.queue.length = 0;
+    this.line = null;
+    this.pause = 0;
+    this.box.classList.remove('show');
+  }
+
+  // Clear, and take the chapter card down with it.
+  reset() {
+    this.clear();
+    this.cardT = -CARD_FADE;
+    this.card.classList.remove('show');
+    this.card.hidden = true;
+  }
+
+  // Whether everything has been said, bar lines on one topic.
+  done(but) { return (!this.line || this.line.topic === but) && this.queue.every((l) => l.topic === but); }
+
+  // While the card is up the markers make way for it.
+  get carding() { return this.cardT > 0; }
+
+  announce(kicker, title, text) {
+    const [k, h, p] = this.card.children;
+    k.textContent = kicker;
+    h.textContent = title;
+    p.textContent = text;
+    this.card.hidden = false;
+    void this.card.offsetWidth; // so that it fades in
+    this.card.classList.add('show');
+    this.cardT = CARD_SEC;
+  }
+
+  _begin(line) {
+    this.line = line;
+    line.t = 0;
+    line.shown = -1;
+    line.spoken = 0;
+    this.name.textContent = line.who;
+    this.box.dataset.kind = line.kind;
+    this.live.textContent = `${line.who}: ${line.text}`;
+    if (this.box.hidden) { this.box.hidden = false; void this.box.offsetWidth; }
+    this.box.classList.add('show');
+  }
+
+  update(dt) {
+    if (this.cardT > -CARD_FADE) {
+      this.cardT -= dt;
+      if (this.cardT <= 0) this.card.classList.remove('show');
+      if (this.cardT <= -CARD_FADE) this.card.hidden = true;
+    }
+    if (!this.line) {
+      this.pause -= dt;
+      const next = this.queue[0];
+      if (!next) {
+        if (this.pause < -0.4 && !this.box.hidden) this.box.hidden = true;
+        return;
+      }
+      next.wait -= dt;
+      if (next.wait > 0 || this.pause > 0 || (!this.card.hidden && !next.now)) return; // one thing at a time
+      this.queue.shift();
+      if (next.still && !next.still()) return;
+      this._begin(next);
+    }
+    const { line } = this, { text } = line;
+    line.t += dt;
+    const n = this.instant ? text.length : Math.min(text.length, Math.floor(line.t * LETTERS));
+    if (n !== line.shown) {
+      line.shown = n;
+      this.said.textContent = text.slice(0, n);
+      this.rest.textContent = text.slice(n);
+    }
+    // a chirp for every handful of words
+    if (line.t >= line.spoken * 0.62 && line.spoken * 0.62 * LETTERS < text.length) this.voice(line, line.spoken++ === 0);
+    if (line.t < text.length / LETTERS + reading(text)) return;
+    this.line = null;
+    this.pause = GAP;
+    if (!this.queue.length) this.box.classList.remove('show');
+  }
+}

@@ -4,7 +4,9 @@ Everything you can do in SoliStation, how to control it, and where to find it.
 For a short overview see the [README](../README.md).
 
 - [Controls](#controls)
+- [Waking up](#waking-up)
 - [Title screen and saved progress](#title-screen-and-saved-progress)
+- [Finding your way](#finding-your-way)
 - [Sky Run](#sky-run)
 - [Gamepad](#gamepad)
 - [Spacewalk](#spacewalk)
@@ -34,13 +36,13 @@ For a short overview see the [README](../README.md).
 | F | Take the pilot seat when in the cockpit | | Engage Shearwater docking autopilot (in corridor) or leave seat when landed/docked | Return to the airlock |
 | G | Catch a shooting star (reticle on its head) | Catch a shooting star | Catch a shooting star | Catch a shooting star |
 | L | | Toggle volumetric headlights | Toggle nose searchlight | Toggle helmet lamp |
-| T | Transit between the pod and the *Shearwater* (on a pad) | | | |
+| T | Transit between the pod and the *Shearwater* (on a pad), or ride the lift between the bay and the cryo vault (standing on it) | | | |
 | O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
 | V | | | Toggle cockpit and chase view | |
 | N | Survey Map | Survey Map | Survey Map | Survey Map |
 | K | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
-| Enter | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
+| Enter | Skip the [opening](#waking-up); capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode | Capture a photo in Photo Mode |
 | M | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound | Mute / unmute sound |
 | I | Panel | Panel | Panel | Panel |
 | H | Crystal Harmonic Synth (Esc or H closes) | | | |
@@ -49,11 +51,12 @@ For a short overview see the [README](../README.md).
 | ↑ / ↓ | | | Pitch | |
 | X / C | | | Hover-brake / descend | |
 | Esc | Pause menu (resume, codex, settings, full screen, quit to title) | Pause menu | Pause menu | Pause menu |
-| Left thumb (touch) | Walk | Drive / steer | Thrust / turn | Thrust |
+| Left thumb (touch) | Walk; push it further to run | Drive / steer | Thrust / turn | Thrust |
 | Right thumb (touch) | Look | Orbit the camera | Pitch and turn | Look |
 | JUMP / EXIT / UP and DOWN (touch) | Jump, hold to fly | Get out | Lift off / climb / descend | Up / down |
 | PING (touch) | Radar pulse scanner | Ground radar pulse | Orbital pulse | Ping nearest node |
-| HURRY (touch) | Toggle hurry | | | |
+| Tap a thing (touch) | Use it, if it is within reach | Scan it | | Recalibrate or use it |
+| Tap a marker or an arrow (touch) | Turn to it | Steer for it | Steer for it, and slow down on the way in | Turn to it |
 | Tool strip and MINE / FIRE / HOOK (touch) | Tap a tool to hold it, hold the orange button to use it and drag on it to aim; the bag opens the Field Pack | | | |
 | LAMP (touch) | | | | Toggle helmet lamp |
 | ACTION (touch) | Context action for whatever the reticle is on; the label changes with the target (SCAN, USE, SIT, STAND, BOARD, RING, PLAY, and so on) | SCAN or EXIT | DOCK, LINK, or LEAVE | ALIGN or AIRLOCK |
@@ -62,21 +65,46 @@ Click the scene to capture the mouse; Esc releases it and opens the pause menu,
 which also lists every control. If the browser refuses pointer lock, hold and
 drag to look.
 
+## Waking up
+
+**Begin expedition** starts in a cryo pod under Kestrel Outpost, on Sol 337.
+Wipe the ice off the glass, step out, throw the main breaker and ride the lift
+up into the bay. It takes about a minute. **Skip**, **Enter** or **B**
+on a gamepad goes straight to the bay. **Replay intro** on the title screen plays
+it again and keeps all your progress.
+
+**PIP-1** stays with you after that. It says what comes next, shows you round the
+station on the first day, and talks over the suit radio once you are outside.
+The other four of the crew are still asleep. Ride the lift back down to look in
+on them. They wake when Operation Harmonic Dawn is complete, and you will find
+them in the bay.
+
 ## Title screen and saved progress
 
-Choose **Begin expedition** to play the campaign. Codex
-progress and the spot where you were last standing are saved in the browser, so
-**Continue expedition** puts you back where you left off, on the surface or
-aboard the *Shearwater*. **New expedition** wipes progress after a confirmation
+Codex progress and the spot where you were last standing are saved in the
+browser, so **Continue expedition** puts you back where you left off, on the
+surface or aboard the *Shearwater*. **New expedition** wipes progress after a confirmation
 and resets the world itself: the codex, milestones and campaign are cleared, the
 rover and Ibis-7 are parked back where they started, the *Shearwater*'s core and
 mood return to Cruise and Standard, and the photo count starts over.
 
-The mission tracker guides you to the first drone, the west hall, the
-hologram and the north airlock. A diamond marks the target. An arrow shows
-which way to turn when the target is out of view. Press **J** to hide the
-tracker and automatic guide. A waypoint pinned in **K → Zones** takes
-priority. Select the same pin again to clear it.
+## Finding your way
+
+A diamond marks the next goal in every chapter. It leads you through doorways and
+airlocks indoors, to the nearest crystal or landmark outside, up through the
+rings to the *Shearwater*, and round the hull on a spacewalk. When the goal is
+out of view, an arrow at the edge of the screen shows which way to turn. Press
+**J** for the mission tracker, which says what to do and how far off it is, or to
+put the tracker and the marker away.
+
+On a touch screen the goal is in the bar under the buttons at the top, and a tap
+on that bar opens the tracker. Tap a diamond or an arrow to turn to it. In the
+rover and the shuttle the same tap steers for it, until you steer yourself. The
+shuttle also slows down as it gets close. To play without the marker, turn off
+**Marker on the next goal** under **Settings → Controls**.
+
+A place pinned on the map or in **K → Zones** has its own marker beside the
+mission's. The pin comes off when you get there, or when you select it again.
 
 Operation Harmonic Dawn runs in seven chapters. The penultimate chapter,
 **The Frontier Survey**, is the one that finally makes the whole frontier
@@ -88,6 +116,11 @@ Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the
 Stillwater Lagoon, the Starwell, the Hourglass, the Sage Tree, the Glowcap
 Ring, the Moth Roost, the Compass, the Orrery, the Lantern Post, the
 Chime Tree and the Fossil Ribcage — and the finale becomes ready.
+
+Harmonic Dawn is seen from outside the ship: the beam strikes down to Serath and
+the sky lights up behind the *Shearwater*. Drag to look round, or go back inside
+early with **INSIDE**, **O** or **B** on a gamepad. The aurora stays, and it shows
+best from the plains at dusk. Pulse the astrogation table to watch it again.
 
 ## Sky Run
 
@@ -455,7 +488,8 @@ or better, **BRONZE** at 30 s or better — recorded in the Codex **Toys** tab
 (`MEDALS`) alongside the `BEST LAP`. A new personal best earns its own fanfare
 and a `NEW ROVER CIRCUIT RECORD!` toast; the first lap to earn a medal tier
 replaces that with its own medal fanfare, toast and `MEDALS` record. The
-circuit resets when the lap is abandoned (180 s limit or leaving drive mode).
+circuit resets when the lap is abandoned (180 s limit, leaving drive mode, or
+driving more than 120 m away from the next gate).
 
 The **Echo Shards of Relay KSO-R4** are five holographic beacons drifting down
 the ascent lane through the asteroid belt, one per Serath crystal species —

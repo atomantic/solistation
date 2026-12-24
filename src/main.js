@@ -3,6 +3,13 @@ import { rng, damp, lerp, clamp } from './util.js';
 import { Toon, Builder } from './builder.js';
 import { createMaterials } from './materials.js';
 import { buildRoom, ROOM, AIRLOCK } from './room.js';
+import { Vault, VAULT, LIFT } from './vault.js';
+import { Intro } from './intro.js';
+import { Dawn } from './dawn.js';
+import { Comms } from './comms.js';
+import { Companion } from './companion.js';
+import { Crew } from './crew.js';
+import { WAKING, CREW_TALK, DAWN } from './story.js';
 import { buildHallway, HALL } from './hallway.js';
 import { buildPod, POD } from './annex.js';
 import { buildShip } from './ship.js';
@@ -20,7 +27,8 @@ import { Codex, MILESTONES, ZONE_TITLES, CREW_LOGS, CRYSTAL_HZ, CRYSTAL_TYPES } 
 import { ScreenManager, createWorldScreens } from './screens.js';
 import { Interactables } from './interact.js';
 import { LivingWorld } from './life.js';
-import { MissionManager } from './missions.js';
+import { MissionManager, CHAPTERS } from './missions.js';
+import { Router, nextStop, worthDriving, gap, NEEDS, ABOARD } from './guide.js';
 import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSystem, SignalBell } from './toys.js';
 import { SkyRun, clearSkyRunData } from './skyRun.js';
 import { parseSkyRoute } from './flight.js';
@@ -72,12 +80,15 @@ const LANDMARK_HUM_RANGE = Object.fromEntries(LANDMARK_HUM_DEFS.map((d) => [d.id
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
-let menu, gamepad, eva, skyRun;
+let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
 let pack, deposits, wardens, gear, kitHud;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
 let shake = 0, kitHinted = false, toolHinted = null, songHinted = false;
-let nextTask = null;
+let arrowHinted = false; // whether the player knows that a tap on an arrow turns to it
+let summaryIn = 0; // seconds until the summary of a finished campaign comes up
+let litFor = null; // the daylight the rover's headlights were last set for
+let nextTask = null, goalText = '';
 let firstEntry = false; // true until the expedition is first entered
 let wasLocked = false;
 let saveAcc = 0;
@@ -186,11 +197,12 @@ function stationExterior(hw, hd) {
   o.push({ x0: -33.6, x1: -26.4, z0: -2.8, z1: -1.2, y0: -4, y1: -1.4 });
   o.push({ x0: AIRLOCK.x0 - 0.6, x1: AIRLOCK.x1 + 0.6, z0: AIRLOCK.rampEnd - 1, z1: -hd + 0.4, vehicleOnly: true });
   o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z0 - 0.4, z1: HALL.z1 + 0.4, vehicleOnly: true });
-  return o.map((item) => ({ y0: -20, y1: 290, ...item }));
+  return o.map((item) => ({ y0: -6, y1: 290, ...item })); // the cryo vault lies deeper than that
 }
 
 function activePad() {
   if (!controls || controls.mode !== 'walk' || fade) return null;
+  if (vault.ready(controls.pos)) return 'lift';
   if (controls.pos.y > ABOARD_AT && starship) {
     if (Math.abs(controls.pos.y - ORBIT.y) < 1.2 && Math.hypot(controls.pos.x - starship.pad.x, controls.pos.z - starship.pad.z) <= starship.pad.r) return 'starship';
   } else if (Math.abs(controls.pos.y) < 1.0 && pod) {
@@ -202,18 +214,23 @@ function activePad() {
 function setRealm(camY) {
   const aboard = camY > ABOARD_AT;
   const surfaceVis = camY < 540;
-  roomGroup.visible = surfaceVis;
-  hallGroup.visible = surfaceVis;
-  propsGroup.visible = surfaceVis;
-  stationLights.visible = surfaceVis;
-  for (const dr of room.doors) dr.mesh.visible = surfaceVis;
-  pod.holo.visible = surfaceVis;
-  outside.group.visible = surfaceVis;
-  roverParts.group.visible = surfaceVis;
+  const deep = controls ? vault.level(controls.pos) : 0; // see Vault.level(): 1 is sealed in, 2 can see up the shaft
+  const bayVis = surfaceVis && deep !== 1;
+  const outVis = bayVis && deep !== 2;
+  roomGroup.visible = bayVis;
+  crew.group.visible = bayVis && crew.up;
+  hallGroup.visible = bayVis;
+  propsGroup.visible = bayVis;
+  stationLights.visible = surfaceVis; // the vault borrows these
+  for (const dr of room.doors) dr.mesh.visible = bayVis;
+  pod.holo.visible = bayVis;
+  outside.group.visible = outVis;
+  outside.skyRig.visible = !surfaceVis || outVis;
+  roverParts.group.visible = outVis;
   space.group.visible = !aboard;
 
   const shuttleHigh = ship.group.position.y > ABOARD_AT;
-  ship.group.visible = controls?.mode === 'fly' || (aboard ? shuttleHigh : !shuttleHigh);
+  ship.group.visible = controls?.mode === 'fly' || (aboard ? shuttleHigh : !shuttleHigh && (!surfaceVis || outVis));
 
   orbitBackdrop.visible = camY > 180;
   starship.group.visible = camY > SPACE_AT;
@@ -288,29 +305,31 @@ function hintText() {
       const padZone = activePad();
       if (padZone === 'pod') return 'RB to transit to the Shearwater · View for the Field Survey Codex';
       if (padZone === 'starship') return 'RB to return to Kestrel Outpost · D-pad left for outside view';
+      if (padZone === 'lift') return `RB to ride the lift ${vault.below ? 'up to the bay' : 'down to the cryo vault'}`;
       return gear?.ready ? `${TOOL_HINT[gear.tool][0]} · B next tool · LT field pack` : 'Left stick move · right stick look · X interact · LB radar · Y cockpit · View codex · Menu pause';
     }
   }
   if (m === 'sit') return isTouch ? 'Command Chair · drag to look · STAND to get up' : 'Command Chair · drag or move mouse to look · WASD or E to stand up';
-  if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · PING radar · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
+  if (m === 'drive') return isTouch ? 'Left thumb drives, push further to boost · tap a marker to steer for it · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
   if (m === 'fly') {
     if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
     if (shuttle.landed) return isTouch ? 'UP to lift off · LEAVE to exit pilot seat' : (shuttle.docked ? 'Docked aboard Shearwater · Space to undock · F to disembark onto Flight Deck' : 'Space to lift off · F to leave the pilot seat');
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
     return isTouch
-      ? 'Left thumb thrust · right thumb pitch · UP climb · DOWN descend · PING scan'
+      ? 'Left thumb flies · right thumb aims · tap a marker to turn to it · PING marks what is near'
       : 'W/S thrust · A/D turn · mouse/↑↓ pitch · Space/Shift climb · X brake · V view';
   }
-  if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · UP / DOWN · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
+  if (m === 'eva') return isTouch ? 'Left thumb flies · right thumb looks · tap a marker to turn to it' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return isTouch ? 'Outside view · drag to orbit · INSIDE to go back' : 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
   const pad = activePad();
   if (pad === 'pod') return isTouch ? 'TRANSIT to beam up to the Shearwater · SURVEY for the Field Survey Codex' : 'T to transit to the Shearwater · K for Field Survey Codex';
   if (pad === 'starship') return isTouch ? 'TRANSIT to return to Kestrel Outpost · explore Deck 01 & Deck 02' : 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
+  if (pad === 'lift') return `${isTouch ? 'LIFT' : 'T'} to ride ${vault.below ? 'up to the bay' : 'down to the cryo vault'}`;
   if (gear?.ready) return isTouch ? TOOL_HINT[gear.tool][2] : `${TOOL_HINT[gear.tool][1]} · ${GEAR[gear.tool].tool} holster · B pack`;
   const fly = pack?.has('jetpack');
-  if (isTouch) return inOpen() ? `Left thumb walk · right thumb look · ${fly ? 'JUMP, then hold to fly · ' : ''}PING radar` : 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
+  if (isTouch) return `Left thumb walks, push further to run · right thumb looks · ${!inOpen() ? 'tap a thing to use it' : fly ? 'JUMP, then hold to fly' : 'PING finds crystals'}`;
   if (controls.locked) return inOpen() ? `WASD move · Space jump${fly ? ', hold to fly' : ''} · E interact / board · B pack · Q radar · N map · ? help` : 'WASD move · E interact / board · Q radar · N map · J missions · ? help · K codex · Esc release';
   if (controls.lockUnavailable) return 'Hold & drag to look · WASD move · E interact · Q radar · ? help · K codex';
   return 'Click to explore · WASD + mouse · E interact · N map · ? help · K codex';
@@ -327,7 +346,7 @@ function apply(key, value, { persist = true } = {}) {
       controls.setMode(value);
       break;
     case 'stationMood': applyStationMood(value); break;
-    case 'dayCycle': break;
+    case 'dayCycle': case 'guide': break;
     case 'pace': controls.pace = value; break;
     case 'exposure': post.uniforms.uExposure.value = value; break;
     case 'sun': {
@@ -428,6 +447,71 @@ function leaveVehicle() {
     boardShip();
   }
   ui.setHint(hintText());
+}
+
+// --- the cryo vault
+function rideLift() {
+  if (intro.running) { intro.rideUp(); return; }
+  if (fade || controls.mode !== 'walk' || !vault.ride(vault.below ? 1 : -1)) return;
+  sound.play('liftStart', { gain: 0.9 });
+  ui.setHint(hintText());
+}
+
+// Moves the lift and the light with the player. The bay's lamps go down to the
+// vault while it is sealed, and come back to the bay's own mood after.
+function updateVault(dt, t) {
+  const pip = life.drones[0].worldPos;
+  if (vault.update(dt, t, controls.pos, pip) && !vault.borrowed) applyStationMood(settings.stationMood);
+  wakeCrew();
+  controls.confined = vault.riding ? [vault.deck] : null;
+  if (vault.riding) vault.carry(controls.pos, dt);
+  outside.setShade(vault.sunK, vault.skyK);
+  post.veiled = vault.group.visible;
+  if (crew.group.visible) crew.update(t, dt, camera.position);
+}
+
+// Once the campaign is over the pods stand empty and the crew are in the bay.
+// While the opening is replayed they sleep again, until the hatch parts.
+function wakeCrew() {
+  const up = codex.finaleCompleted && !(intro?.running && vault.hatch <= 0);
+  if (crew.up === up) return;
+  vault.setAwake(up);
+  crew.setUp(up);
+}
+
+function talkTo(id) {
+  const { who, face, line } = crew.talk(id, CREW_TALK[id]);
+  comms.say(line, { who: who.name, kind: 'crew', now: true, pitch: who.voice, at: face });
+  if (!crew.strangers.length && codex.markFlag('crewMet')) pip.allMet();
+}
+
+// --- the story
+const INTRO = params.get('intro') !== '0';
+
+function openChapter(ch, kicker = `CHAPTER ${ch.num}`) {
+  comms.announce(kicker, ch.title, ch.subtitle);
+}
+
+// The surveyor is standing in the bay, with the opening behind them.
+function arriveInBay(skipped) {
+  if (skipped || controls.pos.y < -1) controls.reset();
+  lastZoneId = null; // name the bay as they step into it
+  const { active, allDone } = missions.evaluate();
+  if (!allDone) openChapter(active);
+  if (pip.met()) resumeExpedition(); // they have only been watching it again
+  else {
+    pip.next(nextTask, { quiet: true });
+    pip.say(WAKING.welcome, { topic: 'task' });
+  }
+  ui.setHint(hintText());
+}
+
+const resumeExpedition = () => pip.resume(nextTask, codex.finaleCompleted && !codex.crewMet);
+
+// PIP-1 chirps as it talks: from where it is, or over the suit radio.
+function speak({ kind, pitch, at }) {
+  const from = at ?? life.drones[0].worldPos, near = kind === 'crew' || from.distanceTo(camera.position) < 14;
+  sound.play(kind === 'crew' ? 'crewTalk' : 'pipTalk', { gain: near ? 0.5 : 0.28, pitch: pitch * (0.92 + Math.random() * 0.18), ...(near && { at: from }) });
 }
 
 // --- the Leviathan
@@ -623,6 +707,8 @@ const padKeys = (label, touch = keyText(label)) => (gamepad?.active ? label.repl
 
 function fallbackPrompt() {
   if (!controls || fade || ui?.hasOpenModal()) return null;
+  const waking = intro.prompt();
+  if (waking !== undefined) return waking;
   const starcatch = starcatchTarget();
   if (starcatch) return starcatch;
   if (controls.mode === 'walk') {
@@ -632,6 +718,7 @@ function fallbackPrompt() {
     const pad = activePad();
     if (pad === 'pod') return { key: 'T', label: 'TRANSIT TO SHEARWATER' };
     if (pad === 'starship') return { key: 'T', label: 'RETURN TO KESTREL OUTPOST' };
+    if (pad === 'lift') return { key: 'T', label: vault.below ? 'RIDE UP TO THE BAY' : 'RIDE DOWN TO THE CRYO VAULT' };
     return null;
   }
   if (controls.mode === 'fly' && !shuttle.autopilot) {
@@ -665,10 +752,10 @@ function triggerRadarPulse() {
 
   if (isSpace) {
     interactables.triggerPulse(shuttle.group.position, { space: true });
-    navPingedUntil = performance.now() + 2600;
+    navPingedUntil = performance.now() + (isTouch ? 8000 : 2600); // time to tap one
     const from = shuttle.group.position;
     const lines = orbitalTargets().map((t) => `${t.name} ${Math.round(from.distanceTo(t.pos))} m, ${vertCue(t.pos.y - from.y)}`);
-    ui.flash(`Orbital pulse · ${lines.join(' · ')} · follow the on-screen ◆ markers`);
+    ui.flash(isTouch ? 'Orbital pulse · everything near is marked · tap a marker to turn to it' : `Orbital pulse · ${lines.join(' · ')} · follow the on-screen ◆ markers`);
     if (!codex.milestones.has('relay')) {
       ui.showToast('ORBITAL PULSE', `Relay KSO-R4 ${Math.round(from.distanceTo(space.relay.position))} m away — follow the pink ◆ marker, slow down within 100 m, then press E`, 'cyan');
     }
@@ -721,6 +808,8 @@ const STARCATCH_ACTION = { label: 'STARCATCH', run: () => catchMeteor() };
 
 export function actionFor() {
   if (!controls || fade) return null;
+  const waking = intro.prompt();
+  if (waking !== undefined) return waking && { label: waking.action, run: () => intro.use() };
   if (controls.mode === 'sit') return { label: 'STAND', run: () => controls.standUp() };
   if (controls.mode === 'drive') {
     if (interactables?.active) return { label: interactables.active.action || 'SCAN', run: () => interactables.triggerActive() };
@@ -747,10 +836,38 @@ export function actionFor() {
   const pad = activePad();
   if (pad === 'pod') return { label: 'TRANSIT', run: () => goTo('starship') };
   if (pad === 'starship') return { label: 'TRANSIT', run: () => goTo('podPad') };
+  if (pad === 'lift') return { label: 'LIFT', run: rideLift };
   if (nearRover(5.5)) return { label: 'ENTER', run: () => toggleVehicle('rover') };
   if (inCockpit() || inShip()) return { label: 'SEAT', run: () => toggleVehicle('ship') };
   return null;
 }
+
+// A tap on a thing uses it, so nobody has to line it up with the reticle first.
+// One on the prompt does what the prompt says, and one on a marker turns to it.
+const tapRay = new THREE.Raycaster(), tapAt = new THREE.Vector2();
+function tap(x, y) {
+  if (fade || ui.hasOpenModal() || ui.photoMode) return;
+  if (intro.running) {
+    intro.hurry();
+    if (intro.prompt() !== undefined) { intro.use(); return; }
+  }
+  const { left, top, width, height } = canvas.getBoundingClientRect();
+  tapRay.setFromCamera(tapAt.set((x - left) / width * 2 - 1, 1 - (y - top) / height * 2), camera);
+  const marker = ui.markerAt(x, y);
+  // an arrow at the edge covers whatever is behind it
+  const item = marker?.edge ? null : interactables.pick(tapRay.ray, reach());
+  if (!item && !marker && !ui.onPrompt(x, y)) return;
+  ui.tapRing(x, y);
+  if (item) interactables.trigger(item);
+  else if (marker) {
+    arrowHinted = true;
+    controls.faceTo({ halt: haltFor(marker.id), get pos() { return marked.get(marker.id); } }); // which may move on
+  }
+  else actionFor()?.run();
+}
+
+// What interactables need to know to tell what is within reach.
+const reach = () => ({ mode: controls.mode, aboard: camera.position.y > ABOARD_AT, visibleZones: starship.visibleZones });
 
 function relock() {
   if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit' && controls.mode !== 'eva' && controls.mode !== 'fly' && controls.mode !== 'ride')) return;
@@ -767,6 +884,7 @@ function setPaused(on) {
     savePosition();
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   }
+  document.getElementById('pauseBay').textContent = intro.running ? 'Skip to the bay' : 'Return to the bay';
   menu.showPause(on); // closing hands focus back to whatever opened the menu
   if (!on) relock();
 }
@@ -775,6 +893,7 @@ function setPaused(on) {
 function savePosition() {
   if (speedrunActive || debugNoSave || saveClearedExternally || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
   if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
+  if (vault.riding || intro.running) return;
   // A pagehide can beat another tab's storage events: read the codex now so a
   // new expedition started there (codex.onReload) stops this stale write.
   codex?.syncFromStorage();
@@ -843,9 +962,24 @@ function setRelayRecovered(on) {
   ru.beaconRing.material.color.setHex(on ? 0x8ef4ff : 0xff6a6a);
 }
 
+// Vehicles must be put back where they parked at boot — a New expedition that
+// leaves the shuttle mid-air (or the rover on the far side of the apron with
+// its headlights on) is worse than a missing reset, not better.
+function parkVehicles() {
+  rover?.reset();
+  shuttle?.reset();
+  for (const e of exhaust) { e.visible = false; e.scale.setScalar(0.01); }
+  ship?.setDeployed(shuttle?.gearOpen ?? 1);
+  starship?.setDockOpen(false);
+}
+
 function resetExpedition() {
   ui.closeAllOverlays();
+  intro?.stop();
+  dawn?.stop();
+  comms?.reset();
   codex.reset();
+  if (crew) wakeCrew();
   missions.reset();
   finale?.reset();
   sound?.setFinale?.(false);
@@ -858,6 +992,8 @@ function resetExpedition() {
   synth?.reset();
   gear?.reset();
   kitHinted = false;
+  litFor = null;
+  summaryIn = 0;
   orbs?.resetAll();
   life?.reset();
   if (controls?.mode === 'ride') controls.setMode('walk');
@@ -875,14 +1011,7 @@ function resetExpedition() {
   // cancels any in-flight swell outright.
   life?.swellWind?.(0);
   for (const lm of outside?.landmarks ?? []) lm.obj.reset?.();
-  // Vehicles must be put back where they parked at boot — a New expedition that
-  // leaves the shuttle mid-air (or the rover on the far side of the apron with
-  // its headlights on) is worse than a missing reset, not better.
-  rover?.reset();
-  shuttle?.reset();
-  for (const e of exhaust) { e.visible = false; e.scale.setScalar(0.01); }
-  ship?.setDeployed(shuttle?.gearOpen ?? 1);
-  starship?.setDockOpen(false);
+  parkVehicles();
   photoCount = 0;
   ui?.setPhotoCount?.(0);
   ui?.clearToasts?.();
@@ -920,18 +1049,27 @@ function endEva({ instant = false } = {}) {
   startFade(back);
 }
 
+// `kind`: continue, new, or replay for the opening over again with all progress kept.
 function startExpedition(kind) {
-  const initial = firstEntry;
+  const left = kind === 'continue' && intro.running; // quit in the middle of a replay
+  const restore = kind !== 'replay' && (firstEntry || left);
   firstEntry = false;
   if (kind === 'new') resetExpedition();
-  if (initial) {
+  if (kind === 'replay') {
+    dawn.stop();
+    summaryIn = 0;
+    if (controls.mode === 'ride') leviathan.dismount();
+    parkVehicles();
+  }
+  if (left) intro.stop();
+  if (restore) {
     controls.setMode(settings.mode);
     if (settings.mode === 'walk') {
       const saved = kind === 'continue' ? loadPosition() : null;
       if (saved) controls.teleport(saved.pos, saved.yaw, saved.pitch);
       else controls.reset();
     }
-  } else if (kind === 'new') {
+  } else if (kind !== 'continue') {
     if (controls.mode === 'sit') controls.standUp();
     if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
     if (controls.mode === 'outside') controls.setMode('walk');
@@ -939,11 +1077,16 @@ function startExpedition(kind) {
     // cinematic/gaze have no in-world exit, so a fresh run always starts on foot.
     if (controls.mode !== 'walk') controls.setMode('walk');
     if (settings.mode !== 'walk') { settings.mode = 'walk'; ui.sync(); }
-    if (controls.pos.y > ABOARD_AT) { menu.hideTitle(); goTo('bay'); }
-    else controls.reset();
+    controls.reset();
   }
   menu.hideTitle();
   lastZoneId = null;
+  if (kind === 'continue') {
+    resumeExpedition();
+  } else if (controls.mode === 'walk' && !speedrunActive && !fade) {
+    if (INTRO || kind === 'replay') intro.start();
+    else arriveInBay(false);
+  }
   canvas.focus();
   relock();
   ui.setHint(hintText());
@@ -958,6 +1101,8 @@ const FAST_TRAVEL_DESTS = new Set(['bay', 'hall', 'pod', 'camp', 'bridge', 'engi
 
 function goTo(dest) {
   if (fade) return;
+  intro.finish(true);
+  dawn.stop();
   if (controls.mode === 'sit') controls.standUp();
   if (controls.mode === 'eva') endEva({ instant: true });
   if (controls.mode === 'ride') { leviathan.dismount(); controls.setMode('walk'); }
@@ -1101,8 +1246,11 @@ function renderHelpState() {
 
 function refreshProgress() {
   if (!missions || !ui || !codex) return;
-  const st = missions.checkProgress();
-  nextTask = st.active.tasks.find(t => !t.done)?.id;
+  const st = missions.checkProgress(), was = nextTask;
+  const task = st.active.tasks.find(t => !t.done);
+  nextTask = task?.id ?? null;
+  goalText = task ? task.short + (task.progress ? ` (${task.progress})` : '') : codex.crewMet ? '' : 'Come home and meet the crew';
+  if (nextTask !== was && stage === 'running') taskChanged(was);
   ui.setSongs(codex.songs.size, SONGS.length);
   ui.renderMission(st);
   ui.renderCodex(codex, controls ? getWaypoints() : [], (wpId) => {
@@ -1110,6 +1258,14 @@ function refreshProgress() {
     refreshProgress();
   }, st);
   if (ui.helpModal && !ui.helpModal.hidden) renderHelpState();
+}
+
+const CAMPAIGN = CHAPTERS.flatMap((ch) => ch.tasks.map((t) => t.id));
+
+// PIP-1 introduces the next task, unless the expedition is only being set up.
+function taskChanged(was) {
+  if (!was || !nextTask || menu.titleOpen || intro.running) { pip.next(nextTask, { quiet: true }); return; }
+  pip.next(nextTask, { early: CAMPAIGN.indexOf(nextTask) > CAMPAIGN.indexOf(was) + 1 });
 }
 
 function triggerHarmonicDawn({ showModal = true } = {}) {
@@ -1124,10 +1280,19 @@ function triggerHarmonicDawn({ showModal = true } = {}) {
   codex.unlockMilestone('finale');
   screenMgr.markAllDirty();
   refreshProgress();
-  ui.showToast('OPERATION HARMONIC DAWN', 'Serath’s planetary aurora is awake — look out any viewport!', 'amber');
-  if (showModal) {
-    ui.showFinale(missions.evaluate(), codex);
-  }
+  // The sky goes first, seen from outside, and the summary waits until it is over.
+  dawn.news = !crew.up;
+  dawn.summary = showModal;
+  wakeCrew();
+  ui.clearToasts(); // the card says it
+  if (controls.mode === 'walk' && camera.position.y > ABOARD_AT) dawn.start();
+  else watchDawn();
+}
+
+function watchDawn() {
+  comms.announce(...DAWN);
+  sound.play('dawnChorus', { delay: 1.2 }); // as the lights come up
+  if (dawn.news) pip.finale();
 }
 
 function registerWorldInteractables() {
@@ -1150,11 +1315,46 @@ function registerWorldInteractables() {
     },
   });
 
+  // 1b. Down in the cryo vault: the breaker, and the crew behind the glass.
+  interactables.add({
+    id: 'vaultBreaker',
+    pos: vault.breaker,
+    radius: 0.6, maxDist: 3.6, realm: 'surface',
+    enabled: () => !vault.power,
+    label: 'THROW THE MAIN BREAKER', action: 'POWER',
+    onInteract: () => intro.power(),
+  });
+  for (const pod of vault.pods) {
+    if (!pod.who) continue;
+    interactables.add({
+      id: `berth-${pod.who.id}`,
+      pos: pod.face,
+      radius: 0.7, maxDist: 3.4, realm: 'surface',
+      enabled: () => vault.power && !vault.awake,
+      label: `LOOK IN ON ${pod.who.name}`, action: 'LOOK',
+      onInteract: () => {
+        sound.play('heartbeat', { at: pod.face, gain: 0.5 });
+        pip.lookIn(pod.who.id);
+      },
+    });
+  }
+  for (const { who, face } of crew.members) {
+    interactables.add({
+      id: `crew-${who.id}`,
+      pos: face,
+      radius: 0.7, maxDist: 3.8, realm: 'surface',
+      enabled: () => crew.up,
+      label: `TALK TO ${who.name}`, action: 'TALK',
+      onInteract: () => talkTo(who.id),
+    });
+  }
+
   // 2. Bay Sealed Bulkhead Hatch
   interactables.add({
     id: 'bayHatch',
     pos: new THREE.Vector3(0, 1.7, hd - 0.35),
     radius: 1.2, maxDist: 3.6, realm: 'surface',
+    enabled: () => activePad() !== 'lift', // on the lift, the lift comes first
     label: 'INSPECT SEALED BULKHEAD', action: 'KNOCK',
     onInteract: () => {
       sound.play('knock', { gain: 0.9 });
@@ -1253,7 +1453,7 @@ function registerWorldInteractables() {
   }
 
   // 5b. The singers of the plains, and the one they sing to.
-  const listen = { strider: { radius: 9, maxDist: 48 }, skyray: { radius: 8, maxDist: 78 }, glimmer: { radius: 1.6, maxDist: 9 } };
+  const listen = { strider: { radius: 9, maxDist: 48, near: 12 }, skyray: { radius: 8, maxDist: 78, near: 12 }, glimmer: { radius: 1.6, maxDist: 9 } };
   const _gaze = new THREE.Vector3();
   for (const song of SONGS) {
     interactables.add({
@@ -1280,7 +1480,8 @@ function registerWorldInteractables() {
       id: `drone-${d.id}`,
       pos: () => d.worldPos,
       radius: 1.2, maxDist: 6.5, realm: d.realm,
-      label: `GREET ${d.name} DRONE`, action: 'WAVE',
+      enabled: () => !intro.running && !(d.id === 'pip' && pip.busy), // not while it shows the way
+      get label() { return `GREET ${d.id === 'pip' ? pip.name : `${d.name} DRONE`}`; }, action: 'WAVE',
       onInteract: () => {
         life.greetDrone(d.id, controls.pos);
         sound.play('drone', { at: d.worldPos, gain: 0.9 });
@@ -1294,7 +1495,7 @@ function registerWorldInteractables() {
   interactables.add({
     id: 'derelictRelay',
     pos: () => space.relay.position,
-    radius: 36, maxDist: 110, minDot: 0.45, realm: 'surface', modes: ['fly'],
+    radius: 36, maxDist: 135, minDot: 0.45, realm: 'surface', modes: ['fly'],
     label: 'DOWNLOAD KSO-R4 BLACK-BOX TELEMETRY', action: 'LINK',
     onInteract: () => {
       sound.play('relay', { gain: 1.0 });
@@ -1609,9 +1810,9 @@ async function build() {
   codex = new Codex();
   codex.persist = !speedrunActive;
   missions = new MissionManager(codex, {
-    onChapterComplete: (ch) => {
+    onChapterComplete: (ch, state) => {
       sound?.play('chapterComplete', { gain: 0.85 });
-      ui?.showToast(`CHAPTER ${ch.num} COMPLETE`, `${ch.title} — next objective updated`, 'amber');
+      if (!state.allDone) openChapter(state.active, `CHAPTER ${ch.num} COMPLETE · UP NEXT`);
     },
     onFinaleReady: () => {
       ui?.showToast('FINALE UNLOCKED', 'Head to the Shearwater Bridge Astrogation Table to initiate Harmonic Dawn!', 'amber');
@@ -1653,7 +1854,6 @@ async function build() {
     onLamp: () => toggleHelmetLamp(),
     onClimb: (on) => { if (controls) controls.touchClimb = on; },
     onDescend: (on) => { if (controls) controls.touchDescend = on; },
-    onHurry: (on) => { if (controls) controls.hurry = on; },
     onResetPos: () => goTo('bay'),
     onCapture: () => capturePhoto(),
     onResetAll: () => {
@@ -1670,7 +1870,8 @@ async function build() {
       if (controls.mode === 'drive' || controls.mode === 'fly') controls.setMode('walk');
       if (controls.mode === 'sit') controls.standUp();
       for (const k of Object.keys(DEFAULTS)) apply(k, settings[k], { persist: false });
-      if (controls.pos.y > ABOARD_AT) goTo('bay');
+      if (INTRO) { ui.togglePanel(false); intro.start(); } // it all starts again
+      else if (controls.pos.y > ABOARD_AT) goTo('bay');
       else controls.reset();
     },
   });
@@ -1681,6 +1882,8 @@ async function build() {
     onSettings: () => { menu.showPause(false); ui.togglePanel(true); },
     onCodex: () => { menu.showPause(false); ui.setCodexTab('missions'); ui.toggleCodex(true); },
     onPack: () => { menu.showPause(false); ui.togglePack(true); },
+    onSynth: () => { menu.showPause(false); ui.toggleSynth(true); },
+    onPhoto: () => { menu.showPause(false); ui.togglePhotoMode(true); },
     onBay: () => { menu.showPause(false); canvas.focus(); goTo('bay'); },
     onTitle: () => { menu.showPause(false); openTitle(); },
     onChange: () => ui._notifyModal(),
@@ -1705,6 +1908,7 @@ async function build() {
     eva?.setDone(codex.hullNodes);
     bell?.setRungs(codex.resonance);
     gear?.refresh();
+    if (crew) wakeCrew();
     screenMgr?.markAllDirty();
     if (menu?.titleOpen) menu.updateTitleSave(titleSummary());
   };
@@ -1737,6 +1941,11 @@ async function build() {
   const rb = new Builder();
   room = buildRoom(scene, { builder: rb, mats, rng: rng(1337), lights: stationLights, screens });
   roomGroup = rb.finish(scene);
+  vault = new Vault(scene, {
+    mats, toon, lamps: room.bayLights,
+    on: { cue: (name, opts) => sound?.play(name, opts) },
+  });
+  crew = new Crew(scene, { mats, toon });
 
   progress(0.35, 'Running the hallway and pod…');
   await nextFrame();
@@ -1879,7 +2088,7 @@ async function build() {
   if (faulted) return;
   meadow = new Meadow(scene, toon, outside.fieldUniforms);
   sunShadow = new SunShadow(renderer, outside.sun, { size: isTouch ? 1024 : 2048, every: isTouch ? 3 : 2 });
-  for (const root of [roomGroup, hallGroup, propsGroup, outside.group, ship.group, roverParts.group, ...room.doors.map((d) => d.mesh)]) SunShadow.mark(root);
+  for (const root of [roomGroup, vault.lift, hallGroup, propsGroup, outside.group, ship.group, roverParts.group, ...room.doors.map((d) => d.mesh)]) SunShadow.mark(root);
   outside.ground.castShadow = false;
 
   const surfaceAt = (x, z) => Math.max(groundHeight(x, z), outside.mesaTop(x, z) ?? -Infinity);
@@ -1959,6 +2168,7 @@ async function build() {
   });
   ui.bindSynth(synth);
   if (codex.finaleCompleted) {
+    wakeCrew();
     finale.ignite();
     starship.setHarmonicDawn(true);
     sound.setFinale?.(true, { restored: true });
@@ -1974,17 +2184,35 @@ async function build() {
       { x0: -hw + 0.45, x1: hw - 0.45, z0: -hd + 0.45, z1: hd - 0.45, y: 0, indoor: true, zone: 'bay', surface: 'deck' },
       { x0: HALL.x0 - 0.8, x1: -hw + 0.9, z0: HALL.z0 + 0.4, z1: HALL.z1 - 0.4, y: 0, indoor: true, zone: 'hallway', surface: 'deck' },
       { ...pod.allowed, y: 0, indoor: true, zone: 'pod', surface: 'deck' },
+      vault.allowed,
       { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75, zone: 'outdoors', surface: 'dust' },
       { x: outside.camp.x, z: outside.camp.z, r: 22, y: (x, z) => groundHeight(x, z), zone: 'miningCamp', surface: 'pad' },
       { all: true, y: (x, z) => groundHeight(x, z), zone: 'outdoors', surface: 'dust' },
     ],
-    obstacles: [...room.obstacles, ...pod.obstacles, ...ship.obstacles, ...starship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers, ...(bell ? [bell.obstacle] : [])],
+    obstacles: [...room.obstacles, ...vault.obstacles, ...crew.obstacles, ...pod.obstacles, ...ship.obstacles, ...starship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers, ...(bell ? [bell.obstacle] : [])],
     start: { pos: new THREE.Vector3(0, 0, 5.5), yaw: 0, pitch: 0 },
     gaze: { pos: new THREE.Vector3(0, 0, -5.4), yaw: 0, pitch: 0.02 },
     cinematic: CINEMATIC,
     spaceAt: SPACE_AT,
     outsideCenter: starship.center,
   });
+  comms = new Comms({ voice: speak, instant: matchMedia('(prefers-reduced-motion: reduce)').matches });
+  pip = new Companion({ life, comms, met: () => codex.milestones.has('drone') });
+  intro = new Intro({
+    controls, camera, vault, life, comms, pip, wake: post.uniforms.uWake.value,
+    on: {
+      cue: (name, opts) => sound.play(name, opts),
+      input: () => (gamepad.active ? 'pad' : isTouch ? 'touch' : controls.locked ? 'mouse' : 'drag'),
+      fade: startFade,
+      done: arriveInBay,
+    },
+  });
+  dawn = new Dawn({
+    controls, finale,
+    on: { fade: startFade, open: watchDawn, done: () => { if (dawn.summary) summaryIn = 0.7; } },
+  });
+  controls.onTap = tap;
+  vault.settle();
   eva = new EvaSystem(starship, { mats, origin: ORBIT, hatchLocal: { x: 8.6, y: DECK.lower + 1.5, z: 4.55 }, scene });
   eva.setDone(codex.hullNodes);
   // Restore the rest of the persisted world state: recovered echo shards, the
@@ -2010,7 +2238,7 @@ async function build() {
     ui.setHint(hintText());
     ui.setMode(controls.mode);
   };
-  controls.onJoystick = (kind, x, y, dx, dy) => ui.joystickEvent(kind, x, y, dx, dy);
+  controls.onJoystick = (...args) => ui.joystickEvent(...args);
   controls.onStep = (surface, kind, opts) => sound.playFootstep(surface, kind, opts);
 
   const world = {
@@ -2074,6 +2302,7 @@ async function build() {
   bindFireButton();
 
   registerWorldInteractables();
+  buildRouter();
 
   gamepad = new GamepadInput({
     controls,
@@ -2140,7 +2369,9 @@ async function build() {
     if (faulted || contextLost) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || fade) return;
     if (ui.hasOpenModal()) return;
+    if (e.code === 'Enter' && !e.repeat) intro.skip();
     if (e.code === 'KeyE' && !e.repeat) {
+      if (intro.use()) return;
       if (controls.mode === 'sit') { controls.standUp(); return; }
       if (controls.mode === 'ride') { leapOff(); return; }
       if (interactables.active) { interactables.triggerActive(); return; }
@@ -2180,6 +2411,7 @@ async function build() {
       const pad = activePad();
       if (pad === 'pod') goTo('starship');
       else if (pad === 'starship') goTo('podPad');
+      else if (pad === 'lift') rideLift();
     }
   });
 
@@ -2218,7 +2450,7 @@ async function build() {
 
   speedrunCtx = () => ({
     scene, mats, screens,
-    controls, camera, starship, room, pod, ship, rover, shuttle, sound,
+    controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
     missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
@@ -2238,11 +2470,13 @@ async function build() {
   if (params.get('debug') === '1') {
     window.__lilac = {
       get tickWorld() { return speedrunCtx().tickWorld; },
+      get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
-      rover, shuttle, ship, starship, pod, sound, codex, screens, interactables, life,
+      rover, shuttle, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
       missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
+      updateGoal, get way() { return way; }, get pinned() { return pinned; },
       capturePhoto, getPhotoCount: () => photoCount, resetExpedition,
       runSpeedrun: async (opts = {}) => {
         const was = speedrunActive;
@@ -2355,38 +2589,134 @@ function vertCue(dy) {
   return `${Math.round(Math.abs(dy))} m ${dy > 0 ? 'above' : 'below'}`;
 }
 
-// Guide through doorways, not straight through the walls. Explicit pins win
-// over the chapter route. Hide the guide once an interaction takes focus.
-const westDoor = new THREE.Vector3(HALL.x1, 1.6, POD.cz);
-const airlock = new THREE.Vector3((AIRLOCK.x0 + AIRLOCK.x1) / 2, 1.6, AIRLOCK.zOut);
-const table = new THREE.Vector3(POD.cx, 1.8, POD.cz);
-function surfaceGuide() {
-  const { zone, mode, pos } = controls;
-  if (!['walk', 'drive', 'ride'].includes(mode) || pos.y > SPACE_AT || interactables.active) return null;
-  const pin = codex.pinnedWaypoint;
-  if (!pin && ui.missionCard.hidden) return null;
-  const outsideBay = zone === 'hallway' || zone === 'pod';
-  const indoors = outsideBay || zone === 'bay' || zone === 'airlock';
-  const bay = { id: 'bay', name: 'OBSERVATION BAY', pos: westDoor };
-  const task = nextTask;
-  if (!pin && task === 't_drone') {
-    if (outsideBay) return bay;
-    const drone = life.drones.find(d => d.id === (indoors ? 'pip' : 'tern'));
-    return { id: drone.id, name: drone.name, pos: drone.worldPos };
+// --- the way to the next goal
+// Doors, stairs, the lift and the transit pads, joined up for the router: it
+// leads through doorways, not straight through the walls.
+const things = new Map(); // everything with a prompt, by id
+let router = null;
+let way = null; // the next stop on the mission, from findWay()
+let pinned = null; // the place pinned on the map or in the codex, if it can be pointed at
+const marked = new Map(); // where the markers on screen point, by id
+
+function buildRouter() {
+  for (const item of interactables.items) things.set(item.id, item);
+  const spot = (x, y, z) => new THREE.Vector3(x, y, z);
+  const door = (a, b, pos) => ({ id: `${a}|${b}`, a: { zone: a, pos }, b: { zone: b, pos } });
+  const north = (AIRLOCK.x0 + AIRLOCK.x1) / 2, hatch = things.get('shuttleHatch'), seat = new THREE.Vector3();
+  const ways = [
+    door('bay', 'hallway', spot(HALL.x1, 1.6, POD.cz)),
+    door('hallway', 'pod', spot(HALL.x0, 1.6, POD.cz)),
+    door('bay', 'airlock', spot(north, 1.6, AIRLOCK.zIn)),
+    door('airlock', 'outdoors', spot(north, 1.4, AIRLOCK.zOut)),
+    { id: 'lift', act: 'LIFT', cost: 8, a: { zone: 'cryo', pos: spot(LIFT.x, VAULT.y + 0.8, LIFT.z) }, b: { zone: 'bay', pos: spot(LIFT.x, 0.8, LIFT.z) } },
+    { id: 'pad', act: 'TRANSIT PAD', cost: 60, a: { zone: 'pod', pos: spot(pod.pad.x, 0.9, pod.pad.z) }, b: { zone: 'concourse', pos: spot(starship.pad.x, ORBIT.y + 0.9, starship.pad.z) } },
+    { id: 'shuttleHatch', a: { get zone() { return shuttle.docked ? 'flightDeck' : 'outdoors'; }, get pos() { return hatch.pos(); } }, b: { zone: 'cabin', get pos() { return hatch.pos(); } } },
+    { id: 'cabin|cockpit', a: { zone: 'cabin', get pos() { return ship.group.localToWorld(seat.set(3.2, 1.6, 0)); } }, b: { zone: 'cockpit', get pos() { return ship.group.localToWorld(seat.set(3.2, 1.6, 0)); } } },
+    door('stairwell', 'stairLower', spot(ORBIT.x + 12.5, ORBIT.y - 1, ORBIT.z + 4.45)),
+  ];
+  for (const z of ZONES) {
+    for (const d of z.doors) if (z.id < d.to) ways.push(door(z.id, d.to, spot(ORBIT.x + (d.x0 + d.x1) / 2, ORBIT.y + z.floorY + 1.5, ORBIT.z + (d.z0 + d.z1) / 2)));
   }
-  if (!pin && task === 't_holo') {
-    if (!indoors) return { id: 'entry', name: 'RETURN TO BAY', pos: airlock };
-    if (zone === 'bay' || zone === 'airlock') return { id: 'west', name: 'WEST HALL', pos: westDoor };
-    return { id: 'table', name: 'HOLO TABLE', pos: table };
+  router = new Router(ways);
+}
+
+const openAir = (zone) => (zone === 'miningCamp' ? 'outdoors' : zone);
+
+// Something with a prompt, as a place to go.
+function place(id, name) {
+  const item = things.get(id), pos = typeof item.pos === 'function' ? item.pos() : item.pos;
+  return { id, name, pos, zone: item.zone ?? openAir(controls.regionAt(pos.x, pos.z, pos.y)?.zone) };
+}
+
+// Everything that would do for a task. The router takes the nearest.
+function goalsFor(task) {
+  const driving = controls.mode === 'drive';
+  switch (task) {
+    case 't_drone': return life.drones.map((d) => place(`drone-${d.id}`, d.id === 'pip' ? pip.name : d.name));
+    case 't_out': return [{ id: 'outside', name: 'AIRLOCK', zone: 'outdoors', pos: { x: (AIRLOCK.x0 + AIRLOCK.x1) / 2, y: -1.4, z: AIRLOCK.rampEnd } }];
+    case 't_crystals': // of a kind that is still missing
+      return outside.crystals.filter((c) => !codex.crystalTypes.has(CRYSTAL_TYPES[c.typeIndex % CRYSTAL_TYPES.length].id)).map((c) => place(`crystal-${c.index}`, 'CRYSTAL'));
+    case 't_survey': return outside.landmarks.filter((lm) => !codex.milestones.has(lm.milestone)).map((lm) => place(lm.interact.id, 'LANDMARK'));
+    case 't_toy': {
+      const gate = circuit.gates[circuit.active ? circuit.nextIndex : 0];
+      const lap = driving && { id: 'gate', name: circuit.active ? `GATE ${gate.index + 1}` : 'START GATE', zone: 'outdoors', pos: { x: gate.pos.x, y: gate.pos.y + 2.4, z: gate.pos.z } };
+      if (lap && circuit.active) return [lap];
+      const orb = orbs.orbs.find((o) => o.worldPos.distanceTo(controls.pos) < 4.4);
+      if (orb && !driving) return [{ ...place(orb.id, 'HOOP'), id: 'hoop', pos: orb.hoopMesh.getWorldPosition(new THREE.Vector3()) }];
+      return [...NEEDS.t_toy.slice(1).map((id) => place(id, NEEDS.t_toy[0])), ...(lap ? [lap] : [])];
+    }
+    case null: return codex.crewMet || !crew.up ? [] : crew.strangers.map((m) => place(`crew-${m.who.id}`, m.who.name));
+    default: {
+      const [name, ...ids] = NEEDS[task] ?? [];
+      return ids.filter((id) => !(task === 't_logs' && codex.logs.has(id.slice(4)))).map((id) => place(id, name));
+    }
   }
-  const id = pin || ({ t_out: 'outpost', t_mining: 'camp', t_well: 'camp', t_crystals: 'crystal', t_liftoff: 'shuttle' })[task];
-  if (!id || id === 'shearwater' || id === 'relay') return null;
-  if (outsideBay) return bay;
-  if (indoors) return { id: 'exit', name: 'NORTH AIRLOCK', pos: airlock };
-  if (mode === 'drive' && id === 'rover') return null;
-  const wp = getWaypoints().find(w => w.id === id);
-  if (!wp || wp.pos.y > SPACE_AT) return null;
-  return { id, name: id === 'crystal' ? 'CRYSTAL' : wp.label, pos: wp.pos };
+}
+
+// Where a pilot is heading.
+function flightGoal() {
+  const { position } = shuttle.group;
+  const nearest = (list) => list.reduce((a, b) => (gap(position, b.pos) < gap(position, a.pos) ? b : a));
+  if (nextTask === 't_liftoff') return null;
+  if (nextTask === 't_gates') return nearest(life.orbitalGates.gates.filter((g) => !codex.gates.has(g.index)).map((g) => ({ id: `beltGate:${g.index}`, name: 'GATE', pos: g.pos })));
+  if (nextTask === 't_relay') return { id: 'relay', name: 'RELAY KSO-R4', pos: space.relay.position };
+  if (ABOARD.has(nextTask)) return { id: 'shearwater', name: 'SHEARWATER DOCK', pos: starship.docking.corridorCenter };
+  const goals = goalsFor(nextTask);
+  return goals.length ? nearest(goals) : null;
+}
+
+// How far short of a target the shuttle comes to rest. Rings and shards are for flying through.
+const haltFor = (id) => (/^(beltGate|echo)/.test(id) ? 0 : id === 'shearwater' ? 18 : 40);
+
+// Works out what the markers and the goal line point at, a few times a second.
+function findWay() {
+  const { mode, pos } = controls;
+  way = pinned = shuttle.goal = null;
+  if (intro.running) { way = intro.guide(); return; }
+  if (fade || vault.riding || shuttle.autopilot || shuttle.docked && mode === 'fly') return;
+  const pin = codex.pinnedWaypoint, flying = mode === 'fly' ? shuttle.group.position : null;
+  if (pin && !(flying && pin.startsWith('gear:')) && (flying || mode === 'drive' || mode === 'ride' || (mode === 'walk' && openAir(controls.zone) === 'outdoors'))) {
+    const wp = getWaypoints().find((w) => w.id === pin);
+    if (wp && (flying || wp.pos.y < SPACE_AT)) pinned = { id: pin, name: pin === 'crystal' ? 'CRYSTAL' : wp.label, pos: wp.pos, dist: gap(flying ?? pos, wp.pos) };
+  }
+  if (mode === 'eva') {
+    way = eva.wayFrom(pos);
+    return;
+  }
+  if (flying) {
+    way = flightGoal();
+    if (!way) return;
+    way.dist = gap(flying, way.pos);
+    if (settings.guide && (isTouch || gamepad?.active)) shuttle.goal = { ...way, halt: haltFor(way.id) };
+    return;
+  }
+  if (!['walk', 'drive', 'ride'].includes(mode)) return;
+  const from = mode === 'drive' ? rover.group.position : pos, zone = mode === 'walk' ? openAir(controls.zone) : 'outdoors';
+  const found = router.find(zone, from, goalsFor(nextTask));
+  if (!found) return;
+  way = nextStop(from, found);
+  // Too far to walk, with the rover standing by.
+  const wheels = rover.group.position;
+  if (mode === 'walk' && zone === 'outdoors' && worthDriving(from, wheels, way.pos)) way = { id: 'roverBoard', name: 'ROVER', pos: { x: wheels.x, y: wheels.y + 1.6, z: wheels.z }, dist: gap(from, wheels), left: found.dist };
+}
+
+// A pin comes off once its place is reached.
+function arriveAtPin() {
+  const { id } = pinned;
+  if (!/^(outpost|camp|rover|shuttle|lm:)/.test(id) || pinned.dist > (id === 'camp' ? 22 : 9)) return;
+  const lm = id.startsWith('lm:') && outside.landmarks.find((l) => `lm:${l.key}` === id);
+  if (lm && !codex.milestones.has(lm.milestone)) return; // still something to log here
+  codex.pinnedWaypoint = pinned = null;
+  refreshProgress();
+}
+
+const metres = (d) => (d < 995 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);
+
+function updateGoal() {
+  findWay();
+  if (pinned) arriveAtPin();
+  const left = way?.left ?? way?.dist ?? 0;
+  ui.setGoal(intro.running ? '' : goalText, left > 2 ? metres(left) : '');
 }
 
 function updateNavMarkers(now) {
@@ -2394,16 +2724,26 @@ function updateNavMarkers(now) {
     ui.updateNavMarkers([]);
     return;
   }
-  const orbital = controls.mode === 'fly' && shuttle.space > 0.35;
-  const target = orbital ? null : surfaceGuide();
-  if (!orbital && !target) { ui.updateNavMarkers([]); return; }
+  const flying = controls.mode === 'fly', orbital = flying && shuttle.space > 0.35;
+  // A closed mission card hides the guide too, except where the goal line stands in for it.
+  const wanted = settings.guide && (isTouch || intro.running || controls.mode === 'eva' || !ui.missionCard.hidden);
+  // What the prompt already offers needs no marker.
+  const inHand = (t) => interactables.active?.id === t.id || ((t.id === 'pad' || t.id === 'lift') && !intro.running && activePad());
+  const targets = [];
+  const add = (t) => { if (t && !inHand(t) && !targets.some((o) => o.id === t.id || gap(o.pos, t.pos) < 4)) targets.push(t); };
+  if (wanted) add(way);
+  add(pinned);
+  if (orbital) orbitalTargets().forEach(add);
+  marked.clear();
+  for (const t of targets) marked.set(t.id, t.pos);
+  if (!targets.length) { ui.updateNavMarkers([]); return; }
   const w = window.innerWidth, h = window.innerHeight;
-  const from = orbital ? shuttle.group.position : controls.pos;
+  const from = flying ? shuttle.group.position : controls.pos;
   const markers = [];
-  for (const t of orbital ? orbitalTargets() : [target]) {
-    const dist = from.distanceTo(t.pos);
+  for (const t of targets) {
+    const near = gap(from, t.pos), dist = t.dist ?? near;
     if (t.id === 'shearwater' && shuttle.inDockCorridor()) continue;
-    if (!orbital && dist < 2) continue;
+    if (!flying && near < 2) continue;
     const v = _navV.copy(t.pos).applyMatrix4(camera.matrixWorldInverse);
     const behind = v.z >= 0;
     v.z = Math.min(-.01, -Math.abs(v.z));
@@ -2416,16 +2756,22 @@ function updateNavMarkers(now) {
       const k = margin / Math.max(Math.abs(nx), Math.abs(ny), 1e-4);
       nx *= k; ny *= k;
     }
+    // One arrow is plenty on a small screen: the rest show up when they are in
+    // view or have just been pinged. The compass is enough for a locker anywhere.
+    if (edge && t !== way && wanted && way && (t === pinned ? t.id.startsWith('gear:') : isTouch && now >= navPingedUntil)) continue;
+    if (edge && t === way && isTouch && !arrowHinted && controls.mode === 'walk' && !intro.running && !comms.carding) {
+      arrowHinted = true;
+      ui.flash('Tap the arrow to turn that way');
+    }
     const x = (nx * 0.5 + 0.5) * w, y = (-ny * 0.5 + 0.5) * h;
-    const pinned = codex.pinnedWaypoint === t.id;
     markers.push({
       id: t.id,
       x, y,
       edge,
       angle: Math.atan2(x - w / 2, -(y - h / 2)),
-      kind: pinned ? 'pinned' : orbital ? t.kind : 'guide',
+      kind: t === pinned || codex.pinnedWaypoint === t.id ? 'pinned' : t === way ? 'guide' : t.kind,
       pinged: now < navPingedUntil,
-      label: `${t.name} · ${Math.round(dist)} m` + (orbital ? ` · ${vertCue(t.pos.y - from.y)}` : ''),
+      label: `${t.name} · ${metres(dist)}${flying ? ` · ${vertCue(t.pos.y - from.y)}` : ''}`,
     });
   }
   ui.updateNavMarkers(markers);
@@ -2434,7 +2780,7 @@ function updateNavMarkers(now) {
 // The living surface: animals, the Leviathan, the grass and everything that
 // parts it, and the sun's shadows.
 function updateSurface(dt, t) {
-  const onSurface = camera.position.y < 260;
+  const onSurface = camera.position.y < 260 && vault.level(controls.pos) !== 1;
   if (onSurface) {
     const p = controls.pos;
     if (controls.mode === 'walk') meadow.push(p.x, p.z, 1.5, controls.grounded ? 1 : 0.5);
@@ -2443,7 +2789,7 @@ function updateSurface(dt, t) {
     if (alt < 26) meadow.push(shuttle.group.position.x, shuttle.group.position.z, 9 + (26 - alt) * 0.5, 1 - alt / 26);
   }
   const night = clamp((0.3 - sunNow()) / 0.25, 0, 1), riding = controls.mode === 'ride';
-  const inAir = camera.position.y < 540, awake = inAir && !controls.frozen;
+  const inAir = camera.position.y < 540 && vault.level(controls.pos) !== 1, awake = inAir && !controls.frozen;
   if (awake) leviathan.roam(dt);
   leviathan.meshes.visible = inAir;
   leviathan.shine(t, night);
@@ -2477,7 +2823,7 @@ function updateSurface(dt, t) {
     const next = gear.nextLocker;
     if (next?.id === 'multitool') {
       pinNextLocker();
-      ui.showToast('FIELD KIT NEARBY', 'There is an expedition locker beside the ramp. Look for the pillar of light.', 'cyan');
+      pip.kit(() => gear.nextLocker?.id === 'multitool' && controls.mode === 'walk' && inOpen());
     }
   }
   if (controls.canDrop && controls.grounded && !codex.milestones.has('summit') && (outside.mesaTop(controls.pos.x, controls.pos.z) ?? -Infinity) > groundHeight(controls.pos.x, controls.pos.z) + 6) codex.unlockMilestone('summit');
@@ -2531,6 +2877,14 @@ function stepSimulation(dt, fadeDt, t) {
     applySky();
   }
 
+  const live = controls.frozen ? 0 : dt;
+  intro.update(live, t);
+  dawn.update(live);
+  post.uniforms.uExposure.value = settings.exposure + intro.flash;
+  comms.update(live);
+  if (summaryIn > 0 && (summaryIn -= live) <= 0) ui.showFinale(missions.evaluate(), codex);
+  if (!intro.running) pip.update(controls.pos, controls.zone);
+  updateVault(live, t);
   controls.update(dt);
   const aboard = camera.position.y > ABOARD_AT;
   setRealm(camera.position.y);
@@ -2565,7 +2919,8 @@ function stepSimulation(dt, fadeDt, t) {
   for (const dr of activeDoors) {
     const sameStorey = Math.abs(controls.pos.y - dr.center.y) < 2.2;
     const d = sameStorey ? Math.hypot(controls.pos.x - dr.center.x, controls.pos.z - dr.center.z) : Infinity;
-    const wantOpen = d < 3.2;
+    const guide = life.drones[0].worldPos; // PIP-1 goes ahead to show the way
+    const wantOpen = d < 3.2 || (!aboard && pip.leading && Math.hypot(guide.x - dr.center.x, guide.z - dr.center.z) < 2.2);
     if (dr.open !== undefined && dr.open !== wantOpen) sound.play('door', { at: dr.worldPos || dr.mesh.position, gain: 0.7 });
     dr.open = wantOpen;
     dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
@@ -2702,11 +3057,7 @@ function stepSimulation(dt, fadeDt, t) {
 
   // Gaze interactables & center reticle prompt
   camera.updateMatrixWorld();
-  const activeTarget = interactables.update(dt, t, camera, {
-    mode: controls.mode,
-    aboard,
-    visibleZones: starship.visibleZones,
-  });
+  const activeTarget = interactables.update(dt, t, camera, reach());
   ui.setInteractPrompt(activeTarget || fallbackPrompt());
   return { aboard, sm };
 }
@@ -2834,7 +3185,7 @@ function loop(now) {
       gust: clamp((life.windSwellT ?? 0) / 2.2, 0, 1),
       jetting: controls.jetting,
       riding: controls.mode === 'ride',
-      listening: !ui.synthModal.hidden || skySong.level > .03,
+      listening: !ui.synthModal.hidden || skySong.level > .03 || intro.hush,
       paused: menu.pauseOpen,
       evaThrust: controls.mode === 'eva' ? (controls.evaThrust || 0) : controls.jetting ? 0.8 : 0,
       crystal: crystalHum,
@@ -2863,6 +3214,7 @@ function loop(now) {
       }
     }
 
+    if (hudAcc > 0.14) updateGoal();
     updateNavMarkers(performance.now());
 
     if (hudAcc > 0.14) {
@@ -2875,7 +3227,7 @@ function loop(now) {
         camera.getWorldDirection(_camFwd);
         const heading = Math.atan2(_camFwd.x, -_camFwd.z);
         const wps = getWaypoints().filter((w) => {
-          if (controls.mode === 'fly' && shuttle.space > 0.35) return w.realm === 'space' || w.id === codex.pinnedWaypoint;
+          if (controls.mode === 'fly' && shuttle.space > 0.35) return w.realm === 'space' || (w.id === codex.pinnedWaypoint && !w.id.startsWith('gear:'));
           return w.realm !== 'space' || w.id === codex.pinnedWaypoint;
         }).map((w) => ({
           label: w.label,
@@ -2902,14 +3254,19 @@ function loop(now) {
         ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${tag}${echoTag}`);
       } else if (controls.mode === 'drive') {
         const circuitTag = circuit.statusText ? ` · ${circuit.statusText}` : '';
-        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : isTouch ? 'LIGHTS OFF' : '[L] LIGHTS'}${isTouch ? '' : ' · [Q] RADAR'}${circuitTag}`);
+        // No button for the headlights on a touch screen: they follow the daylight.
+        const dark = sunNow() < 0.16;
+        if (isTouch && dark !== litFor) { litFor = dark; if (rover.headlights !== dark) rover.toggleHeadlights(); }
+        const lights = rover.headlights ? ' · LIGHTS ON' : isTouch ? '' : ' · [L] LIGHTS';
+        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s${lights}${isTouch ? '' : ' · [Q] RADAR'}${circuitTag}`);
       } else if (controls.mode === 'ride') {
         ui.setHud(`THE LEVIATHAN · ${Math.max(0, leviathan.pos.y - groundHeight(leviathan.pos.x, leviathan.pos.z)).toFixed(0)} m up · ${leviathan.speed.toFixed(0)} m/s`);
       } else if (controls.mode === 'eva') {
         const next = eva.nearestOpenNode(controls.pos);
         const tether = `${Math.round(eva.tetherLength || 0)}/${TETHER_MAX} m${eva.taut ? ' TAUT' : ''}`;
         ui.setLampState(eva.lampOn);
-        ui.setHud(`EVA · TETHER ${tether} · ${controls.vel.length().toFixed(1)} m/s · NODES ${codex.hullNodes.size}/${HULL_NODE_IDS.length} · LAMP ${eva.lampOn ? 'ON' : '[L] OFF'}${next ? ` · NEXT ${next.node.name.toUpperCase()} ${Math.round(next.dist)} m` : ' · ALL ALIGNED'}`);
+        if (isTouch) ui.setHud(`TETHER ${tether} · ${controls.vel.length().toFixed(1)} m/s`); // the goal line and the LAMP button say the rest
+        else ui.setHud(`EVA · TETHER ${tether} · ${controls.vel.length().toFixed(1)} m/s · NODES ${codex.hullNodes.size}/${HULL_NODE_IDS.length} · LAMP ${eva.lampOn ? 'ON' : '[L] OFF'}${next ? ` · NEXT ${next.node.name.toUpperCase()} ${Math.round(next.dist)} m` : ' · ALL ALIGNED'}`);
       } else {
         ui.setHud('');
       }

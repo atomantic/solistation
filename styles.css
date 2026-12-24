@@ -37,6 +37,10 @@ body.photo-mode .shield,
 body.photo-mode .gains,
 body.photo-mode .hurt,
 body.photo-mode .joystick,
+body.photo-mode .goal-bar,
+body.photo-mode .caption,
+body.photo-mode .title-card,
+body.photo-mode .coach,
 body.photo-mode .fps {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -69,6 +73,7 @@ body.photo-mode .fps {
 .pill-btn.synth-pill:hover { border-color: var(--pink); color: var(--pink); }
 .pill-btn.help-pill { border-color: rgba(142, 244, 255, 0.35); }
 .pill-btn.help-pill:hover { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 12px rgba(142, 244, 255, 0.22); }
+.pill-btn svg, #pauseBtn span, #panelClose { display: none; }
 .pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 8px var(--teal); flex-shrink: 0; }
 .pill-dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
 .pill-dot.pink { background: var(--pink); box-shadow: 0 0 8px var(--pink); }
@@ -100,7 +105,8 @@ body.photo-mode .fps {
 .compass-item.pinned { color: var(--amber); font-weight: 700; }
 
 /* Orbital nav markers: world targets projected onto the screen while flying in orbit */
-.nav-markers { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+.nav-markers { position: fixed; inset: 0; pointer-events: none; z-index: 4; transition: opacity 400ms ease; }
+body:has(.title-card.show) .nav-markers { opacity: 0; }
 .nav-marker {
   position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 3px;
   font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; color: var(--cyan); font-weight: 700;
@@ -184,7 +190,7 @@ body.photo-mode .fps {
 
 /* Zone Arrival Banner (cleanly below compass) */
 .zone-banner {
-  position: absolute; top: 88px; left: 50%; transform: translateX(-50%) translateY(-4px);
+  position: fixed; top: 88px; left: 50%; transform: translateX(-50%) translateY(-4px);
   text-align: center; pointer-events: none; z-index: 4;
   padding: 7px 18px; border-radius: 8px;
   background: rgba(11, 10, 14, 0.76); border: 1px solid rgba(127, 227, 200, 0.35);
@@ -224,17 +230,61 @@ body.photo-mode .fps {
   color: var(--text); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
 .interact-prompt[hidden] { display: none; }
+
+/* Under the finger, when a tap has used something */
+.tap-ring {
+  position: fixed; z-index: 30; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%;
+  border: 2px solid var(--cyan); opacity: 0; pointer-events: none;
+}
+.tap-ring.on { animation: tap-ring 0.42s ease-out; }
+@keyframes tap-ring { from { opacity: 0.95; transform: scale(0.35); } to { opacity: 0; transform: scale(1.15); } }
 .interact-prompt kbd {
   background: var(--cyan); color: var(--ink); border: 0; font-weight: 800;
   padding: 1px 6px; border-radius: 4px;
 }
 
+/* The feed: finds and captions stack above the bottom edge, or under the top bar on touch */
+.feed {
+  position: absolute; left: 0; right: 0; bottom: calc(72px + var(--sb)); z-index: 8; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+
+/* What people say */
+.caption {
+  max-width: min(600px, 88vw); padding: 10px 18px 12px; border-radius: 12px;
+  background: rgba(14, 12, 26, 0.88); border: 1px solid rgba(142, 244, 255, 0.28);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  opacity: 0; transform: translateY(8px); transition: opacity 220ms ease, transform 220ms ease;
+}
+.caption[hidden] { display: none; }
+.caption.show { opacity: 1; transform: none; }
+.caption b { display: block; font-size: 10px; letter-spacing: 0.18em; color: var(--cyan); margin-bottom: 3px; }
+.caption[data-kind="crew"] b { color: var(--amber); }
+.caption p { margin: 0; font: 500 17px/1.42 system-ui, -apple-system, sans-serif; color: #fffaf2; text-wrap: pretty; }
+.caption .rest { opacity: 0; }
+
+/* The opening of a chapter */
+.title-card {
+  position: fixed; left: 0; right: 0; top: 34%; z-index: 0; padding: 0 24px; text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity 700ms ease; color: #fffaf2;
+}
+.title-card[hidden] { display: none; }
+.title-card.show { opacity: 1; }
+.title-card::before {
+  content: ''; position: absolute; inset: -46px 0; z-index: -1;
+  background: radial-gradient(closest-side, rgba(14, 10, 34, 0.82), rgba(14, 10, 34, 0.5) 60%, transparent);
+}
+body.cinema .title-card { top: 11%; } /* clear of the ship */
+.tc-kicker { font-size: 12px; font-weight: 700; letter-spacing: 0.24em; color: #ffc197; }
+.title-card h2 { margin: 8px 0 6px; font: italic 900 clamp(30px, 5.4vw, 58px)/1.02 system-ui, sans-serif; letter-spacing: -0.02em; text-wrap: balance; text-shadow: 0 3px 0 rgba(33, 14, 57, 0.5); }
+.title-card p { margin: 0; font: 500 clamp(15px, 1.5vw, 19px)/1.4 system-ui, sans-serif; color: #e6dbfb; text-wrap: balance; }
+
 /* Queued Discovery & Chapter Toast */
 .toast {
-  position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%) translateY(10px);
+  transform: translateY(10px);
   background: rgba(14, 19, 32, 0.94); border: 1px solid var(--teal);
   border-left: 4px solid var(--pink); border-radius: 8px; padding: 10px 16px;
-  min-width: 260px; max-width: min(460px, 86vw); z-index: 8; pointer-events: none;
+  min-width: 260px; max-width: min(460px, 86vw); pointer-events: none;
   opacity: 0; transition: opacity 260ms ease, transform 260ms ease;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
 }
@@ -242,7 +292,7 @@ body.photo-mode .fps {
 .toast.tone-amber .toast-kicker { color: var(--amber); }
 .toast.tone-cyan { border-color: rgba(142, 244, 255, 0.55); border-left-color: var(--cyan); }
 .toast.tone-cyan .toast-kicker { color: var(--cyan); }
-.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.show { opacity: 1; transform: none; }
 .toast[hidden] { display: none; }
 .toast-kicker { font-size: 10px; letter-spacing: 0.2em; color: var(--teal); font-weight: 700; }
 .toast-body { font-size: 12px; letter-spacing: 0.03em; color: var(--text); margin-top: 3px; font-family: system-ui, -apple-system, sans-serif; }
@@ -255,6 +305,7 @@ body.photo-mode .fps {
   border: 1px solid rgba(43, 39, 51, 0.72); backdrop-filter: blur(6px);
   transition: opacity 220ms ease;
 }
+.hint.faded { opacity: 0; }
 
 .panel {
   position: absolute; top: var(--topbar-h); right: 0; bottom: 0; width: 252px; z-index: 6;
@@ -506,6 +557,11 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 .joystick { position: absolute; width: 120px; height: 120px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(20,18,24,0.35); z-index: 4; pointer-events: none; transform: translate(-50%, -50%); }
 .joystick[hidden] { display: none; }
+.joystick:not([data-far=""])::before { content: ''; position: absolute; inset: -15px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, 0.22); }
+.joystick::after { content: attr(data-far); position: absolute; left: 50%; top: -34px; transform: translateX(-50%); font-size: 10px; font-weight: 700; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.5); }
+.joystick.run:not([data-far=""])::before { border: 2px solid var(--amber); }
+.joystick.run::after { color: var(--amber); }
+.joystick.run .knob { background: var(--amber); }
 .joystick .knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: rgba(217,196,239,0.8); transform: translate(-50%, -50%); }
 
 .loading {
@@ -527,7 +583,6 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
   .synth-pill { display: none; }
   .mission-card { width: calc(100vw - 32px); right: 16px; top: 86px; }
   .compass { width: min(320px, 84vw); }
-  .zone-banner { top: auto; bottom: 116px; }
   .panel:not([hidden]) ~ .touch-btn { opacity: 0; pointer-events: none; }
   .codex-stats { grid-template-columns: repeat(3, 1fr); }
   .synth-pads { grid-template-columns: repeat(5, 1fr); gap: 5px; }
@@ -549,13 +604,12 @@ kbd[hidden], .touch-only { display: none; }
 .touch-btn[hidden] { display: none; }
 .touch-btn:active, .touch-btn.pressed, .touch-btn[aria-pressed="true"] { background: var(--accent); color: var(--ink); border-color: var(--accent); }
 .jump { right: 22px; bottom: 26px; }
-.down, .hurry { right: 22px; bottom: 108px; }
+.down { right: 22px; bottom: 108px; }
 .lamp { right: 22px; bottom: 190px; border-color: var(--amber); color: var(--amber); }
 .action { right: 104px; bottom: 26px; border-color: var(--cyan); color: var(--cyan); }
 .scan { right: 104px; bottom: 108px; border-color: var(--pink); color: var(--pink); }
 .panel:not([hidden]) ~ .jump,
 .panel:not([hidden]) ~ .down,
-.panel:not([hidden]) ~ .hurry,
 .panel:not([hidden]) ~ .lamp { right: 270px; }
 .panel:not([hidden]) ~ .action,
 .panel:not([hidden]) ~ .scan { right: 352px; }
@@ -930,7 +984,6 @@ body.racing #titleScreen { display:none; }
 .mc-tasks li { font-size:12px; }
 .nav-marker.guide { color:#ffce91; }
 .nav-marker.guide .nm-label { padding:5px 8px; background:#17112de0; }
-.nav-marker.guide:not(.edge) { margin-top:-46px; }
 @media (max-width: 520px) {
   .brand { font-size:0; gap:0; }
   .topbar { padding-inline:6px; }
@@ -1010,10 +1063,6 @@ body.racing #titleScreen { display:none; }
   .map-body { grid-template-columns: 1fr; padding: 12px; }
   .map-frame canvas { width: 100%; }
 }
-@media (max-width: 520px) {
-  #mapBadge, .map-pill .pill-dot, .help-pill .pill-dot { display: none; }
-  .pill-btn { font-size: 9px; }
-}
 @media (max-width: 760px), (max-height: 520px) {
   #mapModal { overflow-y: auto; align-items: start; }
   .map-card { max-height: none; overflow: visible; }
@@ -1028,7 +1077,7 @@ body.racing #titleScreen { display:none; }
 .topbar { height: calc(var(--topbar-h) + var(--st)); padding-top: var(--st); padding-left: max(16px, var(--sl)); padding-right: max(10px, var(--sr)); }
 .compass, .zone-banner, .mission-card, .panel, .codex-modal { margin-top: var(--st); }
 .mission-card, .touch-btn { margin-right: var(--sr); }
-.touch-btn, .toast, .photo-capture, .bottom-left-hud, .keys { margin-bottom: var(--sb); }
+.touch-btn, .photo-capture, .bottom-left-hud, .keys { margin-bottom: var(--sb); }
 .bottom-left-hud, .fps { margin-left: var(--sl); }
 .fps { margin-top: var(--st); }
 .panel { padding-right: calc(12px + var(--sr)); width: calc(252px + var(--sr)); }
@@ -1127,7 +1176,12 @@ body.racing #titleScreen { display:none; }
   .gains { left: calc(12px + var(--sl)); top: 40%; }
   .pack-grid .drop { min-height: 34px; }
 }
-@media (pointer: coarse) and (max-height: 520px) {
+@media (pointer: coarse) and (max-height: 600px) {
+  .toolbelt { bottom: 176px; } /* under the prompt */
+  .toast { padding: 7px 13px; }
+  .toast-body { margin-top: 1px; }
+}
+@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
   .toolbelt { right: 186px; bottom: 30px; }
 }
 @media (pointer: coarse), (max-width: 1100px) {
@@ -1141,4 +1195,137 @@ body.racing #titleScreen { display:none; }
 @media (prefers-reduced-motion: reduce) {
   .tool-heat.jammed i, .reticle.hit .reticle-core { animation: none; }
   .hurt.on { animation-duration: 0.3s; }
+}
+
+/* Waking from cryo sleep: nothing on screen but the vault, the voice and what
+   to do next. The HUD arrives with the lift. */
+.wake { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 24px; pointer-events: none; transition: opacity 900ms ease; }
+.wake[hidden] { display: none; }
+.wake.gone { opacity: 0; }
+.wake p {
+  margin: 0; width: min(420px, 100%); min-height: 9.5em; white-space: pre-wrap;
+  font: 600 clamp(14px, 3.9vw, 18px)/1.9 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0.08em; color: #9df3ff;
+  text-shadow: 0 0 14px rgba(120, 230, 255, 0.55);
+}
+.wake p::after { content: '▌'; margin-left: 2px; animation: caret 1s steps(2) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+.coach {
+  position: absolute; left: 0; right: 0; bottom: 27%; z-index: 8; margin: 0 auto; width: fit-content; max-width: 84vw; pointer-events: none;
+  padding: 9px 18px; border-radius: 999px; background: rgba(14, 12, 26, 0.8); border: 1px solid rgba(245, 210, 122, 0.55);
+  font: 600 16px/1.35 system-ui, -apple-system, sans-serif; color: #ffe9bd; text-align: center; animation: menu-in 400ms ease both;
+}
+.coach[hidden], .skip-btn[hidden] { display: none; }
+.skip-btn {
+  position: absolute; left: max(14px, calc(var(--sl) + 6px)); top: calc(10px + var(--st)); z-index: 8; min-height: 40px; padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 999px; background: rgba(14, 12, 26, 0.6); color: var(--text);
+  font: 600 13px/1 system-ui, -apple-system, sans-serif; cursor: pointer;
+}
+.skip-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+.skip-btn kbd { margin-left: 6px; font-size: 10px; }
+body.cinema .topbar { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
+body.cinema #pauseBtn { pointer-events: auto; background: rgba(14, 12, 26, 0.6); border-radius: 999px; min-width: 40px; min-height: 40px; }
+body.cinema :is(.brand, .top-actions > :not(#pauseBtn), .mission-card, .goal-bar, .compass, .bottom-left-hud, .keys, .toolbelt, .zone-banner, .toast, .jump, .scan, .fps) {
+  opacity: 0 !important; pointer-events: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wake p::after { animation: none; }
+  .caption, .title-card { transition-duration: 1ms; }
+}
+
+/* The next goal, always in sight on a touch screen */
+.goal-bar { display: none; }
+
+/* Touch: one stack under the top bar (goal, compass, what is happening) leaves
+   the middle for the world and the bottom for the thumbs. */
+@media (pointer: coarse) {
+  .goal-bar:not([hidden]) {
+    position: absolute; z-index: 5; left: calc(10px + var(--sl)); top: calc(var(--topbar-h) + var(--st) + 8px);
+    display: flex; align-items: center; gap: 9px; min-height: 38px; max-width: calc(100vw - 20px - var(--sl) - var(--sr)); padding: 0 14px;
+    border: 1px solid rgba(245, 210, 122, 0.5); border-radius: 999px; background: rgba(14, 12, 26, 0.84); color: #fffaf2;
+    font: 600 14px/1.2 system-ui, -apple-system, sans-serif; text-align: left;
+  }
+  .goal-bar i { flex: none; width: 9px; height: 9px; border: 2px solid var(--amber); transform: rotate(45deg); }
+  .goal-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .goal-bar b { flex: none; font-size: 13px; color: var(--amber); font-variant-numeric: tabular-nums; }
+  .goal-bar b:empty { display: none; }
+
+  .compass { top: calc(var(--topbar-h) + 54px); height: 26px; }
+  .shield { top: calc(var(--topbar-h) + 86px); }
+  .feed { bottom: auto; top: calc(var(--topbar-h) + var(--st) + 56px); gap: 8px; }
+  .compass:not([hidden]) ~ .feed { top: calc(var(--topbar-h) + var(--st) + 90px); }
+  body.cinema .feed { top: calc(64px + var(--st)); }
+  .feed .zone-banner { position: static; margin: 0; transform: translateY(-4px); }
+  .feed .zone-banner.show { transform: none; }
+  /* talk keeps its place; finds line up under it, and over the chapter card */
+  .caption { order: 1; }
+  .toast { order: 2; }
+  .title-card { top: max(34%, calc(var(--topbar-h) + var(--st) + 160px)); }
+  .caption { max-width: min(560px, 94vw); padding: 9px 15px 11px; }
+  .caption p { font-size: 16px; }
+  .toast { max-width: min(460px, 94vw); }
+  .toast-kicker, .zb-sub { font-size: 11px; }
+  .toast-body { font-size: 14px; }
+  .zb-title { font-size: 13px; }
+
+  .mission-card { top: calc(var(--topbar-h) + 8px); left: calc(10px + var(--sl)); right: calc(10px + var(--sr)); margin-right: 0; width: auto; max-width: 420px; padding: 12px 14px; }
+  .mc-kicker, .mc-foot, .mc-link { font-size: 11px; }
+  .mc-title { font-size: 16px; }
+  .mc-tasks { gap: 8px; }
+  .mc-tasks li { font-size: 14px; }
+  .mc-tasks .mc-ico, .mc-tasks .mc-prog { font-size: 12px; }
+
+  .interact-prompt { font-size: 13px; letter-spacing: 0.06em; padding: 8px 13px; }
+  .nav-marker { font-size: 12px; letter-spacing: 0.04em; }
+  .touch-btn { width: 72px; height: 72px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+  .scan { right: 22px; bottom: 108px; }
+  .down:not([hidden]) ~ .scan { right: 104px; }
+  .action { width: 76px; height: 76px; background: rgba(14, 36, 48, 0.8); border-width: 2px; }
+  .hint, .hud { font-size: 13px; letter-spacing: 0; font-family: system-ui, -apple-system, sans-serif; }
+  .panel-close { position: sticky; top: 0; z-index: 1; min-height: 44px; margin-top: 0; }
+  .panel { font-size: 13px; }
+  .panel-close, .panel .btn, .row select { font-size: 13px; }
+  #panelClose { display: block; }
+}
+
+@keyframes zone-fresh { 0%, 55% { color: #fffaf2; text-shadow: 0 0 12px rgba(142, 244, 255, 0.9); } }
+
+/* A phone's top bar: where you are, and four buttons a thumb can hit. The rest
+   lives in the pause menu. */
+@media (pointer: coarse) and (max-width: 1000px) {
+  :root { --topbar-h: 52px; }
+  #missionBtn, #synthBtn, #photoBtn, #infoBtn, .topbar .pill-dot, #codexBadge, #mapBadge { display: none; }
+  .topbar { font-size: 0; }
+  .brand { gap: 9px; flex: 1 1 0; }
+  .brand .dot { margin-left: 8px; }
+  .zone-tag { display: block; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
+  .zone-tag.fresh { animation: zone-fresh 2.4s ease-out; }
+  .feed .zone-banner { display: none; } /* the top bar says it */
+  .top-actions { gap: 0; }
+  .topbar .pill-btn, .topbar #pauseBtn {
+    display: grid; justify-items: center; align-content: center; gap: 2px; width: 54px; min-width: 0; height: 50px; padding: 0;
+    border: 0; border-radius: 10px; background: none; color: #d9d0ea; font: 600 10px/1 system-ui, -apple-system, sans-serif; letter-spacing: 0.04em;
+  }
+  .topbar :is(.pill-btn, #pauseBtn):active { background: var(--panel-2); color: var(--cyan); }
+  .topbar .pill-btn svg, .topbar #pauseBtn svg { display: block; width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .topbar #pauseBtn span { display: block; }
+  body.cinema .topbar #pauseBtn { width: 40px; height: 40px; margin: 6px 6px 0 0; border-radius: 999px; background: rgba(14, 12, 26, 0.6); }
+  body.cinema .topbar #pauseBtn span { display: none; }
+}
+/* A phone on its side has no height to spare: talk goes beside the goal, in the
+   compass's place, with the chapter card under that, and finds go under the goal. */
+@media (pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
+  .goal-bar:not([hidden]) { max-width: 36vw; }
+  .compass { top: calc(var(--topbar-h) + 10px); left: calc(36vw + 22px + var(--sl)); width: min(300px, 40vw); transform: none; }
+  body:has(.caption.show) .compass { opacity: 0; }
+  .shield { top: calc(var(--topbar-h) + 42px); }
+  .feed, .compass:not([hidden]) ~ .feed { top: calc(var(--topbar-h) + var(--st) + 8px); left: calc(36vw + 22px + var(--sl)); right: calc(100px + var(--sr)); align-items: flex-start; }
+  body.cinema #feed { top: calc(10px + var(--st)); left: calc(84px + var(--sl)); right: calc(84px + var(--sr)); align-items: center; }
+  .caption { max-width: 520px; padding: 7px 13px 9px; }
+  .caption p { font-size: 15px; }
+  .toast { position: fixed; left: calc(10px + var(--sl)); top: calc(var(--topbar-h) + var(--st) + 54px); width: 36vw; min-width: 0; }
+  .title-card { top: 30%; left: calc(36vw + 22px + var(--sl)); right: calc(100px + var(--sr)); padding: 0; }
+  .title-card h2 { font-size: 27px; }
+  body.cinema .title-card { top: auto; bottom: 9%; left: 0; right: 45%; }
+  body.cinema .title-card h2 { font-size: 40px; }
+  .coach { bottom: 16%; }
 }

@@ -28,11 +28,12 @@ npm run test:headed  # the playthrough in a visible window
 ```
 
 `npm test` is two layers. The pure-Node unit tests — `test/flight.mjs`, `test/util.mjs`,
-`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/touchText.mjs`, `test/wildlife.mjs`, `test/gear.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
+`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/touchText.mjs`, `test/wildlife.mjs`, `test/gear.mjs`, `test/gamepad.mjs`, `test/controls.mjs`, `test/guide.mjs`, `test/story.mjs`, `test/handling.mjs` and `test/audio.mjs` —
 run first and need no browser: they cover the seeded-noise primitives, the
 Field Survey Codex (including persistence round-trips and milestone rules),
 the campaign engine (chapters, contextual notes, ranks, MissionManager
-notifications) and the fixed-step Sky Run simulation. The headless-Chrome
+notifications), the way the goal marker leads, the captions, how the rover and
+the shuttle handle, and the fixed-step Sky Run simulation. The headless-Chrome
 playthrough — `test/speedrun.mjs` driving `src/speedrun.js` — is last and
 needs a local Chrome or Chromium; set `CHROME_PATH` if it is somewhere
 unusual. After the expedition it reuses the same Chrome for `test/skyRunE2E.mjs`,
@@ -78,6 +79,7 @@ URL parameters that help when testing or debugging:
 | `?autoquality=0` | turns off automatic render-scale step-down |
 | `?renderscale=0.5` | renders fewer pixels |
 | `?nosw=1` | skips the service worker |
+| `?intro=0` | starts a new expedition in the bay, without the cryo vault opening |
 | `?speedrun=1` | runs the automated playthrough in the page with a live checklist |
 | `?stocktoon=1` | uses unmodified three.js toon shading |
 | `?nomsaa=1` | turns off multisampling |
@@ -108,6 +110,15 @@ src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubb
 src/room.js       observation bay, mood lighting, hallway door, airlock & ramp
 src/hallway.js    west corridor and archway into the observation pod
 src/annex.js      round observation pod: wraparound windows, holo table, pad
+src/vault.js      the cryo vault under the bay, its pods, breaker and light, and the lift
+src/frost.js      ice on the pods' glass, and wiping it off
+src/crew.js       the four sleepers: figures, poses, and the crew once they are up
+src/intro.js      the opening, stage by stage: waking, wiping, the breaker, the ride up
+src/dawn.js       the finale, seen from outside the ship
+src/story.js      every line PIP-1 and the crew say (text only)
+src/comms.js      captions and chapter cards, on the game clock
+src/companion.js  PIP-1 as company: what it says next, and showing the way on the first day
+src/guide.js      where the goal marker points: the router over doors, stairs, lift and pads, and the way round a hull (pure)
 src/ship.js       Ibis-7 shuttle: hollow hull, live cockpit, wings, spotlight
 src/rover.js      six-wheel surface rover with spinning wheels & headlights
 src/vehicles.js   rover driving, shuttle flight, orbital docking autopilot
@@ -181,6 +192,10 @@ in sync with any edits. The Chrome lifecycle test decodes all eight files.
 - Keep it dependency-free: no bundler, no npm runtime packages.
 - New interactables should be reachable by the speedrun in `src/speedrun.js`
   so `npm test` keeps covering the whole world.
+- A new campaign task needs a line in `NEXT` (`src/story.js`) for PIP-1, and an
+  entry in `NEEDS` (`src/guide.js`) or a case in `goalsFor()` (`src/main.js`) so
+  the goal marker can lead there. A new door or way through needs an entry in
+  `buildRouter()`. Lines people say never name a key or a button.
 - A new surface landmark gets one row in `LANDMARK_EXCLUSIONS` in
   `src/outside.js`. Every placement pass (mesas, crystals, boulders, plains
   sage) then keeps clear of it, and the speedrun checks that no mesa buries it.

@@ -21,6 +21,7 @@ const DUCK = {
 
 const STATION_ZONES = {
   bay: { freq: 340, buzz: 0.011, level: 0.55 },
+  cryo: { freq: 170, buzz: 0.004, level: 0.4 },
   hallway: { freq: 620, buzz: 0.018, level: 0.62 },
   pod: { freq: 210, buzz: 0.005, level: 0.42 },
   airlock: { freq: 260, buzz: 0.008, level: 0.48 },
@@ -31,6 +32,7 @@ const STATION_ZONES = {
 // Zones omitted here (outdoors, space) stay dry.
 export const ZONE_ACOUSTICS = {
   bay: { dims: [18, 5.2, 16], absorption: 0.12 },
+  cryo: { dims: [12.8, 4.2, 12.8], absorption: 0.07 },
   hallway: { dims: [16.6, 3.0, 2.4], absorption: 0.1 },
   pod: { dims: [11.5, 5.0, 11.5], absorption: 0.18 },
   airlock: { dims: [2.8, 5.4, 2.9], absorption: 0.2 },

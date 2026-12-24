@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { noGlow } from './builder.js';
+import { gap, misses, Detour } from './guide.js';
 
 // Spacewalk outside the Shearwater. The suit is a free-flying thruster pack on a
 // tether: collisions are ray tests against the real exterior hull meshes, and
@@ -18,6 +19,15 @@ const NODE_SPECS = [
   { id: 'aft', name: 'Engineering Block', from: [-21.5, 2, 40], dir: [0, 0, -1] },
 ];
 export const HULL_NODE_IDS = NODE_SPECS.map((n) => n.id);
+
+// The ship as two boxes, the hull and the flight deck on its starboard side, and
+// points in the open all round them, for finding a way from one side to another.
+const HULL = [
+  { lo: { x: -32.5, y: -6.2, z: -9.8 }, hi: { x: 35, y: 12.6, z: 9.8 } },
+  { lo: { x: -15, y: -8.6, z: 3 }, hi: { x: 11.8, y: -2.4, z: 21.8 } },
+];
+const ROUND = [[17, 0], [17, -14], [3, -14], [-11, -14], [-12.5, 0], [-12.5, 14], [-12.5, 26], [2, 26], [3, 14], [17, 14]]; // y, z
+const ALONG = [-37, -18, 0, 18, 39.5]; // x
 
 export class EvaSystem {
   constructor(starship, { mats, origin, hatchLocal, scene }) {
@@ -49,6 +59,7 @@ export class EvaSystem {
     this.hatchWorld = new THREE.Vector3(origin.x + hatchLocal.x, origin.y + hatchLocal.y, origin.z + hatchLocal.z);
     this.anchor = this.hatchWorld.clone().add(new THREE.Vector3(0, -0.5, 0.3));
     this.startPos = this.hatchWorld.clone().add(new THREE.Vector3(0, 0.1, 3.2));
+    this.hatchOut = this.hatchWorld.clone().add(new THREE.Vector3(0, 4.5, 10));
 
     // --- hull meshes the suit collides with: the exterior shell only
     starship.group.updateMatrixWorld(true);
@@ -132,9 +143,17 @@ export class EvaSystem {
         normal,
         // where the player aims: the ring, in world space
         world: point.clone().addScaledVector(normal, 0.95),
+        out: point.clone().addScaledVector(normal, 6), // well clear of the hull
         done: false,
       });
     }
+    const open = ALONG.flatMap((x) => ROUND.map(([y, z]) => new THREE.Vector3(x, y, z).add(this.origin)));
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    this.round = new Detour(open, (p, q) => {
+      a.subVectors(p, this.origin);
+      b.subVectors(q, this.origin);
+      return HULL.every((box) => misses(a, b, box));
+    });
 
     // --- tether: a sagging line from the airlock to the suit
     const SEG = 20;
@@ -177,6 +196,25 @@ export class EvaSystem {
       if (!best || d < best.dist) best = { node: n, dist: d };
     }
     return best;
+  }
+
+  // Where to go from `pos` for the nearest sensor that is still out of line, or
+  // back to the airlock after the last: round the ship, not through it.
+  wayFrom(pos) {
+    const node = this.nearestOpenNode(pos)?.node;
+    const goal = node
+      ? { id: `hullNode:${node.id}`, name: node.name.toUpperCase(), pos: node.world, out: node.out }
+      : { id: 'evaReturn', name: 'AIRLOCK', pos: this.hatchWorld, out: this.hatchOut };
+    return { ...goal, ...this.round.next(pos, goal, (p) => this._sees(pos, p)) };
+  }
+
+  _sees(from, to) {
+    this._dir.subVectors(to, from).normalize();
+    this.ray.set(from, this._dir);
+    this.ray.far = Math.max(0.1, gap(from, to) - 0.6);
+    this._hits.length = 0;
+    this.ray.intersectObjects(this.colliders, false, this._hits);
+    return this._hits.length === 0;
   }
 
   // Moves `pos` by `vel * dt`, stopping at the hull and keeping the tether length.

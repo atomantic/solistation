@@ -380,7 +380,9 @@ export class RoverCircuit {
     if (!paused && this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.active && !paused) {
       this.elapsed += dt;
-      if (this.elapsed > 180 || mode !== 'drive') {
+      const next = this.gates[this.nextIndex].pos;
+      const gone = rover && Math.hypot(rover.x - next.x, rover.z - next.z) > 120; // off somewhere else
+      if (this.elapsed > 180 || mode !== 'drive' || gone) {
         this.active = false;
         this.nextIndex = 0;
         this.elapsed = 0;
@@ -445,14 +447,13 @@ export class HarmonicFinale {
       uTime: { value: 0 },
       uIntensity: { value: 0 },
     };
-    const auroraGeo = new THREE.CylinderGeometry(720, 760, 440, 64, 1, true);
+    const auroraGeo = new THREE.CylinderGeometry(720, 760, 560, 64, 1, true);
     const auroraMat = new THREE.ShaderMaterial({
       uniforms: this.auroraUniforms,
       transparent: true,
       depthWrite: false,
       side: THREE.BackSide,
       fog: false,
-      blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() {
@@ -463,25 +464,29 @@ export class HarmonicFinale {
         uniform float uTime;
         uniform float uIntensity;
         varying vec2 vUv;
+        // One curtain: a sharp hem that wanders, and rays that climb from it and fade.
+        vec4 curtain(float a, float y, float seed, float t) {
+          float hem = 0.13 + 0.07 * sin(a * 3.0 + seed + t * 0.13) + 0.035 * sin(a * 8.0 - seed * 2.0 - t * 0.21);
+          float fold = sin(a * 17.0 + seed * 3.0 + 2.2 * sin(a * 5.0 + t * 0.17));
+          float ray = 0.5 + 0.3 * sin(a * 61.0 + seed + 4.0 * sin(a * 9.0 - t * 0.23)) + 0.2 * sin(a * 143.0 - 6.0 * sin(a * 7.0 + t * 0.31));
+          float gust = smoothstep(-0.9, 0.7, sin(a * 2.0 + seed * 1.7 - t * 0.09) + 0.4 * fold);
+          float h = (y - hem) / (0.5 + 0.22 * gust + 0.1 * ray);
+          float glow = smoothstep(0.0, 0.03, h) * pow(max(0.0, 1.0 - h), 1.5) * gust * (0.45 + 0.7 * ray);
+          glow = mix(glow, floor(glow * 6.0 + 0.5) / 6.0, 0.6); // flat steps, like the rest of the ink
+          vec3 col = mix(vec3(0.36, 1.0, 0.8), vec3(0.66, 0.6, 1.0), smoothstep(0.04, 0.36, h));
+          col = mix(col, vec3(1.0, 0.5, 0.88), smoothstep(0.28, 0.8, h));
+          return vec4(col, glow);
+        }
         void main() {
           float a = vUv.x * 6.2831853;
-          float wave1 = sin(a * 4.0 + uTime * 0.45) * 0.5 + 0.5;
-          float wave2 = sin(a * 7.0 - uTime * 0.32 + vUv.y * 5.0) * 0.5 + 0.5;
-          float curtain = smoothstep(0.12, 0.48, vUv.y) * (1.0 - smoothstep(0.62, 0.98, vUv.y));
-          float ribbon = smoothstep(0.28, 0.85, wave1 * 0.6 + wave2 * 0.4);
-          // Stepped toon bands for crisp lilac-cyan-gold aurora
-          ribbon = floor(ribbon * 4.0 + 0.5) / 4.0;
-          vec3 c1 = vec3(0.45, 0.95, 0.92);
-          vec3 c2 = vec3(1.0, 0.58, 0.92);
-          vec3 c3 = vec3(0.98, 0.86, 0.52);
-          vec3 col = mix(c1, c2, wave1);
-          col = mix(col, c3, smoothstep(0.65, 1.0, wave2) * 0.55);
-          float alpha = curtain * ribbon * uIntensity * 0.48;
-          gl_FragColor = vec4(col, alpha);
+          vec4 near = curtain(a, vUv.y, 0.0, uTime), far = curtain(a, vUv.y - 0.12, 2.6, uTime * 1.2);
+          float k = near.a + far.a * 0.7;
+          vec3 col = (near.rgb * near.a + far.rgb * far.a * 0.7) / max(k, 0.001);
+          gl_FragColor = vec4(col, min(k, 1.0) * uIntensity * 0.9);
         }`,
     });
     this.aurora = new THREE.Mesh(auroraGeo, auroraMat);
-    this.aurora.position.y = 190;
+    this.aurora.position.y = 236;
     this.aurora.layers.set(1);
     this.aurora.frustumCulled = false;
     this.aurora.visible = false;
@@ -539,7 +544,13 @@ export class HarmonicFinale {
     this.time += dt;
     this.progress = damp(this.progress, 1, 0.9, dt);
     this.auroraUniforms.uTime.value = t;
-    this.auroraUniforms.uIntensity.value = this.progress;
+    // the beam strikes down first, and the sky answers
+    const lit = clamp((this.progress - 0.7) / 0.295, 0, 1), reach = Math.min(1, this.progress * 1.6) ** 2;
+    this.auroraUniforms.uIntensity.value = lit * lit * (3 - 2 * lit);
+    for (const beam of [this._beamCore, this._beamHalo]) {
+      beam.scale.y = reach;
+      beam.position.y = ORBIT.y - 5 - 1450 * reach;
+    }
 
     const pulse = 0.8 + 0.2 * Math.sin(t * 3.8);
     this._beamCore.material.opacity = 0.22 * this.progress * pulse;

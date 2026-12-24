@@ -5,11 +5,14 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 const key = (keys, ...codes) => codes.some((c) => keys.has(c));
 const UP = new THREE.Vector3(0, 1, 0);
 
-function lerpAngle(a, b, t) {
-  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
-  if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * t;
+// The short way round from angle a to b.
+function turn(a, b) {
+  const d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  return d < -Math.PI ? d + Math.PI * 2 : d;
 }
+const lerpAngle = (a, b, t) => a + turn(a, b) * t;
+
+const HANDS_ON = 0.35; // how far a stick goes over before it counts as steering
 
 // Shared third-person chase camera with a little mouse orbit that eases back.
 export class ChaseCam {
@@ -42,6 +45,8 @@ export class Rover {
     this.heading = 0;
     this.speed = 0;
     this.throttle = 0;
+    this.dodge = 0; // which way round an obstacle: 1 port, -1 starboard
+    this.facing = null; // { pos }: where to steer for while nobody else does
     this.pitch = 0;
     this.roll = 0;
     this.cam = new ChaseCam();
@@ -87,17 +92,21 @@ export class Rover {
     const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
     const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay, -1, 1);
     this.throttle = throttle;
-    const steer = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
-    const max = key(keys, 'ShiftLeft', 'ShiftRight') ? 24 : 14;
+    let steer = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
+    const at = this.facing?.pos;
+    if (at) {
+      const dx = at.x - this.x, dz = at.z - this.z;
+      if (Math.abs(steer) > HANDS_ON || throttle < 0 || Math.hypot(dx, dz) < 9) this.facing = null;
+      else steer = clamp(turn(this.heading, Math.atan2(-dz, dx)) * 2, -1, 1);
+    }
+    const max = key(keys, 'ShiftLeft', 'ShiftRight') || input.boost ? 24 : 14;
     this.speed += throttle * (this.speed < 0 || throttle < 0 ? 7 : 10) * dt;
     this.speed = clamp(this.speed, -7, max);
     this.speed = damp(this.speed, 0, throttle ? 0.1 : 1.4, dt);
     this.heading += steer * 1.5 * Math.tanh(this.speed / 5) * dt;
 
+    if (!this._advance(dt, steer)) this.speed *= -0.3;
     const f = this.forward;
-    const nx = this.x + f.x * this.speed * dt, nz = this.z + f.z * this.speed * dt;
-    if (this.world.free(nx, nz, 1.5, this.group)) { this.x = nx; this.z = nz; }
-    else this.speed *= -0.3;
 
     // fit the body to the ground under the wheels
     const fl = this.world.floorAt;
@@ -115,6 +124,32 @@ export class Rover {
     this.group.updateMatrixWorld(true);
 
     this.cam.update(camera, this.group.position, f, 8.5, 3.2, dt, lookDX, lookDY);
+  }
+
+  // Roll forward, or along whatever is in the way: a glancing hit on a boulder
+  // turns the nose past it instead of stopping the rover dead. Returns false
+  // when nothing within 75 degrees of the bow is open.
+  _advance(dt, steer) {
+    const run = this.speed * dt;
+    if (!run) return true;
+    const side = Math.sign(steer) || this.dodge || 1;
+    for (const off of [0, 0.3, 0.6, 0.95, 1.3]) {
+      for (const s of off ? [side, -side] : [1]) {
+        const a = this.heading + s * off, d = run * Math.cos(off);
+        const x = this.x + Math.cos(a) * d, z = this.z - Math.sin(a) * d;
+        if (!this.world.free(x, z, 1.5, this.group)) continue;
+        this.x = x;
+        this.z = z;
+        this.dodge = off ? s : 0; // keep going round the same way
+        if (off) {
+          this.heading += s * Math.min(off, 2.4 * dt);
+          this.speed = damp(this.speed, 0, 3 * Math.sin(off), dt);
+        }
+        return true;
+      }
+    }
+    this.dodge = 0;
+    return false;
   }
 
   exitSpot() {
@@ -139,6 +174,8 @@ export class Shuttle {
     this.yaw = 0; this.pitch = 0; this.roll = 0;
     this.landed = true;
     this.docked = false;
+    this.facing = null; // { pos, halt }: what the nose turns to while nobody steers
+    this.goal = null; // the same, for where the pilot is bound: set on touch and gamepads, see _pace
     this.gearOpen = 1;
     this.autopilot = null; // { kind: 'dock'|'undock', curve, t, dur, startYaw, endYaw, startPitch, startRoll }
     this.cockpit = false;
@@ -249,6 +286,16 @@ export class Shuttle {
     return true;
   }
 
+  // How fast to go with the nose on where the pilot is bound. A thumb on glass
+  // can't feather the throttle, and flat out the turning circle is wider than a ring.
+  _pace(fwd) {
+    const to = this.facing ?? this.goal;
+    if (!to || this.boostTimer > 0) return Infinity;
+    const way = this.tmp.subVectors(to.pos, this.group.position), d = way.length();
+    if (way.dot(fwd) < d * 0.5) return Infinity;
+    return Math.max(to.halt ? 3 : 36, (d - (to.halt || 0)) * 0.6);
+  }
+
   update(dt, input, camera) {
     const { keys, lookDX, lookDY, jump } = input;
     const p = this.group.position;
@@ -307,10 +354,21 @@ export class Shuttle {
       const floor = (this.world.floorAt(p.x, p.z, p.y) ?? -3) + 1.3;
       const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
       const throttle = clamp((key(keys, 'KeyW') ? 1 : 0) - (key(keys, 'KeyS') ? 1 : 0) + ay, -1, 1);
-      const yawIn = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
+      let yawIn = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
       const pitchIn = (key(keys, 'ArrowUp') ? 1 : 0) - (key(keys, 'ArrowDown') ? 1 : 0);
       const vIn = ((key(keys, 'Space') || input.climb) ? 1 : 0) - ((key(keys, 'ShiftLeft', 'ShiftRight', 'KeyC') || input.descend) ? 1 : 0);
       const braking = key(keys, 'KeyX');
+
+      if (!this.facing?.pos) this.facing = null;
+      else {
+        const to = this.tmp.subVectors(this.facing.pos, p);
+        if (Math.abs(yawIn) > HANDS_ON || pitchIn || Math.abs(lookDX) + Math.abs(lookDY) > 2 || to.length() < 30) this.facing = null;
+        else {
+          yawIn = 0;
+          this.yaw = lerpAngle(this.yaw, Math.atan2(-to.z, to.x), 1 - Math.exp(-3 * dt));
+          this.pitch = damp(this.pitch, clamp(Math.atan2(to.y, Math.hypot(to.x, to.z)), -1.2, 1.2), 3, dt);
+        }
+      }
 
       // Direct, silky-smooth mouse + keyboard steering (no framerate-dependent yaw sluggishness)
       const yawDelta = yawIn * 1.65 * dt - lookDX * 0.0024;
@@ -324,7 +382,8 @@ export class Shuttle {
       this.roll = damp(this.roll, clamp(-bankRate * 0.42, -0.65, 0.65), 6, dt);
 
       const fwd = this.forward;
-      const accel = throttle * lerp(46, 120, this.space);
+      const pace = throttle > 0 ? this._pace(fwd) : Infinity;
+      const accel = throttle * lerp(46, 120, this.space) * clamp((pace - this.speed) / 15, 0, 1);
       this.vel.addScaledVector(fwd, accel * dt);
       this.vel.y += vIn * lerp(34, 72, this.space) * dt;
 
@@ -353,6 +412,7 @@ export class Shuttle {
 
       const maxSpeed = lerp(95, 240, this.space) + (this.boostTimer > 0 ? 60 : 0);
       if (this.vel.length() > maxSpeed) this.vel.setLength(maxSpeed);
+      if (this.speed > pace) this.vel.setLength(damp(this.speed, pace, 3, dt));
       this.thrust = damp(this.thrust, clamp(Math.abs(throttle) + Math.abs(vIn) * 0.6 + (this.boostTimer > 0 ? 0.6 : 0), 0, 1), 7, dt);
       p.addScaledVector(this.vel, dt);
       p.y = Math.min(p.y, this.maxAlt);
