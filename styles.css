@@ -972,3 +972,33 @@ body.racing #titleScreen { display:none; }
   .utilities :is(button, a) { min-height: 44px; }
   .flight .chip { min-height: 36px; }
 }
+
+/* Survey map (N) and jetpack gauge */
+.pill-dot.violet { background: #c9a8ff; }
+.map-card {
+  width: min(1060px, 100%); max-height: calc(100vh - 80px); overflow: hidden;
+  display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid rgba(201, 168, 255, 0.45);
+  border-radius: 12px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72);
+}
+.map-body { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; padding: 16px 20px 20px; min-height: 0; overflow-y: auto; }
+.map-frame { display: grid; justify-items: center; gap: 8px; }
+.map-frame canvas { width: min(100%, calc(100vh - 220px)); aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
+.map-readout { font-size: 13px; color: var(--muted); min-height: 1.3em; }
+.map-songs { font-family: system-ui, -apple-system, sans-serif; align-self: start; display: grid; gap: 10px; }
+.map-songs h3 { margin: 0; font-size: 18px; color: var(--text); text-wrap: balance; }
+.map-songs p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.map-songs ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 8px; }
+.map-songs li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.map-songs li b { color: var(--text); }
+.map-songs li.done { border-color: rgba(127, 227, 200, 0.5); }
+.map-songs li.done b { color: #8ff0da; }
+.map-songs li .btn { justify-self: start; width: auto; padding: 5px 12px; margin: 2px 0 0; }
+.jet-gauge { position: absolute; left: 50%; top: 34px; width: 76px; height: 5px; margin-left: -38px; border-radius: 3px; overflow: hidden; background: rgba(14, 11, 26, 0.65); }
+.jet-gauge i { display: block; height: 100%; background: #8ef4ff; transform-origin: left; }
+.jet-gauge.low i { background: #ff8a6a; }
+@media (max-width: 760px) {
+  .map-card { max-height: none; }
+  .map-body { grid-template-columns: 1fr; padding: 12px; }
+  .map-frame canvas { width: 100%; }
+}

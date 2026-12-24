@@ -20,6 +20,7 @@ export function createMaterials(toon) {
     floor: toon.make({ color: 0xcdc3d8, map: speckle }),
     ceiling: toon.make({ color: 0xab9bbf }),
     dark: toon.make({ color: 0x463b54 }),
+    apron: toon.make({ color: 0x64557c }),
     door: toon.make({ color: 0x9684ad }),
     ledge: toon.make({ color: 0x8c7aa4 }),
     pipe: toon.make({ color: 0x9d8db2 }),

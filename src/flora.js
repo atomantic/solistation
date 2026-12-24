@@ -1,0 +1,261 @@
+// Meadows: tens of thousands of wind-blown blades and lantern stalks that grow
+// around the camera wherever the baked field says there is meadow. The plants
+// are two instanced draws. Each instance wraps around the viewer on a torus, so
+// the plain is covered in every direction without ever streaming anything. All
+// motion (gusts, footprints, the glow that rolls out from a radar pulse) is in
+// the vertex shader.
+import * as THREE from 'three';
+import { FIELD_HALF } from './field.js';
+import { rng, clamp } from './util.js';
+
+const PUSHERS = 10;
+const GRASS = { count: 34000, radius: 56 };
+const STALKS = { count: 1500, radius: 118 };
+
+// Uniforms shared by the meadow and the ground under it.
+export function createFieldUniforms(field) {
+  return {
+    tField: { value: field.texture },
+    uFieldHalf: { value: FIELD_HALF },
+    uFloraTime: { value: 0 },
+    uNight: { value: 0 },
+    uGust: { value: 0 },
+    // An expanding ring of light: origin x, z, radius, strength.
+    uWave: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uLow: { value: new THREE.Color(0x5b76b4) },
+    uLowAlt: { value: new THREE.Color(0x9a5fae) },
+    uTip: { value: new THREE.Color(0x8ff0da) },
+    uTipAlt: { value: new THREE.Color(0xffb2df) },
+  };
+}
+
+const FIELD_GLSL = /* glsl */ `
+  uniform sampler2D tField;
+  uniform float uFieldHalf, uFloraTime, uNight, uGust;
+  uniform vec4 uWave;
+  uniform vec3 uLow, uLowAlt, uTip, uTipAlt;
+  float waveGlow(vec2 p) {
+    float d = distance(p, uWave.xy) - uWave.z;
+    return uWave.w * (d > 0.0 ? exp(-d * 0.55) : exp(d * 0.07));
+  }`;
+
+// Tints the terrain where meadow grows, so the plains read as grassland to the
+// horizon and the instanced blades melt into the ground they stand on.
+export function tintGround(material, uniforms) {
+  const prev = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    prev?.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vFieldPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFieldPos = position.xz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec2 vFieldPos;\n${FIELD_GLSL}`)
+      .replace('#include <map_fragment>', /* glsl */ `#include <map_fragment>
+        vec4 fieldTexel = texture2D(tField, vFieldPos / (uFieldHalf * 2.0) + 0.5);
+        float inField = 1.0 - smoothstep(uFieldHalf * 0.8, uFieldHalf * 0.98, max(abs(vFieldPos.x), abs(vFieldPos.y)));
+        float meadow = fieldTexel.g * inField;
+        // sand: long soft ripples and a rose drift
+        float ripple = sin(vFieldPos.x * 0.34 + sin(vFieldPos.y * 0.11) * 2.2 + vFieldPos.y * 0.16);
+        float farRipple = 1.0 - smoothstep(30.0, 120.0, distance(vFieldPos, cameraPosition.xz));
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.0, 0.9, 0.96), fieldTexel.b * inField * 0.8);
+        diffuseColor.rgb *= 1.0 - 0.055 * farRipple * smoothstep(0.35, 0.9, ripple) * (1.0 - meadow);
+        vec3 turf = mix(mix(uLow, uTip, 0.45), mix(uLowAlt, uTipAlt, 0.4), fieldTexel.b);
+        diffuseColor.rgb = mix(diffuseColor.rgb, turf, meadow * 0.86);`)
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        totalEmissiveRadiance += mix(uTip, uTipAlt, fieldTexel.b) * waveGlow(vFieldPos) * (0.1 + 0.5 * meadow);`);
+  };
+  material.customProgramCacheKey = () => 'lilac-ground-field';
+}
+
+// aPart: height along the plant (0 root, 1 tip) and whether it is a glowing head.
+function plantGeometry(verts, parts, count, radius, seed) {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(verts.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(parts, 2));
+  const r = rng(seed);
+  const seeds = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) {
+    seeds[i * 4] = r.range(-radius, radius);
+    seeds[i * 4 + 1] = r.range(-radius, radius);
+    seeds[i * 4 + 2] = r.next();
+    seeds[i * 4 + 3] = r.next();
+  }
+  g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+  g.instanceCount = count;
+  return g;
+}
+
+function grassGeometry() {
+  const verts = [], parts = [];
+  const r = rng(91);
+  for (let b = 0; b < 5; b++) {
+    const a = (b / 5) * Math.PI * 2 + r.range(-0.4, 0.4);
+    const ox = Math.cos(a) * r.range(0.05, 0.26), oz = Math.sin(a) * r.range(0.05, 0.26);
+    const f = r.range(0, Math.PI), wx = Math.cos(f) * 0.036, wz = Math.sin(f) * 0.036;
+    const h = r.range(0.62, 1), lx = Math.cos(a) * 0.34 * h, lz = Math.sin(a) * 0.34 * h;
+    const mid = 0.52;
+    const pt = (side, t, w) => [ox + lx * t * t + wx * side * w, h * t, oz + lz * t * t + wz * side * w];
+    const tri = (...ps) => { for (const [side, t, w] of ps) { verts.push(...pt(side, t, w)); parts.push(t, 0); } };
+    tri([-1, 0, 1], [1, 0, 1], [1, mid, 0.72]);
+    tri([-1, 0, 1], [1, mid, 0.72], [-1, mid, 0.72]);
+    tri([-1, mid, 0.72], [1, mid, 0.72], [0, 1, 0]);
+  }
+  return plantGeometry(verts, parts, GRASS.count, GRASS.radius, 401);
+}
+
+function stalkGeometry() {
+  const verts = [], parts = [];
+  // a curved three-sided stem
+  const stem = (t) => 0.22 * t * t;
+  const seg = 4;
+  for (let s = 0; s < seg; s++) {
+    const t0 = s / seg, t1 = (s + 1) / seg;
+    for (let k = 0; k < 3; k++) {
+      const a0 = (k / 3) * Math.PI * 2, a1 = ((k + 1) / 3) * Math.PI * 2;
+      const p = (a, t) => [stem(t) + Math.cos(a) * 0.028 * (1.3 - t), t * 0.92, Math.sin(a) * 0.028 * (1.3 - t)];
+      for (const [a, t] of [[a0, t0], [a0, t1], [a1, t0], [a1, t0], [a0, t1], [a1, t1]]) { verts.push(...p(a, t)); parts.push(t, 0); }
+    }
+  }
+  // a hanging lantern head
+  const head = new THREE.IcosahedronGeometry(0.11, 0).attributes.position;
+  for (let i = 0; i < head.count; i++) { verts.push(0.27 + head.getX(i), 0.86 + head.getY(i) * 1.35, head.getZ(i)); parts.push(1, 1); }
+  // three leaves near the root
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + 0.5, c = Math.cos(a), s = Math.sin(a);
+    for (const [r0, y, w] of [[0.02, 0.02, -0.05], [0.02, 0.02, 0.05], [0.34, 0.2, 0]]) { verts.push(c * r0 - s * w, y, s * r0 + c * w); parts.push(y * 2, 0); }
+  }
+  return plantGeometry(verts, parts, STALKS.count, STALKS.radius, 733);
+}
+
+export class Meadow {
+  constructor(scene, toon, uniforms) {
+    this.uniforms = uniforms;
+    this.pushers = Array.from({ length: PUSHERS }, () => new THREE.Vector4(0, 0, 0, 0));
+    this.pushCount = 0;
+    this.center = new THREE.Vector2();
+    this.amount = 1;
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.grass = this._mesh(grassGeometry(), toon, GRASS, 'grass');
+    this.stalks = this._mesh(stalkGeometry(), toon, STALKS, 'stalks');
+    this.wave = null;
+  }
+
+  _mesh(geometry, toon, { count, radius }, kind) {
+    const mat = toon.make({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: false });
+    const base = mat.onBeforeCompile;
+    const local = { uCenter: { value: this.center }, uPush: { value: this.pushers }, uSpread: { value: radius } };
+    const stalk = kind === 'stalks';
+    mat.onBeforeCompile = (shader, renderer) => {
+      base.call(mat, shader, renderer);
+      Object.assign(shader.uniforms, this.uniforms, local);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', /* glsl */ `#include <common>
+          ${FIELD_GLSL}
+          attribute vec4 aSeed;
+          attribute vec2 aPart;
+          uniform vec2 uCenter;
+          uniform float uSpread;
+          uniform vec4 uPush[${PUSHERS}];
+          varying vec4 vPlant; // height on the plant, colour drift, glow, head`)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+        .replace('#include <begin_vertex>', /* glsl */ `
+          vec2 root = aSeed.xy + floor((uCenter - aSeed.xy) / (uSpread * 2.0) + 0.5) * uSpread * 2.0;
+          vec4 fieldTexel = texture2D(tField, root / (uFieldHalf * 2.0) + 0.5);
+          float inField = step(max(abs(root.x), abs(root.y)), uFieldHalf - 4.0);
+          float rim = 1.0 - smoothstep(0.7, 1.0, distance(root, uCenter) / uSpread);
+          float alive = smoothstep(aSeed.z - 0.08, aSeed.z + 0.08, fieldTexel.g * ${stalk ? '0.8' : '1.12'}) * inField * rim;
+          alive *= smoothstep(0.05, 0.2, fieldTexel.g);
+          float tall = ${stalk ? 'mix(0.8, 2.3, aSeed.w * aSeed.w)' : 'mix(0.3, 0.82, aSeed.w) * mix(0.72, 1.3, fieldTexel.g)'} * alive;
+          float t = aPart.x;
+          float turn = aSeed.w * 61.0;
+          mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+          vec3 p = position;
+          p.xz = spin * p.xz * ${stalk ? 'min(tall, 1.0)' : '(0.65 + tall * 0.7) * step(0.01, alive)'};
+          // gusts travel across the plain; every plant adds its own flutter
+          float roll = sin(dot(root, vec2(0.085, 0.052)) - uFloraTime * 1.5 + sin(root.y * 0.03) * 2.0);
+          float gust = smoothstep(-0.3, 1.0, roll) * (0.55 + uGust * 1.5);
+          float flutter = sin(uFloraTime * (3.0 + aSeed.w * 2.0) + aSeed.z * 40.0) * 0.12;
+          vec2 bend = normalize(vec2(0.85, 0.5)) * (0.12 + gust * 0.62 + flutter * (0.4 + gust));
+          float squash = 0.0, touch = 0.0;
+          for (int i = 0; i < ${PUSHERS}; i++) {
+            vec4 q = uPush[i];
+            if (q.z <= 0.0) continue;
+            vec2 away = root - q.xy;
+            float d = length(away) + 0.001;
+            float k = (1.0 - smoothstep(q.z * 0.25, q.z, d)) * q.w;
+            bend += away / d * k * 1.5;
+            squash = max(squash, k);
+            touch = max(touch, 1.0 - smoothstep(q.z * 0.3, q.z * 2.4, d));
+          }
+          float reach = t * t * tall * ${stalk ? '0.28' : '0.8'};
+          vec3 transformed = vec3(root.x + p.x + bend.x * reach, fieldTexel.r + p.y * tall * (1.0 - squash * 0.6) - 0.03, root.y + p.z + bend.y * reach);
+          float shimmer = 0.6 + 0.4 * sin(uFloraTime * 1.3 + aSeed.z * 30.0 + root.x * 0.1);
+          vPlant = vec4(t, fieldTexel.b, 0.0, aPart.y);
+          vPlant.z = uNight * (${stalk ? 'aPart.y * 1.15 * shimmer + 0.1 * t' : 't * t * (0.18 + 0.34 * shimmer * smoothstep(0.55, 1.0, aSeed.z / max(fieldTexel.g, 0.2)) + touch * 0.75)'})
+            + waveGlow(root) * (0.35 + t) * ${stalk ? '1.2' : '0.9'} + aPart.y * 0.22;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nvarying vec4 vPlant;\n${FIELD_GLSL}`)
+        .replace('#include <map_fragment>', /* glsl */ `
+          vec3 plantTip = mix(uTip, uTipAlt, vPlant.y);
+          vec3 plantLow = mix(uLow, uLowAlt, vPlant.y);
+          diffuseColor.rgb = mix(mix(plantLow, plantTip, 0.25), plantTip, smoothstep(0.1, 1.0, vPlant.x) * 0.95);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(plantTip, vec3(1.0), 0.45), vPlant.w);`)
+        .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+        .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+          totalEmissiveRadiance += plantTip * vPlant.z;`);
+    };
+    mat.customProgramCacheKey = () => `lilac-meadow-${kind}`;
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.layers.set(1); // lit pass only: blades are too fine to outline
+    mesh.userData.full = count;
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  // 0 hides the meadow, 1 is the full count.
+  setAmount(v) {
+    this.amount = clamp(v, 0, 1);
+    for (const m of [this.grass, this.stalks]) {
+      m.geometry.instanceCount = Math.round(m.userData.full * this.amount);
+      m.visible = this.amount > 0;
+    }
+  }
+
+  // Anything that parts the grass registers itself again each frame.
+  push(x, z, radius, strength = 1) {
+    if (this.pushCount < PUSHERS) this.pushers[this.pushCount++].set(x, z, radius, strength);
+  }
+
+  // Sends a ring of light rolling out across the plain.
+  ripple(x, z, { reach = 150, speed = 60, strength = 1 } = {}) {
+    this.wave = { x, z, r: 0, reach, speed, strength };
+  }
+
+  reset() {
+    this.wave = null;
+    this.uniforms.uWave.value.set(0, 0, 0, 0);
+  }
+
+  update(dt, { camera, sun, gust = 0, visible = true }) {
+    const u = this.uniforms;
+    this.group.visible = visible && this.amount > 0;
+    u.uFloraTime.value += dt;
+    u.uNight.value = clamp((0.27 - sun) / 0.2, 0, 1);
+    u.uGust.value = gust;
+    this.center.set(camera.position.x, camera.position.z);
+    for (let i = this.pushCount; i < PUSHERS; i++) this.pushers[i].z = 0;
+    this.pushCount = 0;
+    const w = this.wave;
+    if (w) {
+      w.r += w.speed * dt;
+      const fade = 1 - w.r / w.reach;
+      if (fade <= 0) this.reset();
+      else u.uWave.value.set(w.x, w.z, w.r, w.strength * Math.min(1, fade * 1.6));
+    }
+  }
+}

@@ -8,6 +8,8 @@ import { POD } from './annex.js';
 import { moteTexture } from './textures.js';
 import { mergeGeometries } from './builder.js';
 import { LANDMARKS } from './landmarks.js';
+import { bakeField, bakeMesaTops } from './field.js';
+import { createFieldUniforms, tintGround } from './flora.js';
 
 export const PAD = { x: -4, z: -33, top: -2.25, r: 9 };
 
@@ -656,7 +658,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const landmarkParts = [];
 
   // circular curved planetary terrain cap (eliminates square flat-plane horizon in space!)
-  const maxRad = 1200, rings = 72, segs = 96;
+  const maxRad = 1200, rings = 132, segs = 192;
   const positions = [0, groundHeight(0, 0), 0];
   const uvs = [0.5, 0.5];
   const indices = [];
@@ -729,7 +731,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const podBase = new THREE.Mesh(new THREE.CylinderGeometry(POD.R + 0.6, POD.R + 1.2, 3.1, 24), mats.base);
   podBase.position.set(POD.cx, -1.85, POD.cz);
   group.add(podBase);
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(116, 0.5, 76), mats.dark);
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(116, 0.5, 76), mats.apron);
   apron.position.set(-16, -3.0, -8);
   group.add(apron);
 
@@ -840,6 +842,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     m.scale.set(r.range(1.5, 4), r.range(1, 2.5), r.range(1.5, 4));
     placeMesa(m, Math.sin(a) * dist, Math.cos(a) * dist, 1.6);
   }
+  const mesaTop = bakeMesaTops(mesaBins.flat());
   for (const bin of mesaBins) {
     if (!bin.length) continue;
     const merged = mergeGeometries(bin);
@@ -4963,6 +4966,28 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     }
   }
 
+  // The baked meadow field. Grass keeps off the apron, the road, the camp and
+  // every landmark's own footprint.
+  const field = bakeField({
+    height: groundHeight,
+    clear: (x, z) => {
+      const apron = Math.max(-78 - x, x - 46, -50 - z, z - 34); // metres outside the apron
+      if (apron < 0) return 0;
+      const top = mesaTop(x, z);
+      if (top !== undefined && top > groundHeight(x, z)) return 0;
+      const road = x > -10 && x < 170 && z > -290 && z < -30 ? smoothstep(3.2, 7, distToRoad(x, z)) : 1;
+      return smoothstep(0, 9, apron) * road;
+    },
+    spots: [
+      { x: camp.x, z: camp.z, r: 19, soft: 6 },
+      { x: LAGOON.x, z: LAGOON.z, r: LAGOON.r + 0.5, soft: 2 },
+      ...LANDMARK_EXCLUSIONS.filter((l) => l.name !== 'lagoon').map((l) => ({ x: l.x, z: l.z, r: l.r + 0.6 })),
+      ...blockers.filter((b) => !b.mesa).map((b) => ({ x: b.x, z: b.z, r: b.r * 0.9, soft: 1.5 })),
+    ],
+  });
+  const fieldUniforms = createFieldUniforms(field);
+  tintGround(groundMat, fieldUniforms);
+
   // sky dome
   const skyUniforms = {
     uTop: { value: new THREE.Color(0x7f9fe8) },
@@ -5033,6 +5058,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   const gndNight = new THREE.Color(0x3a2a50), gndDay = new THREE.Color(0xe4d9ee);
   const sunNight = new THREE.Color(0xd2a8ff), sunDay = new THREE.Color(0xffeaf3);
   const dir = new THREE.Vector3();
+  // Light arrives from the sun's bearing but never lower than this, so the last
+  // of the dusk still rakes across the plains instead of coming from below.
+  const lightDir = new THREE.Vector3();
+  const MIN_LIGHT_ELEVATION = 0.24;
 
   function setSun(t) {
     const elev = lerp(-0.02, 0.48, t);
@@ -5040,7 +5069,9 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     dir.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
     sunGroup.position.copy(dir).multiplyScalar(900);
     sunGroup.lookAt(0, 0, 0);
-    sun.position.copy(dir).multiplyScalar(80);
+    const le = Math.max(elev, MIN_LIGHT_ELEVATION);
+    lightDir.set(Math.sin(az) * Math.cos(le), Math.sin(le), -Math.cos(az) * Math.cos(le));
+    sun.position.copy(sun.target.position).addScaledVector(lightDir, 420);
     skyUniforms.uSunDir.value.copy(dir);
     if (t < 0.22) {
       const u = clamp(t / 0.22, 0, 1);
@@ -5064,10 +5095,11 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   const setSpace = (v) => { skyUniforms.uSpace.value = v; };
   const world = {
-    group, ground, sky, skyRig, sunGroup, sun, hemi, setSun, setSpace, setSurfaceFade, motes,
+    group, ground, field, fieldUniforms, mesaTop, sky, skyRig, sunGroup, sun, sunDir: dir, lightDir, hemi, setSun, setSpace, setSurfaceFade, motes,
     blockers: blockers.map((o) => ({ y0: -20, y1: 80, ...o })),
     horizon: skyUniforms.uHorizon.value,
     crystals,
+    road,
     camp: { x: camp.x, y: cy, z: camp.z },
     beacon: {
       x: beacon.x, y: beaconY, z: beacon.z,

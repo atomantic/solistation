@@ -56,6 +56,13 @@ export class ToonPost {
           float z = texture2D(tDepth, uv).r;
           return -perspectiveDepthToViewZ(z, uNear, uFar);
         }
+        // Inverse view distance changes linearly across the screen on any flat
+        // surface, so its second difference is zero on a plain seen edge-on and
+        // only real silhouettes and folds ink.
+        float invDepth(vec2 uv) {
+          float z = texture2D(tDepth, uv).r;
+          return (uFar - z * (uFar - uNear)) / (uFar * uNear);
+        }
         float hash21(vec2 p) {
           vec3 p3 = fract(vec3(p.xyx) * 0.1031);
           p3 += dot(p3, p3.yzx + 33.33);
@@ -64,20 +71,23 @@ export class ToonPost {
         vec3 nrm(vec2 uv) { return texture2D(tNormal, uv).xyz * 2.0 - 1.0; }
         void main() {
           vec3 col = texture2D(tScene, vUv).rgb;
-          vec2 o = uTexel * uThickness;
+          // Sample whole texels around this one: when the scene renders below
+          // canvas resolution, offsets from an off-centre point land unevenly
+          // and ink stripes across flat ground.
+          vec2 o = uTexel * max(1.0, floor(uThickness + 0.5));
+          vec2 c0 = (floor(vUv / uTexel) + 0.5) * uTexel;
           if (uOutline > 0.0) {
-            float d  = linDepth(vUv);
-            float dl = linDepth(vUv - vec2(o.x, 0.0));
-            float dr = linDepth(vUv + vec2(o.x, 0.0));
-            float du = linDepth(vUv + vec2(0.0, o.y));
-            float dd = linDepth(vUv - vec2(0.0, o.y));
-            float dEdge = (abs(dl + dr - 2.0 * d) + abs(du + dd - 2.0 * d)) / max(d, 0.001);
-            dEdge = smoothstep(0.012, 0.045, dEdge);
-            vec3 n = nrm(vUv);
-            float nEdge = (1.0 - dot(n, nrm(vUv - vec2(o.x, 0.0))))
-                        + (1.0 - dot(n, nrm(vUv + vec2(o.x, 0.0))))
-                        + (1.0 - dot(n, nrm(vUv + vec2(0.0, o.y))))
-                        + (1.0 - dot(n, nrm(vUv - vec2(0.0, o.y))));
+            float d  = linDepth(c0);
+            float dl = linDepth(c0 - vec2(o.x, 0.0));
+            float w = invDepth(c0);
+            float bend = abs(invDepth(c0 - vec2(o.x, 0.0)) + invDepth(c0 + vec2(o.x, 0.0)) - 2.0 * w)
+                       + abs(invDepth(c0 + vec2(0.0, o.y)) + invDepth(c0 - vec2(0.0, o.y)) - 2.0 * w);
+            float dEdge = smoothstep(0.012, 0.045, bend * min(d, dl));
+            vec3 n = nrm(c0);
+            float nEdge = (1.0 - dot(n, nrm(c0 - vec2(o.x, 0.0))))
+                        + (1.0 - dot(n, nrm(c0 + vec2(o.x, 0.0))))
+                        + (1.0 - dot(n, nrm(c0 + vec2(0.0, o.y))))
+                        + (1.0 - dot(n, nrm(c0 - vec2(0.0, o.y))));
             nEdge = smoothstep(0.3, 0.9, nEdge);
             float fade = 1.0 - smoothstep(60.0, 450.0, min(d, dl)) * 0.75;
             float edge = max(dEdge, nEdge) * uOutline * fade;
