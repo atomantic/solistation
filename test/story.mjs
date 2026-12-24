@@ -1,5 +1,5 @@
 // Node test for the story: what is said and when (src/story.js, src/comms.js),
-// and where PIP-1 leads (src/companion.js).
+// where PIP-1 leads (src/companion.js), and the finale's view (src/dawn.js).
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
@@ -118,4 +118,32 @@ pip.update({ x: -6, y: 0, z: 1.4 }, 'hallway');
 assert.ok(sent.at(-1).x < early, 'keeping ahead');
 pip.update({ x: 0, y: 0, z: -40 }, 'outdoors');
 assert.ok(!pip.busy && sent.at(-1) === null, 'and goes home once the surveyor is outside');
-console.log(`story: ${all.length} lines and the caption queue pass`);
+
+// --- the finale from outside -------------------------------------------------------
+globalThis.document.body = new El();
+const { Dawn } = await import('../src/dawn.js');
+const view = { mode: 'walk', outsideYaw: 0, outsidePitch: 0, outsideDist: 88, setMode(m) { this.mode = m; } };
+const finale = { progress: 1 }, told = [], cinema = () => document.body.on.has('cinema');
+const dawn = new Dawn({ controls: view, finale, on: { fade: (fn) => fn(), open: () => told.push('open'), done: () => told.push('done') } });
+const watch = (sec) => { for (let t = 0; t < sec; t += 0.05) dawn.update(0.05); };
+dawn.start();
+assert.ok(dawn.running && view.mode === 'outside' && cinema() && finale.progress === 0, 'it opens outside, before the lights');
+const high = view.outsidePitch;
+watch(5);
+const turned = view.outsideYaw += 1;
+watch(0.05);
+assert.ok(view.outsideYaw > turned && view.outsideYaw < turned + 0.05, 'the view drifts on from wherever the player turns it');
+watch(12);
+assert.ok(view.outsidePitch < high && view.mode === 'walk' && !dawn.running && !cinema(), 'it climbs to the lights and ends back inside');
+dawn.start();
+watch(1);
+view.setMode('walk');
+watch(0.1);
+assert.deepEqual(told, ['open', 'done', 'open', 'done'], 'going in early ends it too');
+dawn.start();
+watch(1);
+dawn.stop();
+dawn.stop();
+watch(1);
+assert.ok(told.length === 6 && view.mode === 'walk' && !cinema(), 'and so does a fast travel, once');
+console.log(`story: ${all.length} lines, the caption queue and the finale pass`);

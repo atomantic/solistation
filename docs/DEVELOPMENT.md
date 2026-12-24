@@ -114,6 +114,7 @@ src/vault.js      the cryo vault under the bay, its pods, breaker and light, and
 src/frost.js      ice on the pods' glass, and wiping it off
 src/crew.js       the four sleepers: figures, poses, and the crew once they are up
 src/intro.js      the opening, stage by stage: waking, wiping, the breaker, the ride up
+src/dawn.js       the finale, seen from outside the ship
 src/story.js      every line PIP-1 and the crew say (text only)
 src/comms.js      captions and chapter cards, on the game clock
 src/companion.js  PIP-1 as company: what it says next, and showing the way on the first day

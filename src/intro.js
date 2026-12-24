@@ -57,7 +57,7 @@ export class Intro {
   start() {
     const { controls, vault } = this;
     this.running = true;
-    document.body.classList.add('intro');
+    document.body.classList.add('cinema');
     this.comms.reset();
     vault.seal();
     controls.setMode('walk');
@@ -314,7 +314,7 @@ export class Intro {
     if (!this.running) return;
     this.running = false;
     this.stage = '';
-    document.body.classList.remove('intro');
+    document.body.classList.remove('cinema');
     this.screen.hidden = this.coach.hidden = this.skipBtn.hidden = true;
     this.wake.set(0, 0, 0);
     this.controls.takeTouches(null);

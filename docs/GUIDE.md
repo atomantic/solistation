@@ -117,6 +117,11 @@ Stillwater Lagoon, the Starwell, the Hourglass, the Sage Tree, the Glowcap
 Ring, the Moth Roost, the Compass, the Orrery, the Lantern Post, the
 Chime Tree and the Fossil Ribcage — and the finale becomes ready.
 
+Harmonic Dawn is seen from outside the ship: the beam strikes down to Serath and
+the sky lights up behind the *Shearwater*. Drag to look round, or go back inside
+early with **INSIDE**, **O** or **B** on a gamepad. The aurora stays, and it shows
+best from the plains at dusk. Pulse the astrogation table to watch it again.
+
 ## Sky Run
 
 Choose **Sky Run** on the title screen to open the course picker. Each card

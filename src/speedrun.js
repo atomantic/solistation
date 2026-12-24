@@ -164,7 +164,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
     vault, rideLift, intro, comms, crew,
-    setRealm, tickWorld, isFading, resetExpedition, stopLoop, restartLoop,
+    setRealm, tickWorld, isFading, resetExpedition, triggerHarmonicDawn, stopLoop, restartLoop,
   } = ctx;
 
   const hud = overlay ? createOverlay() : null;
@@ -4806,8 +4806,13 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         verify: () => (finale?.active && codex.finaleCompleted) || 'finale did not ignite',
       });
       const early = !ui.finaleModal.hidden;
-      for (let i = 0; i < 220 && ui.finaleModal.hidden; i++) simStep(0.05);
-      record('Finale: the sky first, then the summary', !early && !ui.finaleModal.hidden, `${early ? 'summary came up at once' : 'summary waited'} · ${ui.finaleModal.hidden ? 'and never came' : 'then opened'}`);
+      let outside = false;
+      for (let i = 0; i < 400 && ui.finaleModal.hidden; i++) { simStep(0.05); outside ||= controls.mode === 'outside'; }
+      record(
+        'Finale: the sky first, from outside the ship, then the summary',
+        !early && outside && !ui.finaleModal.hidden && controls.mode === 'walk' && controls.zone === 'bridge',
+        `${early ? 'summary came up at once' : 'summary waited'} · ${outside ? 'seen from outside' : 'never went outside'} · ${ui.finaleModal.hidden ? 'and never came' : 'then opened'} · ${controls.mode} in ${controls.zone}`,
+      );
       const postState = missions.evaluate();
       record(
         'Campaign: 7/7 Chapters Complete & Aurora Active',
@@ -4832,6 +4837,14 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       }
       ui.toggleFinale(false);
       simStep(0.05);
+
+      // Watching it again, and going back in before it is over.
+      triggerHarmonicDawn({ showModal: false });
+      for (let i = 0; i < 60 && (controls.mode !== 'outside' || isFading()); i++) simStep(0.05);
+      const leave = actionFor()?.label;
+      actionFor()?.run();
+      for (let i = 0; i < 40; i++) simStep(0.05);
+      record('Finale: INSIDE leaves it early', leave === 'INSIDE' && controls.mode === 'walk' && !document.body.classList.contains('cinema') && ui.finaleModal.hidden, `prompt=${leave} · mode=${controls.mode}`);
     } else {
       record('Missions: section present', false, 'missions missing from speedrun context');
     }

@@ -5,6 +5,7 @@ import { createMaterials } from './materials.js';
 import { buildRoom, ROOM, AIRLOCK } from './room.js';
 import { Vault, VAULT, LIFT } from './vault.js';
 import { Intro } from './intro.js';
+import { Dawn } from './dawn.js';
 import { Comms } from './comms.js';
 import { Companion } from './companion.js';
 import { Crew } from './crew.js';
@@ -79,7 +80,7 @@ const LANDMARK_HUM_RANGE = Object.fromEntries(LANDMARK_HUM_DEFS.map((d) => [d.id
 
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
-let menu, gamepad, eva, skyRun, vault, intro, comms, pip, crew;
+let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
 let pack, deposits, wardens, gear, kitHud;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
@@ -975,6 +976,7 @@ function parkVehicles() {
 function resetExpedition() {
   ui.closeAllOverlays();
   intro?.stop();
+  dawn?.stop();
   comms?.reset();
   codex.reset();
   if (crew) wakeCrew();
@@ -1054,6 +1056,8 @@ function startExpedition(kind) {
   firstEntry = false;
   if (kind === 'new') resetExpedition();
   if (kind === 'replay') {
+    dawn.stop();
+    summaryIn = 0;
     if (controls.mode === 'ride') leviathan.dismount();
     parkVehicles();
   }
@@ -1098,6 +1102,7 @@ const FAST_TRAVEL_DESTS = new Set(['bay', 'hall', 'pod', 'camp', 'bridge', 'engi
 function goTo(dest) {
   if (fade) return;
   intro.finish(true);
+  dawn.stop();
   if (controls.mode === 'sit') controls.standUp();
   if (controls.mode === 'eva') endEva({ instant: true });
   if (controls.mode === 'ride') { leviathan.dismount(); controls.setMode('walk'); }
@@ -1275,19 +1280,18 @@ function triggerHarmonicDawn({ showModal = true } = {}) {
   codex.unlockMilestone('finale');
   screenMgr.markAllDirty();
   refreshProgress();
-  if (crew.up) {
-    ui.showToast('OPERATION HARMONIC DAWN', 'Serath’s planetary aurora is awake — look out any viewport!', 'amber');
-    if (showModal) ui.showFinale(missions.evaluate(), codex);
-    return;
-  }
-  // The first time, the sky goes first: eyes up from the table to the window,
-  // and the summary waits until there has been time to look.
+  // The sky goes first, seen from outside, and the summary waits until it is over.
+  dawn.news = !crew.up;
+  dawn.summary = showModal;
   wakeCrew();
   ui.clearToasts(); // the card says it
-  pip.finale();
+  if (controls.mode === 'walk' && camera.position.y > ABOARD_AT) dawn.start();
+  else watchDawn();
+}
+
+function watchDawn() {
   comms.announce(...DAWN);
-  if (controls.zone === 'bridge') controls.faceTo({ pos: new THREE.Vector3(ORBIT.x + 90, ORBIT.y + 18, ORBIT.z) });
-  if (showModal) summaryIn = 10;
+  if (dawn.news) pip.finale();
 }
 
 function registerWorldInteractables() {
@@ -2202,6 +2206,10 @@ async function build() {
       done: arriveInBay,
     },
   });
+  dawn = new Dawn({
+    controls, finale,
+    on: { fade: startFade, open: watchDawn, done: () => { if (dawn.summary) summaryIn = 0.7; } },
+  });
   controls.onTap = tap;
   vault.settle();
   eva = new EvaSystem(starship, { mats, origin: ORBIT, hatchLocal: { x: 8.6, y: DECK.lower + 1.5, z: 4.55 }, scene });
@@ -2441,7 +2449,7 @@ async function build() {
 
   speedrunCtx = () => ({
     scene, mats, screens,
-    controls, camera, starship, room, vault, rideLift, intro, comms, pip, crew, pod, ship, rover, shuttle, sound,
+    controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
     missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
@@ -2463,7 +2471,7 @@ async function build() {
       get tickWorld() { return speedrunCtx().tickWorld; },
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
-      rover, shuttle, ship, starship, pod, vault, rideLift, intro, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
+      rover, shuttle, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
       missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
@@ -2870,6 +2878,7 @@ function stepSimulation(dt, fadeDt, t) {
 
   const live = controls.frozen ? 0 : dt;
   intro.update(live, t);
+  dawn.update(live);
   post.uniforms.uExposure.value = settings.exposure + intro.flash;
   comms.update(live);
   if (summaryIn > 0 && (summaryIn -= live) <= 0) ui.showFinale(missions.evaluate(), codex);
