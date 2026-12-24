@@ -1,3 +1,4 @@
+import { drawFiltered } from './canvasFilter.js';
 import * as THREE from 'three';
 import { FlightScore } from './flightScore.js';
 import { paintSky } from './sky.js';
@@ -492,9 +493,7 @@ export class SkyRun {
       const look = COURSE_LOOK[c.index] ?? COURSE_LOOK[0];
       const pal = look.canyon;
       const { width: w, height: h } = c.canvas;
-      ctx.filter = look.tint ?? 'none';
-      ctx.drawImage(base, 0, 0);
-      ctx.filter = 'none';
+      drawFiltered(ctx, base, look.tint);
       if (c.twist === 'blackout') {
         ctx.fillStyle = '#05040fa0';
         ctx.fillRect(0, 0, w, h);
@@ -656,9 +655,7 @@ export class SkyRun {
     const copy = document.createElement('canvas');
     copy.width = image.width;
     copy.height = image.height;
-    const ctx = copy.getContext('2d');
-    ctx.filter = filter;
-    ctx.drawImage(image, 0, 0);
+    drawFiltered(copy.getContext('2d'), image, filter);
     this.scene.background = new THREE.CanvasTexture(copy);
     this.scene.background.colorSpace = THREE.SRGBColorSpace;
   }

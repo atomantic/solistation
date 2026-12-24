@@ -14,7 +14,7 @@
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+html, body { margin: 0; height: 100%; overscroll-behavior: none; -webkit-text-size-adjust: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
 #app { position: fixed; inset: 0; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: crosshair; }
 #scene:focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
@@ -292,7 +292,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 }
 .codex-modal[hidden] { display: none; }
 .codex-card {
-  width: min(780px, 100%); max-height: calc(100vh - 80px);
+  width: min(780px, 100%); max-height: calc(100dvh - 80px);
   display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid rgba(127, 227, 200, 0.35);
   border-radius: 12px; overflow: hidden; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
@@ -414,7 +414,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 
 /* Contextual Mission Help & Field Guide Modal */
 .help-card {
-  width: min(720px, 100%); max-height: calc(100vh - 80px);
+  width: min(720px, 100%); max-height: calc(100dvh - 80px);
   display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid rgba(142, 244, 255, 0.45);
   border-radius: 12px; overflow: hidden; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72);
@@ -564,7 +564,7 @@ kbd { background: var(--panel-2); border: 1px solid var(--line); border-radius: 
 }
 .fault[hidden] { display: none; }
 .fault-card {
-  width: min(560px, 100%); max-height: calc(100vh - 40px); overflow-y: auto;
+  width: min(560px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px;
   display: grid; gap: 12px;
 }
@@ -976,14 +976,14 @@ body.racing #titleScreen { display:none; }
 /* Survey map (N) and jetpack gauge */
 .pill-dot.violet { background: #c9a8ff; }
 .map-card {
-  width: min(1060px, 100%); max-height: calc(100vh - 80px); overflow: hidden;
+  width: min(1060px, 100%); max-height: calc(100dvh - 80px); overflow: hidden;
   display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid rgba(201, 168, 255, 0.45);
   border-radius: 12px; box-shadow: 0 20px 54px rgba(0, 0, 0, 0.72);
 }
 .map-body { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; padding: 16px 20px 20px; min-height: 0; overflow-y: auto; }
 .map-frame { display: grid; justify-items: center; gap: 8px; }
-.map-frame canvas { width: min(100%, calc(100vh - 220px)); aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
+.map-frame canvas { width: min(100%, calc(100dvh - 220px)); aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
 .map-readout { font-size: 13px; color: var(--muted); min-height: 1.3em; }
 .map-songs { font-family: system-ui, -apple-system, sans-serif; align-self: start; display: grid; gap: 10px; }
 .map-songs h3 { margin: 0; font-size: 18px; color: var(--text); text-wrap: balance; }
@@ -1009,4 +1009,38 @@ body.racing #titleScreen { display:none; }
 @media (max-width: 760px), (max-height: 520px) {
   #mapModal { overflow-y: auto; align-items: start; }
   .map-card { max-height: none; overflow: visible; }
+}
+
+/* iPhone and iPad: keep the HUD clear of the notch, the rounded corners and the
+   home bar. The insets are zero everywhere else. */
+:root {
+  --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px);
+  --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px);
+}
+.topbar { height: calc(var(--topbar-h) + var(--st)); padding-top: var(--st); padding-left: max(16px, var(--sl)); padding-right: max(10px, var(--sr)); }
+.compass, .zone-banner, .mission-card, .panel, .codex-modal { margin-top: var(--st); }
+.mission-card, .touch-btn { margin-right: var(--sr); }
+.touch-btn, .toast, .photo-capture, .bottom-left-hud, .keys { margin-bottom: var(--sb); }
+.bottom-left-hud, .fps { margin-left: var(--sl); }
+.fps { margin-top: var(--st); }
+.panel { padding-right: calc(12px + var(--sr)); width: calc(252px + var(--sr)); }
+.codex-modal, .pause-menu, .fault {
+  padding: 20px max(20px, var(--sr)) max(20px, var(--sb)) max(20px, var(--sl));
+}
+.pause-menu { padding-top: max(20px, var(--st)); }
+.title-screen, .race-menu { padding-left: max(7vw, calc(var(--sl) + 12px)); padding-right: max(7vw, calc(var(--sr) + 12px)); }
+.mast, .title-foot { left: max(5vw, calc(var(--sl) + 8px)); right: max(5vw, calc(var(--sr) + 8px)); }
+.mast, .timing, .gate-count, #hold { margin-top: var(--st); }
+.title-foot, .engine, #burn { margin-bottom: var(--sb); }
+.timing, .engine { margin-left: var(--sl); }
+.gate-count, #hold, #burn { margin-right: var(--sr); }
+
+@media (pointer: coarse) {
+  /* A held button must not select text, open a callout or zoom the page. */
+  #app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  /* Blurring a live 3D canvas behind every panel costs a phone GPU dearly. */
+  #app * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@media (max-width: 520px) {
+  .topbar { padding-left: max(6px, var(--sl)); padding-right: max(6px, var(--sr)); }
 }

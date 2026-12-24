@@ -24,7 +24,7 @@
   "scripts": {
     "dev": "node serve.js",
     "check": "node scripts/check.mjs",
-    "test": "node test/flight.mjs && node test/util.mjs && node test/settings.mjs && node test/controls.mjs && node test/serve.mjs && node test/toon.mjs && node test/builder.mjs && node test/codex.mjs && node test/missions.mjs && node test/landmarks.mjs && node test/gamepad.mjs && node test/toys.mjs && node test/wildlife.mjs && node test/audio.mjs && node test/speedrun.mjs && node test/sw.mjs",
+    "test": "node test/flight.mjs && node test/util.mjs && node test/settings.mjs && node test/controls.mjs && node test/serve.mjs && node test/toon.mjs && node test/builder.mjs && node test/codex.mjs && node test/missions.mjs && node test/landmarks.mjs && node test/gamepad.mjs && node test/toys.mjs && node test/wildlife.mjs && node test/canvasFilter.mjs && node test/audio.mjs && node test/speedrun.mjs && node test/sw.mjs",
     "test:headed": "node test/speedrun.mjs --headed"
   },
   "engines": {
