@@ -38,6 +38,7 @@ import { Deposits } from './deposits.js';
 import { Wardens } from './wardens.js';
 import { Gear } from './gear.js';
 import { KitHud } from './kitHud.js';
+import { isTouch, keyText } from './touchText.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
 
 const canvas = document.getElementById('scene');
@@ -45,7 +46,6 @@ const settings = loadSettings();
 // Values written to storage. The live sun (day cycle) and the auto-quality
 // render scale are session-only and must never overwrite the player's choice.
 const persisted = { sun: settings.sun, resolution: settings.resolution };
-const isTouch = matchMedia('(pointer: coarse)').matches;
 const params = new URLSearchParams(location.search);
 const srMode = params.get('speedrun');
 // An automated speedrun never touches the player's saved expedition, position or settings.
@@ -291,7 +291,7 @@ function hintText() {
       return gear?.ready ? `${TOOL_HINT[gear.tool][0]} · B next tool · LT field pack` : 'Left stick move · right stick look · X interact · LB radar · Y cockpit · View codex · Menu pause';
     }
   }
-  if (m === 'sit') return 'Command Chair · drag or move mouse to look · WASD or E to stand up';
+  if (m === 'sit') return isTouch ? 'Command Chair · drag to look · STAND to get up' : 'Command Chair · drag or move mouse to look · WASD or E to stand up';
   if (m === 'drive') return isTouch ? 'Left thumb to drive · right thumb to look · PING radar · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
   if (m === 'fly') {
     if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
@@ -302,12 +302,12 @@ function hintText() {
       : 'W/S thrust · A/D turn · mouse/↑↓ pitch · Space/Shift climb · X brake · V view';
   }
   if (m === 'eva') return isTouch ? 'Left thumb thrust · right thumb look · UP / DOWN · PING for sensor nodes' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
-  if (m === 'outside') return 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
+  if (m === 'outside') return isTouch ? 'Outside view · drag to orbit · INSIDE to go back' : 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
   if (m === 'cinematic') return 'Drifting through the bay · change the view mode to take control';
   if (m === 'gaze') return 'Drag to look out over the frontier · scroll to zoom';
   const pad = activePad();
-  if (pad === 'pod') return 'T to transit to the Shearwater · K for Field Survey Codex';
-  if (pad === 'starship') return 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
+  if (pad === 'pod') return isTouch ? 'TRANSIT to beam up to the Shearwater · SURVEY for the Field Survey Codex' : 'T to transit to the Shearwater · K for Field Survey Codex';
+  if (pad === 'starship') return isTouch ? 'TRANSIT to return to Kestrel Outpost · explore Deck 01 & Deck 02' : 'T to return to Kestrel Outpost · O for outside view · explore Deck 01 & Deck 02';
   if (gear?.ready) return isTouch ? TOOL_HINT[gear.tool][2] : `${TOOL_HINT[gear.tool][1]} · ${GEAR[gear.tool].tool} holster · B pack`;
   const fly = pack?.has('jetpack');
   if (isTouch) return inOpen() ? `Left thumb walk · right thumb look · ${fly ? 'JUMP, then hold to fly · ' : ''}PING radar` : 'Left thumb walk · right thumb look · PING radar · ACTION to interact';
@@ -618,7 +618,8 @@ function catchMeteor() {
   return true;
 }
 
-const padKeys = (label) => (gamepad?.active ? label.replace('(OR E)', '(OR X)').replace('(OR F)', '(OR Y)').replace('SPACE TO UNDOCK', 'A TO UNDOCK').replace('F TO EXIT', 'Y TO EXIT') : label);
+// Fallback prompts that name a second key, reworded for a pad or the touch buttons.
+const padKeys = (label, touch = keyText(label)) => (gamepad?.active ? label.replace('(OR E)', '(OR X)').replace('(OR F)', '(OR Y)').replace('SPACE TO UNDOCK', 'A TO UNDOCK').replace('F TO EXIT', 'Y TO EXIT') : touch);
 
 function fallbackPrompt() {
   if (!controls || fade || ui?.hasOpenModal()) return null;
@@ -635,8 +636,8 @@ function fallbackPrompt() {
   }
   if (controls.mode === 'fly' && !shuttle.autopilot) {
     if (shuttle.inDockCorridor()) return { key: 'F', label: 'ENGAGE SHEARWATER DOCKING AUTOPILOT' };
-    if (shuttle.landed && shuttle.docked) return { key: 'F', label: padKeys('DISEMBARK TO FLIGHT DECK · SPACE TO UNDOCK') };
-    if (shuttle.landed) return { key: 'Space', label: padKeys('LIFT OFF · F TO EXIT PILOT SEAT') };
+    if (shuttle.landed && shuttle.docked) return { key: 'F', label: padKeys('DISEMBARK TO FLIGHT DECK · SPACE TO UNDOCK', 'LEAVE TO DISEMBARK · UP TO UNDOCK') };
+    if (shuttle.landed) return { key: 'Space', label: padKeys('LIFT OFF · F TO EXIT PILOT SEAT', 'UP TO LIFT OFF · LEAVE TO EXIT PILOT SEAT') };
   }
   return null;
 }
@@ -1599,7 +1600,7 @@ function registerWorldInteractables() {
     radius: 2.5, maxDist: 6.0, minDot: 0.65, modes: ['walk'],
     enabled: () => Boolean(ship?.group?.visible && controls && inShip() && Math.abs(controls.pos.y - ship.group.position.y) < 10),
     key: 'E',
-    get label() { return gamepad?.active ? 'PILOT IBIS-7 SHUTTLE (OR Y)' : 'PILOT IBIS-7 SHUTTLE (OR F)'; }, action: 'SEAT',
+    get label() { return gamepad?.active ? 'PILOT IBIS-7 SHUTTLE (OR Y)' : keyText('PILOT IBIS-7 SHUTTLE (OR F)'); }, action: 'SEAT',
     onInteract: () => takeControls(),
   });
 }
@@ -2901,7 +2902,7 @@ function loop(now) {
         ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${tag}${echoTag}`);
       } else if (controls.mode === 'drive') {
         const circuitTag = circuit.statusText ? ` · ${circuit.statusText}` : '';
-        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : '[L] LIGHTS'} · [Q] RADAR${circuitTag}`);
+        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s · ${rover.headlights ? 'LIGHTS ON' : isTouch ? 'LIGHTS OFF' : '[L] LIGHTS'}${isTouch ? '' : ' · [Q] RADAR'}${circuitTag}`);
       } else if (controls.mode === 'ride') {
         ui.setHud(`THE LEVIATHAN · ${Math.max(0, leviathan.pos.y - groundHeight(leviathan.pos.x, leviathan.pos.z)).toFixed(0)} m up · ${leviathan.speed.toFixed(0)} m/s`);
       } else if (controls.mode === 'eva') {

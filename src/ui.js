@@ -4,6 +4,7 @@ import { CIRCUIT_MEDALS } from './circuitMedal.js';
 import { getContextualNote } from './missions.js';
 import { MIX_LEVELS } from './soundscape.js';
 import { trapFocus, releaseFocus } from './focusTrap.js';
+import { isTouch, keyText } from './touchText.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
@@ -166,6 +167,42 @@ export function showFaultOverlay(title, detail, message = 'Reload the page to tr
   }
 }
 
+// Help's control list, for a keyboard and for the on-screen buttons.
+const KEY_CONTROLS = [
+  ['W A S D', 'Move / Drive / Thrust'],
+  ['E', 'Interact / Scan / Board'],
+  ['F', 'Pilot / Dock / Disembark'],
+  ['Space', 'Jump / Lift off / Climb'],
+  ['Shift', 'Hurry / Boost / Descend'],
+  ['↑ ↓ / X', 'Flight Pitch / Hover-Brake'],
+  ['Q', 'Radar Pulse (ping crystals)'],
+  ['T', 'Orbital Transit Pad'],
+  ['1 2 3', 'Mining Beam / Blaster / Grapple'],
+  ['Click / X', 'Use the Held Tool'],
+  ['B', 'Field Pack &amp; Workbench'],
+  ['H', 'Crystal Harmonic Synth'],
+  ['J', 'Toggle Mission Card'],
+  ['K', 'Field Survey Codex'],
+  ['?', 'Mission Help &amp; Hints'],
+  ['I', 'Settings &amp; Fast Travel'],
+];
+const TOUCH_CONTROLS = [
+  ['Left thumb', 'Move / Drive / Thrust'],
+  ['Right thumb', 'Look / Aim / Flight Pitch'],
+  ['OPEN · SCAN · …', 'Blue action button: named for what is in reach'],
+  ['JUMP', 'Jump, then hold to fly with a jetpack'],
+  ['UP / DOWN', 'Lift off / Climb / Descend'],
+  ['HURRY', 'Run'],
+  ['PING', 'Radar Pulse (ping crystals)'],
+  ['MINE · FIRE · HOOK', 'Use the Held Tool'],
+  ['Tool icons', 'Mining Beam / Blaster / Grapple'],
+  ['Bag icon', 'Field Pack &amp; Workbench'],
+  ['CH', 'Toggle Mission Card'],
+  ['SURVEY', 'Field Survey Codex'],
+  ['MAP', 'Survey Map'],
+  ['HELP ?', 'Mission Help &amp; Hints'],
+  ['ⓘ', 'Settings, Synth &amp; Fast Travel'],
+];
 const PAD_PROMPT_KEYS = { E: 'X', F: 'Y', T: 'RB', Space: 'A', G: 'R3' };
 
 export class UI {
@@ -381,7 +418,13 @@ export class UI {
     });
     this.infoBtn.addEventListener('click', () => this.togglePanel());
 
-    this.isTouch = matchMedia('(pointer: coarse)').matches;
+    this.isTouch = isTouch;
+    if (isTouch) {
+      // Buttons written as "Field Pack (B)" and the like lose their key.
+      for (const el of document.querySelectorAll('#panel .btn, #synthStatus')) {
+        if (!el.childElementCount) el.textContent = keyText(el.textContent);
+      }
+    }
     if (this.isTouch && this.missionCard) this.missionCard.hidden = true;
     this.jumpBtn = this.$('jumpBtn');
     this.downBtn = this.$('downBtn');
@@ -605,7 +648,7 @@ export class UI {
 
   updateSynthUI({ highlight = -1 } = {}) {
     if (!this._synthRef) return;
-    if (this.synthStatus) this.synthStatus.textContent = this._synthRef.status;
+    if (this.synthStatus) this.synthStatus.textContent = keyText(this._synthRef.status);
     if (this.synthPads) {
       this.synthPads.querySelectorAll('.synth-pad').forEach((btn) => {
         const idx = parseInt(btn.getAttribute('data-pad'), 10);
@@ -788,43 +831,34 @@ export class UI {
     }
 
     const html = `
-      ${spotlightHtml}
+      ${keyText(spotlightHtml)}
       <div class="codex-sec">
         <h3>Boarding Vehicles &amp; Orbital Travel</h3>
         <div class="help-grid">
           <div class="help-tile">
             <div class="help-tile-title">SURFACE ROVER</div>
-            Parked outside Kestrel Airlock, east of the landing pad. Walk up until <strong>[E] BOARD &amp; DRIVE ROVER</strong> appears and press <strong>E</strong>. Drive with <strong>WASD</strong>, boost with <strong>Shift</strong>, scan crystals with <strong>Q</strong> / <strong>E</strong>, headlights <strong>L</strong>, exit <strong>E</strong>.
+            ${isTouch
+              ? `Parked outside Kestrel Airlock, east of the landing pad. Walk up until <strong>BOARD &amp; DRIVE ROVER</strong> appears and tap <strong>ENTER</strong>. Drive with your left thumb, look with your right, scan crystals with <strong>PING</strong> and <strong>SCAN</strong>, and get out with <strong>EXIT</strong>.`
+              : `Parked outside Kestrel Airlock, east of the landing pad. Walk up until <strong>[E] BOARD &amp; DRIVE ROVER</strong> appears and press <strong>E</strong>. Drive with <strong>WASD</strong>, boost with <strong>Shift</strong>, scan crystals with <strong>Q</strong> / <strong>E</strong>, headlights <strong>L</strong>, exit <strong>E</strong>.`}
           </div>
           <div class="help-tile">
             <div class="help-tile-title">IBIS-7 SHUTTLE</div>
-            Parked on the lit circular Landing Pad outside the Airlock. Walk up its <strong>starboard ramp</strong> (facing the outpost) or press <strong>E</strong> at the hatch to step inside, then press <strong>E</strong> or <strong>F</strong> in the cockpit to pilot. Press <strong>Space</strong> to lift off, steer with <strong>mouse</strong> or <strong>A/D + ↑/↓</strong>, <strong>X</strong> to brake/hover, <strong>F</strong> to dock or disembark.
+            ${isTouch
+              ? `Parked on the lit circular Landing Pad outside the Airlock. Walk up its <strong>starboard ramp</strong> (facing the outpost) or tap <strong>BOARD</strong> at the hatch to step inside, then tap <strong>SEAT</strong> in the cockpit to pilot. Hold <strong>UP</strong> to lift off, thrust and turn with your left thumb, pitch with your right, <strong>DOWN</strong> to descend, <strong>DOCK</strong> to dock and <strong>LEAVE</strong> to disembark.`
+              : `Parked on the lit circular Landing Pad outside the Airlock. Walk up its <strong>starboard ramp</strong> (facing the outpost) or press <strong>E</strong> at the hatch to step inside, then press <strong>E</strong> or <strong>F</strong> in the cockpit to pilot. Press <strong>Space</strong> to lift off, steer with <strong>mouse</strong> or <strong>A/D + ↑/↓</strong>, <strong>X</strong> to brake/hover, <strong>F</strong> to dock or disembark.`}
           </div>
           <div class="help-tile">
             <div class="help-tile-title">TRANSIT PADS &amp; FAST TRAVEL</div>
-            Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>K</strong>).
+            ${isTouch
+              ? `Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and tap <strong>TRANSIT</strong> to beam between planet and orbit. You can also jump directly from the <strong>ⓘ</strong> panel or the <strong>SURVEY</strong> codex.`
+              : `Step onto the glowing teal pad in the <strong>Observation Pod</strong> (west hallway from Bay) or <strong>Shearwater Concourse</strong> and press <strong>T</strong> to beam between planet and orbit. You can also jump directly from Panel (<strong>I</strong>) or Codex (<strong>K</strong>).`}
           </div>
         </div>
       </div>
       <div class="codex-sec">
         <h3>Essential Controls</h3>
         <div class="help-keys">
-          <div class="help-key-row"><kbd>W A S D</kbd><span>Move / Drive / Thrust</span></div>
-          <div class="help-key-row"><kbd>E</kbd><span>Interact / Scan / Board</span></div>
-          <div class="help-key-row"><kbd>F</kbd><span>Pilot / Dock / Disembark</span></div>
-          <div class="help-key-row"><kbd>Space</kbd><span>Jump / Lift off / Climb</span></div>
-          <div class="help-key-row"><kbd>Shift</kbd><span>Hurry / Boost / Descend</span></div>
-          <div class="help-key-row"><kbd>↑ ↓ / X</kbd><span>Flight Pitch / Hover-Brake</span></div>
-          <div class="help-key-row"><kbd>Q</kbd><span>Radar Pulse (ping crystals)</span></div>
-          <div class="help-key-row"><kbd>T</kbd><span>Orbital Transit Pad</span></div>
-          <div class="help-key-row"><kbd>1 2 3</kbd><span>Mining Beam / Blaster / Grapple</span></div>
-          <div class="help-key-row"><kbd>Click / X</kbd><span>Use the Held Tool</span></div>
-          <div class="help-key-row"><kbd>B</kbd><span>Field Pack &amp; Workbench</span></div>
-          <div class="help-key-row"><kbd>H</kbd><span>Crystal Harmonic Synth</span></div>
-          <div class="help-key-row"><kbd>J</kbd><span>Toggle Mission Card</span></div>
-          <div class="help-key-row"><kbd>K</kbd><span>Field Survey Codex</span></div>
-          <div class="help-key-row"><kbd>?</kbd><span>Mission Help &amp; Hints</span></div>
-          <div class="help-key-row"><kbd>I</kbd><span>Settings &amp; Fast Travel</span></div>
+          ${(isTouch ? TOUCH_CONTROLS : KEY_CONTROLS).map(([key, what]) => `<div class="help-key-row"><kbd>${key}</kbd><span>${what}</span></div>`).join('')}
         </div>
       </div>
     `;
@@ -936,7 +970,7 @@ export class UI {
       this.mcTasks.innerHTML = ch.tasks.map((t) => {
         const inner = `
           <span class="mc-ico">${t.done ? '✓' : '○'}</span>
-          <span>${t.label}</span>
+          <span>${keyText(t.label)}</span>
           ${t.progress ? `<span class="mc-prog">${t.progress}</span>` : ''}`;
         return t.done
           ? `<li class="done" data-task-id="${t.id}">${inner}</li>`
@@ -1049,6 +1083,8 @@ export class UI {
     this.reticle.classList.remove('hidden');
     this.reticle.classList.add('targeted');
     this.interactPrompt.hidden = false;
+    // On touch the action button beside it already names the action.
+    this.promptKey.hidden = this.isTouch && !this.padPrompts;
     const key = this.padPrompts ? (PAD_PROMPT_KEYS[target.key || 'E'] || target.key) : (target.key || 'E');
     if (this.promptKey.textContent !== key) this.promptKey.textContent = key;
     if (this.promptText.textContent !== target.label) this.promptText.textContent = target.label;
@@ -1089,6 +1125,7 @@ export class UI {
 
   showToast(kicker, body, tone = 'default') {
     if (!this.toast) return;
+    body = keyText(body);
     // Deduplicate identical queued toasts & cap queue length to avoid stale pile-up
     if (this._toastQueue.length < 4) {
       this._toastQueue.push({ kicker, body, tone });
@@ -1232,7 +1269,7 @@ export class UI {
         const tasksHtml = ch.tasks.map((t) => `
           <li class="${t.done ? 'done' : ''}">
             <span class="mc-ico">${t.done ? '✓' : '○'}</span>
-            <span>${t.label}</span>
+            <span>${keyText(t.label)}</span>
             ${t.progress ? `<span class="mc-prog">${t.progress}</span>` : ''}
           </li>`).join('');
         return `<div class="chapter-card ${cls}">
@@ -1240,7 +1277,7 @@ export class UI {
             <div class="ch-name">Chapter ${ch.num}: ${ch.title}</div>
             <div class="ch-status">${ch.done ? '✓ COMPLETE' : `${ch.doneCount}/${ch.totalCount}`}</div>
           </div>
-          <div class="ch-hint">${ch.hint}</div>
+          <div class="ch-hint">${keyText(ch.hint)}</div>
           <ul class="mc-tasks">${tasksHtml}</ul>
         </div>`;
       }).join('');
@@ -1300,8 +1337,8 @@ export class UI {
         const found = codex.crystalTypes.has(c.id);
         return `<div class="codex-item ${found ? 'found' : 'locked'}">
           <div class="codex-item-title">${found ? c.name : 'UNSCANNED SIGNATURE'}</div>
-          <div class="codex-item-sub">${found ? c.band : 'Press Q on Serath to ping crystal fields'}</div>
-          <p>${found ? c.note : 'Approach a glowing crystal formation on Serath and press E to scan.'}</p>
+          <div class="codex-item-sub">${found ? c.band : keyText('Press Q on Serath to ping crystal fields')}</div>
+          <p>${found ? c.note : keyText('Approach a glowing crystal formation on Serath and press E to scan.')}</p>
         </div>`;
       }).join('');
       this.codexBody.innerHTML = `
@@ -1320,7 +1357,7 @@ export class UI {
         <p>${m.desc}</p>
       </div>`;
     }).join('');
-    this.codexBody.innerHTML = `
+    this.codexBody.innerHTML = keyText(`
       <div class="codex-sec">
         <h3>Playable World Toys &amp; Personal Records</h3>
         <div class="codex-grid">
@@ -1373,7 +1410,7 @@ export class UI {
         </div>
       </div>
       <div class="codex-sec"><h3>Expedition Milestones (${sum.milestones}/${sum.totalMilestones})</h3><div class="codex-grid">${mileHtml}</div></div>
-    `;
+    `);
     this.$('codexOpenSynth')?.addEventListener('click', () => {
       this.toggleCodex(false);
       this.toggleSynth(true);
@@ -1397,7 +1434,7 @@ export class UI {
     if (captureBtn) captureBtn.tabIndex = this.photoMode ? 0 : -1;
     const exitBtn = this.$('photoExitBtn');
     if (exitBtn) exitBtn.tabIndex = this.photoMode ? 0 : -1;
-    if (this.photoMode) this.showToast('PHOTO MODE', 'HUD hidden · Enter captures · press P to restore interface', 'cyan');
+    if (this.photoMode) this.showToast('PHOTO MODE', this.isTouch ? 'HUD hidden · CAPTURE takes a photo · EXIT restores the interface' : 'HUD hidden · Enter captures · press P to restore interface', 'cyan');
   }
 
   setPhotoCount(n) {
@@ -1455,11 +1492,15 @@ export class UI {
     if (this.photoMode) this.togglePhotoMode(false);
   }
 
-  setHint(text) { this.hint.textContent = text; }
-  setHud(text) { if (this.hud.textContent !== text) { this.hud.textContent = text; this.hud.hidden = !text; } }
+  setHint(text) { this.hint.textContent = keyText(text); }
+  setHud(text) {
+    text = keyText(text);
+    if (this.hud.textContent !== text) { this.hud.textContent = text; this.hud.hidden = !text; }
+  }
   showFps(on) { this.fpsBox.hidden = !on; }
   setFps(n, calls) { this.fpsBox.textContent = `${Math.round(n)} fps · ${calls} draw calls`; }
   flash(text) {
+    text = keyText(text);
     this.setHint(text);
     if (this.statusEl) this.statusEl.textContent = text;
     clearTimeout(this._flashTimer);

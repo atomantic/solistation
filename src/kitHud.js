@@ -1,5 +1,6 @@
 // The field kit on screen: toolbelt, shield, pickup ticker, what the reticle
 // is on, and the pack window (B) with its slots and workbench.
+import { isTouch } from './touchText.js';
 import { GEAR, ITEMS, STACK, TOOLS, UPGRADES } from './inventory.js';
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +19,6 @@ export class KitHud {
     this.hurtEl = $('hurt');
     this.fire = $('fireBtn');
     this.body = $('packBody');
-    this.touch = matchMedia('(pointer: coarse)').matches;
     this.belt.innerHTML = TOOLS.map((id) => `<button type="button" class="tool-slot" data-tool="${id}" tabindex="-1" title="${GEAR[id].name} (${GEAR[id].tool})"><kbd>${GEAR[id].tool}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg></button>`).join('')
       + `<button type="button" class="tool-slot bag" data-tool="bag" tabindex="-1" title="Field pack (B)"><kbd>B</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.bag}</svg><b id="bagFill"></b></button>`;
     this.belt.addEventListener('pointerdown', (e) => {
@@ -55,7 +55,7 @@ export class KitHud {
     set('tool', s.ready ? s.tool : null, (v) => {
       for (const b of this.belt.children) b.classList.toggle('on', b.dataset.tool === v);
       document.body.classList.toggle('tool-drawn', Boolean(v));
-      this.fire.hidden = !this.touch || !v;
+      this.fire.hidden = !isTouch || !v;
       this.fire.textContent = v === 'multitool' ? 'MINE' : v === 'grapple' ? 'HOOK' : 'FIRE';
     });
     const heat = s.ready && s.tool !== 'grapple' && s.heat > 0.01 ? Math.round(s.heat * 50) / 50 : 0;
@@ -99,7 +99,7 @@ export class KitHud {
       const it = ITEMS[s.id];
       return `<li style="--c:${it.color}"><i aria-hidden="true"></i><span>${it.name}</span><b>${s.n}<small>/${STACK}</small></b><button type="button" class="drop" data-drop="${s.id}" data-n="${s.n}" aria-label="Drop ${s.n} ${it.name}">Drop</button></li>`;
     }).join('');
-    const gear = Object.entries(GEAR).map(([id, g]) => `<li class="${pack.has(id) ? 'has' : ''}"><b>${g.name}${g.tool ? ` <kbd>${g.tool}</kbd>` : ''}</b><span>${pack.has(id) ? g.desc : 'Not found yet. Its locker is on the survey map.'}</span></li>`).join('');
+    const gear = Object.entries(GEAR).map(([id, g]) => `<li class="${pack.has(id) ? 'has' : ''}"><b>${g.name}${g.tool && !isTouch ? ` <kbd>${g.tool}</kbd>` : ''}</b><span>${pack.has(id) ? g.desc : 'Not found yet. Its locker is on the survey map.'}</span></li>`).join('');
     const bench = Object.entries(UPGRADES).map(([id, u]) => {
       const why = pack.blocked(id);
       const cost = Object.entries(u.cost).map(([item, n]) => `<em class="${pack.count(item) >= n ? 'ok' : ''}" style="--c:${ITEMS[item].color}">${ITEMS[item].name} ${why === 'built' ? n : `${Math.min(pack.count(item), n)}/${n}`}</em>`).join('');

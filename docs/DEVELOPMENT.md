@@ -28,7 +28,7 @@ npm run test:headed  # the playthrough in a visible window
 ```
 
 `npm test` is two layers. The pure-Node unit tests — `test/flight.mjs`, `test/util.mjs`,
-`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/wildlife.mjs`, `test/gear.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
+`test/toon.mjs`, `test/codex.mjs`, `test/missions.mjs`, `test/touchText.mjs`, `test/wildlife.mjs`, `test/gear.mjs`, `test/gamepad.mjs` and `test/audio.mjs` —
 run first and need no browser: they cover the seeded-noise primitives, the
 Field Survey Codex (including persistence round-trips and milestone rules),
 the campaign engine (chapters, contextual notes, ranks, MissionManager
@@ -137,6 +137,7 @@ src/sound/        optional music, environmental loops and a mono effects reel
 src/cues.js       one-shot sound cues: the CUES map from every play() name to its handler, plus the shared tone()/automate() helpers
 src/ambientVoices.js declarative tables (SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS) for every sky-body shimmer and landmark hum, plus the factory that builds a voice only while it is audible
 src/menu.js       title screen and pause menu
+src/touchText.js  rewords keyboard prompts for the on-screen buttons on touch devices
 src/focusTrap.js  focus entry, Tab wrapping and focus return for modal overlays
 src/skyRun.js     course picker cards and filters, input, race camera and ghost
 src/flight.js     courses, twists, difficulty and fixed-step time trial simulation
