@@ -18,6 +18,7 @@ const { Codex } = await import('../src/codex.js');
 const { Pack, UPGRADES, STACK, ITEMS, GEAR } = await import('../src/inventory.js');
 const { Deposits } = await import('../src/deposits.js');
 const { Wardens, WARDEN_HP } = await import('../src/wardens.js');
+const { Gear } = await import('../src/gear.js');
 const { Controls } = await import('../src/controls.js');
 const { Builder } = await import('../src/builder.js');
 const { CACHES, LOCKERS, VAULTS } = await import('../src/gearSites.js');
@@ -131,6 +132,29 @@ const mat = () => new THREE.MeshBasicMaterial();
   assert.ok(!ward.fighting && !ward.provoke(v.id) && !ward.pristine);
   ward.reset();
   assert.ok(ward.pristine);
+}
+
+// --- Blaster: with the reticle on a Warden the shot lands, however fast it flies.
+{
+  const wardens = Object.create(Wardens.prototype), foe = { pos: new THREE.Vector3(), vel: new THREE.Vector3() };
+  let hits = 0;
+  Object.assign(wardens, { members: [foe], _v: new THREE.Vector3(), damage: () => hits++ });
+  const v = () => new THREE.Vector3(), gun = Object.create(Gear.prototype);
+  Object.assign(gun, {
+    wardens, camera: { position: new THREE.Vector3(0, 1.6, 0) }, _tip: new THREE.Vector3(0.25, 1.3, -0.5), _dir: v(), _at: v(), _m: new THREE.Matrix4(), _q: new THREE.Quaternion(), _s: v(),
+    bolts: Array.from({ length: 16 }, () => ({ life: 0, pos: v(), dir: v() })), boltMesh: { setMatrixAt() {}, instanceMatrix: {} },
+    deposits: { hit: () => null }, surfaceAt: () => -1e3, sound: { play() {} }, hud: { hitMark() {} }, _burst() {}, heat: 0, boltDamage: 20,
+  });
+  const fast = [[13, 0, 0], [-9, 4, 9], [0, -3, 13], [0, 0, 0]];
+  for (const vel of fast) {
+    foe.pos.set(4, 6, -32);
+    foe.vel.set(...vel);
+    gun._cool = 0;
+    gun._dir.subVectors(foe.pos, gun.camera.position).normalize();
+    gun._shoot();
+    for (let i = 0; i < 30; i++) { foe.pos.addScaledVector(foe.vel, 1 / 60); gun._stepBolts(1 / 60); }
+  }
+  assert.equal(hits, fast.length);
 }
 
 // --- The grappling hook pulls a walker over open ground, up a wall and lets go.
