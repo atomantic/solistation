@@ -1321,6 +1321,13 @@ export class UI {
 
     if (this.codexTab === 'missions' && missionState) {
       const chHtml = missionState.chapters.map((ch) => {
+        if (ch.locked) return `<div class="chapter-card">
+          <div class="ch-top">
+            <div class="ch-name">Chapter ${ch.num}: ${ch.title}</div>
+            <div class="ch-status">LOCKED</div>
+          </div>
+          <div class="ch-hint">Finish Chapter ${ch.num - 1} to unlock.</div>
+        </div>`;
         const cls = ch.done ? 'done' : (ch.id === missionState.active.id ? 'active' : '');
         const tasksHtml = ch.tasks.map((t) => `
           <li class="${t.done ? 'done' : ''}">

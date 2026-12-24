@@ -106,7 +106,9 @@ shuttle also slows down as it gets close. To play without the marker, turn off
 A place pinned on the map or in **K → Zones** has its own marker beside the
 mission's. The pin comes off when you get there, or when you select it again.
 
-Operation Harmonic Dawn runs in seven chapters. The penultimate chapter,
+Operation Harmonic Dawn runs in seven chapters that unlock in order. Explore
+and log discoveries whenever you find them. The campaign credits them when
+their chapter unlocks. The penultimate chapter,
 **The Frontier Survey**, is the one that finally makes the whole frontier
 worth walking: log any five of the thirty landmarks that ring the road —
 the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens,

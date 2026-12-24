@@ -1,6 +1,6 @@
 // Operation Harmonic Dawn — 7-Chapter Expedition Campaign & Completion Engine.
-// Objectives evaluate dynamically from Codex state so players can explore freely
-// in any order while always having clear, motivating next goals and a grand finale.
+// The Codex records exploration in any order. Campaign credit follows chapter
+// order, using discoveries already in the Codex when each chapter unlocks.
 
 import { LANDMARKS } from './landmarks.js';
 
@@ -487,30 +487,35 @@ export class MissionManager {
 
   evaluate() {
     const c = this.codex;
+    let locked = false;
     const chapters = CHAPTERS.map((ch) => {
       const tasks = ch.tasks.map((t) => ({
         id: t.id,
         label: t.label,
         short: t.short,
-        done: Boolean(t.check(c)),
-        progress: t.progress ? t.progress(c) : null,
+        done: !locked && Boolean(t.check(c)),
+        progress: !locked && t.progress ? t.progress(c) : null,
         guide: t.guide || null,
       }));
       const doneCount = tasks.filter((t) => t.done).length;
-      return {
+      const done = !locked && doneCount === tasks.length;
+      const chapter = {
         ...ch,
         tasks,
         doneCount,
         totalCount: tasks.length,
-        done: doneCount === tasks.length,
+        locked,
+        done,
       };
+      locked = !done;
+      return chapter;
     });
 
     const completedCount = chapters.filter((ch) => ch.done).length;
     const active = chapters.find((ch) => !ch.done) || chapters[chapters.length - 1];
-    // Finale unlocks once chapters 1..6 are complete (or already completed)
-    const preFinaleDone = chapters.slice(0, 6).every((ch) => ch.done);
-    const finaleReady = preFinaleDone && !c.finaleCompleted;
+    const finale = chapters[chapters.length - 1];
+    const preFinaleDone = !finale.locked;
+    const finaleReady = preFinaleDone && !finale.done;
     const allDone = completedCount === chapters.length;
     const sum = c.summary();
     const rank = computeRank(sum, c.finaleCompleted);
@@ -530,12 +535,9 @@ export class MissionManager {
 
   checkProgress() {
     const state = this.evaluate();
-    for (const ch of state.chapters) {
-      if (ch.done && !this._completedChapters.has(ch.id)) {
-        this._completedChapters.add(ch.id);
-        this.onChapterComplete(ch, state);
-      }
-    }
+    const completed = state.chapters.filter((ch) => ch.done && !this._completedChapters.has(ch.id));
+    for (const ch of completed) this._completedChapters.add(ch.id);
+    for (const ch of completed) this.onChapterComplete(ch, state, completed);
     if (state.finaleReady && !this._finaleReadyNotified) {
       this._finaleReadyNotified = true;
       this.onFinaleReady(state);

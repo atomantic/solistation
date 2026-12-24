@@ -1810,9 +1810,15 @@ async function build() {
   codex = new Codex();
   codex.persist = !speedrunActive;
   missions = new MissionManager(codex, {
-    onChapterComplete: (ch, state) => {
+    onChapterComplete: (ch, state, completed) => {
+      const last = completed[completed.length - 1];
+      if (ch !== last) return;
       sound?.play('chapterComplete', { gain: 0.85 });
-      if (!state.allDone) openChapter(state.active, `CHAPTER ${ch.num} COMPLETE · UP NEXT`);
+      if (!state.allDone) {
+        const first = completed[0];
+        const heading = first === last ? `CHAPTER ${ch.num}` : `CHAPTERS ${first.num}–${last.num}`;
+        openChapter(state.active, `${heading} COMPLETE · UP NEXT`);
+      }
     },
     onFinaleReady: () => {
       ui?.showToast('FINALE UNLOCKED', 'Head to the Shearwater Bridge Astrogation Table to initiate Harmonic Dawn!', 'amber');

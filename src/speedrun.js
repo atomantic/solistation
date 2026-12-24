@@ -3720,6 +3720,9 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       interact: { id: 'orrery', label: 'Interact: Orrery', cue: 'orrery', milestone: 'orrery', unrecorded: 'Orrery milestone not recorded' },
       run: async () => {
         record('World: Orrery read fires the ring', outside.orrery.ring?.visible === true, '');
+        const survey = missions?.evaluate().chapters.find((ch) => ch.id === 'ch6');
+        record('Campaign: early Orrery read logs while Chapter 6 stays locked',
+          codex.milestones.has('orrery') && survey?.locked && !survey.done, '');
         // The read must settle on its own clock — the ring drops and the
         // halo falls back to dim without any reset call, so the pristine
         // state check sees the orrery at rest.
@@ -4368,15 +4371,6 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       codex.hullNodes.size === eva.nodes.length && codex.milestones.has('hullSurvey'),
       `${codex.hullNodes.size}/${eva.nodes.length} nodes`,
     );
-    // Campaign: the spacewalk is a Chapter 4 objective, so the milestone must
-    // satisfy the campaign task even when the run walks straight into the finale.
-    const ch4 = missions?.evaluate()?.chapters.find((c) => c.id === 'ch4');
-    const evaTask = ch4?.tasks.find((t) => t.id === 't_eva');
-    record(
-      'Campaign: Chapter 4 spacewalk objective satisfied',
-      Boolean(evaTask?.done),
-      evaTask ? `${ch4.doneCount}/${ch4.totalCount} tasks · ${evaTask.label}` : 'chapter missing',
-    );
     // tether: thrust straight out until the line goes taut
     controls.pos.copy(eva.startPos);
     controls.vel.set(0, 0, 0);
@@ -4781,17 +4775,24 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     // 4. GRAND FINALE: OPERATION HARMONIC DAWN + UI MODALS CHECK
     // =========================================================================
     if (missions) {
+      const preState = missions.checkProgress();
+      const ch4 = preState.chapters.find((c) => c.id === 'ch4');
+      const evaTask = ch4?.tasks.find((t) => t.id === 't_eva');
+      record(
+        'Campaign: Chapter 4 credits the earlier spacewalk after docking',
+        Boolean(evaTask?.done),
+        evaTask ? `${ch4.doneCount}/${ch4.totalCount} tasks · ${evaTask.label}` : 'chapter missing',
+      );
       // Campaign: the Frontier Survey chapter is the pre-finale objective —
       // the surveyor logs five of the frontier landmark milestones,
       // so the task must be satisfied before the finale is ready.
-      const ch6 = missions?.evaluate()?.chapters.find((c) => c.id === 'ch6');
+      const ch6 = preState.chapters.find((c) => c.id === 'ch6');
       const surveyTask = ch6?.tasks.find((t) => t.id === 't_survey');
       record(
         'Campaign: Chapter 6 Frontier Survey objective satisfied',
         Boolean(surveyTask?.done),
         surveyTask ? `${ch6.doneCount}/${ch6.totalCount} tasks · ${surveyTask.label} (${surveyTask.progress})` : 'chapter missing',
       );
-      const preState = missions.checkProgress();
       record(
         'Campaign: Chapters 1–6 complete & Finale unlocked',
         preState.finaleReady,

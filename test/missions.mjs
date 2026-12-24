@@ -206,6 +206,7 @@ function completeChapterSix(c) {
   const tDrone = state.chapters.find((ch) => ch.id === 'ch1').tasks.find((t) => t.id === 't_drone');
   assert.equal(tDrone.done, true, 'drone task completes via milestone');
 
+  completeChapterOne(c);
   const ch2Tasks = m.evaluate().chapters.find((ch) => ch.id === 'ch2').tasks;
   const tCrystals = ch2Tasks.find((t) => t.id === 't_crystals');
   assert.equal(tCrystals.progress, '0/3', 'crystal progress reports 0/3');
@@ -214,6 +215,8 @@ function completeChapterSix(c) {
   assert.equal(m.evaluate().chapters.find((ch) => ch.id === 'ch2').tasks.find((t) => t.id === 't_crystals').progress, '2/3');
 
   // Chapter 4's hull-sensor task reports its count through progress.
+  completeChapterTwo(c);
+  completeChapterThree(c);
   c.calibrateHullNode('node-1', 'Hull Node 1', 5);
   const tHull = m.evaluate().chapters.find((ch) => ch.id === 'ch4').tasks.find((t) => t.id === 't_eva');
   assert.equal(tHull.progress, '1/5');
@@ -222,6 +225,7 @@ function completeChapterSix(c) {
 // --- Frontier Survey chapter (chapter 6) ----------------------------------------
 {
   const c = freshCodex();
+  for (const complete of [completeChapterOne, completeChapterTwo, completeChapterThree, completeChapterFour, completeChapterFive]) complete(c);
   const m = new MissionManager(c);
   const ch6 = m.evaluate().chapters.find((ch) => ch.id === 'ch6');
   assert.ok(ch6, 'frontier survey chapter exists');
@@ -241,9 +245,9 @@ function completeChapterSix(c) {
   assert.equal(FRONTIER_MILESTONES.length, 30, 'thirty frontier landmarks');
   assert.equal(new Set(FRONTIER_MILESTONES).size, FRONTIER_MILESTONES.length, 'frontier milestones are unique');
   for (const k of FRONTIER_MILESTONES) assert.ok(MILESTONES[k], `frontier milestone ${k} is defined in codex MILESTONES`);
-  assert.equal(t.progress, '0/5', 'starts at 0/5');
+  assert.equal(t.progress, '1/5', 'the Dry Well from chapter 2 already counts');
 
-  for (const k of ['ridge', 'spire', 'cavity']) c.unlockMilestone(k);
+  for (const k of ['ridge', 'spire']) c.unlockMilestone(k);
   const mid = m.evaluate().chapters.find((ch) => ch.id === 'ch6');
   assert.equal(mid.tasks[0].progress, '3/5');
   assert.equal(mid.done, false, 'not done at 3 landmarks');
@@ -253,6 +257,43 @@ function completeChapterSix(c) {
   const full = m.evaluate().chapters.find((ch) => ch.id === 'ch6');
   assert.equal(full.tasks[0].progress, '5/5');
   assert.equal(full.done, true, 'five landmark logs complete the chapter');
+}
+
+// The Orrery can be the fifth landmark while the story is still in chapter 3.
+{
+  const c = freshCodex();
+  completeChapterOne(c);
+  completeChapterTwo(c);
+  for (const key of ['ridge', 'spire', 'cavity']) c.unlockMilestone(key);
+  const announcements = [];
+  const m = new MissionManager(c, {
+    onChapterComplete: (ch) => announcements.push(ch.num),
+    onFinaleReady: () => announcements.push('finale'),
+  });
+  c.onChange = () => m.checkProgress();
+  c.unlockMilestone('orrery');
+  completeChapterFour(c);
+  completeChapterFive(c);
+
+  const early = m.evaluate();
+  assert.equal(c.milestones.has('orrery'), true, 'the Orrery still records in the Codex');
+  assert.equal(early.active.num, 3);
+  assert.equal(early.completedCount, 2);
+  assert.deepEqual(early.chapters.map((ch) => ch.locked), [false, false, false, true, true, true, true]);
+  assert.ok(early.chapters.slice(3).every((ch) => !ch.done && ch.tasks.every((t) => !t.done && t.progress === null)));
+  assert.equal(early.finaleReady, false);
+  assert.deepEqual(announcements, [], 'no out-of-order chapter or finale notices');
+
+  const reloaded = new MissionManager(new Codex()).evaluate();
+  assert.equal(reloaded.completedCount, 2, 'saved discoveries still obey chapter order');
+  assert.equal(reloaded.chapters[5].locked, true);
+
+  completeChapterThree(c);
+  const ready = m.checkProgress();
+  assert.equal(ready.chapters[5].tasks[0].progress, '5/5', 'early landmark logs count once the survey unlocks');
+  assert.equal(ready.active.num, 7);
+  assert.equal(ready.finaleReady, true);
+  assert.deepEqual(announcements, [3, 4, 5, 6, 'finale'], 'newly eligible chapters complete once in order');
 }
 
 // --- syncFromCodex: another tab's progress arrives via Codex.reload ---------
