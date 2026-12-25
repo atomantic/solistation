@@ -97,18 +97,18 @@ export class Wardens {
   // The nearest Warden a ray meets within `range`; `slack` widens it by an angle.
   // Returns `{ warden, t, crit }` where `t` is the ray-sphere entry distance
   // along `dir` and `crit` is true on a front-hemisphere eye strike or while
-  // the Warden's eye is actively charging a shot. Ordering every hit by entry
-  // distance ensures a nearer Warden's body blocks a farther Warden's eye, and
-  // a fast bolt never slips past a protruding eye between steps.
+  // the Warden's eye is actively charging a shot. Each Warden's blocking
+  // distance `min(tEye, tBody)` is computed independently of `bestT`, so the
+  // winning Warden never depends on member iteration order.
   hit(origin, dir, range, slack = 0) {
     let best = null, bestT = range, bestCrit = false;
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
     for (const w of this.members) {
       if (w.dead) continue;
+      let tEye = Infinity, tBody = Infinity;
       const yaw = w.yaw ?? 0;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
-      const facingShot = dir.x * fx + dir.z * fz < 0;
-      if (facingShot) {
+      if (dir.x * fx + dir.z * fz < 0) {
         eyePos(w, eye);
         this._v.subVectors(eye, origin);
         const eAlong = this._v.dot(dir);
@@ -116,13 +116,9 @@ export class Wardens {
         const perp2 = Math.max(0, this._v.lengthSq() - eAlong * eAlong);
         if (perp2 < eyeR * eyeR) {
           const half = Math.sqrt(eyeR * eyeR - perp2);
-          const tExit = eAlong + half;
-          const tHit = Math.max(0, eAlong - half);
-          if (tExit >= 0 && tHit < bestT) {
-            bestT = tHit;
-            best = w;
-            bestCrit = true;
-            continue;
+          if (eAlong + half >= 0) {
+            const hit = Math.max(0, eAlong - half);
+            if (hit < range) tEye = hit;
           }
         }
       }
@@ -132,13 +128,16 @@ export class Wardens {
       const perp2 = Math.max(0, this._v.lengthSq() - along * along);
       if (perp2 < bodyR * bodyR) {
         const half = Math.sqrt(bodyR * bodyR - perp2);
-        const tExit = along + half;
-        const tHit = Math.max(0, along - half);
-        if (tExit >= 0 && tHit < bestT) {
-          bestT = tHit;
-          best = w;
-          bestCrit = (w.charge ?? 0) > 0.25;
+        if (along + half >= 0) {
+          const hit = Math.max(0, along - half);
+          if (hit < range) tBody = hit;
         }
+      }
+      const t = Math.min(tEye, tBody);
+      if (t < bestT) {
+        bestT = t;
+        best = w;
+        bestCrit = tEye < range || (w.charge ?? 0) > 0.25;
       }
     }
     return best ? { warden: best, t: bestT, crit: bestCrit } : null;

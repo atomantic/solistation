@@ -280,6 +280,21 @@ const mat = () => new THREE.MeshBasicMaterial();
   const reversedBodyBlocksEye = ward.hit(frontOrigin, dirZ, 60);
   assert.ok(reversedBodyBlocksEye && reversedBodyBlocksEye.warden === w1 && reversedBodyBlocksEye.crit === false, 'nearer body blocks farther eye even when visited second');
 
+  // Regression: a grazing eye shot (body entry ahead of eye entry) with an
+  // overlapping Warden's body entry between them picks the same Warden in both
+  // member iteration orders.
+  const grazeOrigin = new THREE.Vector3(0.4, 4.02, -5);
+  // Front Warden at z=-20 (yaw=0): body entry z ≈ -19.14 (t ≈ 14.14), eye entry z ≈ -19.51 (t ≈ 14.51).
+  // Overlapping Warden at z=-20.3 (yaw=π): body entry z ≈ -19.44 (t ≈ 14.44), between front body and front eye.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(0, 4, -20.3); w1.yaw = Math.PI; w1.dead = 0; w1.charge = 0;
+  const grazeA = ward.hit(grazeOrigin, dirZ, 60);
+  assert.ok(grazeA && grazeA.warden === w0 && grazeA.crit === true, 'grazing eye shot selects front Warden when visited first');
+  w0.pos.set(0, 4, -20.3); w0.yaw = Math.PI;
+  w1.pos.set(0, 4, -20); w1.yaw = 0;
+  const grazeB = ward.hit(grazeOrigin, dirZ, 60);
+  assert.ok(grazeB && grazeB.warden === w1 && grazeB.crit === true, 'grazing eye shot selects front Warden when visited second');
+
   // Regression: close-range eye impact bursts spawn at the eye contact point,
   // never behind the bolt's origin.
   w0.pos.set(0, 4, -20); w0.yaw = 0; w0.hp = WARDEN_HP; w0.dead = 0; w0.charge = 0;
