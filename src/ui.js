@@ -176,6 +176,7 @@ const KEY_CONTROLS = [
   ['Space', 'Jump / Lift off / Climb'],
   ['Shift', 'Hurry / Boost / Descend'],
   ['↑ ↓ / X', 'Flight Pitch / Hover-Brake'],
+  ['R / Z', 'Shuttle Pulse Boost / Barrel Roll'],
   ['Q', 'Radar Pulse (ping crystals)'],
   ['T', 'Orbital Transit Pad'],
   ['1 2 3', 'Mining Beam / Blaster / Grapple'],
@@ -269,6 +270,13 @@ export class UI {
     this.roverBoostFill = this.$('roverBoostFill');
     this.roverDriftWrap = this.$('roverDriftWrap');
     this.roverDriftFill = this.$('roverDriftFill');
+    this.flightGauge = this.$('flightGauge');
+    this.flightBoostWrap = this.flightGauge?.querySelector('.fg-boost') ?? null;
+    this.flightBoostFill = this.$('flightBoostFill');
+    this.flightSpeed = this.$('flightSpeed');
+    this.flightAlt = this.$('flightAlt');
+    this.flightRegime = this.$('flightRegime');
+    this.flightTarget = this.$('flightTarget');
     this.helpBody = this.$('helpBody');
     this._helpTaskId = null;
     this._lastMissionState = null;
@@ -785,6 +793,36 @@ export class UI {
     }
     if (showDrift && this.roverDriftFill) {
       this.roverDriftFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.drift)).toFixed(3)})`;
+    }
+  }
+
+  // Ibis-7 flight telemetry HUD (pulse cell, speed, altitude, regime & asteroid lock); null hides it cleanly.
+  setFlightGauge(state) {
+    if (!this.flightGauge) return;
+    const hide = !state;
+    if (this.flightGauge.hidden !== hide) this.flightGauge.hidden = hide;
+    if (hide) return;
+    const fuel = Math.max(0, Math.min(1, state.fuel ?? 0));
+    if (this.flightBoostFill) this.flightBoostFill.style.transform = `scaleX(${fuel.toFixed(3)})`;
+    if (this.flightBoostWrap) {
+      this.flightBoostWrap.classList.toggle('hot', Boolean(state.hot));
+      this.flightBoostWrap.classList.toggle('low', Boolean(state.low));
+    }
+    if (this.flightSpeed) this.flightSpeed.textContent = `${Math.round(state.speed ?? 0)} m/s`;
+    if (this.flightAlt) this.flightAlt.textContent = `ALT ${Math.max(0, Math.round(state.altitude ?? 0))} m`;
+    if (this.flightRegime) {
+      this.flightRegime.textContent = state.regime || 'ATMO';
+      this.flightRegime.classList.toggle('orbit', Boolean(state.orbit && !state.dockReady));
+      this.flightRegime.classList.toggle('dock', Boolean(state.dockReady));
+    }
+    if (this.flightTarget) {
+      const tgt = state.target;
+      const show = Boolean(tgt);
+      if (this.flightTarget.hidden === show) this.flightTarget.hidden = !show;
+      if (show) {
+        this.flightTarget.textContent = `${tgt.name.toUpperCase()} · ${Math.round(tgt.dist)} m (${tgt.hp}/${tgt.maxHp})`;
+        this.flightTarget.classList.toggle('crystal', Boolean(tgt.isCrystal));
+      }
     }
   }
 

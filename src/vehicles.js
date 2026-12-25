@@ -478,7 +478,7 @@ export class Rover {
 }
 
 export class Shuttle {
-  constructor(group, world, { asteroids = [], bumpers = [], docking = null, spaceAt = 300, maxAlt = 3450, spotlightGroup = null, onDockEvent = null } = {}) {
+  constructor(group, world, { asteroids = [], bumpers = [], docking = null, spaceAt = 300, maxAlt = 3450, spotlightGroup = null, onDockEvent = null, onEvent = null } = {}) {
     this.group = group;
     this.world = world;
     this.asteroids = asteroids;
@@ -488,6 +488,7 @@ export class Shuttle {
     this.maxAlt = maxAlt;
     this.spotlightGroup = spotlightGroup;
     this.onDockEvent = onDockEvent;
+    this.onEvent = onEvent;
     this.spotlight = false;
     this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0; this.roll = 0;
@@ -500,6 +501,16 @@ export class Shuttle {
     this.cockpit = false;
     this.thrust = 0;
     this.boostTimer = 0;
+    this.boostFuel = 1;
+    this.boosting = false;
+    this.boostLock = false;
+    this.boostRegenDelay = 0;
+    this.rollTimer = 0;
+    this.rollDir = 0;
+    this.rollCool = 0;
+    this._rollWas = false;
+    this.fovKick = 0;
+    this._camDist = 26;
     this.cam = {
       pos: new THREE.Vector3(),
       look: new THREE.Vector3(),
@@ -528,6 +539,16 @@ export class Shuttle {
     this.autopilot = null;
     this.thrust = 0;
     this.boostTimer = 0;
+    this.boostFuel = 1;
+    this.boosting = false;
+    this.boostLock = false;
+    this.boostRegenDelay = 0;
+    this.rollTimer = 0;
+    this.rollDir = 0;
+    this.rollCool = 0;
+    this._rollWas = false;
+    this.fovKick = 0;
+    this._camDist = 26;
     this.space = 0;
     this.yaw = 0;
     this.pitch = 0;
@@ -557,9 +578,26 @@ export class Shuttle {
     return this.spotlight;
   }
 
-  boost() {
+  boost(fuelGain = 0.45) {
+    this.boostFuel = clamp(this.boostFuel + fuelGain, 0, 1);
+    if (this.boostFuel >= 0.16) this.boostLock = false;
     this.boostTimer = 1.4;
     this.vel.addScaledVector(this.forward, 48);
+  }
+
+  // Evasive 360-degree aileron barrel roll with lateral slip impulse.
+  startRoll(dir = 1) {
+    if (this.landed || this.autopilot || this.rollTimer > 0 || this.rollCool > 0) return false;
+    this.rollDir = dir >= 0 ? 1 : -1;
+    this.rollTimer = 0.62;
+    this.rollCool = 1.15;
+    const side = this.tmp.crossVectors(this.forward, UP);
+    if (side.lengthSq() > 1e-4) {
+      side.normalize();
+      this.vel.addScaledVector(side, this.rollDir * lerp(24, 48, this.space));
+    }
+    this.onEvent?.('roll', { dir: this.rollDir });
+    return true;
   }
 
   inDockCorridor() {
@@ -609,7 +647,7 @@ export class Shuttle {
   // can't feather the throttle, and flat out the turning circle is wider than a ring.
   _pace(fwd) {
     const to = this.facing ?? this.goal;
-    if (!to || this.boostTimer > 0) return Infinity;
+    if (!to || this.boostTimer > 0 || this.boosting) return Infinity;
     const way = this.tmp.subVectors(to.pos, this.group.position), d = way.length();
     if (way.dot(fwd) < d * 0.5) return Infinity;
     return Math.max(to.halt ? 3 : 36, (d - (to.halt || 0)) * 0.6);
@@ -619,9 +657,17 @@ export class Shuttle {
     const { keys, lookDX, lookDY, jump } = input;
     const p = this.group.position;
     this.space = smooth(this.spaceAt, this.spaceAt + 250, p.y);
-    if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
+    if (dt > 0) {
+      if (this.boostTimer > 0) this.boostTimer = Math.max(0, this.boostTimer - dt);
+      if (this.rollCool > 0) this.rollCool = Math.max(0, this.rollCool - dt);
+    }
 
     if (this.autopilot) {
+      this.boosting = false;
+      this.rollTimer = 0;
+      this._rollWas = false;
+      this.fovKick = damp(this.fovKick, 0, 6, dt);
+      this._camDist = damp(this._camDist, 26, 5, dt);
       const ap = this.autopilot;
       ap.t += dt / ap.dur;
       const u = clamp(ap.t, 0, 1);
@@ -653,6 +699,15 @@ export class Shuttle {
         }
       }
     } else if (this.landed) {
+      this.boosting = false;
+      this.rollTimer = 0;
+      this._rollWas = false;
+      if (dt > 0) {
+        this.boostFuel = Math.min(1, this.boostFuel + dt * 0.35);
+        if (this.boostFuel >= 0.16) this.boostLock = false;
+      }
+      this.fovKick = damp(this.fovKick, 0, 6, dt);
+      this._camDist = damp(this._camDist, 26, 5, dt);
       const floor = this.docked && this.docking
         ? this.docking.cradlePos.y
         : (this.world.floorAt(p.x, p.z, p.y) ?? -3) + 1.3;
@@ -669,7 +724,7 @@ export class Shuttle {
           this.thrust = 1;
         }
       }
-    } else {
+    } else if (dt > 0) {
       const floor = (this.world.floorAt(p.x, p.z, p.y) ?? -3) + 1.3;
       const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
       const throttle = clamp((key(keys, 'KeyW') ? 1 : 0) - (key(keys, 'KeyS') ? 1 : 0) + ay, -1, 1);
@@ -677,6 +732,33 @@ export class Shuttle {
       const pitchIn = (key(keys, 'ArrowUp') ? 1 : 0) - (key(keys, 'ArrowDown') ? 1 : 0);
       const vIn = ((key(keys, 'Space') || input.climb) ? 1 : 0) - ((key(keys, 'ShiftLeft', 'ShiftRight', 'KeyC') || input.descend) ? 1 : 0);
       const braking = key(keys, 'KeyX');
+
+      // --- Pulse Boost / Afterburner (KeyR or touch outer ring)
+      const wantBoost = (key(keys, 'KeyR') || Boolean(input.boost)) && !braking;
+      if (this.boostLock && this.boostFuel >= 0.16) this.boostLock = false;
+      const wasBoosting = this.boosting;
+      this.boosting = !this.boostLock && wantBoost && this.boostFuel > 0.005;
+      if (this.boosting) {
+        if (!wasBoosting) this.onEvent?.('boostStart', { fuel: this.boostFuel, space: this.space });
+        this.boostFuel = Math.max(0, this.boostFuel - dt * 0.28);
+        this.boostRegenDelay = 0.5;
+        if (this.boostFuel <= 0.001) {
+          this.boostFuel = 0;
+          this.boostLock = true;
+          this.boosting = false;
+        }
+      } else if (this.boostRegenDelay > 0) {
+        this.boostRegenDelay = Math.max(0, this.boostRegenDelay - dt);
+      } else {
+        this.boostFuel = Math.min(1, this.boostFuel + dt * 0.22);
+      }
+
+      // --- Aileron Barrel Roll (KeyZ)
+      const rollKey = key(keys, 'KeyZ');
+      const wantRoll = Boolean(input.roll) || (rollKey && !this._rollWas);
+      this._rollWas = rollKey;
+      if (wantRoll) this.startRoll(yawIn < -0.1 ? -1 : 1);
+      if (this.rollTimer > 0) this.rollTimer = Math.max(0, this.rollTimer - dt);
 
       if (!this.facing?.pos) this.facing = null;
       else {
@@ -700,14 +782,17 @@ export class Shuttle {
       const bankRate = yawIn * 1.4 - clamp(lookDX * 0.03, -1.6, 1.6);
       this.roll = damp(this.roll, clamp(-bankRate * 0.42, -0.65, 0.65), 6, dt);
 
+      const hotBoost = this.boosting || this.boostTimer > 0;
       const fwd = this.forward;
-      const pace = throttle > 0 ? this._pace(fwd) : Infinity;
-      const accel = throttle * lerp(46, 120, this.space) * clamp((pace - this.speed) / 15, 0, 1);
+      const driveThrottle = this.boosting ? Math.max(throttle, 0.92) : throttle;
+      const pace = driveThrottle > 0 ? this._pace(fwd) : Infinity;
+      const boostMul = this.boosting ? 1.75 : 1;
+      const accel = driveThrottle * lerp(46, 120, this.space) * boostMul * clamp((pace - this.speed) / 15, 0, 1);
       this.vel.addScaledVector(fwd, accel * dt);
       this.vel.y += vIn * lerp(34, 72, this.space) * dt;
 
       // Fly-by-wire inertial dampener: redirects sideways drift toward nose when thrusting
-      if (throttle > 0.05) {
+      if (driveThrottle > 0.05) {
         const spd = this.vel.length();
         if (spd > 1) {
           this._alignVel.copy(fwd).multiplyScalar(spd);
@@ -720,19 +805,21 @@ export class Shuttle {
         this.vel.multiplyScalar(Math.exp(-5.5 * dt));
       } else {
         // Auto-hover & smooth cruise drag (never fights pitched climbs!)
-        const drag = Math.abs(throttle) > 0.05
+        const drag = Math.abs(driveThrottle) > 0.05
           ? lerp(0.55, 0.32, this.space)
           : lerp(1.8, 0.95, this.space);
         this.vel.multiplyScalar(Math.exp(-drag * dt));
-        if (Math.abs(throttle) < 0.05 && !vIn) {
+        if (Math.abs(driveThrottle) < 0.05 && !vIn) {
           this.vel.y = damp(this.vel.y, 0, lerp(3.4, 1.4, this.space), dt);
         }
       }
 
-      const maxSpeed = lerp(95, 240, this.space) + (this.boostTimer > 0 ? 60 : 0);
+      const maxSpeed = lerp(95, 240, this.space)
+        + (this.boosting ? lerp(70, 140, this.space) : 0)
+        + (this.boostTimer > 0 ? 60 : 0);
       if (this.vel.length() > maxSpeed) this.vel.setLength(maxSpeed);
       if (this.speed > pace) this.vel.setLength(damp(this.speed, pace, 3, dt));
-      this.thrust = damp(this.thrust, clamp(Math.abs(throttle) + Math.abs(vIn) * 0.6 + (this.boostTimer > 0 ? 0.6 : 0), 0, 1), 7, dt);
+      this.thrust = damp(this.thrust, clamp(Math.abs(driveThrottle) + Math.abs(vIn) * 0.6 + (hotBoost ? 0.65 : 0), 0, 1), 7, dt);
       p.addScaledVector(this.vel, dt);
       p.y = Math.min(p.y, this.maxAlt);
 
@@ -743,6 +830,8 @@ export class Shuttle {
         if (this.vel.y < 0) this.vel.y = 0;
         if (hs < 16 && Math.abs(this.pitch) < 0.55) {
           this.landed = true;
+          this.boosting = false;
+          this.rollTimer = 0;
           this.vel.set(0, 0, 0);
           if (this.docking && p.distanceTo(this.docking.cradlePos) < 14) {
             this.docked = true;
@@ -757,6 +846,7 @@ export class Shuttle {
       // solid collisions: asteroids + Shearwater exterior hull bumpers
       const solids = p.y > 1600 ? this.bumpers : this.asteroids;
       for (const a of solids) {
+        if (a.userData.cracked || a.visible === false) continue;
         const d = this.tmp.subVectors(p, a.position).length();
         const min = a.userData.r + 7;
         if (d < min && d > 0.001) {
@@ -766,6 +856,12 @@ export class Shuttle {
           if (vn < 0) this.vel.addScaledVector(this.tmp, -vn * 1.4);
         }
       }
+
+      const wantDist = 26 + (hotBoost ? 5.2 : 0);
+      this._camDist = damp(this._camDist, wantDist, 5, dt);
+      const speedRatio = clamp((this.speed - 70) / 180, 0, 1);
+      const wantFov = hotBoost ? lerp(6.0, 9.5, this.space) : speedRatio * 3.5;
+      this.fovKick = damp(this.fovKick, wantFov, 5.5, dt);
     }
 
     // Smoothly retract boarding ramp & landing gear when airborne, deploy when landed/docking
@@ -776,7 +872,13 @@ export class Shuttle {
     if (this.gearOpen < wantGear) this.gearOpen = Math.min(wantGear, this.gearOpen + gearRate * dt);
     else if (this.gearOpen > wantGear) this.gearOpen = Math.max(wantGear, this.gearOpen - gearRate * dt);
 
-    this.euler.set(this.roll, this.yaw, this.pitch, 'YZX');
+    let rollSpin = 0;
+    if (this.rollTimer > 0) {
+      const u = 1 - this.rollTimer / 0.62;
+      const ease = u * u * (3 - 2 * u);
+      rollSpin = this.rollDir * ease * Math.PI * 2;
+    }
+    this.euler.set(this.roll + rollSpin, this.yaw, this.pitch, 'YZX');
     this.group.quaternion.setFromEuler(this.euler);
     this.group.updateMatrixWorld(true);
 
@@ -787,7 +889,7 @@ export class Shuttle {
       // True 3D flight chase camera: follows 3D nose pitch smoothly, never fights mouse steering
       const fwd = this.forward;
       this._camUp.set(0, 1, 0).applyQuaternion(this.group.quaternion).lerp(UP, 0.58).normalize();
-      this._desiredCam.copy(p).addScaledVector(fwd, -26).addScaledVector(this._camUp, 6.8);
+      this._desiredCam.copy(p).addScaledVector(fwd, -this._camDist).addScaledVector(this._camUp, 6.8);
       this._desiredLook.copy(p).addScaledVector(fwd, 28).addScaledVector(this._camUp, 1.4);
       if (this.cam.first) {
         this.cam.pos.copy(this._desiredCam);

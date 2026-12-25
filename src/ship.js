@@ -259,6 +259,95 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   spotlight.visible = false;
   group.add(spotlight);
 
+  // Dual-core rear ion thruster plumes (amber cruise -> cyan pulse boost -> gold gate surge)
+  const plumeOuterGeo = new THREE.ConeGeometry(0.76, 4.4, 12);
+  plumeOuterGeo.rotateZ(Math.PI / 2);
+  plumeOuterGeo.translate(-2.2, 0, 0);
+  const plumeCoreGeo = new THREE.ConeGeometry(0.36, 3.0, 10);
+  plumeCoreGeo.rotateZ(Math.PI / 2);
+  plumeCoreGeo.translate(-1.5, 0, 0);
+  const plumeOuterMat = new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.78, fog: false, depthWrite: false });
+  const plumeCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8, transparent: true, opacity: 0.92, fog: false, depthWrite: false });
+  const PLUME_CRUISE = new THREE.Color(0xffb070);
+  const PLUME_BOOST = new THREE.Color(0x7ef6ff);
+  const PLUME_SURGE = new THREE.Color(0xffd27a);
+  const exhaustPlumes = [];
+  for (const z of [-1.7, 1.7]) {
+    const pGroup = new THREE.Group();
+    pGroup.position.set(-10.85, 1.8, z);
+    const outer = new THREE.Mesh(plumeOuterGeo, plumeOuterMat);
+    const core = new THREE.Mesh(plumeCoreGeo, plumeCoreMat);
+    outer.layers.set(1);
+    core.layers.set(1);
+    pGroup.add(outer, core);
+    pGroup.visible = false;
+    group.add(pGroup);
+    exhaustPlumes.push(pGroup);
+  }
+
+  // High-speed slipstream / warp streaks in ship-local space (works in both chase & cockpit views)
+  const STREAK_COUNT = 32;
+  const streakGeo = new THREE.BoxGeometry(1, 0.055, 0.055);
+  const streakMat = new THREE.MeshBasicMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.22, fog: false, depthWrite: false });
+  const speedLines = new THREE.InstancedMesh(streakGeo, streakMat, STREAK_COUNT);
+  speedLines.layers.set(1);
+  speedLines.frustumCulled = false;
+  speedLines.visible = false;
+  speedLines.count = 0;
+  group.add(speedLines);
+  const streaks = Array.from({ length: STREAK_COUNT }, (_, i) => {
+    const a = (i / STREAK_COUNT) * Math.PI * 2 + (i % 5) * 0.27;
+    const rad = 9.5 + (i % 7) * 2.8;
+    return {
+      x: ((i * 19.7) % 70) - 24,
+      y: Math.sin(a) * rad + 2.2,
+      z: Math.cos(a) * rad,
+      len: 3.5 + (i % 4) * 1.4,
+      spd: 0.85 + (i % 5) * 0.12,
+    };
+  });
+  const _sm = new THREE.Matrix4();
+  const _sc = new THREE.Color();
+
+  const resetFlightFx = () => {
+    for (const p of exhaustPlumes) { p.visible = false; p.scale.setScalar(0.01); }
+    speedLines.visible = false;
+    speedLines.count = 0;
+  };
+
+  const updateFlightFx = (dt, t, { thrust = 0, boosting = false, surge = false, speed = 0, space = 0, landed = false } = {}) => {
+    const hot = boosting || surge;
+    _sc.copy(surge ? PLUME_SURGE : boosting ? PLUME_BOOST : PLUME_CRUISE);
+    plumeOuterMat.color.copy(_sc);
+    for (const p of exhaustPlumes) {
+      const flicker = 0.82 + 0.24 * Math.sin(t * 42 + p.position.z);
+      const len = thrust * (hot ? 1.55 : 1.0) * flicker;
+      const rad = thrust * (hot ? 1.05 : 0.82) * flicker;
+      p.scale.set(Math.max(0.01, len), Math.max(0.01, rad), Math.max(0.01, rad));
+      p.visible = !landed && thrust > 0.05;
+    }
+    const streakMix = landed ? 0 : Math.max(hot ? 0.85 : 0, Math.min(1, (speed - 62) / 140));
+    if (streakMix <= 0.02) {
+      speedLines.visible = false;
+      speedLines.count = 0;
+      return;
+    }
+    speedLines.visible = true;
+    speedLines.count = STREAK_COUNT;
+    streakMat.opacity = Math.min(0.42, 0.12 + streakMix * 0.28);
+    streakMat.color.setHex(surge ? 0xffe49c : space > 0.45 ? 0xd9c2ff : 0xbff6ff);
+    const flow = (55 + speed * 0.9 + (hot ? 75 : 0)) * dt;
+    const lenScale = 0.7 + streakMix * 1.9;
+    for (let i = 0; i < STREAK_COUNT; i++) {
+      const st = streaks[i];
+      st.x -= flow * st.spd;
+      if (st.x < -30) st.x += 72;
+      _sm.makeScale(st.len * lenScale, 1, 1).setPosition(st.x, st.y, st.z);
+      speedLines.setMatrixAt(i, _sm);
+    }
+    speedLines.instanceMatrix.needsUpdate = true;
+  };
+
   // regions stay in ship-local coordinates and are resolved through the group's frame
   const framed = (r) => ({ ...r, frame: group });
   return {
@@ -266,6 +355,11 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
     spotlight,
     rampPivot,
     gearGroup,
+    exhaustPlumes,
+    plumeOuterMat,
+    speedLines,
+    updateFlightFx,
+    resetFlightFx,
     get deployed() { return deployed; },
     setDeployed,
     allowed: allowed.map(framed),

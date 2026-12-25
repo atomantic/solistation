@@ -16,6 +16,7 @@ import { buildShip } from './ship.js';
 import { buildRover } from './rover.js';
 import { buildOutside, groundHeight, PAD } from './outside.js';
 import { buildSpace, buildStars, buildOrbitBackdrop } from './space.js';
+import { SpaceMiner } from './spaceMining.js';
 import { buildStarship, ORBIT, DECK, ZONES } from './starship.js';
 import { Rover, Shuttle } from './vehicles.js';
 import { ToonPost } from './post.js';
@@ -95,7 +96,7 @@ let saveAcc = 0;
 let saveClearedExternally = false; // another tab erased the expedition: see codex.onReload and build()'s storage listener
 const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
-let rover, shuttle, exhaust = [];
+let rover, shuttle, spaceMiner;
 let fade = null, lastPad = null, lastDockReady = false;
 let photoCount = 0;
 let lastZoneId = null;
@@ -229,6 +230,11 @@ function setRealm(camY) {
   roverParts.group.visible = outVis;
   if (roverParts.dustMesh) roverParts.dustMesh.visible = outVis;
   space.group.visible = !aboard;
+  if (spaceMiner) {
+    spaceMiner.boltMesh.visible = !aboard;
+    spaceMiner.shardMesh.visible = !aboard;
+    spaceMiner.ringMesh.visible = !aboard;
+  }
 
   const shuttleHigh = ship.group.position.y > ABOARD_AT;
   ship.group.visible = controls?.mode === 'fly' || (aboard ? shuttleHigh : !shuttleHigh && (!surfaceVis || outVis));
@@ -317,8 +323,8 @@ function hintText() {
     if (shuttle.landed) return isTouch ? 'UP to lift off · LEAVE to exit pilot seat' : (shuttle.docked ? 'Docked aboard Shearwater · Space to undock · F to disembark onto Flight Deck' : 'Space to lift off · F to leave the pilot seat');
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
     return isTouch
-      ? 'Left thumb flies · right thumb aims · tap a marker to turn to it · PING marks what is near'
-      : 'W/S thrust · A/D turn · mouse/↑↓ pitch · Space/Shift climb · X brake · V view';
+      ? 'Left thumb flies, push further to boost · right thumb aims · tap a marker to turn to it · PING marks what is near'
+      : 'W/S thrust · A/D turn · R pulse boost · Z roll · Click cannon · Space/Shift climb · X brake · V view';
   }
   if (m === 'eva') return isTouch ? 'Left thumb flies · right thumb looks · tap a marker to turn to it' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return isTouch ? 'Outside view · drag to orbit · INSIDE to go back' : 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
@@ -969,7 +975,7 @@ function setRelayRecovered(on) {
 function parkVehicles() {
   rover?.reset();
   shuttle?.reset();
-  for (const e of exhaust) { e.visible = false; e.scale.setScalar(0.01); }
+  ship?.resetFlightFx?.();
   ship?.setDeployed(shuttle?.gearOpen ?? 1);
   starship?.setDockOpen(false);
 }
@@ -992,6 +998,7 @@ function resetExpedition() {
   setRelayRecovered(false);
   synth?.reset();
   gear?.reset();
+  spaceMiner?.reset();
   kitHinted = false;
   litFor = null;
   summaryIn = 0;
@@ -1967,15 +1974,6 @@ async function build() {
   if (faulted) return;
   ship = buildShip(scene, { builder: new Builder(), mats, rng: rng(2024), screens }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
   roverParts = buildRover(scene, mats, new THREE.Vector3(8, -2.25, -22));
-  const exhaustGeo = new THREE.ConeGeometry(0.7, 4, 10);
-  exhaustGeo.rotateZ(Math.PI / 2);
-  for (const z of [-1.7, 1.7]) {
-    const e = new THREE.Mesh(exhaustGeo, new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.78, fog: false }));
-    e.position.set(-12.6, 1.8, z);
-    e.layers.set(1);
-    ship.group.add(e);
-    exhaust.push(e);
-  }
 
   progress(0.58, 'Raising the mesas and crystal fields…');
   await nextFrame();
@@ -2276,6 +2274,10 @@ async function build() {
     spaceAt: SPACE_AT,
     maxAlt: ORBIT.y + 450,
     spotlightGroup: ship.spotlight,
+    onEvent: (ev) => {
+      if (ev === 'boostStart') sound?.play('shuttleBoost', { gain: 0.85 });
+      else if (ev === 'roll') sound?.play('shuttleRoll', { gain: 0.78 });
+    },
     onDockEvent: (ev) => {
       if (ev === 'dockStart') {
         starship.setDockOpen(true);
@@ -2304,6 +2306,24 @@ async function build() {
     pack: () => ui.togglePack(true),
     build: (id) => gear.build(id),
     drop: (item, n) => { pack.drop(item, n); sound.play('mineChip', { gain: 0.4, pitch: 0.6 }); },
+  });
+  spaceMiner = new SpaceMiner(scene, {
+    space,
+    pack,
+    onEvent: (ev, data) => {
+      if (ev === 'cannon') sound?.play('shuttleCannon', { gain: 0.72 });
+      else if (ev === 'asteroidHit') {
+        sound?.play('asteroidHit', { gain: 0.65, pitch: 0.92 + Math.random() * 0.16 });
+        kitHud?.hitMark?.(false);
+      } else if (ev === 'asteroidCrack') {
+        sound?.play('asteroidCrack', { gain: 0.95 });
+        kitHud?.hitMark?.(Boolean(data?.ore));
+      }
+    },
+    onHarvest: (deposited) => {
+      for (const [item, qty] of Object.entries(deposited)) kitHud?.gain?.(item, qty);
+      refreshProgress();
+    },
   });
   gear = new Gear(scene, {
     mats, camera, controls, pack, deposits, wardens, outside, sound, hud: kitHud,
@@ -2473,7 +2493,7 @@ async function build() {
 
   speedrunCtx = () => ({
     scene, mats, screens,
-    controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, sound,
+    controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
     missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
@@ -2495,7 +2515,7 @@ async function build() {
       get tickWorld() { return speedrunCtx().tickWorld; },
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
-      rover, shuttle, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
+      rover, shuttle, spaceMiner, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
       missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
@@ -2956,13 +2976,43 @@ function stepSimulation(dt, fadeDt, t) {
     dr.mesh.position.y = damp(dr.mesh.position.y, dr.baseY + (wantOpen ? dr.slide : 0), 6, dt);
   }
 
-  // Update shuttle boarding ramp, landing gear & exhaust plumes in BOTH surface and orbital flight!
+  // Update shuttle boarding ramp, landing gear, dual-core ion plumes & slipstream streaks!
   ship.setDeployed(shuttle.gearOpen);
-  for (const e of exhaust) {
-    const s = shuttle.thrust * (0.8 + 0.25 * Math.sin(t * 40 + e.position.z));
-    e.scale.set(Math.max(0.01, s), Math.max(0.01, s * 0.8), Math.max(0.01, s * 0.8));
-    e.visible = s > 0.05;
-  }
+  ship.updateFlightFx(live, t, {
+    thrust: shuttle.thrust,
+    boosting: shuttle.boosting,
+    surge: shuttle.boostTimer > 0,
+    speed: shuttle.speed,
+    space: shuttle.space,
+    landed: shuttle.landed,
+  });
+
+  // Orbital pulse cannon & crystalline asteroid harvesting
+  const shuttleAirborne = controls.mode === 'fly' && !shuttle.landed && !shuttle.autopilot;
+  const shuttleFiring = shuttleAirborne && !controls.frozen && !fade && !ui.photoMode
+    && (controls.triggerMouse || controls.triggerTouch || controls.keys.has('Digit1'));
+  spaceMiner.update(live, {
+    active: shuttleAirborne && !aboard,
+    firing: shuttleFiring,
+    shuttle,
+    camera,
+  });
+
+  ui.setFlightGauge(controls.mode === 'fly' ? {
+    fuel: shuttle.boostFuel,
+    hot: shuttle.boosting || shuttle.boostTimer > 0,
+    low: shuttle.boostLock || shuttle.boostFuel < 0.22,
+    speed: shuttle.speed,
+    altitude: shuttle.altitude,
+    orbit: shuttle.space > 0.35,
+    dockReady: shuttle.inDockCorridor(),
+    regime: shuttle.autopilot ? 'AUTOPILOT'
+      : shuttle.docked ? 'DOCKED'
+        : shuttle.landed ? 'LANDED'
+          : shuttle.inDockCorridor() ? 'DOCK READY'
+            : shuttle.space > 0.35 ? 'ORBIT' : 'ATMO',
+    target: spaceMiner.target,
+  } : null);
 
   // Update Shearwater (active whenever visible above SPACE_AT so chevrons/core animate on approach!)
   if (starship.group.visible) {

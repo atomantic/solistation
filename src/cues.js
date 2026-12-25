@@ -4008,6 +4008,15 @@ const ROVER_CUES = {
   roverDriftBoost: { tones: [[0, 0.26, 0.24, 260, 660, 'sawtooth'], [0.04, 0.34, 0.2, 523.25, 783.99, 'triangle'], [0.09, 0.36, 0.14, 783.99, 1046.5]], hiss: [[0, 0.34, 0.5, 1100, 3800, 'bandpass', 1.6]] },
 };
 
+// Ibis-7 shuttle pulse drive, evasive barrel roll, twin pulse cannon & asteroid fracture cues.
+const SHUTTLE_CUES = {
+  shuttleBoost: { tones: [[0, 0.38, 0.24, 110, 380, 'sawtooth'], [0.04, 0.42, 0.18, 220, 740, 'triangle'], [0.08, 0.46, 0.12, 440, 980]], hiss: [[0, 0.48, 0.52, 700, 3600, 'bandpass', 1.2]] },
+  shuttleRoll: { tones: [[0, 0.28, 0.2, 180, 420, 'triangle'], [0.14, 0.26, 0.16, 420, 160, 'sine']], hiss: [[0, 0.4, 0.55, 500, 2900, 'bandpass', 1.5]] },
+  shuttleCannon: { tones: [[0, 0.14, 0.26, 620, 170, 'sawtooth'], [0, 0.12, 0.18, 1240, 340, 'triangle']], hiss: [[0, 0.12, 0.28, 2200, 700, 'bandpass', 1.6]] },
+  asteroidHit: { tones: [[0, 0.14, 0.22, 190, 95, 'triangle'], [0.02, 0.18, 0.14, 680, 920]], hiss: [[0, 0.16, 0.34, 1400, 480, 'bandpass', 1.2]] },
+  asteroidCrack: { tones: [[0, 0.34, 0.34, 120, 38, 'triangle'], [0.04, 0.32, 0.18, 523.25, 659.25], [0.1, 0.36, 0.16, 659.25, 880], [0.16, 0.42, 0.14, 880, 1174.66]], hiss: [[0, 0.42, 0.55, 1600, 320, 'lowpass', 0.9]] },
+};
+
 export const CUES = {
   striderCall: striderCallCue,
   skyrayCall: skyrayCallCue,
@@ -4113,5 +4122,5 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
-  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
+  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };

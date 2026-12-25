@@ -157,7 +157,7 @@ function auditScreenClearance(scene, screens, mats, { clearance = 0.5, skip = []
 export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
   const {
     scene, mats, screens,
-    controls, camera, starship, room, pod, ship, rover, shuttle, sound,
+    controls, camera, starship, room, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, interactables, life, codex, ui,
     missions, orbs, circuit, finale, synth, echoShards, bell, eva, settings,
     fauna, leviathan, leapOff, getSun, pack, deposits, wardens, gear,
@@ -4570,6 +4570,50 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const spotOn = shuttle.toggleSpotlight();
     record('Flight: Ibis-7 spotlight toggle', spotOn === true, 'ON');
     shuttle.toggleSpotlight();
+
+    // Shuttle Pulse Boost (KeyR), Aileron Barrel Roll (KeyZ) & Flight Telemetry HUD
+    controls.keys.add('KeyW');
+    controls.keys.add('KeyR');
+    for (let i = 0; i < 16; i++) simStep(0.05);
+    const shuttleFuelUsed = shuttle.boostFuel < 0.9;
+    const flightHudShown = Boolean(ui.flightGauge && !ui.flightGauge.hidden && /m\/s/.test(ui.flightSpeed?.textContent || ''));
+    const plumesShown = Boolean(ship.exhaustPlumes?.some((p) => p.visible));
+    controls.keys.delete('KeyR');
+    controls.keys.delete('KeyW');
+    record('Flight: Ibis-7 pulse boost burns fuel, flares plumes & shows flight HUD', shuttleFuelUsed && flightHudShown && plumesShown, `fuel=${shuttle.boostFuel.toFixed(2)} speed=${Math.round(shuttle.speed)}`);
+
+    controls.keys.add('KeyZ');
+    simStep(0.05);
+    const rolled = shuttle.rollTimer > 0.3;
+    controls.keys.delete('KeyZ');
+    for (let i = 0; i < 14; i++) simStep(0.05);
+    record('Flight: Ibis-7 aileron barrel roll executes cleanly', rolled && shuttle.rollTimer === 0, `rollCool=${shuttle.rollCool.toFixed(2)}`);
+
+    // Orbital Crystalline Asteroid Harvesting with twin pulse cannons
+    const crystalAst = space.crystalAsteroids?.[0];
+    if (spaceMiner && crystalAst) {
+      const oreItem = crystalAst.userData.ore.item;
+      const beforeOre = pack.count(oreItem);
+      ship.group.position.copy(crystalAst.position).add(new THREE.Vector3(-120, 0, 0));
+      shuttle.yaw = 0;
+      shuttle.pitch = 0;
+      shuttle.roll = 0;
+      shuttle.vel.set(0, 0, 0);
+      simStep(0.02);
+      const lockedCrystal = spaceMiner.target?.asteroid === crystalAst && ui.flightTarget && !ui.flightTarget.hidden;
+      record('Belt: flight HUD locks onto crystalline asteroid', lockedCrystal, ui.flightTarget?.textContent || 'none');
+
+      controls.keys.add('Digit1');
+      for (let i = 0; i < 45 && !crystalAst.userData.cracked; i++) simStep(0.04);
+      controls.keys.delete('Digit1');
+      record(
+        'Belt: twin pulse cannons crack crystalline asteroid & harvest ore into pack',
+        Boolean(crystalAst.userData.cracked && !crystalAst.visible && pack.count(oreItem) > beforeOre),
+        `${oreItem}: ${beforeOre} -> ${pack.count(oreItem)}`,
+      );
+    } else {
+      record('Belt: crystalline asteroids & spaceMiner present', false, 'missing spaceMiner or crystalAsteroids');
+    }
 
     // Fly through 3 Orbital Telemetry Gates (completes Chapter 3 gate objective!)
     for (let gi = 0; gi < 3; gi++) {
