@@ -83,8 +83,8 @@ function buildHook(mats) {
 
 export class Gear {
   // on: { recall(), progress(), milestone(key), opened(cache, isNewGear) }
-  constructor(scene, { mats, camera, controls, pack, deposits, wardens, worldEvents = null, outside, solids, ground, sound, hud, flash, on }) {
-    Object.assign(this, { scene, camera, controls, pack, deposits, wardens, worldEvents, outside, solids, ground, sound, hud, flash, on });
+  constructor(scene, { mats, camera, controls, pack, deposits, wardens, worldEvents = null, player = null, outside, solids, ground, sound, hud, flash, on }) {
+    Object.assign(this, { scene, camera, controls, pack, deposits, wardens, worldEvents, player, outside, solids, ground, sound, hud, flash, on });
     this.tool = null; // what the player chose to hold
     this.allowed = this.paused = false;
     this.heat = 0;
@@ -98,6 +98,8 @@ export class Gear {
     this.models = buildTools(mats);
     this.hand = new THREE.Group();
     this.hand.add(...Object.values(this.models));
+    // Mount sculpted 1st-person Exo-Suit gloved hands & forearms so tools never float in mid-air!
+    if (this.player?.fpArms) this.hand.add(this.player.fpArms);
     this.claw = buildHook(mats);
     this.claw.visible = false;
     const line = new THREE.CylinderGeometry(1, 1, 1, 7, 1, true);
@@ -424,25 +426,39 @@ export class Gear {
     if (this.sinceHit > 5) this.shield = Math.min(this.shieldMax, this.shield + dt * 24);
     const sweet = this.ready && this.tool === 'multitool' && !this.jammed && this.heat >= BEAM_SWEET;
     const canVent = this.ready && (this.tool === 'blaster' || this.tool === 'multitool') && (this.heat >= 0.42 || this.jammed);
+    const visorActive = Boolean(controls.ads || controls.adsMouse) && allowed;
     this.hud.update({
       tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet,
       canVent, overclock: this._overclockT > 0 ? this._overclockT / 3.5 : 0,
-      visor: adsOn, lanceReady: adsOn && this.tool === 'blaster' && !this.jammed && this._lanceCool <= 0,
+      visor: adsOn || visorActive, lanceReady: adsOn && this.tool === 'blaster' && !this.jammed && this._lanceCool <= 0,
+      visorScan: this.visorScan || null,
       shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null,
       boss: allowed ? this.wardens?.activeBoss ?? null : null,
     });
   }
 
   _placeHand(t, show) {
-    const { camera, controls, hand } = this;
+    const { camera, controls, hand, player } = this;
     for (const [id, m] of Object.entries(this.models)) m.visible = show && id === this.tool;
     this.claw.visible = show && this.tool === 'grapple';
-    const half = Math.tan((camera.fov * Math.PI) / 360) * 0.6;
-    const rise = (1 - this._draw) * -0.25, bob = controls.moving ? Math.sin(controls.bobPhase) * 0.008 : Math.sin(t * 1.4) * 0.003;
-    this._v.set(Math.min(0.27, half * camera.aspect * 0.62), -half * 0.62 + rise + bob, -0.6 + this._kick * 0.09);
-    hand.position.copy(this._v).applyMatrix4(camera.matrixWorld);
-    hand.quaternion.copy(camera.quaternion).multiply(this._q.setFromEuler(new THREE.Euler(0.05 + this._kick * 0.12 + rise * 1.5, 0.07, 0)));
-    hand.updateMatrixWorld(true);
+
+    // In 3rd-person view, attach the active tool straight into the character's articulated right hand!
+    if (show && controls.thirdPerson && player?.armR?.handSocket) {
+      player.root.updateMatrixWorld(true);
+      player.armR.handSocket.getWorldPosition(hand.position);
+      player.armR.handSocket.getWorldQuaternion(hand.quaternion);
+      hand.scale.setScalar(1.18);
+      hand.updateMatrixWorld(true);
+    } else {
+      hand.scale.setScalar(1);
+      const half = Math.tan((camera.fov * Math.PI) / 360) * 0.6;
+      const rise = (1 - this._draw) * -0.25, bob = controls.moving ? Math.sin(controls.bobPhase) * 0.008 : Math.sin(t * 1.4) * 0.003;
+      this._v.set(Math.min(0.27, half * camera.aspect * 0.62), -half * 0.62 + rise + bob, -0.6 + this._kick * 0.09);
+      hand.position.copy(this._v).applyMatrix4(camera.matrixWorld);
+      hand.quaternion.copy(camera.quaternion).multiply(this._q.setFromEuler(new THREE.Euler(0.05 + this._kick * 0.12 + rise * 1.5, 0.07, 0)));
+      hand.updateMatrixWorld(true);
+    }
+
     this._tip.set(0, 0, -0.35);
     if (this.tool) this._tip.copy(this.models[this.tool].userData.tip);
     hand.localToWorld(this._tip);
@@ -487,8 +503,10 @@ export class Gear {
   _reach(range, step = 0.75) { return this._raySurface(this.camera.position, this._dir, range, step); }
 
   // Shared unobstructed target selection for aim telemetry and the mining beam.
+  // Compensates cleanly for 3rd-person camera pullback so beam reach matches 1st-person!
   _targetOnRay(tool) {
-    const maxRange = tool === 'blaster' ? 75 : BEAM_RANGE;
+    const tp = this.controls?.thirdPerson ? (this.controls._tpDist || 0) : 0;
+    const maxRange = (tool === 'blaster' ? 75 : BEAM_RANGE) + tp;
     const wall = Math.min(maxRange, this._reach(maxRange, tool === 'blaster' ? 1.5 : 0.75));
     const foe = this.wardens.hit(this.camera.position, this._dir, wall);
     const depRange = foe ? foe.t : (tool === 'multitool' ? wall + 1 : wall);
@@ -759,10 +777,12 @@ export class Gear {
   _throwHook() {
     const h = this.hook;
     if (h.state !== 'idle') return;
+    const tp = this.controls?.thirdPerson ? (this.controls._tpDist || 0) : 0;
+    const range = this.hookRange + tp;
     const eye = this.camera.position;
     h.warden = null;
     // Check living Wardens first so Grapple-Combat feels crisp and responsive!
-    const foe = this.wardens?.hit?.(eye, this._dir, this.hookRange, 0.14);
+    const foe = this.wardens?.hit?.(eye, this._dir, range, 0.14);
     if (foe && !foe.warden.dead) {
       h.warden = foe.warden;
       h.miss = false;
@@ -775,12 +795,12 @@ export class Gear {
       return;
     }
     this._ray.set(eye, this._dir);
-    this._ray.near = 0.8;
-    this._ray.far = this.hookRange;
+    this._ray.near = 0.8 + tp;
+    this._ray.far = range;
     // One real raycast per throw, against what is drawn, so anything solid holds.
     const hit = this._ray.intersectObjects(this.solids, true).find((i) => i.object.isMesh && !i.object.material.transparent);
     h.miss = !hit;
-    if (hit) h.to.copy(hit.point); else h.to.copy(this._dir).multiplyScalar(this.hookRange).add(eye);
+    if (hit) h.to.copy(hit.point); else h.to.copy(this._dir).multiplyScalar(range).add(eye);
     h.dir.copy(this._dir);
     h.state = 'out';
     h.out = 0;

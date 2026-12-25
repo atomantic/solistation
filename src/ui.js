@@ -11,6 +11,7 @@ import { padPromptKey } from './gamepad.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', weather: 'auto', dayCycle: false,
+  thirdPerson: false, suitTheme: 'kestrel',
   pace: 3.4, exposure: 0, sun: 0.3,
   outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
   volume: 0.6, ...MIX_LEVELS, music: true, muted: false,
@@ -67,6 +68,7 @@ const ENUMS = {
   mode: ['walk', 'cinematic', 'gaze'],
   stationMood: ['standard', 'amber', 'night'],
   weather: ['auto', 'clear', 'squall', 'storm'],
+  suitTheme: ['kestrel', 'vanguard', 'solar', 'aurora', 'nomad'],
 };
 const RANGES = {
   pace: [1, 6], exposure: [-2, 2], sun: [0, 1], outline: [0, 1], lineWeight: [0.5, 3],

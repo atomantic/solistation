@@ -215,7 +215,7 @@ export class Interactables {
       this._getPos(item, this._targetPos);
       this._toTarget.subVectors(this._targetPos, camPos);
       const dist = this._toTarget.length();
-      const maxDist = item.maxDist ?? 4.2;
+      const maxDist = (item.maxDist ?? 4.2) + (ctx.extraDist || 0);
       if (dist > maxDist || dist < 0.2) continue;
 
       const dot = this._toTarget.dot(this._camDir) / dist;

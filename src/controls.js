@@ -76,6 +76,9 @@ export class Controls {
     this.sensitivity = 1;
     this.invertY = false;
     this.headBob = true;
+    this.thirdPerson = false;
+    this._tpBlend = 0;
+    this._tpDist = 3.25;
     this.pad = null; // gamepad left stick, { x, y } in -1..1
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.evaRoll = 0;
@@ -705,7 +708,20 @@ export class Controls {
       else this.pos.addScaledVector(this.vel, dt);
       this.evaThrust = Math.min(1, len);
       this.evaRoll = damp(this.evaRoll || 0, -s * 0.07, 4, dt);
-      cam.position.copy(this.pos);
+      this._tpBlend = damp(this._tpBlend, this.thirdPerson ? 1 : 0, 10, dt);
+      if (this._tpBlend > 0.005) {
+        const b = this._tpBlend;
+        const fx = -sy * cp, fy = sp, fz = -cy * cp;
+        const rx = cy, rz = -sy;
+        const d = 3.6 * b;
+        cam.position.set(
+          this.pos.x - fx * d + rx * 0.52 * b,
+          this.pos.y - fy * d + 0.32 * b,
+          this.pos.z - fz * d + rz * 0.52 * b,
+        );
+      } else {
+        cam.position.copy(this.pos);
+      }
       cam.rotation.set(this.pitch, this.yaw, this.evaRoll, 'YXZ');
       cam.fov = this.view;
       this.moving = false;
@@ -956,7 +972,57 @@ export class Controls {
         this.onStep(surface, 'step', { hurry: hurrying });
       }
 
-      cam.position.set(this.pos.x, this.pos.y + this.eye + this.eyeOffset + this.landKick + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
+      const fpX = this.pos.x;
+      const fpY = this.pos.y + this.eye + this.eyeOffset + this.landKick + Math.sin(this.bobPhase) * this.bobAmp;
+      const fpZ = this.pos.z;
+      this._tpBlend = damp(this._tpBlend, this.thirdPerson ? 1 : 0, 12, dt);
+      if (this._tpBlend > 0.005) {
+        const b = this._tpBlend;
+        const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+        const fx = -sy * cp, fy = sp, fz = -cy * cp;
+        const rx = cy, rz = -sy;
+        const indoors = Boolean(region?.indoor);
+        const wantDist = wantAds ? 1.85 : (this.jetting || this.dashTimer > 0 || this.sliding) ? 4.1 : (indoors ? 2.45 : 3.3);
+        const wantSide = wantAds ? 0.56 : 0.62;
+        const wantUp = wantAds ? 0.14 : 0.34;
+        const pivotY = this.pos.y + 1.56 + this.eyeOffset * 0.65;
+        // Spring-arm obstacle & indoor region check so the 3rd-person camera never clips walls!
+        let safeFrac = 1;
+        const steps = 8;
+        for (let i = 1; i <= steps; i++) {
+          const frac = i / steps;
+          const tx = fpX + (-fx * wantDist + rx * wantSide) * frac;
+          const ty = pivotY + (-fy * wantDist + wantUp) * frac;
+          const tz = fpZ + (-fz * wantDist + rz * wantSide) * frac;
+          let blocked = false;
+          for (const o of this.obstacles) {
+            if (o.vehicleOnly) continue;
+            if (o.mesa && this.mesaTop && (this.mesaTop(tx, tz) ?? -Infinity) <= ty - 0.35) continue;
+            if (!Controls._obstacleOverlapsY(o, ty - 0.25, 0.5)) continue;
+            if (o.except && Controls.inRegion(o.except, tx, tz)) continue;
+            if (Controls.inRegion(o, tx, tz, 0.28)) { blocked = true; break; }
+          }
+          if (!blocked && indoors) {
+            const regAt = this.regionAt(tx, tz, this.pos.y);
+            if (!regAt || Math.abs((this.floorAt(tx, tz, { near: this.pos.y }) ?? this.pos.y) - this.pos.y) > 1.2) blocked = true;
+          }
+          if (blocked) { safeFrac = Math.max(0.18, (i - 1) / steps); break; }
+        }
+        const safeDist = wantDist * safeFrac;
+        this._tpDist = safeDist < this._tpDist ? safeDist : damp(this._tpDist, safeDist, 9, dt);
+        const d = this._tpDist * b;
+        const sideScale = safeFrac * b;
+        const cx = fpX - fx * d + rx * wantSide * sideScale;
+        const cz = fpZ - fz * d + rz * wantSide * sideScale;
+        const fl = this.floorAt(cx, cz, { near: this.pos.y });
+        const rawY = pivotY - fy * d + wantUp * sideScale;
+        const minY = (fl !== null ? fl : this.pos.y) + 0.35;
+        const maxY = indoors ? this.pos.y + 3.1 : Infinity;
+        const tpY = clamp(rawY, minY, maxY);
+        cam.position.set(fpX + (cx - fpX) * b, fpY + (tpY - fpY) * b, fpZ + (cz - fpZ) * b);
+      } else {
+        cam.position.set(fpX, fpY, fpZ);
+      }
       cam.rotation.set(this.pitch, this.yaw, this.exoRoll, 'YXZ');
       cam.fov = Math.max(36, this.view + this.fovKick + this.adsZoom);
     } else if (this.mode === 'sit' && this.sitState) {

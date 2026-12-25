@@ -3070,6 +3070,17 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           verify: () => (ctx.frontier.observatoryAwake && codex.logs.has('observatory') && codex.milestones.has('observatory')) || 'Sunken Observatory astrolabe did not sync',
         });
       }
+      if (ctx.biomes?.wreckSalvagePos) {
+        const wp = ctx.biomes.wreckSalvagePos;
+        const wStandX = wp.x + 3.2;
+        const wStandZ = wp.z + 2.4;
+        const wStandY = ctx.groundHeight ? ctx.groundHeight(wStandX, wStandZ) : 0;
+        controls.teleport(new THREE.Vector3(wStandX, wStandY, wStandZ), Math.atan2(wStandX - wp.x, wStandZ - wp.z), -0.05);
+        simStep(0.05);
+        await interactWith('wreckSalvage', {
+          verify: () => ctx.biomes._wreckLooted || 'KSS Albatross salvage pod did not claim',
+        });
+      }
     }
 
     // The Dusk Gate — a standing-stone gate on the far western plains,

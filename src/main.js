@@ -51,6 +51,10 @@ import { ExoFx } from './exoFx.js';
 import { FrontierWonders, GEYSER_SITES, MONOLITH_SITE, OBSERVATORY_SITE } from './geysers.js';
 import { SerathWeather } from './weather.js';
 import { WorldEvents } from './worldEvents.js';
+import { PlayerRig } from './player.js';
+import { VisorScanner } from './visorScan.js';
+import { SerathBiomes, BIOME_SITES } from './biomes.js';
+import { BaseBuilder } from './baseBuild.js';
 import { TrophyPedestal, TROPHY_POS } from './trophies.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
@@ -89,7 +93,7 @@ let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, s
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
-let pack, deposits, wardens, gear, exoFx, frontier, weather, worldEvents, trophies, kitHud;
+let pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, exoFx, frontier, weather, worldEvents, trophies, kitHud;
 let roverBeam = null, roverBeamT = 0, roverTurretCool = 0, roverRamCool = 0;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
 let shake = 0, screenFlash = 0, damagePulse = 0, speedFx = 0, visorFx = 0;
@@ -245,6 +249,8 @@ function setRealm(camY) {
   if (frontier) frontier.group.visible = outVis;
   if (weather) weather.group.visible = outVis;
   if (worldEvents) worldEvents.group.visible = outVis;
+  if (biomes) biomes.group.visible = outVis;
+  if (baseBuild) baseBuild.group.visible = outVis;
   if (roverBeam && !outVis) roverBeam.visible = false;
   space.group.visible = !aboard;
   if (spaceMiner) {
@@ -377,6 +383,8 @@ function apply(key, value, { persist = true } = {}) {
       break;
     case 'stationMood': applyStationMood(value); break;
     case 'weather': if (weather) weather.setMode(value); break;
+    case 'thirdPerson': if (controls) controls.thirdPerson = Boolean(value); break;
+    case 'suitTheme': if (playerRig) playerRig.setPreset(value); break;
     case 'dayCycle': case 'guide': break;
     case 'pace': controls.pace = value; break;
     case 'exposure': post.uniforms.uExposure.value = value; break;
@@ -791,6 +799,7 @@ function triggerRadarPulse() {
   const aboard = camera.position.y > ABOARD_AT;
   const isSpace = controls.mode === 'fly' && shuttle.space > 0.35;
   sound.play('radar', { gain: 0.9 });
+  playerRig?.triggerScanPulse?.();
 
   if (controls.mode === 'eva') {
     const next = eva.nearestOpenNode(controls.pos);
@@ -951,8 +960,13 @@ function tap(x, y) {
   else actionFor()?.run();
 }
 
-// What interactables need to know to tell what is within reach.
-const reach = () => ({ mode: controls.mode, aboard: camera.position.y > ABOARD_AT, visibleZones: starship.visibleZones });
+// What interactables need to know to tell what is within reach (compensating for 3rd-person pullback!).
+const reach = () => ({
+  mode: controls.mode,
+  aboard: camera.position.y > ABOARD_AT,
+  visibleZones: starship.visibleZones,
+  extraDist: controls.thirdPerson ? (controls._tpDist || 0) : 0,
+});
 
 function relock() {
   if (skyRun?.inStation) return;
@@ -1149,6 +1163,9 @@ function resetExpedition() {
   frontier?.reset();
   weather?.reset();
   worldEvents?.reset();
+  biomes?.reset();
+  visorScanner?.reset();
+  baseBuild?.clearAll();
   if (roverBeam) roverBeam.visible = false;
   roverBeamT = 0;
   roverTurretCool = 0;
@@ -1345,6 +1362,15 @@ function getWaypoints() {
   }
   if (worldEvents?.active) {
     pts.push({ id: 'worldEvent', label: worldEvents.active.label, pos: worldEvents.active.pos, kind: 'crystal', realm: 'surface' });
+  }
+  if (biomes) {
+    pts.push({ id: 'biome:fungal', label: 'FUNGAL GROVE', pos: new THREE.Vector3(BIOME_SITES.fungal.x, groundHeight(BIOME_SITES.fungal.x, BIOME_SITES.fungal.z) + 4, BIOME_SITES.fungal.z), kind: 'crystal', realm: 'surface' });
+    pts.push({ id: 'biome:freighter', label: 'KSS ALBATROSS', pos: biomes.wreckSalvagePos, kind: 'poi', realm: 'surface' });
+  }
+  if (baseBuild) {
+    for (const o of baseBuild.items) {
+      if (o.kind === 'beacon') pts.push({ id: o.id, label: 'CUSTOM BEACON', pos: o.pos, kind: 'crystal', realm: 'surface' });
+    }
   }
   // Landmarks and singers join the compass only once they are pinned on the map.
   const [kind, key] = (codex.pinnedWaypoint ?? '').split(':');
@@ -1865,6 +1891,29 @@ function registerWorldInteractables() {
         );
       },
     });
+    // 7e. Crashed Freighter `KSS Albatross` Salvage Pod
+    if (biomes) {
+      interactables.add({
+        id: 'wreckSalvage',
+        pos: biomes.wreckSalvagePos,
+        radius: 2.6, maxDist: 6.5, realm: 'surface', modes: ['walk', 'drive'],
+        enabled: () => !biomes._wreckLooted,
+        label: 'SALVAGE KSS ALBATROSS CARGO POD', action: 'SALVAGE',
+        onInteract: () => {
+          if (!biomes.claimWreckSalvage()) return;
+          codex.markFlag('wreckSalvaged');
+          sound.play('asteroidCrack', { gain: 0.9 });
+          gamepad?.rumble(0.6, 0.75, 200);
+          for (const [it, q] of [['ferrite', 25], ['core', 2]]) {
+            const took = pack.add(it, q);
+            if (took > 0) kitHud?.gain?.(it, took);
+          }
+          ui.showStyle('WRECK SALVAGED', '+25 FERRITE · +2 CORES', 'amber');
+          ui.showToast('KSS ALBATROSS CARGO RECOVERED', 'Sol-122 emergency supply cache transferred to your Field Pack!', 'amber');
+          refreshProgress();
+        },
+      });
+    }
   }
 
   // 8. Shearwater Bridge Command Chair (Sit down!)
@@ -2714,6 +2763,30 @@ async function build() {
     select: (id) => gear.select(id),
     pack: () => ui.togglePack(true),
     build: (id) => gear.build(id),
+    deploy: (kind) => {
+      if (!baseBuild) return;
+      if (!inOpen() || camera.position.y >= SPACE_AT) {
+        ui.flash('Step outside onto Serath’s surface to deploy field tech.');
+        return;
+      }
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      fwd.y = 0;
+      if (fwd.lengthSq() < 0.01) fwd.set(0, 0, -1);
+      fwd.normalize();
+      const at = controls.pos.clone().addScaledVector(fwd, 4.2);
+      if (outside.mesaTop(at.x, at.z) !== undefined || !controls.free(at.x, at.z, 2)) {
+        at.copy(controls.pos);
+      }
+      const placed = baseBuild.deploy(kind, at, pack);
+      if (!placed) { ui.flash('Not enough resources to deploy that.'); return; }
+      sound.play('craft', { gain: 0.95, pitch: 1.08 });
+      gamepad?.rumble(0.45, 0.65, 160);
+      ui.togglePack(false);
+      ui.showStyle('TECH DEPLOYED', kind.toUpperCase(), 'cyan');
+      ui.showToast('FRONTIER TECH DEPLOYED', `Placed on Serath · persists across sessions!`, 'cyan');
+      refreshProgress();
+    },
     drop: (item, n) => { pack.drop(item, n); sound.play('mineChip', { gain: 0.4, pitch: 0.6 }); },
   });
   spaceCombat = new SpaceCombat(scene, {
@@ -2846,8 +2919,9 @@ async function build() {
   roverBeam.visible = false;
   scene.add(roverBeam);
 
+  playerRig = new PlayerRig(scene, { toon, preset: settings.suitTheme });
   gear = new Gear(scene, {
-    mats, camera, controls, pack, deposits, wardens, worldEvents, outside, sound, hud: kitHud,
+    mats, camera, controls, pack, deposits, wardens, worldEvents, player: playerRig, outside, sound, hud: kitHud,
     solids: [propsGroup, outside.group, deposits.group, roomGroup, hallGroup, ship.group, roverParts.group],
     ground: groundHeight,
     flash: (text) => ui.flash(text),
@@ -2878,6 +2952,35 @@ async function build() {
   frontier = new FrontierWonders(scene, { mats, ground: groundHeight });
   controls.obstacles.push(...frontier.obstacles);
   SunShadow.mark(frontier.group);
+  biomes = new SerathBiomes(scene, {
+    mats,
+    ground: groundHeight,
+    isClear: (x, z) => outside.mesaTop(x, z) === undefined && controls.free(x, z, 4),
+  });
+  if (codex.wreckSalvaged) biomes.claimWreckSalvage();
+  controls.obstacles.push(...biomes.obstacles);
+  SunShadow.mark(biomes.group);
+  baseBuild = new BaseBuilder(scene, {
+    mats,
+    ground: groundHeight,
+    persist: !speedrunActive,
+  });
+  visorScanner = new VisorScanner({
+    codex,
+    pack,
+    onTick: (p) => {
+      sound.play('chime', { gain: 0.22, pitch: 0.9 + p * 0.65 });
+      playerRig?.triggerScanPulse?.();
+    },
+    onComplete: ({ spec, deposited, count, total }) => {
+      sound.play('scan', { gain: 0.92, pitch: 1.15 });
+      gamepad?.rumble(0.4, 0.7, 170);
+      for (const [it, q] of Object.entries(deposited)) kitHud?.gain?.(it, q);
+      ui.showStyle('BIOMETRIC SCAN', `${spec.title} (${count}/${total})`, 'cyan');
+      ui.showToast(`DISCOVERY LOGGED · ${spec.title}`, `${spec.stats} — ${spec.note}`, 'cyan');
+      refreshProgress();
+    },
+  });
   if (codex.logs.has('monolith')) frontier.awaken();
   if (codex.logs.has('observatory')) frontier.awakenObservatory();
   weather = new SerathWeather(scene);
@@ -3033,6 +3136,13 @@ async function build() {
     }
     if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
     if (e.code === 'KeyV' && controls.mode === 'ride' && !e.repeat) { leviathan.chase = !leviathan.chase; leviathan.lookPitch = -0.12; }
+    if (e.code === 'KeyV' && (controls.mode === 'walk' || controls.mode === 'eva') && !e.repeat) {
+      settings.thirdPerson = !settings.thirdPerson;
+      apply('thirdPerson', settings.thirdPerson);
+      ui.sync();
+      sound.play('chime', { gain: 0.45, pitch: settings.thirdPerson ? 1.18 : 0.92 });
+      ui.flash(settings.thirdPerson ? 'Third-person Exo-Suit view' : 'First-person visor view');
+    }
     if (e.code === 'KeyO' && !e.repeat) toggleOutsideView();
     if (e.code === 'Escape' && !e.repeat && controls.mode === 'outside') toggleOutsideView();
     if (e.code === 'KeyT' && !e.repeat) {
@@ -3085,7 +3195,7 @@ async function build() {
     get skyRun() { return skyRun; },
     controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, spaceCombat, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, pack, deposits, wardens, gear, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+    missions, pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
@@ -3106,7 +3216,7 @@ async function build() {
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, spaceMiner, spaceCombat, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
-      missions, pack, deposits, wardens, gear, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      missions, pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       updateGoal, get way() { return way; }, get pinned() { return pinned; },
@@ -3673,6 +3783,54 @@ function updateSurface(dt, t) {
   const live = awake && !fade && (controls.mode === 'walk' || controls.mode === 'drive' || controls.mode === 'ride');
   const wardenTarget = controls.mode === 'drive' ? rover.group.position : controls.pos;
   wardens.update(awake && !fade ? dt : 0, t, { target: wardenTarget, exposed: live && (controls.canDrop || controls.mode === 'drive'), visible: inAir });
+  biomes?.update(awake && !fade ? dt : 0, t, outside.group.visible);
+  baseBuild?.update(awake && !fade ? dt : 0, t, {
+    visible: outside.group.visible,
+    controls: awake && !fade ? controls : null,
+    gear,
+    rover: controls.mode === 'drive' ? rover : null,
+    pack,
+    onLaunch: (_o, isRover) => {
+      sound.play('geyserLaunch', { gain: 0.9, pitch: isRover ? 0.88 : 1.1 });
+      gamepad?.rumble(0.5, 0.75, 170);
+      ui.showStyle('JUMP-PAD LAUNCH', isRover ? 'ROVER AIRBORNE' : 'JET & DASH FULL', 'cyan');
+    },
+    onHarvest: (deposited) => {
+      sound.play('mineChip', { gain: 0.6, pitch: 1.15 });
+      for (const [it, q] of Object.entries(deposited)) if (q > 0) kitHud?.gain?.(it, q);
+      ui.showStyle('AUTO-HARVESTER', '+5 QUARTZ · +5 GOLD', 'amber');
+    },
+  });
+  const visorOn = controls.mode === 'walk' && awake && !fade && !ui.photoMode && inOpen() && camera.position.y < SPACE_AT && Boolean(controls.ads || controls.adsMouse);
+  let bioHit = null;
+  if (visorScanner) {
+    camera.getWorldDirection(_camFwd);
+    bioHit = visorScanner.update(awake && !fade ? dt : 0, {
+      active: visorOn,
+      origin: camera.position,
+      dir: _camFwd,
+      fauna,
+      leviathan,
+      wardens,
+      biomes,
+    });
+  }
+  // Update playable Exo-Suit character rig BEFORE gear so 3rd-person right-hand weapon socket is fresh!
+  if (playerRig) {
+    const showRig = !ui.photoMode || controls.thirdPerson;
+    playerRig.update(awake && !fade ? dt : 0, t, {
+      controls,
+      thirdPerson: controls.thirdPerson,
+      visible: showRig && !fade && !intro.running,
+      tool: gear.ready ? gear.tool : null,
+      ads: Boolean(controls.ads || controls.adsMouse),
+      recoil: gear._kick || 0,
+      shieldFrac: gear.shield / Math.max(1, gear.shieldMax),
+      fuelFrac: controls.jetFuel ?? 1,
+      scanning: Boolean(bioHit && !bioHit.scanned),
+    });
+  }
+  gear.visorScan = bioHit;
   gear.update(dt, t, {
     allowed: controls.canDrop && !fade && !ui.photoMode, paused: controls.frozen, visible: inAir,
     assist: isTouch || Boolean(gamepad?.active),

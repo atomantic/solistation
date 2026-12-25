@@ -250,7 +250,7 @@ export const MILESTONES = {
 const PROGRESS_SETS = [
   'zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
   'circuitMedals', 'echoShards', 'starCatches', 'resonance', 'songs',
-  'gear', 'upgrades', 'caches', 'heard',
+  'gear', 'upgrades', 'caches', 'heard', 'scannedBio',
 ];
 
 export class Codex {
@@ -297,6 +297,7 @@ export class Codex {
     this.podHoloCycled = false;
     this.medScanned = false;
     this.hydroMisted = false;
+    this.wreckSalvaged = false;
   }
 
   // Re-read the stored codex (an empty store means a fresh expedition) and
@@ -357,6 +358,7 @@ export class Codex {
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
       if (Array.isArray(d.songs)) d.songs.forEach((v) => this.songs.add(v));
       if (Array.isArray(d.heard)) d.heard.forEach((v) => this.heard.add(v));
+      if (Array.isArray(d.scannedBio)) d.scannedBio.forEach((v) => this.scannedBio.add(v));
       if (Array.isArray(d.upgrades)) d.upgrades.forEach((v) => this.upgrades.add(v));
       // Tinkerer tracks every workbench upgrade: saves from when there were seven
       // re-earn it once any newer upgrade is built.
@@ -376,6 +378,7 @@ export class Codex {
       if (d.podHoloCycled) this.podHoloCycled = true;
       if (d.medScanned) this.medScanned = true;
       if (d.hydroMisted) this.hydroMisted = true;
+      if (d.wreckSalvaged) this.wreckSalvaged = true;
     } catch { /* ignore storage errors */ }
   }
 
@@ -404,6 +407,7 @@ export class Codex {
         resonance: [...this.resonance],
         songs: [...this.songs],
         heard: [...this.heard],
+        scannedBio: [...this.scannedBio],
         gear: [...this.gear],
         upgrades: [...this.upgrades],
         caches: [...this.caches],
@@ -415,6 +419,7 @@ export class Codex {
         podHoloCycled: this.podHoloCycled,
         medScanned: this.medScanned,
         hydroMisted: this.hydroMisted,
+        wreckSalvaged: this.wreckSalvaged,
       });
       localStorage.setItem(CODEX_KEY, raw);
       this._stored = raw;
@@ -426,6 +431,15 @@ export class Codex {
     if (this.heard.has(id)) return false;
     this.heard.add(id);
     this._save();
+    return true;
+  }
+
+  recordBioScan(id) {
+    this.syncFromStorage();
+    if (this.scannedBio.has(id)) return false;
+    this.scannedBio.add(id);
+    this._save();
+    this.onChange();
     return true;
   }
 

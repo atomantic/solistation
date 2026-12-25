@@ -288,7 +288,7 @@ export class GamepadInput {
       const c = this.controls;
       const toolOut = c.mode === 'walk' && Boolean(this.toolReady?.());
       const exoOut = c.mode === 'walk' && Boolean(this.exoReady?.());
-      const adsHeld = toolOut && Boolean(down[6]);
+      const adsHeld = (toolOut || exoOut) && Boolean(down[6]);
       if ('ads' in c) c.ads = adsHeld;
 
       c.pad = lx || ly ? { x: lx, y: -ly } : null;
@@ -312,8 +312,12 @@ export class GamepadInput {
           map[1] = 'KeyC'; // ○ / B slides on ground or kinetic ground-slams in air (Borderlands 4!)
           if (!this.onPad?.()) map[5] = 'KeyZ'; // R1 / RB fires Exo-Dash outdoors
           if (!this.nearPilot?.()) map[3] = 'KeyR'; // △ / Y cycles multitool / blaster / grapple
+          map[10] = 'KeyV'; // L3 toggles 1st / 3rd-person Exo-Suit camera outdoors
+          delete map[6]; // L2 holds No Man's Sky Analysis Visor / precision ADS even empty-handed
         }
         if (this.aboard && !this.aboard()) map[14] = 'KeyN'; // D-pad left opens Survey Map on surface
+      } else if (c.mode === 'eva') {
+        map[14] = 'KeyV'; // D-pad left toggles 1st / 3rd-person EVA camera!
       } else if (c.mode === 'fly' && this.shuttleAirborne?.()) {
         // No Man's Sky style starship flight bindings when airborne:
         // R2 fires twin pulse cannons, ○ triggers Pulse Boost, R1 executes Barrel Roll,

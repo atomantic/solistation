@@ -2,6 +2,7 @@
 // is on, and the pack window (B) with its slots and workbench.
 import { isTouch } from './touchText.js';
 import { GEAR, ITEMS, STACK, TOOLS, UPGRADES } from './inventory.js';
+import { TECH_RECIPES } from './baseBuild.js';
 
 const $ = (id) => document.getElementById(id);
 const BLOCKED = { built: 'Built', gear: 'Find the gear first', cost: 'Not enough resources' };
@@ -39,6 +40,7 @@ export class KitHud {
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.build) on.build(b.dataset.build);
+      else if (b.dataset.deploy) on.deploy?.(b.dataset.deploy);
       else if (b.dataset.drop) on.drop(b.dataset.drop, Number(b.dataset.n));
       // The click redrew the list: keep keyboard and pad focus where it was.
       const again = b.dataset.build ? this.body.querySelector(`[data-build="${b.dataset.build}"]`) : null;
@@ -79,8 +81,17 @@ export class KitHud {
       if (v !== null) { this.shieldEl.firstElementChild.style.transform = `scaleX(${v / 100})`; this.shieldEl.classList.toggle('low', v < 35); }
     });
     const a = s.aim;
+    const vs = s.visorScan;
     let text = '', color = '', bar = null;
-    if (a?.warden) {
+    if (vs?.spec && (!vs.scanned || s.tool !== 'blaster' || !a?.warden)) {
+      const pct = Math.round((vs.progress ?? 0) * 100);
+      const dist = `${Math.round(vs.dist ?? 0)}m`;
+      text = vs.scanned
+        ? `✓ ${vs.spec.title} · ${vs.spec.stats} · ${dist}`
+        : `SCANNING ${vs.spec.title} · ${pct}% · ${dist}`;
+      color = vs.scanned ? '#7fffe0' : '#8ef4ff';
+      bar = Math.max(0.02, Math.min(1, vs.progress ?? 0));
+    } else if (a?.warden) {
       const dist = a.dist != null ? ` · ${a.dist}m` : '';
       const primeTag = a.primed ? ' · ⚡ PRIMED' : '';
       const visorTag = s.visor ? (s.lanceReady ? ' · LANCE READY' : ' · EYE ×1.75') : '';
@@ -185,10 +196,17 @@ export class KitHud {
       return `<li class="${why === 'built' ? 'has' : ''}"><div><b>${u.name}</b><span>${u.desc}</span><div class="cost">${cost}</div></div>
         <button type="button" class="btn${why ? '' : ' accent'}" data-build="${id}" ${why ? 'disabled' : ''} title="${why ? BLOCKED[why] : 'Build'}">${why === 'built' ? 'Built' : 'Build'}</button></li>`;
     }).join('');
+    const deployable = Object.values(TECH_RECIPES).map((r) => {
+      const can = Object.entries(r.cost).every(([item, n]) => pack.count(item) >= n);
+      const cost = Object.entries(r.cost).map(([item, n]) => `<em class="${pack.count(item) >= n ? 'ok' : ''}" style="--c:${ITEMS[item].color}">${ITEMS[item].name} ${Math.min(pack.count(item), n)}/${n}</em>`).join('');
+      return `<li><div><b>${r.name}</b><span>${r.note}</span><div class="cost">${cost}</div></div>
+        <button type="button" class="btn${can ? ' accent' : ''}" data-deploy="${r.id}" ${can ? '' : 'disabled'}>Deploy</button></li>`;
+    }).join('');
     this.body.innerHTML = `
       <section><h3>Pack <small>${slots.length} of ${pack.capacity} slots</small></h3><ul class="pack-grid">${cells}</ul>
         <h3>Gear</h3><ul class="pack-gear">${gear}</ul></section>
-      <section><h3>Workbench</h3><ul class="pack-bench">${bench}</ul></section>`;
+      <section><h3>Workbench</h3><ul class="pack-bench">${bench}</ul>
+        <h3>Deployable Field Tech <small>Place outdoors on Serath</small></h3><ul class="pack-bench">${deployable}</ul></section>`;
   }
 }
 
