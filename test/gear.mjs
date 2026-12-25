@@ -281,32 +281,49 @@ const mat = () => new THREE.MeshBasicMaterial();
   assert.ok(reversedBodyBlocksEye && reversedBodyBlocksEye.warden === w1 && reversedBodyBlocksEye.crit === false, 'nearer body blocks farther eye even when visited second');
 
   // Regression: a grazing eye shot (body entry ahead of eye entry) with an
-  // overlapping Warden's body entry between them picks the same Warden in both
-  // member iteration orders.
+  // overlapping Warden's body entry strictly between them picks the same Warden
+  // in both member iteration orders, and a short sweep ending between the body
+  // and eye entries matches a longer sweep.
   const grazeOrigin = new THREE.Vector3(0.4, 4.02, -5);
-  // Front Warden at z=-20 (yaw=0): body entry z ≈ -19.14 (t ≈ 14.14), eye entry z ≈ -19.51 (t ≈ 14.51).
-  // Overlapping Warden at z=-20.3 (yaw=π): body entry z ≈ -19.44 (t ≈ 14.44), between front body and front eye.
+  const bodyEntry = 15 - Math.sqrt(0.95 ** 2 - (0.4 ** 2 + 0.02 ** 2)); // ~14.139 m
+  const eyeEntry = 14.38 - Math.sqrt(0.42 ** 2 - 0.4 ** 2); // ~14.252 m
+  const competeEntry = 15.06 - Math.sqrt(0.95 ** 2 - (0.4 ** 2 + 0.02 ** 2)); // ~14.199 m
+  assert.ok(bodyEntry < competeEntry && competeEntry < eyeEntry, 'competing body sits strictly between body and eye entries');
+  assert.ok(bodyEntry < 14.2 && 14.2 < eyeEntry, 'short sweep ends strictly between body and eye entries');
+
   w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
-  w1.pos.set(0, 4, -20.3); w1.yaw = Math.PI; w1.dead = 0; w1.charge = 0;
+  w1.pos.set(0, 4, -20.06); w1.yaw = Math.PI; w1.dead = 0; w1.charge = 0;
   const grazeA = ward.hit(grazeOrigin, dirZ, 60);
   assert.ok(grazeA && grazeA.warden === w0 && grazeA.crit === true, 'grazing eye shot selects front Warden when visited first');
-  w0.pos.set(0, 4, -20.3); w0.yaw = Math.PI;
+  w0.pos.set(0, 4, -20.06); w0.yaw = Math.PI;
   w1.pos.set(0, 4, -20); w1.yaw = 0;
   const grazeB = ward.hit(grazeOrigin, dirZ, 60);
   assert.ok(grazeB && grazeB.warden === w1 && grazeB.crit === true, 'grazing eye shot selects front Warden when visited second');
 
-  // Regression: the same grazing-eye shot produces the same critical verdict
-  // whether the sweep ends between body entry (14.14 m) and eye entry (14.51 m)
-  // or extends beyond both contacts.
   w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
   w1.pos.set(20, 4, -20); w1.dead = 0;
-  const grazeBetween = ward.hit(grazeOrigin, dirZ, 14.3);
+  const grazeBetween = ward.hit(grazeOrigin, dirZ, 14.2);
   const grazeBeyond = ward.hit(grazeOrigin, dirZ, 60);
   assert.ok(grazeBetween && grazeBetween.warden === w0 && grazeBetween.crit === true, 'sweep ending between body and eye entry still crits');
   assert.ok(grazeBeyond && grazeBeyond.warden === w0 && grazeBeyond.crit === true, 'longer sweep on same path matches crit verdict');
+  near(grazeBeyond.t, bodyEntry, 1e-3);
+  near(grazeBeyond.impactT, eyeEntry, 1e-3);
 
-  // Regression: close-range eye impact bursts spawn at the eye contact point,
-  // never behind the bolt's origin.
+  // Regression: equal entry distances (bolt starting inside overlapping body
+  // hitboxes, t === 0 for both) break ties deterministically by Warden identity
+  // regardless of member iteration order.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(0, 4, -20); w1.yaw = Math.PI; w1.dead = 0; w1.charge = 0;
+  const insideOrigin = new THREE.Vector3(0, 4, -20);
+  const tieA = ward.hit(insideOrigin, dirZ, 60);
+  const savedOrder = ward.members.slice();
+  ward.members.reverse();
+  const tieB = ward.hit(insideOrigin, dirZ, 60);
+  ward.members = savedOrder;
+  assert.ok(tieA && tieB && tieA.warden === w0 && tieB.warden === w0 && tieA.t === 0 && tieB.t === 0, 'equal-distance tie selects the same Warden in both orders');
+
+  // Regression: eye impact bursts spawn at the eye contact point (not behind
+  // the bolt origin at close range, and at the eye entry on a grazing shot).
   w0.pos.set(0, 4, -20); w0.yaw = 0; w0.hp = WARDEN_HP; w0.dead = 0; w0.charge = 0;
   w1.pos.set(20, 4, -20); w1.dead = 0;
   let burstAt = null;
@@ -316,6 +333,13 @@ const mat = () => new THREE.MeshBasicMaterial();
   gun.bolts[0].dir.set(0, 0, -1);
   gun._stepBolts(1 / 60);
   assert.ok(burstAt && burstAt.z <= -18.7, `impact sparks stay in front of bolt origin (z=${burstAt?.z})`);
+
+  w0.hp = WARDEN_HP; w0.dead = 0; burstAt = null;
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0.4, 4.02, -18);
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  near(burstAt.z, -5 - eyeEntry, 1e-3);
 
   // Regression: HUD aim telemetry respects terrain occlusion so Wardens behind
   // a mesa are not revealed through rock.

@@ -101,11 +101,11 @@ export class Wardens {
   // distance `min(tEye, tBody)` is computed independently of `bestT`, so the
   // winning Warden never depends on member iteration order.
   hit(origin, dir, range, slack = 0) {
-    let best = null, bestT = range, bestCrit = false;
+    let best = null, bestT = range, bestImpactT = range, bestCrit = false;
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
     for (const w of this.members) {
       if (w.dead) continue;
-      let tEye = Infinity, tBody = Infinity, eyeOnRay = false;
+      let tEye = Infinity, tBody = Infinity, eyeContact = Infinity, eyeOnRay = false;
       const yaw = w.yaw ?? 0;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       if (dir.x * fx + dir.z * fz < 0) {
@@ -118,8 +118,8 @@ export class Wardens {
           const half = Math.sqrt(eyeR * eyeR - perp2);
           if (eAlong + half >= 0) {
             eyeOnRay = true;
-            const hit = Math.max(0, eAlong - half);
-            if (hit < range) tEye = hit;
+            eyeContact = Math.max(0, eAlong - half);
+            if (eyeContact < range) tEye = eyeContact;
           }
         }
       }
@@ -135,13 +135,16 @@ export class Wardens {
         }
       }
       const t = Math.min(tEye, tBody);
-      if (t < bestT) {
+      const wSite = w.site?.id ?? '', bSite = best?.site?.id ?? '';
+      const earlier = t < bestT || (t === bestT && best !== null && (wSite < bSite || (wSite === bSite && (w.i ?? 0) < (best.i ?? 0))));
+      if (earlier) {
         bestT = t;
         best = w;
         bestCrit = eyeOnRay || (w.charge ?? 0) > 0.25;
+        bestImpactT = eyeOnRay ? Math.min(range, eyeContact) : t;
       }
     }
-    return best ? { warden: best, t: bestT, crit: bestCrit } : null;
+    return best ? { warden: best, t: bestT, impactT: bestImpactT, crit: bestCrit } : null;
   }
 
   // Nearest living Warden within `maxDist` of `exclude` (for chain arcs).
