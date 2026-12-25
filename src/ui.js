@@ -891,12 +891,16 @@ export class UI {
       this.flightRegime.classList.toggle('dock', Boolean(state.dockReady));
     }
     if (this.flightShieldWrap) {
-      const showShield = state.shield !== undefined && state.shield !== null && (state.engaged || state.shield < 0.995);
+      const sh = Math.max(0, Math.min(1, state.shield ?? 1));
+      const hull = Math.max(0, Math.min(1, state.hull ?? 1));
+      const showShield = state.shield !== undefined && state.shield !== null && (state.engaged || sh < 0.995 || hull < 0.995);
       if (this.flightShieldWrap.hidden === showShield) this.flightShieldWrap.hidden = !showShield;
       if (showShield) {
-        const sh = Math.max(0, Math.min(1, state.shield));
-        if (this.flightShieldFill) this.flightShieldFill.style.transform = `scaleX(${sh.toFixed(3)})`;
-        this.flightShieldWrap.classList.toggle('low', sh < 0.35);
+        const displayVal = sh > 0.01 ? sh : hull;
+        if (this.flightShieldFill) this.flightShieldFill.style.transform = `scaleX(${displayVal.toFixed(3)})`;
+        this.flightShieldWrap.classList.toggle('low', sh < 0.35 || hull < 0.995);
+        const lbl = this.flightShieldWrap.querySelector('span');
+        if (lbl) lbl.textContent = sh > 0.01 ? 'SHIELD' : `HULL ${Math.round(hull * 100)}%`;
       }
     }
     if (this.flightTarget) {
@@ -1566,14 +1570,31 @@ export class UI {
     }
 
     if (this.codexTab === 'archive') {
-      const logsHtml = Object.values(CREW_LOGS).map((log) => {
+      const crewIds = new Set(['cabin1', 'cabin2', 'cabin3', 'cabin4', 'relay']);
+      const fieldHints = {
+        vespera: 'Sync the Vespera Shard orbital monolith in the belt',
+        halcyon: 'Scan Cryo-Comet Halcyon’s volatile core in orbit',
+        monolith: 'Awaken the Obsidian Monolith on the northern frontier',
+        observatory: 'Sync the Sunken Observatory astrolabe on Serath',
+        overlord: 'Defeat the Sovereign Warden Overlord at the northern vault',
+        raider: 'Engage and down a crimson orbital Raider in the belt',
+        leviathan: 'Call and ride the Sky Leviathan above Serath',
+        storm: 'Weather a live Crystal Storm on the Serath plains',
+      };
+      const renderLog = (log) => {
         const found = codex.logs.has(log.id);
+        const hint = fieldHints[log.id] || (log.id === 'relay' ? 'Recover Derelict Relay KSO-R4 in the belt' : `Explore Shearwater ${log.id.toUpperCase()} to recover`);
         return `<div class="codex-item ${found ? 'found' : 'locked'}">
-          <div class="codex-item-title">${found ? log.title : 'ENCRYPTED CREW LOG'}</div>
-          <div class="codex-item-sub">${found ? `${log.author} · ${log.role}` : `Explore ${log.id === 'relay' ? 'Derelict Relay KSO-R4 in the belt' : 'Shearwater ' + log.id.toUpperCase()} to recover`}</div>
-          <p>${found ? log.body : 'Inspect the terminal screen to unlock this entry.'}</p>
+          <div class="codex-item-title">${found ? log.title : (crewIds.has(log.id) ? 'ENCRYPTED CREW LOG' : 'UNLOGGED FIELD ARCHIVE')}</div>
+          <div class="codex-item-sub">${found ? `${log.author} · ${log.role}` : hint}</div>
+          <p>${found ? log.body : (crewIds.has(log.id) ? 'Inspect the terminal screen to unlock this entry.' : 'Complete this frontier discovery to record the archive.')}</p>
         </div>`;
-      }).join('');
+      };
+      const allLogs = Object.values(CREW_LOGS);
+      const crewLogs = allLogs.filter((l) => crewIds.has(l.id));
+      const choirLogs = allLogs.filter((l) => !crewIds.has(l.id));
+      const crewFound = crewLogs.filter((l) => codex.logs.has(l.id)).length;
+      const choirFound = choirLogs.filter((l) => codex.logs.has(l.id)).length;
       const crystalsHtml = CRYSTAL_TYPES.map((c) => {
         const found = codex.crystalTypes.has(c.id);
         return `<div class="codex-item ${found ? 'found' : 'locked'}">
@@ -1583,7 +1604,8 @@ export class UI {
         </div>`;
       }).join('');
       this.codexBody.innerHTML = `
-        <div class="codex-sec"><h3>Crew Logs &amp; Black Box (${sum.logs}/${sum.totalLogs})</h3><div class="codex-grid">${logsHtml}</div></div>
+        <div class="codex-sec"><h3>Sol 125–126 Crew Logs &amp; Black Box (${crewFound}/${crewLogs.length})</h3><div class="codex-grid">${crewLogs.map(renderLog).join('')}</div></div>
+        <div class="codex-sec"><h3>First Choir &amp; Field Archives (${choirFound}/${choirLogs.length})</h3><div class="codex-grid">${choirLogs.map(renderLog).join('')}</div></div>
         <div class="codex-sec"><h3>Crystal Resonance Catalogue (${sum.crystals} clusters · ${sum.crystalTypes}/${sum.totalCrystalTypes} species)</h3><div class="codex-grid">${crystalsHtml}</div></div>
       `;
       return;

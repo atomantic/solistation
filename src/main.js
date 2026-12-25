@@ -9,7 +9,7 @@ import { Dawn } from './dawn.js';
 import { Comms } from './comms.js';
 import { Companion } from './companion.js';
 import { Crew } from './crew.js';
-import { WAKING, CREW_TALK, CREW_REACTS, LOG_EXCERPTS, DAWN } from './story.js';
+import { WAKING, CREW_TALK, CREW_REACTS, LOG_EXCERPTS, DRONE_HELLO, PIP_WRENCH, DAWN } from './story.js';
 import { buildHallway, HALL } from './hallway.js';
 import { buildPod, POD } from './annex.js';
 import { buildShip } from './ship.js';
@@ -517,11 +517,23 @@ function talkTo(id) {
   const reacts = CREW_REACTS[id];
   if (reacts) {
     for (const [key, text] of Object.entries(reacts)) {
-      if (key === 'trophies' ? (trophies?.unlockedCount ?? 0) >= 3 : codex.milestones.has(key)) extra.push(text);
+      const ok = key === 'trophies'
+        ? (trophies?.unlockedCount ?? 0) >= 3
+        : key === 'circuit'
+          ? codex.roverBestSec !== null
+          : codex.milestones.has(key);
+      if (ok) extra.push(text);
     }
   }
-  const { who, face, line } = crew.talk(id, [...extra, ...CREW_TALK[id]]);
+  const base = CREW_TALK[id].filter((line, idx) => (
+    !(id === 'vane' && idx === 3 && codex.milestones.has('leviathan'))
+    && !(id === 'tenzin' && idx === 3 && codex.roverBestSec !== null)
+  ));
+  const { who, face, line } = crew.talk(id, [...extra, ...base]);
   comms.say(line, { who: who.name, kind: 'crew', now: true, pitch: who.voice, at: face });
+  if (id === 'lindqvist' && line.includes('torque wrenches')) {
+    pip.say(PIP_WRENCH, { wait: 0.35 });
+  }
   if (!crew.strangers.length && codex.markFlag('crewMet')) pip.allMet();
 }
 
@@ -1662,6 +1674,7 @@ function registerWorldInteractables() {
         for (const key of it.answers ?? []) outside[key]?.pulse?.();
         const isNew = codex.unlockMilestone(lm.milestone);
         const flash = it.onInteract?.({ life, codex }, isNew);
+        if (lm.key === 'well') pip?.react('wellMystery');
         if (lm.key === 'spire' && callLeviathan()) return;
         ui.flash(flash ?? (isNew ? it.flashNew : it.flashRepeat));
       },
@@ -1702,7 +1715,12 @@ function registerWorldInteractables() {
         life.greetDrone(d.id, controls.pos);
         sound.play('drone', { at: d.worldPos, gain: 0.9 });
         codex.unlockMilestone('drone');
-        ui.flash(`${d.name} chirps happily and tilts its optical ring at you!`);
+        const hello = DRONE_HELLO[d.id];
+        if (hello) {
+          comms.say(hello, { who: d.name, kind: d.id === 'gull' ? 'gull' : 'pip', pitch: d.id === 'gull' ? 1.28 : 1.08, front: true, at: d.worldPos });
+        } else {
+          ui.flash(`${d.name} chirps happily and tilts its optical ring at you!`);
+        }
       },
     });
   }
@@ -1992,7 +2010,7 @@ function registerWorldInteractables() {
         const { entry } = codex.unlockLog(cid);
         const excerpt = LOG_EXCERPTS[cid];
         const voicePitch = [0.86, 1.22, 0.95, 1.1][i] ?? 1;
-        if (excerpt) comms.say(excerpt, { who: entry.author.toUpperCase(), kind: 'archive', pitch: voicePitch, now: true });
+        if (excerpt) comms.say(excerpt, { who: entry.author.toUpperCase(), kind: 'archive', pitch: voicePitch, front: true, topic: 'archive' });
         if (codex.logs.size >= 2) pip?.react('midpoint', { wait: 1.4 });
         ui.showToast(entry.title, `${entry.author} · Full archive saved in Field Survey Codex`);
       },
@@ -2113,6 +2131,7 @@ function registerWorldInteractables() {
       sound?.play('bell', { gain: 0.95, freq: CRYSTAL_HZ[species] });
       bell.ring(species);
       bell.setRungs(codex.resonance);
+      if (res.count >= 5) pip?.react('carillon');
       screenMgr.markAllDirty();
       ui.showToast(
         res.isNew ? 'SIGNAL BELL — NEW SPECIES!' : 'SIGNAL BELL',
@@ -2450,6 +2469,7 @@ async function build() {
       const res = codex.recordEchoShard(shard.id);
       if (!res.isNew) return;
       sound?.play('shard', { gain: 0.9, freq: CRYSTAL_HZ[shard.speciesIdx % CRYSTAL_HZ.length] });
+      if (res.count === 5) pip?.react('echoAll');
       ui.showToast(
         'ECHO SHARD RECOVERED',
         `${CRYSTAL_TYPES[shard.speciesIdx % CRYSTAL_TYPES.length].name} · ${res.count}/5 recovered${res.count === 5 ? ' · BELT SWEPT CLEAN!' : ''}`,
@@ -2479,7 +2499,7 @@ async function build() {
       warn: () => ui.flash('Wardens are watching. Leave the Sungold alone and they will leave you alone.'),
       alert: (v) => {
         sound.play('wardenAlert', { at: v.home, ref: 30, gain: 0.9 });
-        if (v.boss) pip?.react('overlordEngage', { now: true });
+        if (v.boss) pip?.react('overlordEngage', { front: true });
         ui.showToast('WARDENS AWAKE', pack.has('blaster') ? 'Draw your blaster and keep moving' : 'Run, or come back with a blaster', 'amber');
       },
       shot: (at) => sound.play('wardenShot', { at, ref: 14, gain: 0.7 }),
@@ -2719,7 +2739,8 @@ async function build() {
           'crimson',
         );
         codex.unlockLog('raider');
-        pip?.react('acePilot');
+        if (data?.isAce) pip?.react('sovereignAce');
+        else pip?.react('acePilot');
         if (codex.unlockMilestone('acePilot')) refreshProgress();
       } else if (ev === 'rollEvade') {
         sound?.play('shieldDeflect', { gain: 0.85 });
@@ -2785,9 +2806,11 @@ async function build() {
   worldEvents = new WorldEvents(scene, {
     mats,
     ground: groundHeight,
+    isClear: (x, z) => outside.mesaTop(x, z) === undefined && controls.free(x, z, 5),
     onEvent: (ev, data) => {
       if (ev === 'spawn') {
         sound?.play('alert', { gain: 0.7, pitch: 1.15 });
+        pip?.react(data.kind === 'geode' ? 'worldGeode' : 'worldPod');
         ui.showToast(
           data.kind === 'geode' ? '⚡ STORM-FUSED GEODE DETECTED' : '📡 ORBITAL CRASH-POD DETECTED',
           data.kind === 'geode'
@@ -3520,10 +3543,13 @@ function updateSurface(dt, t) {
   if (controls.mode === 'drive' && awake && !fade && !ui.photoMode && roverParts?.turretYaw) {
     camera.getWorldDirection(_camFwd);
     const desiredWorldYaw = Math.atan2(-_camFwd.z, _camFwd.x);
-    let relYaw = desiredWorldYaw - rover.yaw;
-    while (relYaw > Math.PI) relYaw -= Math.PI * 2;
-    while (relYaw < -Math.PI) relYaw += Math.PI * 2;
-    roverParts.turretYaw.rotation.y = damp(roverParts.turretYaw.rotation.y, relYaw, 10, dt);
+    const roverYaw = (rover.heading ?? 0) + (rover.driftAngle ?? 0);
+    let relYaw = desiredWorldYaw - roverYaw;
+    if (Number.isFinite(relYaw)) {
+      while (relYaw > Math.PI) relYaw -= Math.PI * 2;
+      while (relYaw < -Math.PI) relYaw += Math.PI * 2;
+      roverParts.turretYaw.rotation.y = damp(roverParts.turretYaw.rotation.y, relYaw, 10, dt);
+    }
     roverParts.turretPitch.rotation.z = damp(roverParts.turretPitch.rotation.z, clamp(Math.asin(clamp(_camFwd.y, -0.5, 0.65)), -0.35, 0.6), 10, dt);
 
     // Rover Turbo Ram: boosting at speed into Wardens deals 38 kinetic dmg!
@@ -3643,9 +3669,10 @@ function updateSurface(dt, t) {
     driftReady: rover.drifting && rover.driftCharge >= 0.45,
   } : null);
 
-  // The field kit. It needs both feet of the player and open sky.
+  // The field kit & Wardens (Wardens engage both on foot AND when you roll up in the Exocraft Rover!)
   const live = awake && !fade && (controls.mode === 'walk' || controls.mode === 'drive' || controls.mode === 'ride');
-  wardens.update(awake && !fade ? dt : 0, t, { target: controls.pos, exposed: live && controls.canDrop, visible: inAir });
+  const wardenTarget = controls.mode === 'drive' ? rover.group.position : controls.pos;
+  wardens.update(awake && !fade ? dt : 0, t, { target: wardenTarget, exposed: live && (controls.canDrop || controls.mode === 'drive'), visible: inAir });
   gear.update(dt, t, {
     allowed: controls.canDrop && !fade && !ui.photoMode, paused: controls.frozen, visible: inAir,
     assist: isTouch || Boolean(gamepad?.active),
@@ -3799,6 +3826,8 @@ function stepSimulation(dt, fadeDt, t) {
   ui.setFlightGauge(controls.mode === 'fly' ? {
     fuel: shuttle.boostFuel,
     shield: spaceCombat.shield / spaceCombat.maxShield,
+    hull: spaceCombat.hull / spaceCombat.maxHull,
+    missileReady: spaceMiner.missileReady,
     engaged: spaceCombat.engaged,
     hot: shuttle.boosting || shuttle.boostTimer > 0,
     low: shuttle.boostLock || shuttle.boostFuel < 0.22,
@@ -3810,8 +3839,8 @@ function stepSimulation(dt, fadeDt, t) {
       : shuttle.docked ? 'DOCKED'
         : shuttle.landed ? 'LANDED'
           : shuttle.inDockCorridor() ? 'DOCK READY'
-            : spaceCombat.engaged ? 'COMBAT'
-              : shuttle.space > 0.35 ? 'ORBIT' : 'ATMO',
+            : spaceCombat.engaged ? (spaceMiner.missileReady ? 'COMBAT · MSL' : 'COMBAT')
+              : shuttle.space > 0.35 ? (spaceMiner.missileReady ? 'ORBIT · MSL' : 'ORBIT') : 'ATMO',
     target: spaceMiner.target,
   } : null);
 

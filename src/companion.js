@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { AIRLOCK } from './room.js';
-import { STRANGER, NEXT, AGAIN, KIT, BACK, DONE, HOME, ALL_MET, EARLY, ASLEEP, RADIO } from './story.js';
+import { STRANGER, NEXT, AGAIN, KIT, BACK, DONE, DONE_GULL, HOME, ALL_MET, ALL_MET_TENZIN, EARLY, ASLEEP, RADIO } from './story.js';
 
 const LEAD = 4.6; // metres it keeps ahead of the surveyor
 const FLY = 2.3; // metres above the floor: over the surveyor's line of sight
@@ -62,13 +62,15 @@ export class Companion {
   say(text, opts) { this.comms.say(text, { who: this.name, ...opts }); }
 
   // Fires a one-shot reactive suit-radio transmission (supporting 2-beat PIP-1 + GULL-3 banter!).
-  react(id, { wait = 0.35, now = false } = {}) {
+  react(id, { wait = 0.35, now = false, front = false } = {}) {
     const beats = RADIO[id];
     if (!beats) return false;
-    const bag = this.codex?.heard ?? this._heardLocal;
-    if (bag.has(id)) return false;
-    bag.add(id);
-    if (this.codex?.heard) this.codex._save?.();
+    if (this.codex?.markHeard) {
+      if (!this.codex.markHeard(id)) return false;
+    } else {
+      if (this._heardLocal.has(id)) return false;
+      this._heardLocal.add(id);
+    }
     beats.forEach(([whoKey, line], idx) => {
       const isGull = whoKey === 'gull';
       this.comms.say(line, {
@@ -77,6 +79,7 @@ export class Companion {
         pitch: isGull ? 1.28 : 1.0,
         wait: idx === 0 ? wait : 0.25,
         now: now && idx === 0,
+        front: front && idx === 0,
         topic: `react:${id}:${idx}`,
       });
     });
@@ -103,9 +106,16 @@ export class Companion {
     if (line) this.say(line, { wait: 0.3, topic: 'task' });
   }
 
-  finale() { this.task = null; this.say(DONE, { topic: 'task' }); }
+  finale() {
+    this.task = null;
+    this.comms.say(DONE_GULL, { who: 'GULL-3', kind: 'gull', pitch: 1.28, wait: 0.4, topic: 'finale:gull' });
+    this.say(DONE, { wait: 0.4, topic: 'task' });
+  }
 
-  allMet() { this.say(ALL_MET, { wait: 0.6 }); }
+  allMet() {
+    this.say(ALL_MET, { wait: 0.6 });
+    this.comms.say(ALL_MET_TENZIN, { who: 'TENZIN', kind: 'crew', pitch: 1.1, wait: 0.35 });
+  }
 
   update(player, zone) {
     const path = this.task && INDOORS.has(zone) ? PATHS[this.task] : null;

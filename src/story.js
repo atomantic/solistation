@@ -69,10 +69,19 @@ export const KIT = 'See the cyan light pillar by the ramp? Okafor staged a field
 export const DAWN = ['OPERATION HARMONIC DAWN', 'Serath Is Awake', 'The First Choir answers. Look up.'];
 
 export const BACK = 'Welcome back. I kept your place.';
+export const DONE_GULL = 'Shearwater beacon locked onto Vespera Shard and Serath’s mantle! The whole sky is lighting up, surveyor!';
 export const DONE = 'The mantle chord is holding at full power. Come home to Kestrel. The cryo pods are opening.';
 export const HOME = 'Welcome home. Everyone’s awake and waiting in the bay. Go say hello.';
 export const ALL_MET = 'That’s everyone. Two hundred sols of quiet, and now the bay is loud again. Thank you, surveyor.';
+export const ALL_MET_TENZIN = 'Told you we’d still talk to you, PIP. Best little watchkeeper in the sector.';
+export const PIP_WRENCH = 'They were dusty, Chief. And my microphones work just fine from across the bay.';
 export const EARLY = 'You’re ahead of me. Okafor was right to pick Berth 5.';
+
+export const DRONE_HELLO = {
+  gull: 'GULL-3, orbital tender watch. PIP told me you actually say hello. Good to meet you in person, surveyor.',
+  tern: 'TERN-2, exterior apron scout. Dust seals are holding and the plains look clear. Good hunting out there.',
+  vesk: 'VESK-4, Mining Camp 04 telemetry. Core drill standing by on your command. Stay clear of the Warden vaults.',
+};
 
 // Looking in on the sleepers.
 export const ASLEEP = {
@@ -155,6 +164,22 @@ export const RADIO = {
     ['pip', 'Can I tell you something? I stayed awake all two hundred sols humming to the cryo bay so it wouldn’t feel empty.'],
     ['pip', 'Do you think they’ll still talk to me once they’re up? Tenzin always did.'],
   ],
+  worldGeode: [
+    ['pip', 'Storm discharge just fused a volatile geode onto the plains! Follow the golden flare and shatter it for high-grade ore.'],
+  ],
+  worldPod: [
+    ['gull', 'Heads up down there! One of our Sol 126 supply pods finally decayed out of orbit. Track the cyan flare to salvage it.'],
+  ],
+  sovereignAce: [
+    ['gull', 'Splash one Sovereign Ace! That crimson wing leader chased Tenzin out of the belt on Sol 125!'],
+    ['pip', 'Wait until Tenzin sees that flight recorder. The belt belongs to Ibis-7 now!'],
+  ],
+  echoAll: [
+    ['gull', 'All five belt Echo Shards recovered! The whole harmonic ring is singing cleanly across the orbital corridor.'],
+  ],
+  carillon: [
+    ['gull', 'Five crystal tones rung clear across Hangar Bay. Even Shearwater’s ribs are humming along with Serath now.'],
+  ],
 };
 
 // Short atmospheric voice excerpts spoken when recovering a Cabin Log in-world.
@@ -192,7 +217,7 @@ export const CREW_TALK = {
     'You flew my Ibis-7 through the belt and landed her on the Shearwater? Don’t tell me how close you shaved the chevrons.',
     'PIP told me you stopped to say hello before you even left the bay. That mattered. Two hundred sols is a long watch alone.',
     'I left those six belt rings in case the relays went dark. Glad someone actually threaded them.',
-    'There used to be a rover circuit record with my name on it. Had. Had my name on it.',
+    'If you want to test the rover dampers on my old apron circuit, the start gate is still lit east of the pad.',
     'Whenever you’re ready for another belt run, the flight deck is yours. Just bring my ship back in one piece.',
   ],
 };
@@ -212,11 +237,12 @@ export const CREW_REACTS = {
   lindqvist: {
     overlord: 'Three Warden Cores from the Overlord? That Sentinel armor alloy is older than half the stars on our charts.',
     tinkerer: 'You crafted every single workbench upgrade? Forget surveyor, I’m transferring you to Engineering.',
-    eva: 'Thank you for walking the outer hull on that tether. Five drifted sensors would have rattled the bulkheads apart.',
+    hullSurvey: 'Thank you for aligning all five outer hull sensors on that tether. Shearwater hasn’t flown this true since launch.',
   },
   tenzin: {
     acePilot: 'GULL-3 showed me your dogfight tape against those crimson belt Raiders! Barrel-rolling plasma bolts in a utility lander!',
     halcyon: 'You grazed Cryo-Comet Halcyon’s ion tail in my shuttle? Remind me to buy you a double espresso in the Wardroom.',
+    circuit: 'There used to be a rover circuit record with my name on it. Had. Had my name on it.',
     arcade: 'Wait, you found my Sky Run cabinet in the bay? Tell me you didn’t beat my Gold medal times.',
   },
 };

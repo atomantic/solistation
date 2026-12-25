@@ -29,6 +29,24 @@ export function buildRover(scene, mats, at) {
   for (const x of [-1.05, 1.05]) for (const z of [-0.72, 0.72]) {
     b.cyl(0.14, 0.19, 0.2, 8, mats.dark, x, 0.52, z, { ink: false });
   }
+  // Sloped armored nose cowling, angled cargo-bed side skirts & wheel-arch fenders
+  const nose = new THREE.BoxGeometry(0.95, 0.36, 1.72);
+  nose.rotateZ(-0.34);
+  nose.translate(2.02, 1.04, 0);
+  b.add(nose, mats.hull, { angle: 50 });
+  for (const sz of [-1, 1]) {
+    const skirt = new THREE.BoxGeometry(1.65, 0.46, 0.18);
+    skirt.rotateX(sz * 0.34);
+    skirt.translate(-0.9, 1.56, sz * 0.94);
+    b.add(skirt, mats.hull, { angle: 50 });
+  }
+  const rearSlope = new THREE.BoxGeometry(0.32, 0.58, 1.76);
+  rearSlope.rotateZ(0.38);
+  rearSlope.translate(-1.76, 1.48, 0);
+  b.add(rearSlope, mats.hullDark, { angle: 50 });
+  for (const x of [-1.25, 0, 1.25]) for (const z of [-1.14, 1.14]) {
+    b.box(0.86, 0.08, 0.44, mats.hullDark, x, 0.62, z, { ink: false });
+  }
   // antenna and dish
   b.cyl(0.03, 0.03, 1.6, 6, mats.frame, -1.4, 2.6, -0.6, { ink: false });
   b.box(0.3, 0.3, 0.06, mats.redLamp, -1.4, 3.4, -0.6, { ink: false });
@@ -43,12 +61,18 @@ export function buildRover(scene, mats, at) {
   const steerPivots = [];
   const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.42, 14);
   wheelGeo.rotateX(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.46, 8);
+  const hubGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.47, 8);
   hubGeo.rotateX(Math.PI / 2);
+  const rimRingGeo = new THREE.TorusGeometry(0.31, 0.032, 6, 16);
+  const rimGlowMat = new THREE.MeshBasicMaterial({ color: 0x8ef4ff });
   const inkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
   for (const x of [-1.25, 0, 1.25]) for (const z of [-1.15, 1.15]) {
     const w = new THREE.Mesh(wheelGeo, mats.dark);
-    w.add(new THREE.Mesh(hubGeo, mats.frame));
+    w.add(new THREE.Mesh(hubGeo, mats.hull));
+    const rim = new THREE.Mesh(rimRingGeo, rimGlowMat);
+    rim.position.z = z > 0 ? 0.22 : -0.22;
+    rim.layers.set(1);
+    w.add(rim);
     const ink = new THREE.LineSegments(new THREE.EdgesGeometry(wheelGeo, 40), inkMat);
     ink.layers.set(1);
     w.add(ink);
@@ -143,25 +167,37 @@ export function buildRover(scene, mats, at) {
   if (dustMesh.instanceColor) dustMesh.instanceColor.needsUpdate = true;
   scene.add(dustMesh);
 
-  // Pivoting Roof-Mounted Pulse/Mining Turret (tracks driver aim & blasts boulders/Wardens!)
+  // Pivoting Roof-Mounted Pulse/Mining Turret (chamfered armored housing, sensor pod & dual muzzle brakes!)
   const turretYaw = new THREE.Group();
   turretYaw.position.set(0.95, 2.34, 0);
-  const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.18, 10), mats.hullDark);
-  tBase.position.y = 0.09;
-  turretYaw.add(tBase);
+  const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.16, 12), mats.hullDark);
+  tBase.position.y = 0.08;
+  const tRing = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.03, 6, 16), new THREE.MeshBasicMaterial({ color: 0x8ef4ff }));
+  tRing.rotation.x = Math.PI / 2;
+  tRing.position.y = 0.16;
+  tRing.layers.set(1);
+  turretYaw.add(tBase, tRing);
   const turretPitch = new THREE.Group();
-  turretPitch.position.set(0, 0.24, 0);
-  const tPod = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.56), mats.rust);
-  const tEye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8ef4ff }));
-  tEye.position.set(0.34, 0.04, 0);
+  turretPitch.position.set(0, 0.25, 0);
+  const tPod = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.72, 6), mats.rust);
+  tPod.rotation.z = Math.PI / 2;
+  tPod.scale.set(0.7, 1, 1.15);
+  const tSensor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.18), mats.hullDark);
+  tSensor.position.set(0.12, 0.18, 0.22);
+  const tEye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8ef4ff }));
+  tEye.position.set(0.3, 0.18, 0.22);
   tEye.layers.set(1);
-  turretPitch.add(tPod, tEye);
-  const barrelGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.86, 8);
+  turretPitch.add(tPod, tSensor, tEye);
+  const barrelGeo = new THREE.CylinderGeometry(0.05, 0.068, 0.96, 8);
   barrelGeo.rotateZ(Math.PI / 2);
-  for (const sz of [-0.18, 0.18]) {
+  const muzzleGeo = new THREE.CylinderGeometry(0.078, 0.065, 0.16, 8);
+  muzzleGeo.rotateZ(Math.PI / 2);
+  for (const sz of [-0.19, 0.19]) {
     const brl = new THREE.Mesh(barrelGeo, mats.hullDark);
-    brl.position.set(0.56, 0, sz);
-    turretPitch.add(brl);
+    brl.position.set(0.6, 0, sz);
+    const brake = new THREE.Mesh(muzzleGeo, mats.frame);
+    brake.position.set(1.06, 0, sz);
+    turretPitch.add(brl, brake);
   }
   turretYaw.add(turretPitch);
   group.add(turretYaw);

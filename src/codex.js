@@ -356,6 +356,7 @@ export class Codex {
       if (Array.isArray(d.starCatches)) d.starCatches.forEach((v) => this.starCatches.add(v));
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
       if (Array.isArray(d.songs)) d.songs.forEach((v) => this.songs.add(v));
+      if (Array.isArray(d.heard)) d.heard.forEach((v) => this.heard.add(v));
       if (Array.isArray(d.upgrades)) d.upgrades.forEach((v) => this.upgrades.add(v));
       // Tinkerer tracks every workbench upgrade: saves from when there were seven
       // re-earn it once any newer upgrade is built.
@@ -402,6 +403,7 @@ export class Codex {
         starCatches: [...this.starCatches],
         resonance: [...this.resonance],
         songs: [...this.songs],
+        heard: [...this.heard],
         gear: [...this.gear],
         upgrades: [...this.upgrades],
         caches: [...this.caches],
@@ -417,6 +419,14 @@ export class Codex {
       localStorage.setItem(CODEX_KEY, raw);
       this._stored = raw;
     } catch { /* ignore */ }
+  }
+
+  markHeard(id) {
+    this.syncFromStorage();
+    if (this.heard.has(id)) return false;
+    this.heard.add(id);
+    this._save();
+    return true;
   }
 
   reset() {

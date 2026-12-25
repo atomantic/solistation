@@ -67,9 +67,12 @@ export class KitHud {
       this.fire.textContent = v === 'multitool' ? 'MINE' : v === 'grapple' ? 'HOOK' : 'FIRE';
     });
     const heat = s.ready && s.tool !== 'grapple' && s.heat > 0.01 ? Math.round(s.heat * 50) / 50 : 0;
-    set('heat', heat, (v) => { this.heat.hidden = !v; this.heat.firstElementChild.style.transform = `scaleX(${v})`; });
+    const oc = s.overclock > 0.01 ? Math.round(s.overclock * 50) / 50 : 0;
+    set('heat', heat || oc, (v) => { this.heat.hidden = !v; this.heat.firstElementChild.style.transform = `scaleX(${v})`; });
     set('jam', s.jammed, (v) => this.heat.classList.toggle('jammed', v));
     set('sweet', Boolean(s.sweet), (v) => this.heat.classList.toggle('sweet', v));
+    set('canVent', Boolean(s.canVent), (v) => this.heat.classList.toggle('can-vent', v));
+    set('overclock', Boolean(oc), (v) => this.heat.classList.toggle('overclock', v));
     const shield = s.shield < 0.995 ? Math.max(0, Math.round(s.shield * 100)) : null;
     set('shield', shield, (v) => {
       this.shieldEl.hidden = v === null;
@@ -79,11 +82,18 @@ export class KitHud {
     let text = '', color = '', bar = null;
     if (a?.warden) {
       const dist = a.dist != null ? ` · ${a.dist}m` : '';
+      const primeTag = a.primed ? ' · ⚡ PRIMED' : '';
       const visorTag = s.visor ? (s.lanceReady ? ' · LANCE READY' : ' · EYE ×1.75') : '';
       const label = a.charging ? 'CHARGING' : (a.name || 'WARDEN');
-      text = `${label} · ${a.hp}/${a.maxHp}${dist}${visorTag}`;
-      color = a.charging ? '#ffe07a' : a.boss ? '#ffd97a' : a.state === 'hostile' ? '#ff6a5a' : a.state === 'wary' ? '#ffc864' : '#8ef4ff';
+      text = `${label} · ${a.hp}/${a.maxHp}${dist}${primeTag}${visorTag}`;
+      color = a.primed ? '#7ef6ff' : a.charging ? '#ffe07a' : a.boss ? '#ffd97a' : a.state === 'hostile' ? '#ff6a5a' : a.state === 'wary' ? '#ffc864' : '#8ef4ff';
       bar = Math.max(0, Math.min(1, a.hp / a.maxHp));
+    } else if (s.canVent && !a?.deposit) {
+      text = isTouch ? 'VENT READY' : 'THERMAL VENT READY · OVERCLOCK';
+      color = '#7ef6ff';
+    } else if (s.overclock > 0.02 && !a?.deposit) {
+      text = `OVERCLOCK +40% · ${(s.overclock * 3.5).toFixed(1)}s`;
+      color = '#7ef6ff';
     } else if (a?.deposit) {
       const dist = s.visor && a.dist != null ? ` · ${a.dist}m` : '';
       text = `${ITEMS[a.item].name} · ${a.deposit.left}${a.hot ? ' · HOT' : ''}${dist}`;

@@ -423,8 +423,10 @@ export class Gear {
     this.sinceHit += dt;
     if (this.sinceHit > 5) this.shield = Math.min(this.shieldMax, this.shield + dt * 24);
     const sweet = this.ready && this.tool === 'multitool' && !this.jammed && this.heat >= BEAM_SWEET;
+    const canVent = this.ready && (this.tool === 'blaster' || this.tool === 'multitool') && (this.heat >= 0.42 || this.jammed);
     this.hud.update({
       tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet,
+      canVent, overclock: this._overclockT > 0 ? this._overclockT / 3.5 : 0,
       visor: adsOn, lanceReady: adsOn && this.tool === 'blaster' && !this.jammed && this._lanceCool <= 0,
       shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null,
       boss: allowed ? this.wardens?.activeBoss ?? null : null,
@@ -513,6 +515,7 @@ export class Gear {
           warden: w,
           name: w.name || 'WARDEN',
           boss: Boolean(w.boss),
+          primed: (w.primed ?? 0) > 0,
           hp: Math.max(1, Math.ceil(w.hp)),
           maxHp: w.maxHp ?? WARDEN_HP,
           dist: Math.round(foe.t),
@@ -793,7 +796,7 @@ export class Gear {
       const far = this._tip.distanceTo(h.to);
       h.out += HOOK_SPEED * dt;
       if (h.out >= far) {
-        if (h.miss || !held) { h.state = 'back'; h.out = far; if (h.miss) this.flash(`Nothing to hook within ${this.hookRange} m`); } else this._latch();
+        if (h.miss || (!held && !h.warden)) { h.state = 'back'; h.out = far; if (h.miss) this.flash(`Nothing to hook within ${this.hookRange} m`); } else this._latch();
       }
       h.at.copy(h.to).sub(this._tip).setLength(Math.min(h.out, far)).add(this._tip);
     } else if (h.state === 'back') {

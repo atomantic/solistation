@@ -21,6 +21,7 @@ export const SONGS = [
 
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+const STRIDER_CALL_COL = new THREE.Color(0xd0fff4);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _s = new THREE.Vector3();
 const _d = new THREE.Vector3(), _f = new THREE.Vector3(), _knee = new THREE.Vector3(), _nrm = new THREE.Vector3(), _sh = new THREE.Vector3();
@@ -187,7 +188,7 @@ function striderGeometry() {
     if (v < 0.25) c.multiplyScalar(0.86 + v * 0.56);
   };
 
-  // --- Sculpted Torso: deep muscular chest keel, arched scapula hump, tucked waist, flared pelvis
+  // --- Sculpted Torso: smooth organic chest keel, arched scapula hump, tucked waist, flared pelvis
   const trunk = tube((t) => {
     const x = lerp(-4.5, 4.7, t);
     const chest = Math.exp(-(((t - 0.74) / 0.24) ** 2));
@@ -196,8 +197,8 @@ function striderGeometry() {
     const w = 0.28 + taper * (1.35 + chest * 0.58 + pelvis * 0.44);
     const h = 0.28 + taper * (1.32 + chest * 0.85 + pelvis * 0.42);
     const y = -0.25 + chest * 0.52 + pelvis * 0.12 - (1 - taper) * 0.25;
-    return { x, y, z: 0, w, h, keel: chest * 0.42, ridge: 0.24, pinch: 0.42 };
-  }, 24, 18);
+    return { x, y, z: 0, w, h, keel: chest * 0.24, ridge: 0.22, pinch: 0.36 };
+  }, 28, 20);
 
   const parts = [paint(trunk, skin(-2.1, 2.5))];
 
@@ -270,17 +271,17 @@ function striderGeometry() {
     lamps.push(bead);
   }
 
-  // --- Articulated 3-segment neck tube unit (-0.06..1.08 along +y so segments overlap seamlessly!)
+  // --- Articulated seamless neck tube unit (-0.1..1.1 along +y with matched taper so segments flow without a cuff)
   const neckSegGeo = paint(
     sculptedLimb((t) => {
-      const w = lerp(1.06, 0.8, t);
-      const d = lerp(1.22, 0.9, t);
+      const w = lerp(1.0, 0.84, t);
+      const d = lerp(1.12, 0.94, t);
       return { rx: d, rz: w };
-    }, 10, 14).scale(1, 1.12, 1).translate(0, -0.05, 0),
+    }, 12, 16).scale(1, 1.18, 1).translate(0, -0.09, 0),
     (c, x, y) => {
       const v = clamp(x * 0.45 + 0.5, 0, 1);
       c.copy(belly).lerp(flank, clamp(v * 1.8, 0, 1)).lerp(back, clamp(v * 1.9 - 0.8, 0, 1));
-      if (Math.sin(y * 10) > 0.48 && v > 0.45) c.lerp(stripe, 0.38);
+      if (Math.sin(y * 10) > 0.48 && v > 0.45) c.lerp(stripe, 0.34);
     },
   );
 
@@ -383,16 +384,17 @@ function striderGeometry() {
     const v = clamp(x * 0.45 + 0.55, 0, 1);
     c.copy(flank).lerp(back, v * 0.65).lerp(deep, clamp((1 - y) * 0.45, 0, 0.45));
   };
-  // Muscular upper thigh (thick quadriceps bulge near hip, tapering cleanly to knee)
+  // Muscular upper thigh (smoothly tapered into torso flank at root -> zero oval ink-ring seam!)
   const thighGeo = paint(
     sculptedLimb((t) => {
+      const rootTaper = t < 0.16 ? lerp(0.58, 1.0, t / 0.16) : 1.0;
       const quad = Math.sin(Math.PI * Math.pow(t, 0.72));
       return {
-        rx: lerp(1.05, 0.52, t) + quad * 0.28,
-        rz: lerp(0.88, 0.46, t) + quad * 0.16,
+        rx: (lerp(1.02, 0.52, t) + quad * 0.28) * rootTaper,
+        rz: (lerp(0.84, 0.46, t) + quad * 0.16) * rootTaper,
         ox: quad * 0.12,
       };
-    }, 10, 12),
+    }, 12, 14),
     legSkin,
   );
   // Sculpted lower shin (strong gastrocnemius calf near knee, sleek armored ankle)
@@ -444,8 +446,20 @@ class Herd {
     this.mesas = mesas;
     const g = striderGeometry();
     const skin = toon.make({ color: 0xffffff, vertexColors: true });
-    this.glow = new THREE.MeshBasicMaterial({ color: 0x8ff0da });
-    this.sacMat = new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.9 });
+    const prevSkin = skin.onBeforeCompile;
+    skin.onBeforeCompile = (shader, renderer) => {
+      prevSkin?.(shader, renderer);
+      // Warm Fresnel backlit translucency on dorsal sails & crests
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `float sRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.2);
+         gl_FragColor.rgb += vec3(0.32, 0.14, 0.24) * sRim * smoothstep(0.55, 0.92, vColor.r);
+         #include <dithering_fragment>`,
+      );
+    };
+    skin.customProgramCacheKey = () => 'lilac-toon-strider';
+    this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    this.sacMat = new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.92 });
     const n = HERD.length;
     this.body = instanced(parent, g.body, skin, n);
     this.lamps = instanced(parent, g.lamps, this.glow, n, { shadow: false, layer: 1 });
@@ -460,6 +474,13 @@ class Herd {
     this.shin = instanced(parent, g.shin, skin, n * 4);
     this.kneeCap = instanced(parent, g.kneeCap, skin, n * 4);
     this.hoof = instanced(parent, g.foot, skin, n * 4);
+    this._col = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      this._col.setHex(0x8ff0da);
+      this.lamps.setColorAt(i, this._col);
+      this.eyes.setColorAt(i, this._col);
+      this.tailLantern.setColorAt(i, this._col);
+    }
 
     // Instanced heavy-footfall dust rings (layer 1, subtle lilac-cream)
     const dustGeo = new THREE.RingGeometry(0.45, 1.0, 16);
@@ -633,9 +654,20 @@ class Herd {
       this.tailSeg, this.tailLantern, this.thigh, this.shin, this.kneeCap, this.hoof,
     ]) x.instanceMatrix.needsUpdate = true;
 
-    const pulse = 0.78 + 0.22 * Math.sin(t * 1.6);
+    // Per-instance bioluminescent wave: each Strider pulses independently, blazing cyan-gold on its own call
+    const baseNight = lerp(0.72, 1.18, night);
+    for (const m of this.members) {
+      const mPulse = 0.8 + 0.2 * Math.sin(t * 1.7 + m.phase * 1.3);
+      const callBoost = clamp(m.call / 1.2, 0, 1);
+      this._col.setHex(0x8ff0da).lerp(STRIDER_CALL_COL, callBoost * 0.7).multiplyScalar(baseNight * mPulse * (1 + callBoost * 0.55));
+      this.lamps.setColorAt(m.i, this._col);
+      this.eyes.setColorAt(m.i, this._col);
+      this.tailLantern.setColorAt(m.i, this._col);
+    }
+    this.lamps.instanceColor.needsUpdate = true;
+    this.eyes.instanceColor.needsUpdate = true;
+    this.tailLantern.instanceColor.needsUpdate = true;
     const anyCalling = this.members.some((m) => m.call > 0.1);
-    this.glow.color.setHex(anyCalling ? 0xa6fff0 : 0x8ff0da).multiplyScalar(lerp(0.68, 1.15 * pulse, night) * (anyCalling ? 1.18 : 1));
     this.sacMat.color.setHex(anyCalling ? 0xff9ae4 : 0xd48ad6);
   }
 
@@ -673,8 +705,9 @@ class Herd {
       midJoint.z - hs * (1.85 + grazeK * 1.05) * s,
     );
     const neckRef = _f.set(nc, 0, -ns);
-    setSegment(this.neckSeg, i * 2, shoulder, midJoint, 0.92 * s, 0.74 * s, neckRef);
-    setSegment(this.neckSeg, i * 2 + 1, midJoint, headBase, 0.62 * s, 0.52 * s, neckRef);
+    // Matched tapering radii eliminate any mid-neck cylinder cuff!
+    setSegment(this.neckSeg, i * 2, shoulder, midJoint, 0.86 * s, 0.72 * s, neckRef);
+    setSegment(this.neckSeg, i * 2 + 1, midJoint, headBase, 0.72 * s, 0.58 * s, neckRef);
 
     // Head stays naturally leveled to horizon while browsing or watching the player!
     const headPitch = callK > 0.05 ? 0.42 * callK : lerp(0.06, -0.42, grazeK) + Math.sin(t * 1.4 + m.phase) * 0.04;
@@ -688,12 +721,19 @@ class Herd {
     _q.setFromEuler(_e.set(headRoll, headYaw, headPitch - jawOpen, 'YXZ'));
     this.jaw.setMatrixAt(i, _m.compose(headBase, _q, _s.setScalar(headScale)));
 
-    // Inflatable bioluminescent throat sac beneath upper neck
-    const sacPos = _d.lerpVectors(midJoint, headBase, 0.68);
-    sacPos.y -= 0.48 * s;
-    const sacInflate = (0.48 + callK * (0.78 + 0.16 * Math.sin(t * 8 + m.phase))) * s;
-    _q.setFromEuler(_e.set(0, headYaw, headPitch * 0.5, 'YXZ'));
-    this.sac.setMatrixAt(i, _m.compose(sacPos, _q, _s.set(sacInflate * 1.15, sacInflate, sacInflate * 0.9)));
+    // Inflatable bioluminescent throat sac: tucked completely inside neck when idle,
+    // blooming along the true ventral throat underside when calling!
+    if (callK < 0.02) {
+      this.sac.setMatrixAt(i, ZERO);
+    } else {
+      const neckDir = _nrm.subVectors(headBase, midJoint).normalize();
+      const ventral = _c.crossVectors(neckDir, _f.set(-ns, 0, -nc)).normalize();
+      if (ventral.y > 0) ventral.negate();
+      const sacPos = _d.lerpVectors(midJoint, headBase, 0.72).addScaledVector(ventral, 0.44 * s);
+      const sacInflate = (0.32 + callK * (0.86 + 0.16 * Math.sin(t * 8.5 + m.phase))) * s;
+      _q.setFromEuler(_e.set(0, headYaw, headPitch * 0.5, 'YXZ'));
+      this.sac.setMatrixAt(i, _m.compose(sacPos, _q, _s.set(sacInflate * 1.15, sacInflate, sacInflate * 0.88)));
+    }
 
     // --- 4-Segment Articulated Counterbalancing Whip Tail + Lantern Tip
     let prevX = -4.25 * s, prevY = -0.05 * s, prevZ = 0;
@@ -717,8 +757,8 @@ class Herd {
     // --- Muscular 2-Bone IK Legs + Flush Knee Fairings + Terrain-Normal 3-Toed Feet
     for (let k = 0; k < 4; k++) {
       const [hx, hz] = HIPS[k], f = m.feet[k], n = i * 4 + k;
-      // Tuck hip root inside torso flanks so ink contour flows organically into the thigh
-      const hip = _a.set(hx, 0.28, hz * 0.88).multiplyScalar(s).applyQuaternion(_q2).add(m.pos);
+      // Tuck hip root deep inside torso flanks so ink contour flows seamlessly into the thigh!
+      const hip = _a.set(hx, 0.22, hz * 0.72).multiplyScalar(s).applyQuaternion(_q2).add(m.pos);
       const a = THIGH * s, b = SHIN * s;
       const ankle = _b.copy(f.at); ankle.y += 0.42 * s;
       const reach = Math.min(hip.distanceTo(ankle), (a + b) * 0.992);
@@ -800,38 +840,39 @@ function rayGeometry() {
   }), 10, 6);
   parts.push(paint(tail, paintRay));
 
-  // Unified symmetric cambered manta wings (12 span × 5 chord, outward normals on BOTH sides!)
-  const span = 12, chordN = 5;
-  const chord = (u) => [lerp(1.15, -0.95, Math.pow(u, 1.32)), lerp(-1.35, -1.55, u)];
+  // Unified smooth-indexed cambered manta wings (14 span × 6 chord, smooth averaged normals + root fillet into body!)
+  const span = 14, chordN = 6;
+  const chord = (u) => [lerp(1.18, -0.95, Math.pow(u, 1.32)), lerp(-1.38, -1.55, u)];
   for (const wingSide of [1, -1]) {
-    const pos = [];
-    const P = (u, v, topFace) => {
-      const [f, b] = chord(u);
-      const thick = (topFace ? 1 : -0.65) * 0.15 * Math.sin(Math.PI * v) * (1 - u * 0.85);
-      const camber = 0.08 * Math.sin(Math.PI * v) * (1 - u * 0.5) + u * u * 0.18;
-      return [lerp(f, b, v), thick + camber, wingSide * (0.28 + u * 3.35)];
-    };
-    for (let i = 0; i < span; i++) {
-      for (let j = 0; j < chordN; j++) {
-        for (const topFace of [true, false]) {
-          const q = [
-            P(i / span, j / chordN, topFace),
-            P((i + 1) / span, j / chordN, topFace),
-            P(i / span, (j + 1) / chordN, topFace),
-            P((i + 1) / span, (j + 1) / chordN, topFace),
-          ];
-          // Guarantee outward normals for both +z and -z wings without DoubleSide!
-          const flip = (wingSide > 0) !== topFace;
-          const tri = flip ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3];
-          for (const k of tri) pos.push(...q[k]);
+    for (const topFace of [true, false]) {
+      const pos = [], idx = [];
+      for (let i = 0; i <= span; i++) {
+        const u = i / span;
+        const [f, b] = chord(u);
+        for (let j = 0; j <= chordN; j++) {
+          const v = j / chordN;
+          const rootBlend = 1 - Math.exp(-u * 6.5);
+          const thick = (topFace ? 1 : -0.68) * lerp(0.24, 0.03, u) * Math.sin(Math.PI * v);
+          const camber = 0.09 * Math.sin(Math.PI * v) * (1 - u * 0.45) + u * u * 0.18;
+          pos.push(lerp(f, b, v), thick + camber * rootBlend, wingSide * (0.08 + u * 3.55));
         }
       }
+      const stride = chordN + 1;
+      const flip = (wingSide > 0) !== topFace;
+      for (let i = 0; i < span; i++) {
+        for (let j = 0; j < chordN; j++) {
+          const a = i * stride + j, b = (i + 1) * stride + j, c = a + 1, d = b + 1;
+          if (flip) idx.push(a, b, c, b, d, c);
+          else idx.push(a, c, b, b, c, d);
+        }
+      }
+      const wg = new THREE.BufferGeometry();
+      wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      wg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+      wg.setIndex(idx);
+      wg.computeVertexNormals(); // silky smooth averaged vertex normals BEFORE paint()!
+      parts.push(paint(wg, paintRay));
     }
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    wg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
-    wg.computeVertexNormals();
-    parts.push(paint(wg, paintRay));
   }
 
   const unified = merge(parts);
@@ -840,7 +881,7 @@ function rayGeometry() {
   const flex = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = Math.abs(p.getZ(i));
-    flex[i * 3] = clamp((z - 0.25) / 3.4, 0, 1);
+    flex[i * 3] = clamp((z - 0.14) / 3.5, 0, 1);
     flex[i * 3 + 1] = clamp((1.2 - x) / 2.6, 0, 1);
     flex[i * 3 + 2] = clamp((-x - 1.55) / 3.9, 0, 1);
   }
@@ -861,17 +902,31 @@ class Flock {
         .replace('#include <common>', `#include <common>
           uniform float uRayTime;
           attribute vec3 aFlex;
-          attribute vec2 aRayPhase;`)
+          attribute vec2 aRayPhase;
+          varying float vRayEdge;`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          float nSpan = aFlex.x;
+          float nChord = aFlex.y;
+          float nArg = uRayTime * 3.1 + aRayPhase.x - nSpan * 2.5 - nChord * 1.4;
+          float dSpan = (-2.5 * cos(nArg) * pow(nSpan, 1.32) + sin(nArg) * 1.32 * pow(max(nSpan, 0.001), 0.32)) * 1.15 * aRayPhase.y;
+          float dChord = (-1.4 * cos(nArg)) * pow(nSpan, 1.32) * 1.15 * aRayPhase.y;
+          objectNormal = normalize(objectNormal + vec3(dChord * 0.28, 0.0, -sign(position.z) * dSpan * 0.32));`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
           float rSpan = aFlex.x;
           float rChord = aFlex.y;
           float rTail = aFlex.z;
+          vRayEdge = rSpan;
           float rWave = sin(uRayTime * 3.1 + aRayPhase.x - rSpan * 2.5 - rChord * 1.4) * pow(rSpan, 1.32) * 1.15 * aRayPhase.y;
           transformed.y += rWave + rSpan * rSpan * 0.22;
           transformed.z += sin(uRayTime * 2.8 + aRayPhase.x - rTail * 4.4) * rTail * rTail * 0.65;
           transformed.y += cos(uRayTime * 2.4 + aRayPhase.x - rTail * 3.8) * rTail * 0.22;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vRayEdge;')
+        .replace('#include <dithering_fragment>', `float wRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
+          gl_FragColor.rgb += vec3(0.18, 0.52, 0.48) * wRim * smoothstep(0.35, 1.0, vRayEdge);
+          #include <dithering_fragment>`);
     };
-    skin.customProgramCacheKey = () => 'lilac-toon-skyray';
+    skin.customProgramCacheKey = () => 'lilac-toon-skyray-v2';
     this.skin = skin;
 
     this.phaseData = new Float32Array(RAYS * 2);
@@ -953,13 +1008,13 @@ function glimmerGeometry() {
   const plum = new THREE.Color(0x523f82);
   const dark = new THREE.Color(0x221836);
 
-  // Sculpted arched fox-bunny body with plump haunches and chest fluff
+  // Sculpted arched fox-bunny body with plump haunches integrated smoothly into one silhouette
   const torso = tube((t) => {
-    const x = lerp(-0.34, 0.24, t);
+    const x = lerp(-0.36, 0.26, t);
     const f = Math.sin(Math.PI * clamp(t * 0.94 + 0.03, 0, 1));
-    const haunch = Math.exp(-(((t - 0.28) / 0.24) ** 2));
-    return { x, y: 0.02 + haunch * 0.06, z: 0, w: 0.06 + f * (0.22 + haunch * 0.06), h: 0.06 + f * (0.21 + haunch * 0.06) };
-  }, 10, 10);
+    const haunch = Math.exp(-(((t - 0.26) / 0.22) ** 2));
+    return { x, y: 0.02 + haunch * 0.055, z: 0, w: 0.06 + f * (0.23 + haunch * 0.1), h: 0.06 + f * (0.21 + haunch * 0.075) };
+  }, 14, 12);
 
   const bodyParts = [
     paint(torso, (c, x, y) => {
@@ -967,65 +1022,61 @@ function glimmerGeometry() {
       if (y > 0.04 && Math.sin(x * 22) > 0.35) c.lerp(plum, 0.45);
     }),
   ];
-  // Sculpted haunch thighs & cute forepaws
+  // Tucked paws (haunches are seamlessly part of the torso contour — no seam!)
   for (const sd of [1, -1]) {
-    const haunch = new THREE.SphereGeometry(0.16, 8, 6);
-    haunch.scale(1.15, 0.95, 0.75);
-    haunch.translate(-0.14, -0.08, sd * 0.16);
-    bodyParts.push(paint(haunch, (c) => c.copy(peach).lerp(plum, 0.35)));
     const backPaw = new THREE.CapsuleGeometry(0.065, 0.14, 4, 6);
     backPaw.rotateZ(Math.PI / 2);
-    backPaw.translate(-0.08, -0.24, sd * 0.17);
+    backPaw.translate(-0.08, -0.22, sd * 0.16);
     bodyParts.push(paint(backPaw, (c) => c.copy(plum)));
     const frontPaw = new THREE.CapsuleGeometry(0.052, 0.1, 4, 6);
     frontPaw.rotateZ(Math.PI / 2 - 0.25);
-    frontPaw.translate(0.18, -0.22, sd * 0.13);
+    frontPaw.translate(0.18, -0.2, sd * 0.12);
     bodyParts.push(paint(frontPaw, (c) => c.copy(plum)));
   }
 
-  // Distinct sculpted head + cute tapered snout + oversized glossy dark eyes + nose tip
+  // Distinct sculpted head + cute tapered snout + deeply seated glossy eyes + nose tip
   const skull = new THREE.SphereGeometry(0.22, 12, 9);
-  skull.scale(1.15, 0.96, 1.02);
-  const snout = new THREE.ConeGeometry(0.11, 0.2, 8);
+  skull.scale(1.16, 0.96, 1.04);
+  const snout = new THREE.ConeGeometry(0.115, 0.2, 8);
   snout.rotateZ(-Math.PI / 2 - 0.12);
-  snout.translate(0.26, -0.02, 0);
+  snout.translate(0.25, -0.02, 0);
   const nose = new THREE.SphereGeometry(0.036, 6, 5);
-  nose.translate(0.35, 0.0, 0);
+  nose.translate(0.34, 0.0, 0);
   const headParts = [
     paint(skull, (c, _x, y) => c.copy(cream).lerp(peach, clamp(y * 3.2 + 0.15, 0, 0.85))),
     paint(snout, (c) => c.copy(cream)),
     paint(nose, (c) => c.copy(dark)),
   ];
   for (const sd of [1, -1]) {
-    // Cheek fluff tuft
-    const cheek = new THREE.ConeGeometry(0.08, 0.16, 5);
+    // Soft cheek fluff tuft
+    const cheek = new THREE.ConeGeometry(0.075, 0.15, 5);
     cheek.rotateX(sd * 1.1);
     cheek.rotateZ(0.4);
-    cheek.translate(0.04, -0.04, sd * 0.2);
+    cheek.translate(0.04, -0.04, sd * 0.19);
     headParts.push(paint(cheek, (c) => c.copy(cream)));
-    // Big glossy expressive eye + white catchlight dot
-    const eye = new THREE.SphereGeometry(0.068, 8, 7);
-    eye.translate(0.18, 0.05, sd * 0.135);
+    // Expressive glossy eye seated cleanly inside the skull contour (no bulge in 3/4 view!)
+    const eye = new THREE.SphereGeometry(0.06, 8, 7);
+    eye.translate(0.145, 0.052, sd * 0.112);
     headParts.push(paint(eye, (c) => c.copy(dark)));
-    const glint = new THREE.SphereGeometry(0.022, 5, 4);
-    glint.translate(0.23, 0.085, sd * 0.155);
+    const glint = new THREE.SphereGeometry(0.018, 5, 4);
+    glint.translate(0.19, 0.078, sd * 0.13);
     headParts.push(paint(glint, (c) => c.set(0xffffff)));
   }
 
-  // Separate articulated leaf-ears (pivoted at head crown; +y upward)
+  // Separate articulated cupped leaf-ears (pivoted at head crown; +y upward)
   const makeEar = (sd) => {
     const ear = tube((t) => ({
       x: -t * 0.12,
-      y: t * 0.56,
+      y: t * 0.54,
       z: sd * (t * 0.14),
-      w: 0.095 * Math.sin(Math.PI * (t * 0.85 + 0.1)) + 0.014,
-      h: 0.032,
+      w: 0.105 * Math.sin(Math.PI * (t * 0.82 + 0.12)) + 0.02,
+      h: 0.042,
     }), 8, 6);
     return paint(ear, (c, _x, y) => c.copy(peach).lerp(cream, clamp(y * 1.6, 0, 1)));
   };
   const earL = makeEar(1);
   const earR = makeEar(-1);
-  const earTip = new THREE.OctahedronGeometry(0.065, 1);
+  const earTip = new THREE.SphereGeometry(0.052, 8, 6);
 
   // Separate fluffy articulated lantern tail (pivoted at rump, extending along -x/+y)
   const tailGeo = paint(
@@ -1055,9 +1106,17 @@ class Warren {
     this.earL = instanced(parent, g.earL, skin, GLIMMERS);
     this.earR = instanced(parent, g.earR, skin, GLIMMERS);
     this.tail = instanced(parent, g.tail, skin, GLIMMERS);
-    this.glow = new THREE.MeshBasicMaterial({ color: 0xffe58a });
+    this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff });
     this.lights = instanced(parent, g.tailGlow, this.glow, GLIMMERS, { shadow: false, layer: 1 });
     this.earLights = instanced(parent, g.earTip, this.glow, GLIMMERS * 2, { shadow: false, layer: 1 });
+    this._gCol = new THREE.Color(0xffe58a);
+    this._shyCol = new THREE.Color(0x7fb4ff);
+    this._curCol = new THREE.Color(0xffe27a);
+    for (let i = 0; i < GLIMMERS; i++) {
+      this.lights.setColorAt(i, this._gCol);
+      this.earLights.setColorAt(i * 2, this._gCol);
+      this.earLights.setColorAt(i * 2 + 1, this._gCol);
+    }
     this.rand = rng(977);
     this.home = new THREE.Vector2();
     this.members = Array.from({ length: GLIMMERS }, (_, i) => ({
@@ -1160,15 +1219,21 @@ class Warren {
         this.earLights.setMatrixAt(m.i * 2 + sideIdx, _m.compose(tipPos, earQ, _s.setScalar(m.size)));
       }
 
-      // Wagging lantern tail
+      // Wagging lantern tail + mood-driven per-instance bioluminescence (cool blue when shy, warm honey-gold when curious!)
       const tailRoot = _c.set(-0.3, 0.04, 0).multiplyScalar(m.size).applyQuaternion(_q2.setFromEuler(_e.set(0, m.yaw, bodyPitch, 'YXZ'))).add(_a);
       const wag = Math.sin(t * (curious ? 8.5 : 4.2) + m.i * 2.1) * (curious ? 0.34 : 0.14);
       _q.setFromEuler(_e.set(0, m.yaw + wag, bodyPitch * 0.5 + air * 0.45, 'YXZ'));
       this.tail.setMatrixAt(m.i, _m.compose(tailRoot, _q, _s.setScalar(m.size)));
       this.lights.setMatrixAt(m.i, _m);
+      const moodK = lerp(0.75, 1.18, night);
+      this._gCol.copy(m.shy > 0 ? this._shyCol : this._curCol).multiplyScalar(moodK * (curious ? 1.18 : m.shy > 0 ? 0.82 : 0.96));
+      this.lights.setColorAt(m.i, this._gCol);
+      this.earLights.setColorAt(m.i * 2, this._gCol);
+      this.earLights.setColorAt(m.i * 2 + 1, this._gCol);
     }
     for (const x of [this.body, this.head, this.earL, this.earR, this.tail, this.lights, this.earLights]) x.instanceMatrix.needsUpdate = true;
-    this.glow.color.setHex(0xffe58a).multiplyScalar(lerp(0.75, 1.15, night));
+    this.lights.instanceColor.needsUpdate = true;
+    this.earLights.instanceColor.needsUpdate = true;
   }
 }
 

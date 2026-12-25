@@ -129,25 +129,31 @@ function buildParts() {
   const surface = (u, a, lift = 0) => [Math.cos(a) * (girth(u) + lift), Math.sin(a) * (tall(u) + lift), u * LENGTH];
   const bare = (g) => { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); return g; };
   const lights = [], gems = [], moss = [];
-  const lamp = (u, a, size) => { const g = new THREE.IcosahedronGeometry(size, 0); g.scale(1, 0.75, 1.5); g.translate(...surface(u, a, -size * 0.25)); lights.push(skin(bare(g), onSpine)); };
+  const lamp = (u, a, size) => { const g = new THREE.SphereGeometry(size, 8, 6); g.scale(1, 0.72, 1.55); g.translate(...surface(u, a, -size * 0.2)); lights.push(skin(bare(g), onSpine)); };
   for (const sd of [1, -1]) {
     const aim = (a) => (sd > 0 ? a : Math.PI - a);
     for (let i = 0; i < 26; i++) lamp(0.09 + i * 0.033, aim(0.08 + Math.sin(i * 0.5) * 0.1), 0.62 - i * 0.012);
     for (let i = 0; i < 16; i++) lamp(0.14 + i * 0.042, aim(0.52 + Math.sin(i * 0.8) * 0.12), 0.4 - i * 0.009);
-    lamp(0.052, aim(0.2), 0.95); // the eye
+    // Smooth sculpted luminous eye sphere (layer 1 -> clean bloom, zero ink polygon!)
+    const eyeGeo = new THREE.SphereGeometry(0.95, 12, 10);
+    eyeGeo.scale(0.85, 0.82, 1.25);
+    eyeGeo.translate(...surface(0.052, aim(0.2), -0.15));
+    lights.push(skin(bare(eyeGeo), onSpine));
   }
   // Rays of light along the leading edge of each fin.
   for (const [k, sd] of [[0, 1], [1, -1]]) for (let i = 1; i < 9; i++) {
-    const u = i / 9, g = new THREE.IcosahedronGeometry(0.5 - u * 0.2, 0);
+    const u = i / 9, g = new THREE.SphereGeometry(0.46 - u * 0.18, 8, 6);
     g.translate(sd * (FIN_ROOT[0] + u * FIN_SPAN), FIN_ROOT[1] + lerp(17 * 0.1, 0.2, u), FIN_ROOT[2] - 17 * 0.2 + 20 * u ** 1.5);
     const b = clamp(u * 3, 0, 2), j = Math.min(1, Math.floor(b));
     lights.push(skin(bare(g), () => [FIN + k * 3 + j, FIN + k * 3 + j + 1, clamp(b - j, 0, 1)]));
   }
-  // A garden grows on her back, behind the rider's seat.
+  // Multi-faceted crystal garden clusters growing along her dorsal ridge behind the seat
   for (let i = 0; i < 46; i++) {
-    const u = r.range(0.27, 0.58), a = Math.PI / 2 + r.range(-0.62, 0.62), [x, y, z] = surface(u, a, -0.3);
-    const h = r.range(1.2, 5.2) * (1 - Math.abs(a - Math.PI / 2) * 0.7), g = new THREE.ConeGeometry(h * 0.17, h, 5);
-    g.translate(0, h / 2, 0); g.rotateX(r.range(-0.35, 0.35)); g.rotateZ((a - Math.PI / 2) * 0.8 + r.range(-0.2, 0.2)); g.translate(x, y, z);
+    const u = r.range(0.27, 0.58), a = Math.PI / 2 + r.range(-0.62, 0.62), [x, y, z] = surface(u, a, -0.35);
+    const h = r.range(1.4, 5.4) * (1 - Math.abs(a - Math.PI / 2) * 0.7);
+    const g = new THREE.OctahedronGeometry(h * 0.24, 0);
+    g.scale(0.82, 2.2, 0.75);
+    g.translate(0, h * 0.44, 0); g.rotateX(r.range(-0.35, 0.35)); g.rotateZ((a - Math.PI / 2) * 0.8 + r.range(-0.2, 0.2)); g.translate(x, y, z);
     gems.push(skin(bare(g), onSpine));
   }
   const leafLow = new THREE.Color(0x4a5fa8), leafTip = new THREE.Color(0x9ff2da);
@@ -197,8 +203,9 @@ export class Leviathan {
     this.skinMat = toon.make({ color: 0xffffff, vertexColors: true, emissive: 0x2b2566, emissiveIntensity: 0.22 });
     this.body = add(parts.body, this.skinMat, { shadow: true });
     add(parts.moss, toon.make({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }), { layer: 1 });
-    add(parts.gems, this.gem);
-    add(parts.lights, this.glow);
+    // Crystals & photophores on layer 1 so they bloom cleanly with zero black ink outlines!
+    add(parts.gems, this.gem, { layer: 1 });
+    add(parts.lights, this.glow, { layer: 1 });
     // the rider, seen only from the chase camera (sculpted leaning surveyor gripping the dorsal crest)
     this.rider = new THREE.Group();
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.68, 5, 10), mats.suitWhite);

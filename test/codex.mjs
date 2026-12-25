@@ -556,6 +556,15 @@ process.on('exit', () => clearStorage());
   b.reload();
   b.reset();
   assert.equal(a.markFlag('medScanned'), true, 'markFlag checks storage before its guard');
+
+  // markHeard: persists one-shot suit-radio transmissions across reloads and resets cleanly.
+  assert.equal(a.markHeard('vespera'), true, 'markHeard returns true first time');
+  assert.equal(a.markHeard('vespera'), false, 'markHeard deduplicates repeats');
+  const reloaded = new Codex();
+  assert.equal(reloaded.heard.has('vespera'), true, 'heard radio ids survive reload');
+  assert.equal(reloaded.markHeard('vespera'), false, 'reloaded codex remembers heard ids');
+  reloaded.reset();
+  assert.equal(reloaded.heard.size, 0, 'reset clears heard radio ids');
   clearStorage();
 }
 

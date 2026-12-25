@@ -12,24 +12,33 @@ const REWARDS = {
 };
 
 export class WorldEvents {
-  constructor(scene, { mats = null, ground = () => 0, onEvent = null } = {}) {
+  constructor(scene, { mats = null, ground = () => 0, isClear = null, onEvent = null } = {}) {
     this.ground = ground;
+    this.isClear = isClear;
     this.onEvent = onEvent;
     this.group = new THREE.Group();
     scene?.add(this.group);
 
-    this.active = null; // { kind: 'geode' | 'pod', pos, hp, maxHp, ttl, label }
+    this.active = null; // { kind: 'geode' | 'pod', pos, hp, maxHp, ttl, label, hackProgress }
     this.cooldown = 32;
     this.completed = 0;
 
-    // 1. Storm-Fused Volatile Geode cluster mesh + beacon shaft
+    // 1. Storm-Fused Volatile Geode cluster + scorched basalt impact crater + crackling plasma core
     this.geodeGroup = new THREE.Group();
     const gMat = mats?.sungold || new THREE.MeshBasicMaterial({ color: 0xffd24a });
+    const darkMat = mats?.hullDark || new THREE.MeshBasicMaterial({ color: 0x241c2e });
     const gGlow = new THREE.MeshBasicMaterial({ color: 0xffc94d, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
+    const gCrater = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.44, 6, 16), darkMat);
+    gCrater.rotation.x = Math.PI / 2;
+    gCrater.scale.set(1, 1, 0.85);
+    gCrater.position.y = 0.28;
+    const gCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.68, 0), new THREE.MeshBasicMaterial({ color: 0xfff0a8 }));
+    gCore.position.y = 1.05;
+    gCore.layers.set(1);
     const main = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), gMat);
     main.position.y = 1.25;
     main.scale.set(1, 1.45, 1);
-    this.geodeGroup.add(main);
+    this.geodeGroup.add(gCrater, gCore, main);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.4;
       const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.78, 0), gMat);
@@ -50,14 +59,24 @@ export class WorldEvents {
     this.geodeGroup.visible = false;
     this.group.add(this.geodeGroup);
 
-    // 2. Orbital Crash-Pod Salvage mesh + pulsing cyan flare beam
+    // 2. Orbital Crash-Pod Salvage + impact crater + open hatch + distress strobe
     this.podGroup = new THREE.Group();
-    const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.25, 2.2, 8), mats?.hullDark || new THREE.MeshBasicMaterial({ color: 0x302840 }));
+    const pCrater = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.32, 6, 16), darkMat);
+    pCrater.rotation.x = Math.PI / 2;
+    pCrater.scale.set(1, 1, 0.42);
+    pCrater.position.y = 0.1;
+    const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.25, 2.2, 8), darkMat);
     pBody.position.y = 0.95;
     pBody.rotation.z = 0.28;
     const pCap = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.8, 8), mats?.rust || new THREE.MeshBasicMaterial({ color: 0xc9525c }));
     pCap.position.set(-0.42, 2.32, 0);
     pCap.rotation.z = 0.28;
+    const pHatch = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.72), mats?.frame || darkMat);
+    pHatch.position.set(1.22, 0.42, 0.25);
+    pHatch.rotation.z = -0.52;
+    this.podStrobe = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff5a6e }));
+    this.podStrobe.position.set(-0.55, 2.75, 0);
+    this.podStrobe.layers.set(1);
     const pGlow = new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
     const pBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.85, 54, 10, 1, true), pGlow);
     pBeam.position.y = 27;
@@ -67,7 +86,7 @@ export class WorldEvents {
     pRing.position.y = 0.22;
     pRing.layers.set(1);
     this.podRing = pRing;
-    this.podGroup.add(pBody, pCap, pBeam, pRing);
+    this.podGroup.add(pCrater, pBody, pCap, pHatch, this.podStrobe, pBeam, pRing);
     this.podGroup.visible = false;
     this.group.add(this.podGroup);
 
@@ -82,8 +101,17 @@ export class WorldEvents {
   }
 
   spawn(kind, anchorPos, { angle = Math.random() * Math.PI * 2, dist = 82 } = {}) {
-    const x = Math.max(-240, Math.min(240, anchorPos.x + Math.cos(angle) * dist));
-    const z = Math.max(-250, Math.min(60, anchorPos.z + Math.sin(angle) * dist));
+    let x = Math.max(-240, Math.min(240, anchorPos.x + Math.cos(angle) * dist));
+    let z = Math.max(-250, Math.min(60, anchorPos.z + Math.sin(angle) * dist));
+    if (this.isClear) {
+      for (let attempt = 0; attempt < 16; attempt++) {
+        const a = angle + attempt * 0.42;
+        const d = dist + (attempt % 3) * 14 - 14;
+        const cx = Math.max(-240, Math.min(240, anchorPos.x + Math.cos(a) * d));
+        const cz = Math.max(-250, Math.min(60, anchorPos.z + Math.sin(a) * d));
+        if (this.isClear(cx, cz)) { x = cx; z = cz; break; }
+      }
+    }
     const y = this.ground(x, z);
     const pos = new THREE.Vector3(x, y, z);
     this.active = {
@@ -199,6 +227,9 @@ export class WorldEvents {
       const ring = this.active.kind === 'geode' ? this.geodeRing : this.podRing;
       ring.rotation.z = t * 1.4;
       ring.scale.setScalar(1 + Math.sin(t * 3.5) * 0.14);
+      if (this.podStrobe && this.active.kind === 'pod') {
+        this.podStrobe.scale.setScalar(0.75 + 0.45 * Math.abs(Math.sin(t * 5.2)));
+      }
       // Auto-claim Crash Pod if player walks or drives right up to it!
       if (this.active.kind === 'pod' && anchor && Math.hypot(anchor.x - this.active.pos.x, anchor.z - this.active.pos.z) < 4.2) {
         this.claim();

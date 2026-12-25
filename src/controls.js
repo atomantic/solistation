@@ -176,8 +176,8 @@ export class Controls {
     document.addEventListener('pointerlockerror', () => this._lockFailed());
 
     canvas.addEventListener('mousedown', (e) => {
-      if (this.locked && e.button === 0 && !this.frozen) this.triggerMouse = true;
-      if (this.locked && e.button === 2 && !this.frozen) this.adsMouse = true;
+      if ((this.locked || this.mode === 'drive') && e.button === 0 && !this.frozen) this.triggerMouse = true;
+      if ((this.locked || this.mode === 'drive') && e.button === 2 && !this.frozen) this.adsMouse = true;
     });
     window.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.triggerMouse = false;

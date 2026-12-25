@@ -23,17 +23,24 @@ export class Comms {
     this.cardT = 0;
   }
 
-  // { who, kind: 'pip' | 'crew', wait: seconds of quiet first, now: drop whatever
-  //   else is being said, and talk over the card, topic: replaces older lines on it,
-  //   still: () => whether it is worth saying when its turn comes, at: where
-  //   the voice comes from }
-  say(text, { who = '', kind = 'pip', wait = 0, now = false, topic = '', still, pitch = 1, at } = {}) {
+  // { who, kind: 'pip' | 'crew' | 'gull' | 'archive', wait: seconds of quiet first,
+  //   now: drop whatever else is being said, front: speak next without clearing
+  //   queued task lines, topic: replaces older lines on it, still: () => whether
+  //   it is worth saying when its turn comes, at: where the voice comes from }
+  say(text, { who = '', kind = 'pip', wait = 0, now = false, front = false, topic = '', still, pitch = 1, at } = {}) {
     if (now) this.clear();
     else if (topic) {
       this.queue = this.queue.filter((l) => l.topic !== topic);
       if (this.line?.topic === topic) this.line = null; // breaks off in the middle of it
     }
-    this.queue.push({ text, who, kind, wait, now, topic, still, pitch, at });
+    const entry = { text, who, kind, wait, now: now || front, topic, still, pitch, at };
+    if (front && !now) {
+      this.line = null;
+      this.pause = 0;
+      this.queue.unshift(entry);
+    } else {
+      this.queue.push(entry);
+    }
   }
 
   clear() {

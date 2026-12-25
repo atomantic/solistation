@@ -1321,6 +1321,9 @@ body.racing #titleScreen { display:none; }
 .tool-heat i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
 .tool-heat.sweet { box-shadow: 0 0 8px rgba(255, 200, 96, 0.65); }
 .tool-heat.sweet i { background: #ffe07a; }
+.tool-heat.can-vent { box-shadow: 0 0 10px rgba(126, 246, 255, 0.72); outline: 1px solid rgba(126, 246, 255, 0.75); }
+.tool-heat.overclock { box-shadow: 0 0 12px rgba(126, 246, 255, 0.85); }
+.tool-heat.overclock i { background: linear-gradient(90deg, #7ef6ff, #fff3c4); }
 .tool-heat.jammed i { background: #ff5a4a; animation: jam 0.3s steps(2) infinite; }
 @keyframes jam { 50% { opacity: 0.45; } }
 /* Inside .reticle (center of viewport), above .tool-heat. */

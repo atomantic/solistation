@@ -77,11 +77,20 @@ export class TrophyPedestal {
     top.position.set(0, 0.98, 0);
     const rail = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 0.05), frameMat);
     rail.position.set(0, 0.92, -0.37);
-    this.group.add(base, body, top, rail);
+    // Sculpted plinth with illuminated front rim trim & 6 holographic projector cones
+    const trimGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(2.38, 0.035, 0.035),
+      new THREE.MeshBasicMaterial({ color: 0x8ef4ff }),
+    );
+    trimGlow.position.set(0, 0.97, -0.39);
+    trimGlow.layers.set(1);
+    this.group.add(base, body, top, rail, trimGlow);
 
-    // 6 relic sockets + miniature animated holographic sculptures
+    // 6 relic sockets + translucent holographic projector cones + miniature animated sculptures
     const padGeo = new THREE.CylinderGeometry(0.12, 0.14, 0.05, 12);
     const ringGeo = new THREE.TorusGeometry(0.14, 0.014, 6, 18);
+    const coneGeo = new THREE.ConeGeometry(0.17, 0.44, 12, 1, true);
+    coneGeo.rotateX(Math.PI);
     this.slots = TROPHY_SPECS.map((spec, i) => {
       const lx = -0.95 + i * 0.38;
       const pad = new THREE.Mesh(padGeo, frameMat);
@@ -92,11 +101,19 @@ export class TrophyPedestal {
       ring.position.set(lx, 1.08, 0);
       ring.layers.set(1);
 
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: spec.color, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(lx, 1.3, 0);
+      cone.layers.set(1);
+      cone.visible = false;
+
       const relic = makeRelicMesh(spec.id, spec.color);
       relic.position.set(lx, 1.38, 0);
       relic.visible = false;
-      this.group.add(pad, ring, relic);
-      return { ...spec, lx, ringMat, relic, unlocked: false };
+      this.group.add(pad, ring, cone, relic);
+      return { ...spec, lx, ringMat, cone, relic, unlocked: false };
     });
 
     if (lights) {
@@ -124,6 +141,7 @@ export class TrophyPedestal {
       const on = Boolean(s.check(codex));
       s.unlocked = on;
       s.relic.visible = on;
+      if (s.cone) s.cone.visible = on;
       s.ringMat.color.setHex(on ? s.color : 0x4a4263);
       s.ringMat.opacity = on ? 0.9 : 0.38;
       if (on) count++;
