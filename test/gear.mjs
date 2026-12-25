@@ -295,6 +295,16 @@ const mat = () => new THREE.MeshBasicMaterial();
   const grazeB = ward.hit(grazeOrigin, dirZ, 60);
   assert.ok(grazeB && grazeB.warden === w1 && grazeB.crit === true, 'grazing eye shot selects front Warden when visited second');
 
+  // Regression: the same grazing-eye shot produces the same critical verdict
+  // whether the sweep ends between body entry (14.14 m) and eye entry (14.51 m)
+  // or extends beyond both contacts.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(20, 4, -20); w1.dead = 0;
+  const grazeBetween = ward.hit(grazeOrigin, dirZ, 14.3);
+  const grazeBeyond = ward.hit(grazeOrigin, dirZ, 60);
+  assert.ok(grazeBetween && grazeBetween.warden === w0 && grazeBetween.crit === true, 'sweep ending between body and eye entry still crits');
+  assert.ok(grazeBeyond && grazeBeyond.warden === w0 && grazeBeyond.crit === true, 'longer sweep on same path matches crit verdict');
+
   // Regression: close-range eye impact bursts spawn at the eye contact point,
   // never behind the bolt's origin.
   w0.pos.set(0, 4, -20); w0.yaw = 0; w0.hp = WARDEN_HP; w0.dead = 0; w0.charge = 0;

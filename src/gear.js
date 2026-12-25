@@ -393,7 +393,7 @@ export class Gear {
     } else if (this.tool === 'blaster' || this.tool === 'multitool') {
       const maxRange = this.tool === 'blaster' ? 75 : BEAM_RANGE;
       const wall = Math.min(maxRange, this._reach(maxRange, this.tool === 'blaster' ? 1.5 : 0.75));
-      const foe = this.wardens.hit(this.camera.position, this._dir, wall, 0.03);
+      const foe = this.wardens.hit(this.camera.position, this._dir, wall);
       if (foe) {
         const w = foe.warden;
         this.aim = {

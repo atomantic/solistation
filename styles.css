@@ -1122,10 +1122,11 @@ body.racing #titleScreen { display:none; }
 .tool-heat.sweet i { background: #ffe07a; }
 .tool-heat.jammed i { background: #ff5a4a; animation: jam 0.3s steps(2) infinite; }
 @keyframes jam { 50% { opacity: 0.45; } }
-.tool-heat[hidden], .gear-aim[hidden], .shield[hidden], .aim-bar[hidden] { display: none; }
-.reticle .gear-aim { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; padding: 3px 9px; border-radius: 5px; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: rgba(14, 11, 26, 0.72); }
+/* Inside .reticle (center of viewport), above .tool-heat. */
+.gear-aim { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; padding: 3px 9px; border-radius: 5px; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: rgba(14, 11, 26, 0.72); }
 .aim-bar { display: block; width: 100%; min-width: 72px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.16); }
 .aim-bar i { display: block; height: 100%; background: currentColor; transform-origin: left; transition: transform 90ms linear; }
+.tool-heat[hidden], .gear-aim[hidden], .shield[hidden], .aim-bar[hidden] { display: none; }
 .reticle.in-reach .reticle-core { border-color: var(--amber); box-shadow: 0 0 0 4px rgba(245, 210, 122, 0.4); }
 .reticle.no-reach .reticle-core { opacity: 0.4; }
 .reticle.hit .reticle-core { animation: hitmark 0.18s ease-out; }

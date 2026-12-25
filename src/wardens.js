@@ -105,7 +105,7 @@ export class Wardens {
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
     for (const w of this.members) {
       if (w.dead) continue;
-      let tEye = Infinity, tBody = Infinity;
+      let tEye = Infinity, tBody = Infinity, eyeOnRay = false;
       const yaw = w.yaw ?? 0;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       if (dir.x * fx + dir.z * fz < 0) {
@@ -117,6 +117,7 @@ export class Wardens {
         if (perp2 < eyeR * eyeR) {
           const half = Math.sqrt(eyeR * eyeR - perp2);
           if (eAlong + half >= 0) {
+            eyeOnRay = true;
             const hit = Math.max(0, eAlong - half);
             if (hit < range) tEye = hit;
           }
@@ -137,7 +138,7 @@ export class Wardens {
       if (t < bestT) {
         bestT = t;
         best = w;
-        bestCrit = tEye < range || (w.charge ?? 0) > 0.25;
+        bestCrit = eyeOnRay || (w.charge ?? 0) > 0.25;
       }
     }
     return best ? { warden: best, t: bestT, crit: bestCrit } : null;
