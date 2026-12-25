@@ -436,7 +436,7 @@ Aim the center reticle at objects across both realms and press **E**:
   Vigil and the Stormmere — a complete torus carrying broad gold and teal
   bands that sweep slowly around the frame, a single bright bead of light
   riding the ring on its own clock, slow drift and very slow self-rotation,
-  no stored hold), the **Phasemere** (a silver-blue phased moon-like body hanging low in the eastern-center sky between the Frostmere and the Riftmere — a graphite-banded day side, a near-black night side and a thin amber rim hugging the hard day/night terminator, the phase line itself sliding slowly around the body on the shader clock, slow drift and very slow self-rotation, no ring and no stored hold), the **Aurora** (a living veil of teal light draped across the high sky above the pans — a wide camera-facing plane carrying a slow-drifting curtain of fbm-driven threads, brightest deep in the dusk, never a stored hold), the **Ember Comet** (a slow-burning
+  no stored hold), the **Phasemere** (a silver-blue phased moon-like body hanging low in the eastern-center sky between the Frostmere and the Riftmere — a graphite-banded day side, a near-black night side and a thin amber rim hugging the hard day/night terminator, the phase line itself sliding slowly around the body on the shader clock, slow drift and very slow self-rotation, no ring and no stored hold), the **Armillary** (a compact orbit set hanging high in the eastern-center sky beyond the Vigil — a small amber heart carrying three perpendicular toon rings, teal, lilac and gold, each sweeping on its own clock with a soft amber halo breathing around the heart, the one body in the sky that is an orbit set rather than a single shape, slow drift and no self-rotation, no ring and no stored hold), the **Aurora** (a living veil of teal light draped across the high sky above the pans — a wide camera-facing plane carrying a slow-drifting curtain of fbm-driven threads, brightest deep in the dusk, never a stored hold), the **Ember Comet** (a slow-burning
   ember world crossing the high sky on an irregular sweep — an ember-lit head with a
   shedding tail, nothing like the 1.1-second shooting star, brighter as the dusk
   deepens, never interactive, never a stored hold), drifting clouds, twilight
@@ -1302,6 +1302,8 @@ rim reads as the frontier's own lamp burning in the dark, not a tone. The **Chim
   while aboard), a bright glassy shimmer for the Halomere
   that rises with the high center sky, a crisp cool shimmer for the Phasemere
   that rises with the low eastern sky (never a stored hold, never heard
+  while aboard), a wide gold-tinged chime for the Armillary
+  that rises with the high eastern sky (never a stored hold, never heard
   while aboard), a high airy veil shimmer for the Aurora
   that breathes across the high sky as the dusk deepens (never a stored hold, never heard
   while aboard), a faint ember breath for the Ember Comet that

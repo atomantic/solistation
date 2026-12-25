@@ -1137,6 +1137,96 @@ export function buildCosmicSky(skyRig, r) {
   const haloGroup = createSkyWorld({ mesh: haloMesh, uniforms: haloUniforms, position: [0, 192, -682], bob: [0.075, 3.3], spin: 0.006 });
   const haloRadius = 38;
 
+  // The Armillary: a small body of hard light hanging high in the eastern-
+  // center sky beyond the Vigil — not a pan, a sphere or a torus, but an
+  // instrument of three perpendicular rings circling one amber heart, the one
+  // body in the sky that is a set of orbits rather than a single shape. An
+  // echo of the frontier's own Orrery (three worlds sweeping around a small
+  // sun) carried into the sky itself. A compact build: a breathing amber core
+  // carrying a faint additive halo and three toon rings — teal, lilac and
+  // gold — each in its own plane and each sweeping on its own clock, never a
+  // stored hold, never interactive, in the same camera-following sky rig as
+  // every other body.
+  const armillaryUniforms = { uTime: { value: 0 } };
+  const armillaryMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: true,
+    fog: false,
+    uniforms: armillaryUniforms,
+    vertexShader: /* glsl */ `
+      varying vec3 vN;
+      varying vec3 vLocal;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        vLocal = normal;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vN;
+      varying vec3 vLocal;
+      const vec3 cAmber = vec3(1.00, 0.76, 0.40);
+      const vec3 cNight = vec3(0.05, 0.04, 0.11);
+      void main() {
+        float ndl = dot(normalize(vN), normalize(vec3(0.55, 0.42, 0.72)));
+        float lit = smoothstep(-0.05, 0.35, ndl);
+        // A slow breathing heart — the core swells and settles on the clock.
+        float heart = 0.78 + 0.22 * sin(uTime * 0.9 + vLocal.y * 2.0);
+        vec3 col = mix(cNight, cAmber * heart, lit);
+        gl_FragColor = vec4(col, mix(0.34, 0.94, lit));
+      }`,
+  });
+  const armillaryMesh = new THREE.Mesh(new THREE.SphereGeometry(9.6, 26, 18), armillaryMat);
+  // Three perpendicular rings: each torus is pre-rotated into its own plane at
+  // build time so the frame reads as an orbit set rather than three copies of
+  // the same hoop, and the per-frame rotation in update() sweeps each plane
+  // on its own clock. Ring A lies in the XY plane (axis Z); Ring B is tilted
+  // 60 deg about Y; Ring C is tipped flat into the XZ plane.
+  const armillaryRings = [];
+  const armillaryRingDefs = [
+    { radius: 18.6, tube: 1.40, color: 0x9ff0f0, preRotate: null, axis: 'x', speed: 0.17 },
+    { radius: 24.6, tube: 1.22, color: 0xd6b3ff, preRotate: [0, Math.PI / 3, 0], axis: 'y', speed: -0.23 },
+    { radius: 30.0, tube: 1.05, color: 0xffe0a3, preRotate: [Math.PI / 2, 0, 0], axis: 'z', speed: 0.13 },
+  ];
+  for (const def of armillaryRingDefs) {
+    const rGeo = new THREE.TorusGeometry(def.radius, def.tube, 10, 72);
+    if (def.preRotate) {
+      rGeo.rotateX(def.preRotate[0]);
+      rGeo.rotateY(def.preRotate[1]);
+      rGeo.rotateZ(def.preRotate[2]);
+    }
+    const rMat = new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.95, depthWrite: false, fog: false });
+    const rMesh = new THREE.Mesh(rGeo, rMat);
+    rMesh.layers.set(1);
+    rMesh.frustumCulled = false;
+    rMesh.renderOrder = -1;
+    armillaryRings.push(rMesh);
+  }
+  // A faint amber halo riding the heart — camera-facing and additive like the
+  // Vigil's halo, never a stored hold, so the body reads as one instrument
+  // rather than its rings alone — plus a tight bright core-glow at the heart
+  // that anchors the eye at distance.
+  const armillaryHaloMat = new THREE.SpriteMaterial({
+    map: moteTexture(), color: 0xffd9a0, transparent: true, opacity: 0.16,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const armillaryHalo = new THREE.Sprite(armillaryHaloMat);
+  armillaryHalo.scale.set(54, 54, 1);
+  armillaryHalo.layers.set(1);
+  armillaryHalo.frustumCulled = false;
+  armillaryHalo.renderOrder = -1;
+  const armillaryCoreGlowMat = new THREE.SpriteMaterial({
+    map: moteTexture(), color: 0xffe6b8, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  });
+  const armillaryCoreGlow = new THREE.Sprite(armillaryCoreGlowMat);
+  armillaryCoreGlow.scale.set(14, 14, 1);
+  armillaryCoreGlow.layers.set(1);
+  armillaryCoreGlow.frustumCulled = false;
+  armillaryCoreGlow.renderOrder = -1;
+  const armillaryGroup = createSkyWorld({ mesh: armillaryMesh, uniforms: armillaryUniforms, extras: [...armillaryRings, armillaryHalo, armillaryCoreGlow], position: [430, 330, -680], bob: [0.072, 3.2], spin: 0 });
+  const armillaryRadius = 35;
+
   // The Aurora: a living curtain of pale teal light draped across the high
   // sky, high above the pans and the mesas — the one sky feature that is not a
   // body. A wide plane carrying a slow-drifting fbm shader: a rolling ceiling
@@ -1476,6 +1566,10 @@ export function buildCosmicSky(skyRig, r) {
     // light hanging high in the center sky — a complete torus carrying slow-
     // sweeping gold and teal bands, never stored, never interactive.
     halo: { group: haloGroup, mesh: haloMesh, uniforms: haloUniforms, radius: haloRadius },
+    // The Armillary is a compact sky landmark: three perpendicular rings
+    // sweeping around a small amber heart — the one body in the sky that is
+    // an orbit set rather than a single shape, never stored, never interactive.
+    armillary: { group: armillaryGroup, mesh: armillaryMesh, uniforms: armillaryUniforms, rings: armillaryRings, halo: armillaryHalo, haloMat: armillaryHaloMat, coreGlow: armillaryCoreGlow, coreGlowMat: armillaryCoreGlowMat, radius: armillaryRadius },
     // The Aurora is a slow-drifting sky feature: a living veil of teal light
     // draped across the high sky above the pans — the one sky landmark that is
     // not a body, never interactive, never stored.
@@ -1501,6 +1595,7 @@ export function buildCosmicSky(skyRig, r) {
       { key: 'aurora', humKey: 'aurora', duskStart: 0.5, duskSpan: 0.32 },
       { key: 'stormmere', humKey: 'stormmere', duskStart: 0.42, duskSpan: 0.3 },
       { key: 'phasemere', humKey: 'phase', duskStart: 0.4, duskSpan: 0.28 },
+      { key: 'armillary', humKey: 'armillary', duskStart: 0.42, duskSpan: 0.3 },
     ],
     cometState() {
       return {
@@ -1547,6 +1642,15 @@ export function buildCosmicSky(skyRig, r) {
       vigilHaloMat.opacity = (0.24 + 0.38 * vigilPulse) * lerp(0.38, 1.0, vigilDusk);
       const vigilHaloAngle = t * 0.42 + Math.PI / 2 + t * 0.012;
       vigilHalo.position.set(Math.sin(vigilHaloAngle) * 22.6, 0, Math.cos(vigilHaloAngle) * 22.6);
+      // The Armillary: three rings sweeping on their own clocks — the orrery
+      // of the sky, never a stored hold. The halo is derived from the sun,
+      // the same dusk rule the Vigil follows.
+      armillaryRings[0].rotation.x = t * 0.17;
+      armillaryRings[1].rotation.y = -t * 0.23;
+      armillaryRings[2].rotation.z = t * 0.13;
+      const armillaryDusk = clamp((0.5 - sunHeight) / 0.4, 0, 1);
+      armillaryHaloMat.opacity = (0.15 + 0.08 * Math.sin(t * 0.9)) * lerp(0.55, 1.0, armillaryDusk) + 0.09 * armillaryDusk;
+      armillaryCoreGlowMat.opacity = (0.42 + 0.16 * Math.sin(t * 1.7 + 1.2)) * lerp(0.72, 1.0, armillaryDusk);
       // The Stormmere: slow drift and a very slow self-rotation — the
       // storm reads as a body with weather, never a painted pan. Derived
       // from the live clock, never a stored hold.
