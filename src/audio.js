@@ -1075,11 +1075,13 @@ export class Sound {
       const thrust = clamp(shuttle.thrust, 0, 1);
       const sp = clamp(shuttle.space, 0, 1);
       const landed = Boolean(shuttle.landed);
-      n.thrusterLP.frequency.setTargetAtTime(240 + thrust * 1100, now, 0.05);
-      n.thrusterHP.frequency.setTargetAtTime(lerp(40, 420, sp), now, 0.08);
+      const hot = Boolean(shuttle.boosting || (shuttle.boostTimer || 0) > 0);
+      const rolling = (shuttle.rollTimer || 0) > 0;
+      n.thrusterLP.frequency.setTargetAtTime(240 + thrust * 1100 + (hot ? 560 : 0), now, 0.05);
+      n.thrusterHP.frequency.setTargetAtTime(lerp(40, 420, sp) + (rolling ? 260 : 0), now, 0.08);
       const tGain = (landed && thrust < 0.01)
         ? 0
-        : (landed ? thrust * 0.48 : 0.05 + thrust * 0.45) * lerp(1, 0.65, sp);
+        : (landed ? thrust * 0.48 : 0.05 + thrust * 0.45 + (hot ? 0.14 : 0)) * lerp(1, 0.65, sp);
       n.thrusterBus.gain.setTargetAtTime(tGain, now, 0.04);
 
       if (this._lastLanded !== null && this._lastLanded !== landed) {

@@ -17,27 +17,79 @@ function rock(r, radius, detail, index) {
   return g;
 }
 
+const ORE_SPECS = [
+  { item: 'quartz', name: 'Lilac Quartz Asteroid', color: 0xffa6e6, hp: 3, yield: { quartz: 12, ferrite: 6 } },
+  { item: 'beryl', name: 'Cyan Beryl Asteroid', color: 0x9df3ff, hp: 3, yield: { beryl: 12, ferrite: 6 } },
+  { item: 'quartz', name: 'Lilac Quartz Asteroid', color: 0xffa6e6, hp: 3, yield: { quartz: 12, ferrite: 6 } },
+  { item: 'sungold', name: 'Sungold Vein Asteroid', color: 0xffc94d, hp: 4, yield: { sungold: 10, ferrite: 8 } },
+  { item: 'beryl', name: 'Cyan Beryl Asteroid', color: 0x9df3ff, hp: 3, yield: { beryl: 12, ferrite: 6 } },
+];
+
 // Asteroid belt above the planet, plus a derelict relay. Returns the asteroid
-// meshes (each with userData.r for collisions and a slow spin).
+// meshes (each with userData.r for collisions and a slow spin), plus glowing
+// crystalline ore asteroids that the Ibis-7 pulse cannon can harvest in orbit.
 export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 }) {
   const group = new THREE.Group();
   const asteroids = [];
-  const add = (radius, detail, x, y, z, i) => {
+  const crystalAsteroids = [];
+  const oreRng = makeRng(4409);
+  const oreMats = {
+    quartz: new THREE.MeshBasicMaterial({ color: 0xffa6e6, fog: false }),
+    beryl: new THREE.MeshBasicMaterial({ color: 0x9df3ff, fog: false }),
+    sungold: new THREE.MeshBasicMaterial({ color: 0xffc94d, fog: false }),
+  };
+  const spireGeo = new THREE.ConeGeometry(0.28, 1.0, 5);
+  spireGeo.translate(0, 0.45, 0);
+  const up = new THREE.Vector3(0, 1, 0);
+  const dir = new THREE.Vector3();
+
+  const attachCrystals = (mesh, radius, spec) => {
+    const mat = oreMats[spec.item];
+    const count = 4;
+    for (let k = 0; k < count; k++) {
+      const theta = (k / count) * Math.PI * 2 + oreRng.range(-0.3, 0.3);
+      const phi = oreRng.range(-0.7, 0.7);
+      dir.set(Math.cos(theta) * Math.cos(phi), Math.sin(phi), Math.sin(theta) * Math.cos(phi)).normalize();
+      const spire = new THREE.Mesh(spireGeo, mat);
+      spire.position.copy(dir).multiplyScalar(radius * 0.72);
+      spire.quaternion.setFromUnitVectors(up, dir);
+      spire.scale.setScalar(radius * oreRng.range(0.55, 0.9));
+      spire.layers.set(1);
+      mesh.add(spire);
+    }
+  };
+
+  let oreIdx = 0;
+  const add = (radius, detail, x, y, z, i, allowCrystal = false) => {
     const m = new THREE.Mesh(rock(r, radius, detail, i), mats.rock);
     m.position.set(x, y, z);
     m.rotation.set(r.range(0, 6), r.range(0, 6), r.range(0, 6));
     m.userData.r = radius * 1.3;
     m.userData.spin = new THREE.Vector3(r.range(-0.1, 0.1), r.range(-0.1, 0.1), r.range(-0.1, 0.1));
+    m.userData.cracked = false;
+    m.userData.hitFlash = 0;
+    if (allowCrystal && i % 4 === 0) {
+      const spec = ORE_SPECS[oreIdx++ % ORE_SPECS.length];
+      m.userData.ore = spec;
+      m.userData.hp = spec.hp;
+      m.userData.maxHp = spec.hp;
+      attachCrystals(m, radius, spec);
+      crystalAsteroids.push(m);
+    } else {
+      m.userData.ore = null;
+      m.userData.hp = 2;
+      m.userData.maxHp = 2;
+    }
     group.add(m);
     asteroids.push(m);
   };
   for (let i = 0; i < 70; i++) {
     const a = r.range(0, Math.PI * 2), d = r.range(80, 700);
-    add(r.range(5, 22), 1, Math.cos(a) * d, r.range(floor, ceiling), Math.sin(a) * d, i);
+    add(r.range(5, 22), 1, Math.cos(a) * d, r.range(floor, ceiling), Math.sin(a) * d, i, true);
   }
   for (let i = 0; i < 8; i++) {
     const a = r.range(0, Math.PI * 2), d = r.range(200, 650);
-    add(r.range(40, 85), 2, Math.cos(a) * d, r.range(floor + 100, ceiling), Math.sin(a) * d, 100 + i);
+    add(r.range(40, 85), 2, Math.cos(a) * d, r.range(floor + 100, ceiling), Math.sin(a) * d, 100 + i, false);
   }
   // derelict relay: a drum with solar panels and a blinking lamp
   const relay = new THREE.Group();
@@ -70,13 +122,26 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
   relay.position.set(260, floor + 220, -340);
   relay.rotation.set(0.4, 0.3, 0.2);
   relay.userData.r = 18;
+  relay.userData.isRelay = true;
   relay.userData.spin = new THREE.Vector3(0.02, 0.05, 0);
   relay.userData.lampMat = lampMat;
   relay.userData.beaconRing = beaconRing;
   group.add(relay);
   asteroids.push(relay);
   scene.add(group);
-  return { group, asteroids, relay };
+
+  const resetAsteroids = () => {
+    for (const a of asteroids) {
+      if (a.userData.isRelay) continue;
+      a.visible = true;
+      a.scale.setScalar(1);
+      a.userData.cracked = false;
+      a.userData.hitFlash = 0;
+      a.userData.hp = a.userData.maxHp ?? 2;
+    }
+  };
+
+  return { group, asteroids, crystalAsteroids, relay, resetAsteroids };
 }
 
 // Stars that live inside the sky rig so they follow the camera.

@@ -210,6 +210,62 @@ const camera = () => new THREE.PerspectiveCamera(70, 1, 0.1, 100);
   assert.ok(shuttle.speed > 40, 'and lets go when the pilot leaves');
 }
 
+{ // Ibis-7 Shuttle pulse boost, barrel roll, gate fuel refill, cracked-asteroid bypass & reset.
+  const sky = { floorAt: () => 0 };
+  const events = [];
+  const rock = new THREE.Mesh();
+  rock.position.set(140, 700, 120);
+  rock.userData = { r: 14, cracked: false };
+  const shuttle = new Shuttle(new THREE.Group(), sky, {
+    asteroids: [rock],
+    onEvent: (ev, data) => events.push({ ev, data }),
+  });
+  const cam = camera();
+  shuttle.group.position.set(0, 700, 0);
+  shuttle.landed = false;
+
+  // Pulse boost (KeyR) burns fuel, pushes past normal orbital cruise, kicks FOV, and fires boostStart.
+  const pulseKeys = new Set(['KeyW', 'KeyR']);
+  for (let i = 0; i < 90; i++) shuttle.update(DT, input({ keys: pulseKeys }), cam);
+  assert.ok(shuttle.boostFuel < 0.7, `pulse boost consumes fuel (${shuttle.boostFuel.toFixed(2)})`);
+  assert.ok(shuttle.speed > 180, `pulse boost accelerates sharply (${shuttle.speed.toFixed(1)} m/s)`);
+  assert.ok(shuttle.fovKick > 4, `pulse boost kicks camera FOV (${shuttle.fovKick.toFixed(1)})`);
+  assert.ok(events.some((e) => e.ev === 'boostStart'), 'boostStart event fired');
+
+  // Releasing KeyR lets the pulse cell recharge after regen delay.
+  const fuelAfter = shuttle.boostFuel;
+  for (let i = 0; i < 90; i++) shuttle.update(DT, input({ keys: new Set(['KeyW']) }), cam);
+  assert.ok(shuttle.boostFuel > fuelAfter + 0.1, 'pulse boost cell recharges');
+
+  // Gate surge refills pulse fuel and unlocks boostLock.
+  shuttle.boostFuel = 0.05;
+  shuttle.boostLock = true;
+  shuttle.boost();
+  assert.ok(shuttle.boostFuel >= 0.45 && !shuttle.boostLock, 'gate surge refills pulse cell and clears boostLock');
+
+  // Aileron barrel roll (KeyZ) spins and applies a lateral evasive dodge impulse.
+  const zBefore = shuttle.vel.z;
+  shuttle.update(DT, input({ keys: new Set(['KeyZ']) }), cam);
+  assert.ok(shuttle.rollTimer > 0.5, 'KeyZ triggers barrel roll');
+  assert.ok(Math.abs(shuttle.vel.z - zBefore) > 10, 'barrel roll adds lateral dodge impulse');
+  assert.ok(events.some((e) => e.ev === 'roll'), 'roll event fired');
+
+  // Cracked asteroids no longer block the shuttle.
+  rock.userData.cracked = true;
+  shuttle.group.position.copy(rock.position);
+  shuttle.vel.set(10, 0, 0);
+  shuttle.update(DT, input(), cam);
+  assert.ok(shuttle.group.position.distanceTo(rock.position) < 5, 'cracked asteroid is skipped by collision');
+
+  // Reset restores every pulse/roll field cleanly.
+  shuttle.reset();
+  assert.equal(shuttle.boostFuel, 1);
+  assert.equal(shuttle.boosting, false);
+  assert.equal(shuttle.boostLock, false);
+  assert.equal(shuttle.rollTimer, 0);
+  assert.equal(shuttle.fovKick, 0);
+}
+
 { // A finger on a prop: the nearest thing to it, a little further than the reticle reaches.
   const things = Object.create(Interactables.prototype);
   Object.assign(things, { items: [], _toTarget: new THREE.Vector3(), _targetPos: new THREE.Vector3() });

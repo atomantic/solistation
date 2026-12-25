@@ -197,8 +197,8 @@ export class Controls {
       if (this.joy && e.pointerId === this.joy.id) {
         let dx = e.clientX - this.joy.ox, dy = e.clientY - this.joy.oy;
         const out = Math.hypot(dx, dy) / STICK;
-        // past the ring the walk breaks into a run (or the rover boosts) until the thumb comes well back
-        this.joy.run = (this.mode === 'walk' || this.mode === 'drive') && out > (this.joy.run ? RUN * 0.8 : RUN);
+        // past the ring the walk breaks into a run (or rover/shuttle boosts) until the thumb comes well back
+        this.joy.run = (this.mode === 'walk' || this.mode === 'drive' || this.mode === 'fly') && out > (this.joy.run ? RUN * 0.8 : RUN);
         if (out > 1) { dx /= out; dy /= out; }
         this.joy.x = dx / STICK; this.joy.y = -dy / STICK;
         this.onJoystick('move', this.joy.ox, this.joy.oy, dx, dy, this.joy.run);
@@ -599,6 +599,7 @@ export class Controls {
         climb: this.touchClimb,
         descend: this.touchDescend,
         boost: Boolean(this.joy?.run),
+        fire: Boolean(this.triggerMouse || this.triggerTouch),
       };
       this.lookDX = 0; this.lookDY = 0; this.jumpQueued = false;
       this.vehicle.update(dt, input, cam);

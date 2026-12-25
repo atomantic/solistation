@@ -1,0 +1,345 @@
+// Orbital pulse cannon & crystalline asteroid harvesting for the Ibis-7 shuttle.
+// Pure Three.js + pack/event callbacks so Node unit tests exercise the full
+// targeting, projectile sweep, asteroid fracture and harvest loop without a DOM.
+import * as THREE from 'three';
+
+const BOLT_MAX = 24;
+const BOLT_SPEED = 520;
+const BOLT_LIFE = 0.9;
+const FIRE_CADENCE = 0.19;
+const TARGET_RANGE = 360;
+const SHARD_MAX = 96;
+const RING_MAX = 6;
+const UP = new THREE.Vector3(0, 1, 0);
+const ROCK_COLOR = new THREE.Color(0xc3b6d6);
+const DEFAULT_YIELD = { ferrite: 6 };
+
+// Distance along segment [p0, p0 + dir * len] where it first enters the sphere
+// (center, radius), or -1 on a miss.
+function segSphereHit(p0, dir, len, center, radius) {
+  const ocx = p0.x - center.x;
+  const ocy = p0.y - center.y;
+  const ocz = p0.z - center.z;
+  const b = ocx * dir.x + ocy * dir.y + ocz * dir.z;
+  const c = ocx * ocx + ocy * ocy + ocz * ocz - radius * radius;
+  if (c <= 0) return 0; // starts inside sphere
+  if (b > 0) return -1; // moving away
+  const disc = b * b - c;
+  if (disc < 0) return -1;
+  const t = -b - Math.sqrt(disc);
+  return t >= 0 && t <= len ? t : -1;
+}
+
+export class SpaceMiner {
+  constructor(scene, { space, pack = null, onEvent = null, onHarvest = null } = {}) {
+    this.scene = scene;
+    this.space = space;
+    this.pack = pack;
+    this.onEvent = onEvent;
+    this.onHarvest = onHarvest;
+
+    this.target = null;
+    this.crackedCount = 0;
+    this._cool = 0;
+    this._boltIdx = 0;
+    this._shardIdx = 0;
+    this._ringIdx = 0;
+
+    this._bolts = Array.from({ length: BOLT_MAX }, () => ({
+      life: 0,
+      pos: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+    }));
+    this._shards = Array.from({ length: SHARD_MAX }, () => ({
+      life: 0,
+      maxLife: 1,
+      size: 1,
+      home: false,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+    }));
+    this._rings = Array.from({ length: RING_MAX }, () => ({
+      life: 0,
+      maxLife: 0.55,
+      radius: 10,
+      pos: new THREE.Vector3(),
+    }));
+
+    const boltGeo = new THREE.CylinderGeometry(0.24, 0.24, 5.2, 6);
+    const boltMat = new THREE.MeshBasicMaterial({ color: 0x8ef4ff, fog: false });
+    this.boltMesh = this._makeInstanced(boltGeo, boltMat, BOLT_MAX);
+
+    const shardGeo = new THREE.OctahedronGeometry(1, 0);
+    const shardMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    this.shardMesh = this._makeInstanced(shardGeo, shardMat, SHARD_MAX);
+    for (let i = 0; i < SHARD_MAX; i++) this.shardMesh.setColorAt(i, ROCK_COLOR);
+
+    const ringGeo = new THREE.RingGeometry(0.76, 1.0, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      fog: false,
+    });
+    this.ringMesh = this._makeInstanced(ringGeo, ringMat, RING_MAX);
+    for (let i = 0; i < RING_MAX; i++) this.ringMesh.setColorAt(i, ROCK_COLOR);
+
+    this._v = new THREE.Vector3();
+    this._w = new THREE.Vector3();
+    this._m = new THREE.Matrix4();
+    this._q = new THREE.Quaternion();
+    this._s = new THREE.Vector3();
+    this._c = new THREE.Color();
+  }
+
+  _makeInstanced(geo, mat, count) {
+    const m = new THREE.InstancedMesh(geo, mat, count);
+    m.layers.set(1);
+    m.frustumCulled = false;
+    m.count = 0;
+    this.scene?.add(m);
+    return m;
+  }
+
+  // Finds the best uncracked asteroid within the nose reticle cone (preferring
+  // crystalline ore asteroids when angles are comparable).
+  findTarget(origin, forward) {
+    const list = this.space?.asteroids;
+    if (!list) return null;
+    let best = null;
+    let bestScore = Infinity;
+    for (const a of list) {
+      if (a.userData.isRelay || a.userData.cracked || a.visible === false) continue;
+      this._v.subVectors(a.position, origin);
+      const dist = this._v.length();
+      if (dist < 10 || dist > TARGET_RANGE) continue;
+      const dot = this._v.dot(forward) / dist;
+      const isCrystal = Boolean(a.userData.ore);
+      const minDot = isCrystal ? 0.968 : 0.984; // ~14.5 deg for crystal veins, ~10 deg for plain rock
+      if (dot < minDot) continue;
+      const angleCost = (1 - dot) * 1400;
+      const score = angleCost + dist * 0.25 - (isCrystal ? 18 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = {
+          asteroid: a,
+          dist,
+          isCrystal,
+          name: a.userData.ore ? a.userData.ore.name : 'Ferrite Asteroid',
+          item: a.userData.ore ? a.userData.ore.item : 'ferrite',
+          hp: a.userData.hp ?? 2,
+          maxHp: a.userData.maxHp ?? 2,
+        };
+      }
+    }
+    return best;
+  }
+
+  // Fires twin plasma bolts from the Ibis-7 wing pods along the nose (with
+  // soft reticle convergence onto the currently locked asteroid).
+  fire(shuttle) {
+    if (!shuttle || this._cool > 0) return false;
+    this._cool = FIRE_CADENCE;
+    const origin = shuttle.group.position;
+    const fwd = shuttle.forward;
+    const locked = this.findTarget(origin, fwd);
+    this.target = locked;
+
+    const aimPoint = locked
+      ? locked.asteroid.position
+      : this._w.copy(origin).addScaledVector(fwd, 260);
+
+    shuttle.group.updateMatrixWorld(true);
+    for (const side of [-3.8, 3.8]) {
+      const b = this._bolts[this._boltIdx++ % BOLT_MAX];
+      b.pos.set(9.5, 1.5, side).applyMatrix4(shuttle.group.matrixWorld);
+      b.dir.subVectors(aimPoint, b.pos).normalize();
+      b.life = BOLT_LIFE;
+    }
+    this.onEvent?.('cannon', { target: locked });
+    return true;
+  }
+
+  _spawnShards(pos, colorHex, count, home, scale) {
+    this._c.setHex(colorHex);
+    for (let i = 0; i < count; i++) {
+      const idx = this._shardIdx++ % SHARD_MAX;
+      const sh = this._shards[idx];
+      const theta = Math.random() * Math.PI * 2;
+      const z = Math.random() * 2 - 1;
+      const r = Math.sqrt(Math.max(0, 1 - z * z));
+      const spd = (home ? 24 : 18) + Math.random() * 26;
+      sh.pos.copy(pos);
+      sh.vel.set(Math.cos(theta) * r * spd, z * spd, Math.sin(theta) * r * spd);
+      sh.life = sh.maxLife = (home ? 1.15 : 0.65) + Math.random() * 0.35;
+      sh.size = scale * (0.65 + Math.random() * 0.85);
+      sh.home = home;
+      this.shardMesh.setColorAt(idx, this._c);
+    }
+    if (this.shardMesh.instanceColor) this.shardMesh.instanceColor.needsUpdate = true;
+  }
+
+  _spawnRing(pos, radius, colorHex) {
+    const idx = this._ringIdx++ % RING_MAX;
+    const rg = this._rings[idx];
+    rg.pos.copy(pos);
+    rg.radius = Math.max(8, radius * 1.4);
+    rg.life = rg.maxLife = 0.55;
+    this._c.setHex(colorHex);
+    this.ringMesh.setColorAt(idx, this._c);
+    if (this.ringMesh.instanceColor) this.ringMesh.instanceColor.needsUpdate = true;
+  }
+
+  _crackAsteroid(a) {
+    a.userData.cracked = true;
+    a.userData.hp = 0;
+    a.visible = false;
+    this.crackedCount += 1;
+
+    const ore = a.userData.ore;
+    const color = ore ? ore.color : 0xc3b6d6;
+    const scale = Math.min(2.6, Math.max(0.9, (a.userData.r || 10) * 0.08));
+    this._spawnShards(a.position, color, 20, true, scale);
+    this._spawnShards(a.position, 0xc3b6d6, 8, false, scale * 0.9);
+    this._spawnRing(a.position, a.userData.r || 12, color);
+
+    const rewards = ore ? ore.yield : DEFAULT_YIELD;
+    const deposited = {};
+    for (const [item, qty] of Object.entries(rewards)) {
+      const took = this.pack ? this.pack.add(item, qty) : qty;
+      if (took > 0) deposited[item] = took;
+    }
+    this.onHarvest?.(deposited, a);
+    this.onEvent?.('asteroidCrack', { asteroid: a, ore, deposited });
+  }
+
+  update(dt, { active = false, firing = false, shuttle = null, camera = null } = {}) {
+    if (dt <= 0) return;
+    if (this._cool > 0) this._cool = Math.max(0, this._cool - dt);
+
+    if (active && shuttle) {
+      this.target = this.findTarget(shuttle.group.position, shuttle.forward);
+      if (firing) this.fire(shuttle);
+    } else {
+      this.target = null;
+    }
+
+    const asteroids = this.space?.asteroids || [];
+    // Decay asteroid hit-flash scale punch
+    for (const a of asteroids) {
+      if (a.userData.hitFlash > 0) {
+        a.userData.hitFlash = Math.max(0, a.userData.hitFlash - dt);
+        const s = a.userData.hitFlash > 0 ? 1 + Math.sin((a.userData.hitFlash / 0.18) * Math.PI) * 0.09 : 1;
+        a.scale.setScalar(s);
+      }
+    }
+
+    // Advance bolts & sweep asteroid hits
+    let anyBolt = false;
+    const step = BOLT_SPEED * dt;
+    for (let i = 0; i < BOLT_MAX; i++) {
+      const b = this._bolts[i];
+      if (b.life > 0) {
+        let hitA = null;
+        let hitDist = step + 1;
+        for (const a of asteroids) {
+          if (a.userData.isRelay || a.userData.cracked || a.visible === false) continue;
+          const tHit = segSphereHit(b.pos, b.dir, step, a.position, (a.userData.r || 10) * 1.15);
+          if (tHit >= 0 && tHit < hitDist) {
+            hitDist = tHit;
+            hitA = a;
+          }
+        }
+        if (hitA) {
+          b.pos.addScaledVector(b.dir, hitDist);
+          b.life = 0;
+          const color = hitA.userData.ore ? hitA.userData.ore.color : 0xc3b6d6;
+          this._spawnShards(b.pos, color, 8, false, 0.8);
+          hitA.userData.hitFlash = 0.18;
+          hitA.userData.hp = (hitA.userData.hp ?? 2) - 1;
+          if (hitA.userData.hp <= 0) {
+            this._crackAsteroid(hitA);
+          } else {
+            this.onEvent?.('asteroidHit', { asteroid: hitA, hp: hitA.userData.hp, maxHp: hitA.userData.maxHp });
+          }
+        } else {
+          b.pos.addScaledVector(b.dir, step);
+          b.life = Math.max(0, b.life - dt);
+        }
+      }
+      if (b.life > 0) {
+        anyBolt = true;
+        this._q.setFromUnitVectors(UP, b.dir);
+        this._m.compose(b.pos, this._q, this._s.set(1, 1, 1));
+      } else {
+        this._m.makeScale(0, 0, 0);
+      }
+      this.boltMesh.setMatrixAt(i, this._m);
+    }
+    this.boltMesh.count = anyBolt ? BOLT_MAX : 0;
+    if (anyBolt) this.boltMesh.instanceMatrix.needsUpdate = true;
+
+    // Update ore shards (burst outward, then tractor-pull toward the shuttle)
+    let anyShard = false;
+    const pullPos = active && shuttle ? shuttle.group.position : null;
+    for (let i = 0; i < SHARD_MAX; i++) {
+      const sh = this._shards[i];
+      if (sh.life > 0) {
+        anyShard = true;
+        sh.life = Math.max(0, sh.life - dt);
+        if (sh.home && pullPos && sh.life < sh.maxLife * 0.72) {
+          this._v.subVectors(pullPos, sh.pos);
+          const d = this._v.length();
+          if (d < 8) {
+            sh.life = 0;
+          } else {
+            this._v.multiplyScalar(1 / d);
+            sh.vel.lerp(this._v.multiplyScalar(190), 1 - Math.exp(-6.5 * dt));
+          }
+        } else {
+          sh.vel.multiplyScalar(Math.exp(-1.4 * dt));
+        }
+        sh.pos.addScaledVector(sh.vel, dt);
+      }
+      const sc = sh.life > 0 ? sh.size * Math.min(1, (sh.life / sh.maxLife) * 2.2) : 0;
+      this._m.makeScale(sc, sc, sc).setPosition(sh.pos);
+      this.shardMesh.setMatrixAt(i, this._m);
+    }
+    this.shardMesh.count = anyShard ? SHARD_MAX : 0;
+    if (anyShard) this.shardMesh.instanceMatrix.needsUpdate = true;
+
+    // Expanding fracture rings
+    let anyRing = false;
+    const faceQuat = camera ? camera.quaternion : this._q.identity();
+    for (let i = 0; i < RING_MAX; i++) {
+      const rg = this._rings[i];
+      if (rg.life > 0) {
+        anyRing = true;
+        rg.life = Math.max(0, rg.life - dt);
+        const u = 1 - rg.life / rg.maxLife;
+        const sc = rg.radius * (0.4 + u * 2.1);
+        this._m.compose(rg.pos, faceQuat, this._s.set(sc, sc, sc));
+      } else {
+        this._m.makeScale(0, 0, 0);
+      }
+      this.ringMesh.setMatrixAt(i, this._m);
+    }
+    this.ringMesh.count = anyRing ? RING_MAX : 0;
+    if (anyRing) this.ringMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  reset() {
+    this.target = null;
+    this.crackedCount = 0;
+    this._cool = 0;
+    for (const b of this._bolts) b.life = 0;
+    for (const sh of this._shards) sh.life = 0;
+    for (const rg of this._rings) rg.life = 0;
+    this.boltMesh.count = 0;
+    this.shardMesh.count = 0;
+    this.ringMesh.count = 0;
+    this.space?.resetAsteroids?.();
+  }
+}
