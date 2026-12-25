@@ -106,7 +106,7 @@ src/codex.js      Field Survey Codex, original lore, milestones & persistence
 src/interact.js   analytical gaze targeting, 3D radar pulse & scan beams
 src/life.js       autonomous drones (PIP-1, TERN-2, VESK-4, GULL-3), 4-mode holo, mining rig, cosmic sky (ring, moon, Indigo Giant, the Umbral Moon orbiting it, Lantern Dwarf, Frostmere, Saltmere, Dunemere, Riftmere, Tidemere, the Shardmere, the Ringmere, the Vigil sweeping its beacon light, the Stormmere with its storm-eye spot, the Phasemere sliding its terminator across the eastern sky, the Halomere's bands sweeping around its ring, the Armillary's three rings sweeping around its amber heart, the Aurora veiling the high sky, Ember Comet, clouds, meteors), gates, Serath wind drift (steady wash + the Gale Horn's swell, which the Windharp's reeds bow with)
 src/greebles.js   wall dressing generator: plates, screens, pipes, vents, pads
-src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubbers
+src/props.js      reusable furniture, grow racks, crate racks, EVA suits, scrubbers, in-station Sky Run arcade cabinets
 src/room.js       observation bay, mood lighting, hallway door, airlock & ramp
 src/hallway.js    west corridor and archway into the observation pod
 src/annex.js      round observation pod: wraparound windows, holo table, pad
@@ -131,14 +131,15 @@ src/leviathan.js  the sky whale: skinned body on a flight path, calling, circlin
 src/skySong.js    the music of a ride, scheduled note by note
 src/inventory.js  field pack items, gear, upgrades and the Pack (pure, saved by the codex)
 src/gearSites.js  where lockers, salvage pods and Warden vaults stand
-src/gear.js       lockers and the held tools: mining beam, blaster, grappling hook, suit shield
+src/gear.js       lockers and the held tools: mining beam, blaster (+ Charged Plasma Lance alt-fire), grappling hook, suit shield
 src/exoFx.js      3D exo-suit mobility VFX: dash sparks, slide dust wake, jetpack plumes, ground-slam shockwave rings
+src/geysers.js    Prism Thermal Geyser updraft vents and the floating Obsidian Monolith anomaly on Serath's frontier
 src/deposits.js   mineable crystals, boulders and lodes, shrunk inside the merged geometry
 src/wardens.js    the sentries that guard the vaults
 src/kitHud.js     toolbelt, shield, pickup ticker and the pack window
 src/worldMap.js   the survey map and its song tracker
 src/landmarks.js  one table per surface landmark: milestone, prompt, cue, flashes, shimmer, update args and hum (main.js wires them all from it)
-src/space.js      asteroid belt (with crystalline ore asteroids), interactive derelict relay, stars, Serath orbit
+src/space.js      asteroid belt (with crystalline ore asteroids), interactive derelict relay, visitable Vespera Shard orbital moonlet, stars, Serath orbit
 src/spaceMining.js Ibis-7 twin pulse cannon, asteroid target lock, fracture shards & Field Pack harvesting
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
@@ -159,7 +160,7 @@ src/kite.js       procedural racer geometry
 src/sky.js        seeded sky painting shared by title and arcade
 src/raceway.js    per-twist scenery kits, gates, guide diamonds and wind streaks
 src/flightScore.js  procedural fallback for the arcade score
-src/gamepad.js    controller input, mapped onto the keyboard bindings
+src/gamepad.js    PS5 DualSense / Xbox / Nintendo controller input, native glyphs, ADS zoom, dual-rumble haptics, and Borderlands/NMS bindings
 src/focusNav.js   focus stepping, directional moves and slider/dropdown edits for pad menus
 src/eva.js        spacewalk: hull ray collision, tether, exterior sensor nodes
 src/missions.js   Operation Harmonic Dawn campaign chapters and ranks

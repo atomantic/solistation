@@ -5,6 +5,7 @@ import { clamp } from './util.js';
 import { SONGS } from './fauna.js';
 import { GEAR } from './inventory.js';
 import { LOCKERS, PODS, VAULTS } from './gearSites.js';
+import { GEYSER_SITES, MONOLITH_SITE } from './geysers.js';
 
 const VIEW = { x: 2, z: -112, half: 215 }; // the known frontier, in metres
 const SIZE = 720;
@@ -129,6 +130,17 @@ export class WorldMap {
       const color = site?.cleared ? '#7fffe0' : site?.hostile ? '#ff3d4a' : '#ff7a5a';
       const title = site?.cleared ? 'Warden vault: cleared' : site?.hostile ? 'Warden vault: Wardens alerted!' : 'Warden vault: Sungold, guarded';
       box(`gear:${v.id}`, title, v.x, v.z, color);
+    }
+    // Prism Thermal Geysers & Obsidian Monolith
+    for (const gs of GEYSER_SITES) {
+      const [px, py] = dot(gs.x, gs.z, 4.2, 'rgba(142, 244, 255, 0.28)', pinned === `wonder:${gs.id}` ? '#ffd97a' : '#8ef4ff');
+      add(`wonder:${gs.id}`, `Prism Geyser · ${gs.name}`, px, py);
+    }
+    {
+      const awoke = codex.milestones.has('monolith');
+      const [px, py] = dot(MONOLITH_SITE.x, MONOLITH_SITE.z, 6.2, awoke ? '#8ef4ff' : '#d888ff', pinned === 'wonder:monolith' ? '#ffd97a' : '#17111f');
+      label('Monolith', px, py, awoke ? '#8ef4ff' : '#e6b8ff');
+      add('wonder:monolith', awoke ? 'Obsidian Monolith (awakened)' : 'Obsidian Monolith · Ancient Anomaly', px, py);
     }
     for (const m of herd) dot(m.pos.x, m.pos.z, 2 + m.s * 2, '#c9a8ff', '#241c2e');
     label('Striders', ...toMap(herd[0].pos.x, herd[0].pos.z), '#d9c2ff');

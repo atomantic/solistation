@@ -141,7 +141,8 @@ export class SpaceMiner {
   // soft reticle convergence onto the currently locked asteroid).
   fire(shuttle) {
     if (!shuttle || this._cool > 0) return false;
-    this._cool = FIRE_CADENCE;
+    const overclock = Boolean(this.pack?.built?.('lance'));
+    this._cool = overclock ? FIRE_CADENCE * 0.65 : FIRE_CADENCE;
     const origin = shuttle.group.position;
     const fwd = shuttle.forward;
     const locked = this.findTarget(origin, fwd);
@@ -157,8 +158,9 @@ export class SpaceMiner {
       b.pos.set(9.5, 1.5, side).applyMatrix4(shuttle.group.matrixWorld);
       b.dir.subVectors(aimPoint, b.pos).normalize();
       b.life = BOLT_LIFE;
+      b.dmg = overclock ? 2 : 1;
     }
-    this.onEvent?.('cannon', { target: locked });
+    this.onEvent?.('cannon', { target: locked, overclock });
     return true;
   }
 
@@ -258,7 +260,7 @@ export class SpaceMiner {
           const color = hitA.userData.ore ? hitA.userData.ore.color : 0xc3b6d6;
           this._spawnShards(b.pos, color, 8, false, 0.8);
           hitA.userData.hitFlash = 0.18;
-          hitA.userData.hp = (hitA.userData.hp ?? 2) - 1;
+          hitA.userData.hp = (hitA.userData.hp ?? 2) - (b.dmg ?? 1);
           if (hitA.userData.hp <= 0) {
             this._crackAsteroid(hitA);
           } else {

@@ -445,4 +445,54 @@ const mat = () => new THREE.MeshBasicMaterial();
   Object.assign(c, { frozen: false, mode: 'fly' });
   assert.ok(!c.trigger, 'X is the shuttle brake');
 }
+
+// --- Phase Thruster upgrade & Charged Plasma Lance alt-fire
+{
+  const codex = new Codex();
+  const pack = new Pack(codex);
+  pack.grant('blaster');
+  pack.add('sungold', 100);
+  pack.add('beryl', 100);
+  pack.add('core', 10);
+  assert.equal(pack.build('phase'), true, 'Phase Thruster builds');
+  assert.equal(pack.build('lance'), true, 'Plasma Lance Core builds');
+
+  const controls = { dashMax: 2, dashCharges: 2, dashRecharge: 1.65, exoPower: 1 };
+  const gun = Object.create(Gear.prototype);
+  const dmgLog = [];
+  const haptics = [];
+  const sounds = [];
+  const foeA = { pos: new THREE.Vector3(0, 2, -20), hp: 90, dead: 0, site: { id: 'v', hostile: false } };
+  const foeB = { pos: new THREE.Vector3(3, 2, -22), hp: 90, dead: 0, site: { id: 'v', hostile: false } };
+  Object.assign(gun, {
+    pack, controls, caches: [], hud: { refresh() {}, hitMark() {} }, shield: 60, shieldMax: 100,
+    camera: { position: new THREE.Vector3(0, 2, 0) },
+    _tip: new THREE.Vector3(0.2, 1.8, -0.5),
+    _dir: new THREE.Vector3(0, 0, -1),
+    _at: new THREE.Vector3(), _v: new THREE.Vector3(), _w: new THREE.Vector3(),
+    heat: 0, jammed: false, _lanceCool: 0, _cool: 0, _lanceT: 0, _arcT: 0, _kick: 0,
+    surfaceAt: () => -100,
+    deposits: { hit: () => null },
+    wardens: {
+      hit: () => ({ warden: foeA, t: 20, crit: true }),
+      damage: (w, dmg) => dmgLog.push({ w, dmg }),
+      nearestLiving: () => foeB,
+    },
+    sound: { play: (n) => sounds.push(n) },
+    on: { haptic: (...a) => haptics.push(a) },
+    _burst() {},
+  });
+  gun.refresh();
+  assert.equal(controls.dashMax, 3, 'Phase Thruster grants 3rd Exo-Dash charge');
+  assert.equal(controls.dashCharges, 3, 'extra charge is granted immediately');
+  assert.ok(controls.dashRecharge < 1.0, 'Phase Thruster accelerates dash recharge');
+  assert.equal(gun.lanceUpgraded, true);
+
+  assert.equal(gun._fireLance(), true, 'Charged Plasma Lance fires cleanly');
+  assert.equal(dmgLog.length, 2, 'upgraded Plasma Lance damages target and chains to nearby Warden');
+  assert.ok(dmgLog[0].dmg > 80, `upgraded eye-crit Plasma Lance hits hard (${dmgLog[0].dmg})`);
+  assert.ok(gun.shield > 60, 'upgraded Plasma Lance restores suit shield on hit');
+  assert.ok(sounds.includes('plasmaLance'), 'plays plasmaLance sound cue');
+  assert.equal(haptics.length, 1, 'triggers DualSense haptic feedback');
+}
 console.log('gear: ok');

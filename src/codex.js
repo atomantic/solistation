@@ -82,6 +82,20 @@ export const CREW_LOGS = {
     title: 'Recovered Burst Transmission',
     body: 'ARCHIVE 04-OMEGA // AUTOMATIC SURVEY BEACON // Deep-mantle piezo-crystal cavity detected beneath Kestrel basin. Resonance peaks during low-sun passes. Signal handed off to orbital tender SHEARWATER (KSO-1). Welcome back, pilot.',
   },
+  vespera: {
+    id: 'vespera',
+    author: 'Vespera Shard Monolith',
+    role: 'Captured Orbital Moonlet · High Belt',
+    title: 'Orbital Resonance Sync',
+    body: 'VESPERA SHARD // ORBITAL TELEMETRY LOCK // Captured silicate moonlet crowned by a pre-Kestrel harmonic arch. Its ice ring resonates in phase with Serath’s deep-mantle quartz lattice — proving the singing crust reaches far beyond the atmosphere.',
+  },
+  monolith: {
+    id: 'monolith',
+    author: 'Obsidian Monolith',
+    role: 'Northern Frontier Anomaly · Serath Surface',
+    title: 'Atlas Harmonic Imprint',
+    body: 'HARMONIC IMPRINT // NORTHERN BASIN // An ancient floating obsidian polyhedron encircled by basalt rune pillars. Awakening its core floods nearby exo-suits with shield energy and reveals buried salvage signatures across the violet plains.',
+  },
 };
 
 export const ZONE_TITLES = {
@@ -123,6 +137,9 @@ export const MILESTONES = {
   liftoff: { title: 'Atmospheric Ascent', desc: 'Lifted off from Serath in the Ibis-7 shuttle.' },
   orbit: { title: 'Into the Belt', desc: 'Crossed the Karman line into Serath orbit.' },
   relay: { title: 'Signal Recovered', desc: 'Downloaded the black-box telemetry from derelict relay KSO-R4.' },
+  vespera: { title: 'Moonlet Cartographer', desc: 'Flew to the orbital moonlet Vespera Shard and synced its harmonic monolith.' },
+  geyser: { title: 'Thermal Rider', desc: 'Rode a Serath Prism Geyser updraft skyward in your exo-suit.' },
+  monolith: { title: 'Atlas Awakening', desc: 'Awakened the floating Obsidian Monolith on the northern frontier.' },
   dock: { title: 'Orbital Docking', desc: 'Flew the Ibis-7 to orbit and docked at the Shearwater Flight Deck.' },
   mining: { title: 'Deep Core Online', desc: 'Activated the Mining Camp 04 extractor rig.' },
   drone: { title: 'Friendly Signal', desc: 'Greeted one of Kestrel Outpost\'s autonomous drones.' },
@@ -139,7 +156,7 @@ export const MILESTONES = {
   outfitted: { title: 'Fully Outfitted', desc: 'Found all four pieces of field gear: mining beam, jetpack, blaster and grappling hook.' },
   skyhook: { title: 'Skyhook', desc: 'Reeled up onto a mesa summit with the grappling hook.' },
   vaultbreaker: { title: 'Vaultbreaker', desc: 'Defeated every Warden guarding a Sungold vault.' },
-  tinkerer: { title: 'Tinkerer', desc: 'Built all eight field upgrades.' },
+  tinkerer: { title: 'Tinkerer', desc: 'Built all ten field upgrades.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
   echo: { title: 'Echo Hunter', desc: 'Recovered all five harmonic Echo Shards drifting through Serath’s asteroid belt.' },
   eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },

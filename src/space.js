@@ -128,9 +128,112 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
   relay.userData.beaconRing = beaconRing;
   group.add(relay);
   asteroids.push(relay);
+
+  // --- Vespera Shard: visitable orbital moonlet crowned by an ancient harmonic monolith
+  const vesperaPos = new THREE.Vector3(-340, floor + 800, -280);
+  const vespera = new THREE.Group();
+  vespera.position.copy(vesperaPos);
+
+  const moonGeo = rock(makeRng(9103), 44, 2, 77);
+  const moonMesh = new THREE.Mesh(moonGeo, mats.mesa || mats.rock);
+  vespera.add(moonMesh);
+
+  // Tilted luminous ring of icy shardlets around Vespera
+  const ringPivot = new THREE.Group();
+  ringPivot.rotation.set(0.32, 0.2, -0.22);
+  const ringBand = new THREE.Mesh(
+    new THREE.TorusGeometry(74, 1.4, 6, 48),
+    new THREE.MeshBasicMaterial({ color: 0xb8d4ff, transparent: true, opacity: 0.32, fog: false }),
+  );
+  ringBand.rotation.x = Math.PI / 2;
+  ringBand.layers.set(1);
+  ringPivot.add(ringBand);
+  const vRng = makeRng(9107);
+  const shardGeo = new THREE.OctahedronGeometry(2.8, 0);
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const rad = 66 + vRng.range(-7, 11);
+    const sh = new THREE.Mesh(shardGeo, i % 3 === 0 ? oreMats.sungold : oreMats.beryl);
+    sh.position.set(Math.cos(a) * rad, vRng.range(-3, 3), Math.sin(a) * rad);
+    sh.scale.setScalar(vRng.range(0.55, 1.35));
+    sh.layers.set(1);
+    ringPivot.add(sh);
+  }
+  vespera.add(ringPivot);
+
+  // North-pole Harmonic Monolith Arch & orbital beacon shaft
+  const spire = new THREE.Group();
+  spire.position.set(0, 44, 0);
+  const vBeaconMat = new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.72, fog: false });
+  const vPillarGeo = new THREE.BoxGeometry(3.2, 26, 3.2);
+  for (const s of [-1, 1]) {
+    const pil = new THREE.Mesh(vPillarGeo, mats.hullDark);
+    pil.position.set(s * 7.5, 12, 0);
+    pil.rotation.z = -s * 0.14;
+    spire.add(pil);
+  }
+  const vRingOuter = new THREE.Mesh(new THREE.TorusGeometry(11, 0.55, 8, 32), vBeaconMat);
+  vRingOuter.position.y = 19;
+  vRingOuter.layers.set(1);
+  const vRingInner = new THREE.Mesh(new THREE.TorusGeometry(6.8, 0.45, 8, 28), vBeaconMat);
+  vRingInner.position.y = 19;
+  vRingInner.rotation.y = Math.PI / 2;
+  vRingInner.layers.set(1);
+  const vShaft = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.9, 2.2, 180, 10, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffa6e6, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, fog: false }),
+  );
+  vShaft.position.y = 98;
+  vShaft.layers.set(1);
+  spire.add(vRingOuter, vRingInner, vShaft);
+  vespera.add(spire);
+
+  vespera.userData.r = 56;
+  vespera.userData.isRelay = true; // never shattered by pulse cannon
+  vespera.userData.isMoonlet = true;
+  vespera.userData.spin = new THREE.Vector3(0, 0.015, 0);
+  group.add(vespera);
+  asteroids.push(vespera);
+
+  // Rich Sungold & Cyan Beryl crystal asteroids orbiting Vespera Shard
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.5;
+    add(
+      11 + (i % 2) * 3,
+      1,
+      vesperaPos.x + Math.cos(a) * 105,
+      vesperaPos.y + (i % 2 === 0 ? 18 : -16),
+      vesperaPos.z + Math.sin(a) * 105,
+      200 + i * 4,
+      true,
+    );
+  }
+
+  let vesperaSynced = false;
+  const setVesperaSynced = (on) => {
+    vesperaSynced = Boolean(on);
+    vBeaconMat.color.setHex(vesperaSynced ? 0x8ef4ff : 0xffa6e6);
+    vShaft.material.color.setHex(vesperaSynced ? 0x8ef4ff : 0xffa6e6);
+    vShaft.material.opacity = vesperaSynced ? 0.34 : 0.22;
+  };
+  const vesperaHandle = {
+    group: vespera,
+    pos: vesperaPos,
+    beaconPos: new THREE.Vector3(vesperaPos.x, vesperaPos.y + 62, vesperaPos.z),
+    get synced() { return vesperaSynced; },
+    setSynced: setVesperaSynced,
+    update(dt, t) {
+      ringPivot.rotation.y += dt * 0.14;
+      vRingOuter.rotation.y = t * (vesperaSynced ? 1.1 : 0.45);
+      vRingInner.rotation.x = t * (vesperaSynced ? 1.4 : 0.6);
+      vBeaconMat.opacity = 0.58 + 0.28 * Math.sin(t * 2.6);
+    },
+  };
+
   scene.add(group);
 
   const resetAsteroids = () => {
+    setVesperaSynced(false);
     for (const a of asteroids) {
       if (a.userData.isRelay) continue;
       a.visible = true;
@@ -141,7 +244,7 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
     }
   };
 
-  return { group, asteroids, crystalAsteroids, relay, resetAsteroids };
+  return { group, asteroids, crystalAsteroids, relay, vespera: vesperaHandle, resetAsteroids };
 }
 
 // Stars that live inside the sky rig so they follow the camera.

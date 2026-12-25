@@ -27,6 +27,8 @@ export const UPGRADES = {
   capacitor: { name: 'Harmonic Capacitor', needs: 'blaster', cost: { sungold: 35, core: 2 }, desc: 'Critical hits arc to nearby Wardens and restore suit shield.' },
   weave: { name: 'Shield Weave', cost: { quartz: 60, core: 2 }, desc: 'Suit shield from 100 to 175.' },
   nozzles: { name: 'Sungold Nozzles', needs: 'jetpack', cost: { sungold: 50, core: 3 }, desc: 'Fly faster and higher.' },
+  phase: { name: 'Phase Thruster', cost: { sungold: 30, beryl: 40 }, desc: 'Adds a third Exo-Dash charge and speeds thruster recharge.' },
+  lance: { name: 'Plasma Lance Core', needs: 'blaster', cost: { sungold: 45, core: 2 }, desc: 'Supercharges Aim+Fire Plasma Lance damage and overclocks Ibis-7 pulse cannons.' },
 };
 
 export const STACK = 100;

@@ -10,6 +10,7 @@ import { moteTexture } from './textures.js';
 import { mergeGeometries } from './builder.js';
 import { LANDMARKS } from './landmarks.js';
 import { GEAR_EXCLUSIONS } from './gearSites.js';
+import { FRONTIER_EXCLUSIONS } from './geysers.js';
 import { bakeField, bakeMesaTops } from './field.js';
 import { createFieldUniforms, tintGround } from './flora.js';
 
@@ -574,6 +575,7 @@ export const LANDMARK_EXCLUSIONS = [
   { name: 'chimetree', ...CHIME_TREE, mesa: 24, scatter: 20, sage: 18 },
   { name: 'ribcage', ...RIBCAGE, mesa: 26, scatter: 21, sage: 19 },
   ...GEAR_EXCLUSIONS, // lockers, salvage pods and Warden vaults
+  ...FRONTIER_EXCLUSIONS, // prism thermal geysers and the obsidian monolith
 ];
 
 // True when (x, z) is within a landmark's `kind` margin ('mesa', 'scatter' or

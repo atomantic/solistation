@@ -1225,6 +1225,11 @@ body.racing #titleScreen { display:none; }
 .tool-heat[hidden], .gear-aim[hidden], .shield[hidden], .aim-bar[hidden] { display: none; }
 .reticle.in-reach .reticle-core { border-color: var(--amber); box-shadow: 0 0 0 4px rgba(245, 210, 122, 0.4); }
 .reticle.no-reach .reticle-core { opacity: 0.4; }
+.reticle.visor-active .reticle-core {
+  width: 14px; height: 14px;
+  border-color: #8ef4ff;
+  box-shadow: 0 0 0 8px rgba(142, 244, 255, 0.16), 0 0 14px rgba(142, 244, 255, 0.65);
+}
 .reticle.hit .reticle-core { animation: hitmark 0.18s ease-out; }
 .reticle.crit .reticle-core { animation: critmark 0.26s ease-out; }
 @keyframes hitmark { from { transform: scale(2.1); border-color: #ff7a6a; background: #ff7a6a; } }

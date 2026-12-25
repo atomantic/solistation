@@ -3983,6 +3983,8 @@ const KIT_CUES = {
   wardenShot: { tones: [[0, 0.24, 0.34, 640, 150, 'square'], [0, 0.2, 0.24, 320, 90, 'triangle']] },
   wardenDown: { tones: [[0, 0.7, 0.3, 520, 45, 'sawtooth'], [0, 0.4, 0.34, 110, 34, 'triangle']], hiss: [[0, 0.8, 0.7, 2400, 160, 'lowpass', 0.8]] },
   shieldHit: { tones: [[0, 0.3, 0.3, 190, 60, 'triangle'], [0, 0.22, 0.12, 880, 440]], hiss: [[0, 0.25, 0.45, 1500, 400]] },
+  plasmaLance: { tones: [[0, 0.26, 0.34, 1480, 220, 'sawtooth'], [0, 0.32, 0.26, 740, 110, 'triangle'], [0.03, 0.36, 0.16, 1760, 880, 'sine']], hiss: [[0, 0.3, 0.55, 3600, 420, 'bandpass', 1.4]] },
+  visorZoom: { tones: [[0, 0.06, 0.1, 880, 1320, 'sine'], [0.04, 0.08, 0.08, 1320, 1760, 'triangle']] },
 };
 
 // The cryo vault and its lift.
@@ -4032,6 +4034,13 @@ const ARCADE_CUES = {
   arcadeStart: { tones: [[0, 0.08, 0.18, 392, 392, 'square'], [0.08, 0.08, 0.18, 523.25, 523.25, 'square'], [0.16, 0.08, 0.18, 659.25, 659.25, 'square'], [0.24, 0.28, 0.22, 783.99, 1046.5, 'triangle']] },
   arcadeExit: { tones: [[0, 0.09, 0.16, 659.25, 523.25, 'triangle'], [0.09, 0.16, 0.14, 523.25, 392, 'sine']] },
   arcadeMedal: { tones: [[0, 0.12, 0.2, 523.25, 523.25, 'triangle'], [0.1, 0.12, 0.2, 659.25, 659.25, 'triangle'], [0.2, 0.14, 0.22, 783.99, 783.99, 'triangle'], [0.3, 0.45, 0.24, 1046.5, 1048, 'sine']] },
+};
+
+// Frontier wonders & orbital moonlet: prism geyser launch, obsidian monolith wake, Vespera sync.
+const FRONTIER_CUES = {
+  geyserLaunch: { tones: [[0, 0.42, 0.24, 150, 620, 'triangle'], [0.05, 0.46, 0.16, 392, 987.77, 'sine']], hiss: [[0, 0.56, 0.62, 520, 3400, 'bandpass', 1.1]] },
+  monolithWake: { tones: [[0, 0.9, 0.3, 65.41, 130.81, 'triangle'], [0.06, 0.85, 0.2, 196, 293.66, 'sine'], [0.16, 0.95, 0.18, 392, 587.33, 'sine'], [0.28, 1.0, 0.14, 783.99, 786]], hiss: [[0, 0.7, 0.32, 320, 1600, 'bandpass', 1.5]] },
+  vesperaSync: { tones: [[0, 0.75, 0.24, 220, 329.63, 'sine'], [0.1, 0.8, 0.2, 440, 659.25, 'triangle'], [0.22, 0.9, 0.18, 880, 1318.5, 'sine']], hiss: [[0, 0.6, 0.26, 900, 2800, 'bandpass', 1.8]] },
 };
 
 export const CUES = {
@@ -4139,5 +4148,5 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
-  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES, ...EXO_CUES, ...ARCADE_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
+  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES, ...EXO_CUES, ...ARCADE_CUES, ...FRONTIER_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };

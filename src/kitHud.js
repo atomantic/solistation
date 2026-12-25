@@ -76,17 +76,24 @@ export class KitHud {
     const a = s.aim;
     let text = '', color = '', bar = null;
     if (a?.warden) {
-      text = `${a.charging ? 'CHARGING' : 'WARDEN'} · ${a.hp}/${a.maxHp}`;
+      const dist = a.dist != null ? ` · ${a.dist}m` : '';
+      const visorTag = s.visor ? (s.lanceReady ? ' · LANCE READY' : ' · EYE ×1.75') : '';
+      text = `${a.charging ? 'CHARGING' : 'WARDEN'} · ${a.hp}/${a.maxHp}${dist}${visorTag}`;
       color = a.charging ? '#ffe07a' : a.state === 'hostile' ? '#ff6a5a' : a.state === 'wary' ? '#ffc864' : '#8ef4ff';
       bar = Math.max(0, Math.min(1, a.hp / a.maxHp));
     } else if (a?.deposit) {
-      text = `${ITEMS[a.item].name} · ${a.deposit.left}${a.hot ? ' · HOT' : ''}`;
+      const dist = s.visor && a.dist != null ? ` · ${a.dist}m` : '';
+      text = `${ITEMS[a.item].name} · ${a.deposit.left}${a.hot ? ' · HOT' : ''}${dist}`;
       color = a.hot ? '#ffd466' : ITEMS[a.item].color;
       bar = Math.max(0, Math.min(1, a.share ?? 1));
     } else if (a?.reach && a.dist != null) {
       text = `GRAPPLE · ${a.dist} m`;
       color = '#f5d27a';
+    } else if (s.visor && s.tool === 'blaster') {
+      text = s.lanceReady ? 'PLASMA LANCE · READY' : 'PLASMA LANCE · CHARGING';
+      color = s.lanceReady ? '#ffe07a' : '#8ef4ff';
     }
+    set('visor', Boolean(s.visor), (v) => { $('reticle')?.classList.toggle('visor-active', v); });
     const aimKey = `${text}|${color}|${bar === null ? '' : Math.round(bar * 50)}`;
     set('aim', aimKey, () => {
       this.aimEl.hidden = !text;

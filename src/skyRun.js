@@ -170,9 +170,10 @@ const TWIST_UI = {
 };
 
 export class SkyRun {
-  constructor(renderer, sound, toggleSound) {
+  constructor(renderer, sound, toggleSound, onRumble = null) {
     this.renderer = renderer;
     this.sound = sound;
+    this.onRumble = onRumble;
     this.score = new FlightScore(sound);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(46, 1, .2, 900);
@@ -836,6 +837,9 @@ export class SkyRun {
       const take = result === 'miss' ? 'miss' : result === 'perfect' ? 'ring' : 'rush';
       const layer = this.sound.playEffect(take, result === 'miss' ? .38 : .22, result === 'perfect' ? 2.4 : 1.65);
       this.sound.play(gateCue.sound, { gain: layer ? .74 : 1 });
+      if (result === 'miss') this.onRumble?.(0.55, 0.3, 140);
+      else if (result === 'perfect') this.onRumble?.(0.25, 0.65, 95);
+      else this.onRumble?.(0.15, 0.35, 65);
     }
     if (this.feedback <= 0) $('cue').textContent = '';
     if (r.elapsed > 2.5) $('twistTip').textContent = '';

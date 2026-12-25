@@ -91,7 +91,7 @@ export class Gear {
     this.jammed = false;
     this.shield = this.shieldMax = 100;
     this.sinceHit = 99;
-    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0; this._arcT = 0;
+    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0; this._arcT = 0; this._lanceT = 0; this._lanceCool = 0; this._wasAds = false;
     this.aim = null; // { deposit | warden | reach }
     this.hook = { state: 'idle', at: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(), out: 0, miss: false };
 
@@ -105,6 +105,8 @@ export class Gear {
     this.beam = strand(glow(0xeaffff));
     this.halo = strand(glow(0x7ff0ff, { transparent: true, opacity: 0.35, depthWrite: false }));
     this.arc = strand(glow(0x8ef4ff, { transparent: true, opacity: 0.9, depthWrite: false }));
+    this.lanceBeam = strand(glow(0xfff2b0, { transparent: true, opacity: 0.95, depthWrite: false }));
+    this.lanceHalo = strand(glow(0x8ef4ff, { transparent: true, opacity: 0.5, depthWrite: false }));
     this.rope = strand(glow(0x241c2e));
     this.spot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), glow(0xeaffff));
     this.spot.layers.set(1); this.spot.visible = false;
@@ -115,7 +117,7 @@ export class Gear {
     this.bitMesh = this._instances(new THREE.OctahedronGeometry(1, 0), glow(0xffffff), this.bits.length);
     this.bits.forEach((_, i) => this.bitMesh.setColorAt(i, COLORS.ferrite));
     this._bit = 0;
-    scene.add(this.hand, this.claw, this.beam, this.halo, this.arc, this.rope, this.spot, this.boltMesh, this.bitMesh);
+    scene.add(this.hand, this.claw, this.beam, this.halo, this.arc, this.lanceBeam, this.lanceHalo, this.rope, this.spot, this.boltMesh, this.bitMesh);
 
     this._ray = new THREE.Raycaster();
     this._dir = new THREE.Vector3(); this._tip = new THREE.Vector3(); this._at = new THREE.Vector3(); this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
@@ -242,10 +244,16 @@ export class Gear {
     const { pack, controls } = this;
     controls.jetBurn = pack.built('tanks') ? 6.4 : 3.6;
     controls.jetPower = pack.built('nozzles') ? 1.3 : 1;
-    controls.dashRecharge = pack.built('tanks') ? 1.15 : 1.65;
-    controls.exoPower = pack.built('nozzles') ? 1.22 : 1;
+    const phase = pack.built('phase');
+    const prevMax = controls.dashMax ?? 2;
+    controls.dashMax = phase ? 3 : 2;
+    if (controls.dashMax > prevMax) controls.dashCharges = Math.min(controls.dashMax, (controls.dashCharges ?? 2) + (controls.dashMax - prevMax));
+    else if (controls.dashCharges > controls.dashMax) controls.dashCharges = controls.dashMax;
+    controls.dashRecharge = phase ? 0.95 : pack.built('tanks') ? 1.15 : 1.65;
+    controls.exoPower = (pack.built('nozzles') ? 1.22 : 1) * (phase ? 1.08 : 1);
     this.beamRate = BEAM_RATE * (pack.built('lens') ? 1.8 : 1);
     this.boltDamage = pack.built('coil') ? 34 : 20;
+    this.lanceUpgraded = pack.built('lance');
     this.hookRange = pack.built('cable') ? 80 : 45;
     const max = pack.built('weave') ? 175 : 100;
     if (max !== this.shieldMax) { this.shield += Math.max(0, max - this.shieldMax); this.shieldMax = max; this.shield = Math.min(max, this.shield); }
@@ -318,12 +326,15 @@ export class Gear {
 
     const pull = this.ready && controls.trigger, pressed = pull && !this._was;
     this._was = pull;
-    this._cool -= dt; this._fullT -= dt;
+    const adsOn = this.ready && Boolean(controls.ads || controls.adsMouse);
+    if (adsOn && !this._wasAds) this.sound.play('visorZoom', { gain: 0.45 });
+    this._wasAds = adsOn;
+    this._cool -= dt; this._lanceCool -= dt; this._fullT -= dt;
     this.beam.visible = this.halo.visible = this.spot.visible = false;
     let working = false;
     if (this.ready && this._draw > 0.6) {
       if (this.tool === 'multitool') working = pull && this._mine(dt, t);
-      else if (this.tool === 'blaster') working = pull && this._shoot();
+      else if (this.tool === 'blaster') working = pull && (adsOn ? this._fireLance() : this._shoot());
       else if (pressed) this._throwHook();
     }
     this._stepHook(dt, pull);
@@ -334,6 +345,14 @@ export class Gear {
       this.arc.visible = this._arcT > 0;
       this.arc.material.opacity = (this._arcT / 0.22) * 0.9;
     }
+    if (this._lanceT > 0) {
+      this._lanceT = Math.max(0, this._lanceT - dt);
+      const showL = this._lanceT > 0;
+      this.lanceBeam.visible = this.lanceHalo.visible = showL;
+      const u = this._lanceT / 0.24;
+      this.lanceBeam.material.opacity = u * 0.95;
+      this.lanceHalo.material.opacity = u * 0.5;
+    }
     this._stepBolts(dt);
     if (visible) this._drawVaultLamps(t);
     this._stepBits(dt);
@@ -343,7 +362,11 @@ export class Gear {
     this.sinceHit += dt;
     if (this.sinceHit > 5) this.shield = Math.min(this.shieldMax, this.shield + dt * 24);
     const sweet = this.ready && this.tool === 'multitool' && !this.jammed && this.heat >= BEAM_SWEET;
-    this.hud.update({ tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet, shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null });
+    this.hud.update({
+      tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet,
+      visor: adsOn, lanceReady: adsOn && this.tool === 'blaster' && !this.jammed && this._lanceCool <= 0,
+      shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null,
+    });
   }
 
   _placeHand(t, show) {
@@ -421,13 +444,14 @@ export class Gear {
     } else if (this.tool === 'blaster' || this.tool === 'multitool') {
       const { foe, dep } = this._targetOnRay(this.tool);
       if (dep) {
-        if (this.tool === 'multitool') this.aim = { deposit: dep, item: dep.item, share: this.deposits.share(dep), hot: this.heat >= BEAM_SWEET && !this.jammed };
+        if (this.tool === 'multitool') this.aim = { deposit: dep, item: dep.item, share: this.deposits.share(dep), hot: this.heat >= BEAM_SWEET && !this.jammed, dist: Math.round(this.camera.position.distanceTo(this._at)) };
       } else if (foe) {
         const w = foe.warden;
         this.aim = {
           warden: w,
           hp: Math.max(1, Math.ceil(w.hp)),
           maxHp: WARDEN_HP,
+          dist: Math.round(foe.t),
           charging: (w.charge ?? 0) > 0.25,
           state: w.site.hostile ? 'hostile' : w.site.warned ? 'wary' : 'calm',
         };
@@ -484,6 +508,67 @@ export class Gear {
     const took = this.pack.add(item, n);
     if (took) this.hud.gain(item, took);
     return took;
+  }
+
+  // --- blaster Charged Plasma Lance alt-fire (Aim L2/RMB + Fire R2/LMB)
+  _fireLance() {
+    if (this.jammed || this._lanceCool > 0) return !this.jammed && this.heat > 0;
+    const upgraded = Boolean(this.lanceUpgraded || this.pack?.built?.('lance'));
+    this._lanceCool = upgraded ? 0.62 : 0.9;
+    this._cool = 0.28;
+    this.heat = Math.min(1, this.heat + (upgraded ? 0.22 : 0.3));
+    if (this.heat >= 1) { this.jammed = true; this.sound.play('overheat', { gain: 0.8 }); }
+
+    const range = 95;
+    const eye = this.camera.position;
+    const wall = Math.min(range, this._reach(range, 1.2));
+    const foe = this.wardens.hit(eye, this._dir, wall);
+    const dep = this.deposits.hit(eye, this._dir, foe ? foe.t : wall, this._at);
+    const endDist = dep ? eye.distanceTo(this._at) : foe ? foe.t : wall;
+    const endPt = dep ? this._at.clone() : this._v.copy(this._dir).multiplyScalar(Math.max(4, endDist)).add(eye).clone();
+
+    if (this.lanceBeam && this.lanceHalo) {
+      this._strand(this.lanceBeam, this._tip, endPt, upgraded ? 0.045 : 0.032);
+      this._strand(this.lanceHalo, this._tip, endPt, upgraded ? 0.12 : 0.085);
+      this.lanceBeam.material.opacity = 0.95;
+      this.lanceHalo.material.opacity = 0.5;
+      this._lanceT = 0.24;
+    }
+
+    const mult = upgraded ? 2.8 : 2.0;
+    if (dep) {
+      if (dep.vault) this.wardens.provoke(dep.vault);
+      const take = Math.min(upgraded ? 12 : 8, this.pack.room(dep.item));
+      if (take > 0) this._chip(dep, take, true);
+      this._burst(endPt, COLORS[dep.item], 12);
+    } else if (foe) {
+      const crit = Boolean(foe.crit);
+      const dmg = Math.round(this.boltDamage * mult * (crit ? WARDEN_CRIT_MULT : 1));
+      this.wardens.damage(foe.warden, dmg, { crit: true });
+      this._burst(endPt, COLORS.sungold, 14);
+      this.hud?.hitMark?.(true);
+      if (upgraded || this.pack?.built?.('capacitor')) {
+        this.shield = Math.min(this.shieldMax, this.shield + 20);
+        const next = this.wardens.nearestLiving?.(foe.warden, 22);
+        if (next) {
+          this.wardens.damage(next, Math.round(this.boltDamage * 1.15), { crit: true });
+          if (this.arc && this._w) {
+            this._strand(this.arc, foe.warden.pos, next.pos, 0.055);
+            this.arc.material.opacity = 0.95;
+            this._arcT = 0.24;
+          }
+          this._burst(next.pos, COLORS.beryl, 10);
+          this.sound.play('arcChain', { at: next.pos, ref: 20, gain: 0.85 });
+        }
+      }
+    } else {
+      this._burst(endPt, COLORS.beryl, 8);
+    }
+
+    this._kick = 1.45;
+    this.sound.play('plasmaLance', { gain: 0.9, pitch: upgraded ? 1.08 : 0.96 });
+    this.on?.haptic?.(0.75, 0.9, 175);
+    return true;
   }
 
   // --- blaster
@@ -729,7 +814,12 @@ export class Gear {
     this.heat = 0;
     this.jammed = false;
     this._arcT = 0;
+    this._lanceT = 0;
+    this._lanceCool = 0;
+    this._wasAds = false;
     if (this.arc) this.arc.visible = false;
+    if (this.lanceBeam) this.lanceBeam.visible = false;
+    if (this.lanceHalo) this.lanceHalo.visible = false;
     this.shield = this.shieldMax;
     this.deposits.reset();
     this.wardens.reset();

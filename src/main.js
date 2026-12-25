@@ -47,6 +47,7 @@ import { Deposits } from './deposits.js';
 import { Wardens } from './wardens.js';
 import { Gear } from './gear.js';
 import { ExoFx } from './exoFx.js';
+import { FrontierWonders, GEYSER_SITES, MONOLITH_SITE } from './geysers.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -84,7 +85,7 @@ let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, s
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
-let pack, deposits, wardens, gear, exoFx, kitHud;
+let pack, deposits, wardens, gear, exoFx, frontier, kitHud;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
 let shake = 0, kitHinted = false, toolHinted = null, songHinted = false;
 let arrowHinted = false; // whether the player knows that a tap on an arrow turns to it
@@ -231,6 +232,7 @@ function setRealm(camY) {
   roverParts.group.visible = outVis;
   if (roverParts.dustMesh) roverParts.dustMesh.visible = outVis;
   if (exoFx) exoFx.group.visible = outVis;
+  if (frontier) frontier.group.visible = outVis;
   space.group.visible = !aboard;
   if (spaceMiner) {
     spaceMiner.boltMesh.visible = !aboard;
@@ -953,11 +955,16 @@ function titleSummary() {
 
 // Ensure the Sky Run arcade instance exists (used by both the landing screen and in-station cabinets).
 function ensureSkyRun() {
-  skyRun ??= new SkyRun(renderer, sound, () => {
-    settings.muted = !settings.muted;
-    apply('muted', settings.muted);
-    ui.sync();
-  });
+  skyRun ??= new SkyRun(
+    renderer,
+    sound,
+    () => {
+      settings.muted = !settings.muted;
+      apply('muted', settings.muted);
+      ui.sync();
+    },
+    (s, w, d) => gamepad?.rumble(s, w, d),
+  );
   skyRun.syncSound();
   return skyRun;
 }
@@ -1060,6 +1067,7 @@ function resetExpedition() {
   synth?.reset();
   gear?.reset();
   exoFx?.reset();
+  frontier?.reset();
   ui?.setExoGauge?.(null);
   spaceMiner?.reset();
   kitHinted = false;
@@ -1231,6 +1239,7 @@ function getWaypoints() {
     { id: 'rover', label: 'ROVER', pos: rover.group.position, kind: 'poi', realm: 'surface' },
     { id: 'shuttle', label: 'IBIS-7', pos: ship.group.position, kind: 'poi', realm: 'both' },
     { id: 'relay', label: 'RELAY R4', pos: space.relay.position, kind: 'crystal', realm: 'space' },
+    ...(space.vespera ? [{ id: 'vespera', label: 'VESPERA SHARD', pos: space.vespera.beaconPos, kind: 'poi', realm: 'space' }] : []),
     { id: 'shearwater', label: 'SHEARWATER', pos: starship.docking.corridorCenter, kind: 'poi', realm: 'space' },
   ];
   // Add nearest unscanned crystal cluster on Serath
@@ -1251,6 +1260,11 @@ function getWaypoints() {
   const song = kind === 'song' && SONGS.find((s) => s.id === key);
   const site = kind === 'gear' && (gear.caches.find((c) => c.id === key) ?? VAULTS.find((v) => v.id === key));
   if (site) pts.push({ id: codex.pinnedWaypoint, label: site.gear ? `${GEAR[site.gear].name.toUpperCase()} LOCKER` : site.give ? 'SALVAGE POD' : 'WARDEN VAULT', pos: new THREE.Vector3(site.x, groundHeight(site.x, site.z) + 2, site.z), kind: 'poi', realm: 'surface' });
+  if (kind === 'wonder') {
+    const gs = GEYSER_SITES.find((g) => g.id === key);
+    if (gs) pts.push({ id: codex.pinnedWaypoint, label: `GEYSER · ${gs.name.toUpperCase()}`, pos: new THREE.Vector3(gs.x, groundHeight(gs.x, gs.z) + 2, gs.z), kind: 'crystal', realm: 'surface' });
+    else if (key === 'monolith') pts.push({ id: codex.pinnedWaypoint, label: 'OBSIDIAN MONOLITH', pos: new THREE.Vector3(MONOLITH_SITE.x, groundHeight(MONOLITH_SITE.x, MONOLITH_SITE.z) + 4, MONOLITH_SITE.z), kind: 'crystal', realm: 'surface' });
+  }
   if (song) pts.push({ id: codex.pinnedWaypoint, label: `${song.name.toUpperCase()} SONG`, pos: songSource(key).clone(), kind: 'poi', realm: 'surface' });
   return pts;
 }
@@ -1265,16 +1279,34 @@ function pinNextLocker() {
 }
 
 const FOUND = {
-  multitool: { pad: 'Hold RT on a crystal or boulder. B switches tools.', touch: 'Hold MINE on a crystal or boulder.', keys: 'Hold the mouse button or X on a crystal or boulder. 1 puts it away.' },
-  blaster: { pad: 'RT fires. Wardens guard the richest Sungold.', touch: 'FIRE shoots. Wardens guard the richest Sungold.', keys: 'Hold the mouse button or X to fire. Wardens guard the richest Sungold.' },
-  grapple: { pad: 'Aim at rock, hold RT to reel in, let go to fling.', touch: 'Aim at rock, hold HOOK to reel in, let go to fling.', keys: 'Aim at rock, hold the mouse button or X to reel in, let go to fling.' },
-  jetpack: { pad: 'Press A to jump, then hold it to fly. Try for a mesa top.', touch: 'Tap JUMP, then hold it to fly. Try for a mesa top.', keys: 'Press Space to jump, then hold it to fly. Try for a mesa top.' },
+  multitool: {
+    pad: (g) => `Hold ${g.RT} on a crystal or boulder. ${g.Y} switches tools.`,
+    touch: 'Hold MINE on a crystal or boulder.',
+    keys: 'Hold the mouse button or X on a crystal or boulder. 1 puts it away.',
+  },
+  blaster: {
+    pad: (g) => `${g.RT} fires · Hold ${g.LT} + ${g.RT} for piercing Plasma Lance.`,
+    touch: 'FIRE shoots. Wardens guard the richest Sungold.',
+    keys: 'Left-click fires · Hold Right-click + Left-click for piercing Plasma Lance.',
+  },
+  grapple: {
+    pad: (g) => `Aim at rock, hold ${g.RT} to reel in, release to fling.`,
+    touch: 'Aim at rock, hold HOOK to reel in, let go to fling.',
+    keys: 'Aim at rock, hold the mouse button or X to reel in, let go to fling.',
+  },
+  jetpack: {
+    pad: (g) => `Press ${g.A} to jump, then hold it to fly. Try a Prism Geyser or mesa top.`,
+    touch: 'Tap JUMP, then hold it to fly. Try for a mesa top.',
+    keys: 'Press Space to jump, then hold it to fly. Try a Prism Geyser or mesa top.',
+  },
 };
 function cacheOpened(cache, fresh) {
   interactables.triggerScanBeam(new THREE.Vector3(cache.x, cache.y, cache.z), cache.gear ? 0x8ef4ff : 0xffc94d);
   screenMgr.markAllDirty();
   if (fresh) {
-    ui.showToast(`${GEAR[cache.gear].name.toUpperCase()} FOUND`, FOUND[cache.gear][gamepad?.active ? 'pad' : isTouch ? 'touch' : 'keys'], 'cyan');
+    const g = PAD_GLYPHS[gamepad?.profile || 'xbox'] || PAD_GLYPHS.xbox;
+    const tip = gamepad?.active ? FOUND[cache.gear].pad(g) : isTouch ? FOUND[cache.gear].touch : FOUND[cache.gear].keys;
+    ui.showToast(`${GEAR[cache.gear].name.toUpperCase()} FOUND`, tip, 'cyan');
     const next = pinNextLocker();
     if (next) ui.flash(`Next locker marked: ${GEAR[next.gear].name}, ${Math.round(Math.hypot(next.x - cache.x, next.z - cache.z))} m away`);
   } else {
@@ -1588,6 +1620,70 @@ function registerWorldInteractables() {
       ui.showToast('KSO-R4 SIGNAL RECOVERED', 'Black-box archive decoded — read full entry in Codex (K)');
     },
   });
+
+  // 7b. Vespera Shard Orbital Moonlet Monolith (scannable while flying in orbit!)
+  if (space.vespera) {
+    interactables.add({
+      id: 'vesperaBeacon',
+      pos: () => space.vespera.beaconPos,
+      radius: 65, maxDist: 185, minDot: 0.4, realm: 'surface', modes: ['fly'],
+      label: 'SYNC VESPERA SHARD MONOLITH', action: 'SYNC',
+      onInteract: () => {
+        const fresh = !space.vespera.synced;
+        space.vespera.setSynced(true);
+        sound.play('vesperaSync', { gain: 1.0 });
+        gamepad?.rumble(0.45, 0.75, 220);
+        codex.unlockLog('vespera');
+        codex.unlockMilestone('vespera');
+        if (fresh) {
+          const g1 = pack.add('sungold', 25);
+          const g2 = pack.add('beryl', 20);
+          if (g1) kitHud?.gain?.('sungold', g1);
+          if (g2) kitHud?.gain?.('beryl', g2);
+        }
+        screenMgr.markAllDirty();
+        refreshProgress();
+        ui.showToast('VESPERA SHARD SYNCED', fresh ? 'Moonlet monolith locked · +25 Sungold & +20 Cyan Beryl beamed to Field Pack!' : 'Vespera Shard harmonic arch resonates cleanly with Serath.');
+      },
+    });
+  }
+
+  // 7c. Serath Northern Frontier Obsidian Monolith
+  if (frontier) {
+    interactables.add({
+      id: 'obsidianMonolith',
+      pos: frontier.monolithPos,
+      radius: 4.5, maxDist: 12, realm: 'surface',
+      label: 'AWAKEN OBSIDIAN MONOLITH', action: 'AWAKEN',
+      onInteract: () => {
+        const first = frontier.awaken();
+        sound.play('monolithWake', { gain: 1.0 });
+        gamepad?.rumble(0.6, 0.8, 240);
+        shake = Math.max(shake, 0.22);
+        gear.shield = gear.shieldMax;
+        controls.dashCharges = controls.dashMax;
+        codex.unlockLog('monolith');
+        codex.unlockMilestone('monolith');
+        if (first) {
+          const g1 = pack.add('sungold', 15);
+          const g2 = pack.add('quartz', 15);
+          if (g1) kitHud?.gain?.('sungold', g1);
+          if (g2) kitHud?.gain?.('quartz', g2);
+        }
+        const nearCache = gear.nearestCache(controls.pos, 400);
+        if (nearCache) codex.pinnedWaypoint = `gear:${nearCache.id}`;
+        triggerRadarPulse();
+        refreshProgress();
+        ui.showToast(
+          'OBSIDIAN MONOLITH AWAKENED',
+          first
+            ? 'Suit shield restored · +15 Sungold & +15 Quartz · nearest cache pinned on compass!'
+            : 'Harmonic pulse swept the plains · suit shield & exo-thrusters recharged.',
+          'cyan',
+        );
+      },
+    });
+  }
 
   // 8. Shearwater Bridge Command Chair (Sit down!)
   interactables.add({
@@ -2310,6 +2406,7 @@ async function build() {
     if (lm.persistent && codex.milestones.has(lm.milestone)) lm.obj.hold(true);
   }
   if (codex.logs.has('relay')) setRelayRecovered(true);
+  if (codex.logs.has('vespera')) space.vespera?.setSynced(true);
   controls.eva = eva;
   controls.mesaTop = outside.mesaTop;
   worldMap = new WorldMap({
@@ -2428,6 +2525,10 @@ async function build() {
   });
   controls.obstacles.push(...deposits.obstacles, ...gear.obstacles);
   for (const root of [deposits.group, gear.sites]) SunShadow.mark(root);
+  frontier = new FrontierWonders(scene, { mats, ground: groundHeight });
+  controls.obstacles.push(...frontier.obstacles);
+  SunShadow.mark(frontier.group);
+  if (codex.logs.has('monolith')) frontier.awaken();
   exoFx = new ExoFx(scene);
   controls.onExo = (ev, data) => {
     if (ev === 'dash') {
@@ -2621,7 +2722,7 @@ async function build() {
     get skyRun() { return skyRun; },
     controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, pack, deposits, wardens, gear, exoFx, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+    missions, pack, deposits, wardens, gear, exoFx, frontier, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
@@ -2642,7 +2743,7 @@ async function build() {
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, spaceMiner, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
-      missions, pack, deposits, wardens, gear, exoFx, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      missions, pack, deposits, wardens, gear, exoFx, frontier, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       updateGoal, get way() { return way; }, get pinned() { return pinned; },
@@ -2747,6 +2848,7 @@ let navPingedUntil = 0;
 function orbitalTargets() {
   const out = [];
   if (!codex.milestones.has('relay')) out.push({ id: 'relay', name: 'RELAY KSO-R4', pos: space.relay.position, kind: 'crystal' });
+  if (space.vespera && !codex.milestones.has('vespera')) out.push({ id: 'vespera', name: 'VESPERA SHARD', pos: space.vespera.beaconPos, kind: 'poi' });
   const openShard = echoShards?.nextOpen();
   if (openShard) out.push({ id: 'echo', name: 'ECHO SHARD', pos: openShard.pos, kind: 'crystal' });
   out.push({ id: 'shearwater', name: 'SHEARWATER DOCK', pos: starship.docking.corridorCenter, kind: 'poi' });
@@ -3028,6 +3130,18 @@ function updateSurface(dt, t) {
     sliding: controls.sliding,
     jetting: controls.jetting,
   });
+  frontier?.update(awake && !fade ? dt : 0, t, {
+    visible: outside.group.visible,
+    controls: awake && !fade ? controls : null,
+    onLaunch: (g) => {
+      exoFx.triggerSlam(new THREE.Vector3(g.x, g.y + 0.3, g.z), 0.75);
+      sound.play('geyserLaunch', { gain: 0.9 });
+      gamepad?.rumble(0.5, 0.75, 190);
+      const isNew = codex.unlockMilestone('geyser');
+      if (isNew) refreshProgress();
+      ui.flash(`${g.name} updraft! Jetpack & Exo-Dash recharged`);
+    },
+  });
   ui.setRoverGauge(controls.mode === 'drive' ? {
     fuel: rover.boostFuel,
     hot: rover.boosting || rover.surgeTimer > 0,
@@ -3199,6 +3313,7 @@ function stepSimulation(dt, fadeDt, t) {
       }
     }
     for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
+    space.vespera?.update(dt, t);
 
     // Derelict relay KSO-R4: the lamp blinks and the beacon ring breathes. A
     // frozen SOS reads as a crash, not a derelict — and the screens list R4 as

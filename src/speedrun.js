@@ -3011,6 +3011,27 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
     }
 
+    // Dynamic Frontier Wonders: Obsidian Monolith awakening & Prism Geyser updraft launch
+    if (ctx.frontier) {
+      const mp = ctx.frontier.monolithPos;
+      const mStandX = mp.x - 6.5;
+      const mStandY = ctx.groundHeight ? ctx.groundHeight(mStandX, mp.z) : 0;
+      controls.teleport(new THREE.Vector3(mStandX, mStandY, mp.z), -Math.PI / 2, 0.25);
+      simStep(0.05);
+      await interactWith('obsidianMonolith', {
+        verify: () => (ctx.frontier.awakened && codex.logs.has('monolith') && codex.milestones.has('monolith')) || 'Obsidian Monolith did not awaken',
+      });
+
+      const g0 = ctx.frontier.geysers[0];
+      if (g0) {
+        controls.teleport(new THREE.Vector3(g0.x, g0.y + 0.1, g0.z), 0, 0);
+        simStep(0.05);
+        record('World: Prism Thermal Geyser launches Exo-Suit skyward', controls.vy > 10 && codex.milestones.has('geyser'), `vy=${controls.vy.toFixed(1)}`);
+        controls.teleport(new THREE.Vector3(g0.x + 12, ctx.groundHeight ? ctx.groundHeight(g0.x + 12, g0.z) : 0, g0.z), 0, 0);
+        simStep(0.05);
+      }
+    }
+
     // The Dusk Gate — a standing-stone gate on the far western plains,
     // distinct from the Hollow Spire (a broken tower) and the Driftstones (a
     // ring of stones): a lone lintel over an open way. A derived landmark — the
@@ -4901,6 +4922,19 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await interactWith('derelictRelay', {
       verify: () => (codex.logs.has('relay') && codex.milestones.has('relay')) || 'relay telemetry not decoded',
     });
+
+    // Fly to Vespera Shard orbital moonlet & sync its harmonic monolith
+    if (space.vespera) {
+      const vp = space.vespera.beaconPos.clone();
+      ship.group.position.set(vp.x + 85, vp.y + 12, vp.z + 55);
+      shuttle.vel.set(0, 0, 0);
+      shuttle.cam.reset();
+      ship.group.updateMatrixWorld(true);
+      simStep(0.05);
+      await interactWith('vesperaBeacon', {
+        verify: () => (space.vespera.synced && codex.logs.has('vespera') && codex.milestones.has('vespera')) || 'Vespera Shard monolith did not sync',
+      });
+    }
 
     // Approach Shearwater Flight Deck corridor & run docking autopilot
     ship.group.position.copy(starship.docking.corridorCenter);
