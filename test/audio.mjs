@@ -179,7 +179,7 @@ const everything = (active) => {
 // --- play() dispatches every cue through the CUES map -------------------------
 {
   const names = Object.keys(CUES);
-  assert.equal(names.length, 142, `all 142 cue names are mapped (${names.length})`);
+  assert.equal(names.length, 148, `all 148 cue names are mapped (${names.length})`);
   const s = fresh();
   for (const name of names) {
     for (const opts of [{}, { at: { x: 1, y: 0, z: 2 }, pitch: 1.1, freq: 440 }]) {
@@ -443,6 +443,15 @@ const everything = (active) => {
   assert.ok(s._nodes.thrusterLP.frequency.eff > baseLP + 400, 'pulse boost opens shuttle thruster lowpass');
   s.update({ zone: 'space', camera, shuttle: { thrust: 0.7, space: 1, landed: false, boosting: false, boostTimer: 0, rollTimer: 0.4 } });
   assert.ok(s._nodes.thrusterHP.frequency.eff > baseHP + 150, 'barrel roll sweeps shuttle thruster highpass');
+}
+
+// --- Exo-suit tactical mobility cues ----------------------------------------
+{
+  const s = fresh();
+  for (const name of ['exoDash', 'exoSlide', 'exoSlideJump', 'exoSlamStart', 'exoSlam', 'exoSlamHit']) {
+    assert.equal(typeof CUES[name], 'function', `${name} cue is registered`);
+    s.play(name, { gain: 0.8 });
+  }
 }
 
 console.log('audio: all ambient voice and cue tests passed');

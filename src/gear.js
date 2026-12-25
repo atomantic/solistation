@@ -242,6 +242,8 @@ export class Gear {
     const { pack, controls } = this;
     controls.jetBurn = pack.built('tanks') ? 6.4 : 3.6;
     controls.jetPower = pack.built('nozzles') ? 1.3 : 1;
+    controls.dashRecharge = pack.built('tanks') ? 1.15 : 1.65;
+    controls.exoPower = pack.built('nozzles') ? 1.22 : 1;
     this.beamRate = BEAM_RATE * (pack.built('lens') ? 1.8 : 1);
     this.boltDamage = pack.built('coil') ? 34 : 20;
     this.hookRange = pack.built('cable') ? 80 : 45;
@@ -620,6 +622,54 @@ export class Gear {
     this.controls.tether = null;
     this.hook.state = 'idle';
     this.rope.visible = false;
+  }
+
+  // Kinetic Ground Slam impact: shockwave staggers/damages nearby Wardens and
+  // fractures nearby mineral deposits into homing ore shards.
+  kineticSlam(pos, power = 1) {
+    const p = clamp(power, 0.5, 2);
+    const wardenRadius = 9.5 + p * 2.5;
+    const depositRadius = 7.5 + p * 1.5;
+    const dmg = Math.round(32 * p);
+    const chunk = Math.max(4, Math.round(6 * p));
+    let wardensHit = 0;
+    let depositsHit = 0;
+
+    if (this.wardens?.members) {
+      for (const w of this.wardens.members) {
+        if (w.dead) continue;
+        const hd = Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z);
+        if (hd > wardenRadius || Math.abs(w.pos.y - pos.y) > 6.5) continue;
+        const falloff = 1 - 0.35 * (hd / wardenRadius);
+        this.wardens.damage(w, Math.max(12, Math.round(dmg * falloff)), { crit: true });
+        this._burst(w.pos, COLORS.sungold, 10);
+        wardensHit++;
+      }
+      if (wardensHit > 0 && this.pack?.built('capacitor')) {
+        this.shield = Math.min(this.shieldMax, this.shield + 15);
+      }
+    }
+
+    if (this.deposits?.list) {
+      for (const d of this.deposits.list) {
+        if (d.left <= 0) continue;
+        const hd = Math.hypot(d.x - pos.x, d.z - pos.z);
+        if (hd > depositRadius + d.r || Math.abs(d.y - pos.y) > 4.5) continue;
+        if (d.vault) this.wardens?.provoke?.(d.vault);
+        this._at.set(d.x, d.y + d.lift * d.size, d.z);
+        const take = Math.min(chunk, this.pack.room(d.item));
+        if (take > 0) {
+          this._chip(d, take);
+          depositsHit++;
+        }
+      }
+    }
+
+    if (wardensHit > 0 || depositsHit > 0) {
+      this.hud?.hitMark?.(wardensHit > 0);
+      this.sound?.play?.('exoSlamHit', { gain: 0.85 });
+    }
+    return { wardensHit, depositsHit, wardenRadius, depositRadius };
   }
 
   // --- suit shield

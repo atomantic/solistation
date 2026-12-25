@@ -57,6 +57,10 @@ export class Controls {
     this.vy = 0;
     this.grounded = true;
     this.jumpQueued = false;
+    this.dashQueued = false;
+    this.slamQueued = false;
+    this._prevDashKey = false;
+    this._prevCrouchKey = false;
     this.touchClimb = false;
     this.touchDescend = false;
     this.hurry = false;
@@ -79,6 +83,32 @@ export class Controls {
     this.canDrop = false; // may step off a rim: true anywhere in the open
     this.jetBurn = 3.6; // seconds of thrust in a full tank
     this.jetPower = 1;
+    // Exo-suit tactical mobility outdoors: Exo-Dash (KeyZ), Power Slide &
+    // Kinetic Ground Slam (KeyC), plus Slide-Jump momentum carry.
+    this.exoAllowed = false;
+    this.exoPower = 1;
+    this.dashMax = 2;
+    this.dashCharges = 2;
+    this.dashRecharge = 1.65;
+    this.dashTimer = 0;
+    this.dashDirX = 0;
+    this.dashDirZ = 0;
+    this.dashQueued = false;
+    this._prevDashKey = false;
+    this.sliding = false;
+    this.slideTimer = 0;
+    this.slideDirX = 0;
+    this.slideDirZ = 0;
+    this.slideSpeed = 0;
+    this.slamming = false;
+    this.slamStartY = 0;
+    this.slamQueued = false;
+    this._prevCrouchKey = false;
+    this.fovKick = 0;
+    this.eyeOffset = 0;
+    this.landKick = 0;
+    this.exoRoll = 0;
+    this.onExo = () => {};
     // The grappling hook's anchor while it reels: { x, y, z, climbTo }.
     this.tether = null;
     this.reelSpeed = 24;
@@ -116,9 +146,15 @@ export class Controls {
       if (keyBlockedByTarget(e.target, e.code) || this.frozen) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       if (e.code === 'Space' && !e.repeat) this.jumpQueued = true;
+      if (e.code === 'KeyZ' && !e.repeat) this.dashQueued = true;
+      if (e.code === 'KeyC' && !e.repeat) this.slamQueued = true;
       this.keys.add(e.code);
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+      if (e.code === 'KeyZ') this._prevDashKey = false;
+      if (e.code === 'KeyC') this._prevCrouchKey = false;
+    });
     window.addEventListener('blur', () => this.resetInput());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.resetInput(); });
 
@@ -355,6 +391,7 @@ export class Controls {
     if (vehicle?.cam) vehicle.cam.reset();
     if (mode !== 'walk' && mode !== 'sit' && mode !== 'eva' && mode !== 'fly' && mode !== 'ride' && this.locked && document.exitPointerLock) document.exitPointerLock();
     if (mode === 'walk' || mode === 'eva') this.vel.set(0, 0, 0);
+    this._resetExo();
     this.evaRoll = 0;
     this.evaThrust = 0;
     if (mode === 'gaze') { this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; }
@@ -373,6 +410,10 @@ export class Controls {
     this.lookDX = 0;
     this.lookDY = 0;
     this.jumpQueued = false;
+    this.dashQueued = false;
+    this.slamQueued = false;
+    this._prevDashKey = false;
+    this._prevCrouchKey = false;
     this.touchClimb = false;
     this.touchDescend = false;
     this.hurry = false;
@@ -410,6 +451,23 @@ export class Controls {
     this.moving = false;
   }
 
+  _resetExo({ full = false } = {}) {
+    this.dashTimer = 0;
+    this.dashQueued = false;
+    this._prevDashKey = false;
+    this.sliding = false;
+    this.slideTimer = 0;
+    this.slideSpeed = 0;
+    this.slamming = false;
+    this.slamQueued = false;
+    this._prevCrouchKey = false;
+    this.fovKick = 0;
+    this.eyeOffset = 0;
+    this.landKick = 0;
+    this.exoRoll = 0;
+    if (full) this.dashCharges = this.dashMax;
+  }
+
   teleport(pos, yaw, pitch = 0) {
     this.pos.copy(pos);
     this.vy = 0;
@@ -419,6 +477,7 @@ export class Controls {
     this.vel.set(0, 0, 0);
     this.jetting = this.jetFlight = false;
     this.tether = null;
+    this._resetExo();
   }
 
   // Leaves a perch in mid-air, carrying speed, with the jetpack ready to catch the fall.
@@ -434,6 +493,7 @@ export class Controls {
 
   reset() {
     this.teleport(this.start.pos, this.start.yaw, this.start.pitch);
+    this._resetExo({ full: true });
     this.gazeYaw = 0; this.gazePitch = 0; this.gazeZoom = 1; this.cinT = 0;
   }
 
@@ -657,8 +717,86 @@ export class Controls {
       const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
       const tx = (-sy * f + cy * s) * speed;
       const tz = (-cy * f - sy * s) * speed;
-      const grip = this.jetFlight ? 2.6 : 11;
       const line = this.tether;
+      const exoPower = this.exoPower || 1;
+      const dashKey = k.has('KeyZ');
+      const crouchKey = k.has('KeyC');
+      const dashEdge = this.dashQueued || (dashKey && !this._prevDashKey);
+      const crouchEdge = this.slamQueued || (crouchKey && !this._prevCrouchKey);
+      this._prevDashKey = dashKey;
+      this._prevCrouchKey = crouchKey;
+      this.dashQueued = false;
+      this.slamQueued = false;
+
+      if (this.dashTimer <= 0) {
+        this.dashCharges = Math.min(this.dashMax, this.dashCharges + dt / (this.dashRecharge || 1.65));
+      }
+      const floorBefore = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
+      if (!this.exoAllowed || line) {
+        this.sliding = false;
+        this.slamming = false;
+        this.dashTimer = 0;
+      } else {
+        // --- Exo-Dash (KeyZ): crisp directional thruster burst (grounded or mid-air)
+        if (dashEdge && this.dashCharges >= 1 && this.dashTimer <= 0 && !this.slamming) {
+          this.dashCharges = Math.max(0, this.dashCharges - 1);
+          this.sliding = false;
+          this.slideTimer = 0;
+          let dx = -sy, dz = -cy;
+          if (len > 0.1) {
+            dx = -sy * f + cy * s;
+            dz = -cy * f - sy * s;
+            const dLen = Math.hypot(dx, dz) || 1;
+            dx /= dLen; dz /= dLen;
+          }
+          this.dashDirX = dx;
+          this.dashDirZ = dz;
+          this.dashTimer = 0.22;
+          const dashSpd = 21 * exoPower;
+          this.vel.x = dx * dashSpd;
+          this.vel.z = dz * dashSpd;
+          if (!this.grounded) {
+            this.vy = Math.max(this.vy, 1.8);
+            this.jetFlight = true;
+          }
+          this.fovKick = Math.max(this.fovKick, 8.5);
+          this.onExo?.('dash', { pos: this.pos.clone(), dirX: dx, dirZ: dz, airborne: !this.grounded, charges: this.dashCharges });
+        }
+        // --- Kinetic Ground Slam (KeyC while airborne >= 2.2 m above surface)
+        if (crouchEdge && !this.grounded && !this.slamming && (this.pos.y - floorBefore) >= 2.2) {
+          this.slamming = true;
+          this.slamStartY = this.pos.y;
+          this.dashTimer = 0;
+          this.sliding = false;
+          this.jetting = false;
+          this.vy = -26 * exoPower;
+          this.vel.x *= 0.35;
+          this.vel.z *= 0.35;
+          this.fovKick = Math.max(this.fovKick, 6);
+          this.onExo?.('slamStart', { pos: this.pos.clone(), height: this.pos.y - floorBefore });
+        }
+        // --- Power Slide (KeyC while moving on ground)
+        if (this.grounded && !this.slamming && this.dashTimer <= 0 && !this.sliding && crouchKey) {
+          const curSpd = Math.hypot(this.vel.x, this.vel.z);
+          if (curSpd >= 2.6 || len > 0.3) {
+            let dx, dz;
+            if (curSpd >= 2.0) { dx = this.vel.x / curSpd; dz = this.vel.z / curSpd; }
+            else {
+              dx = -sy * f + cy * s; dz = -cy * f - sy * s;
+              const dLen = Math.hypot(dx, dz) || 1;
+              dx /= dLen; dz /= dLen;
+            }
+            this.sliding = true;
+            this.slideTimer = 0;
+            this.slideDirX = dx;
+            this.slideDirZ = dz;
+            this.slideSpeed = Math.max(curSpd + 3.8, 11.2 * exoPower);
+            this.fovKick = Math.max(this.fovKick, 4.5);
+            this.onExo?.('slideStart', { pos: this.pos.clone(), dirX: dx, dirZ: dz });
+          }
+        }
+      }
+
       let pullX = 0, pullY = 0, pullZ = 0;
       if (line) {
         pullX = line.x - this.pos.x; pullY = line.y - this.pos.y - 1.1; pullZ = line.z - this.pos.z;
@@ -666,7 +804,40 @@ export class Controls {
         pullX *= reel; pullY *= reel; pullZ *= reel;
         this.vel.x = damp(this.vel.x, pullX + tx * 0.3, 5, dt);
         this.vel.z = damp(this.vel.z, pullZ + tz * 0.3, 5, dt);
+      } else if (this.dashTimer > 0) {
+        this.dashTimer = Math.max(0, this.dashTimer - dt);
+        const taper = 0.65 + 0.35 * (this.dashTimer / 0.22);
+        const dashSpd = 21 * exoPower * taper;
+        this.vel.x = this.dashDirX * dashSpd;
+        this.vel.z = this.dashDirZ * dashSpd;
+      } else if (this.sliding) {
+        if (!crouchKey || !this.grounded) {
+          this.sliding = false;
+        } else {
+          this.slideTimer += dt;
+          if (Math.abs(s) > 0.05) {
+            const turn = -s * 1.35 * dt;
+            const ct = Math.cos(turn), st = Math.sin(turn);
+            const nxDir = this.slideDirX * ct - this.slideDirZ * st;
+            const nzDir = this.slideDirX * st + this.slideDirZ * ct;
+            const nLen = Math.hypot(nxDir, nzDir) || 1;
+            this.slideDirX = nxDir / nLen;
+            this.slideDirZ = nzDir / nLen;
+          }
+          const aheadY = this.floorAt(this.pos.x + this.slideDirX * 1.2, this.pos.z + this.slideDirZ * 1.2, { near: this.pos.y });
+          const slope = aheadY !== null ? (aheadY - floorBefore) / 1.2 : 0;
+          if (slope < -0.05) {
+            this.slideSpeed = Math.min(17.5 * exoPower, this.slideSpeed + (-slope * 14) * dt);
+          } else {
+            this.slideSpeed = Math.max(0, this.slideSpeed - (7.8 + Math.max(0, slope) * 14) * dt);
+          }
+          this.vel.x = this.slideDirX * this.slideSpeed;
+          this.vel.z = this.slideDirZ * this.slideSpeed;
+          if (this.slideSpeed < 2.6 || this.slideTimer > 2.4) this.sliding = false;
+        }
       } else {
+        const curSpd = Math.hypot(this.vel.x, this.vel.z);
+        const grip = this.slamming ? 5.5 : (!this.grounded && curSpd > speed + 0.5) ? 1.4 : this.jetFlight ? 2.6 : 11;
         this.vel.x = damp(this.vel.x, tx, grip, dt);
         this.vel.z = damp(this.vel.z, tz, grip, dt);
       }
@@ -675,13 +846,31 @@ export class Controls {
       if (open) { this.pos.x = nx; this.pos.z = nz; }
       else if (this._free(nx, this.pos.z)) { this.pos.x = nx; this.vel.z = 0; }
       else if (this._free(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
-      else this.vel.set(0, 0, 0);
+      else { this.vel.set(0, 0, 0); this.sliding = false; this.dashTimer = 0; }
       if (this.jetFlight) this._shove();
 
       const floorY = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
       const wasGrounded = this.grounded;
       let impactSpeed = 0;
-      if (this.jumpQueued && this.grounded) { this.vy = 4.4; this.grounded = false; this.jetArm = 0.2; }
+      if (this.jumpQueued && this.grounded) {
+        if (this.sliding) {
+          // Slide-Jump: convert slide speed into a boosted low-G forward leap
+          this.sliding = false;
+          const launchSpd = Math.min(18.5 * exoPower, Math.max(Math.hypot(this.vel.x, this.vel.z) + 3.2, 12.5 * exoPower));
+          this.vel.x = this.slideDirX * launchSpd;
+          this.vel.z = this.slideDirZ * launchSpd;
+          this.vy = 6.2;
+          this.grounded = false;
+          this.jetArm = 0.12;
+          this.jetFlight = true;
+          this.fovKick = Math.max(this.fovKick, 6.5);
+          this.onExo?.('slideJump', { pos: this.pos.clone(), speed: launchSpd });
+        } else {
+          this.vy = 4.4;
+          this.grounded = false;
+          this.jetArm = 0.2;
+        }
+      }
       this.jumpQueued = false;
       if (line) {
         // Reeling in: the line carries the weight, and a rock face in the way is climbed.
@@ -692,16 +881,21 @@ export class Controls {
         this.jetFlight = true;
         if (Math.hypot(line.x - this.pos.x, line.z - this.pos.z) < 1.6 && this.pos.y - floorY < 0.6) this.tether = null; // arrived
       } else if (!this.grounded) {
-        this.vy -= 13 * dt;
-        this.jetArm -= dt;
-        this.jetting = this.jetAllowed && this.jetFuel > 0 && this.jetArm <= 0 && (k.has('Space') || this.touchClimb);
-        if (this.jetting) {
-          this.jetFlight = true;
-          this.jetFuel = Math.max(0, this.jetFuel - dt / this.jetBurn);
-          // full thrust near the ground, easing to a hover at the ceiling
-          this.vy = Math.min(this.vy + 31 * dt, 9 * this.jetPower * clamp((floorY + 38 * this.jetPower - this.pos.y) / 8, 0, 1));
-        } else this.jetFuel = Math.min(1, this.jetFuel + dt / 9);
-        if (this.jetFlight) this.vy = Math.max(this.vy, -26);
+        if (this.slamming) {
+          this.vy = Math.min(this.vy, -26 * exoPower);
+          this.jetting = false;
+        } else {
+          if (this.dashTimer <= 0) this.vy -= 13 * dt;
+          this.jetArm -= dt;
+          this.jetting = this.jetAllowed && this.jetFuel > 0 && this.jetArm <= 0 && (k.has('Space') || this.touchClimb);
+          if (this.jetting) {
+            this.jetFlight = true;
+            this.jetFuel = Math.max(0, this.jetFuel - dt / this.jetBurn);
+            // full thrust near the ground, easing to a hover at the ceiling
+            this.vy = Math.min(this.vy + 31 * dt, 9 * this.jetPower * clamp((floorY + 38 * this.jetPower - this.pos.y) / 8, 0, 1));
+          } else this.jetFuel = Math.min(1, this.jetFuel + dt / 9);
+          if (this.jetFlight) this.vy = Math.max(this.vy, -26);
+        }
         this.pos.y += this.vy * dt;
         if (this.pos.y <= floorY) {
           impactSpeed = Math.abs(this.vy);
@@ -709,9 +903,18 @@ export class Controls {
           this.vy = 0;
           this.grounded = true;
           this.jetting = this.jetFlight = false;
+          if (this.slamming) {
+            const dropHeight = Math.max(2.2, this.slamStartY - floorY);
+            const power = clamp(dropHeight / 10, 0.5, 1.6) * exoPower;
+            this.slamming = false;
+            this.landKick = -0.34 * Math.min(1.4, power);
+            this.fovKick = Math.max(this.fovKick, 5.5);
+            this.onExo?.('slamLand', { pos: this.pos.clone(), power, dropHeight });
+          }
         }
       } else if (floorY - this.pos.y < -0.45) {
         this.grounded = false; // walked off an edge
+        this.sliding = false;
         this.vy = 0;
         this.jetArm = 0;
       } else {
@@ -720,8 +923,15 @@ export class Controls {
       }
       if (this.grounded) this.jetFuel = Math.min(1, this.jetFuel + dt / 1.4);
 
+      this.eyeOffset = damp(this.eyeOffset, this.sliding ? -0.72 : 0, 12, dt);
+      this.landKick = damp(this.landKick, 0, 11, dt);
+      const targetFovKick = this.dashTimer > 0 ? 8.5 : this.slamming ? 6 : this.sliding ? 4.5 : this.jetting ? 3.5 : 0;
+      this.fovKick = damp(this.fovKick, targetFovKick, 9, dt);
+      const targetRoll = this.sliding ? clamp(-s * 0.065, -0.08, 0.08) : this.dashTimer > 0 ? clamp(-s * 0.045, -0.06, 0.06) : 0;
+      this.exoRoll = damp(this.exoRoll, targetRoll, 10, dt);
+
       const v = Math.hypot(this.vel.x, this.vel.z);
-      this.moving = v > 0.15 && this.grounded;
+      this.moving = v > 0.15 && this.grounded && !this.sliding;
       const prevBob = this.bobPhase;
       this.bobPhase += v * dt * 2.1;
       this.bobAmp = damp(this.bobAmp, this.moving && this.headBob ? 0.035 : 0, 8, dt);
@@ -735,9 +945,9 @@ export class Controls {
         this.onStep(surface, 'step', { hurry: hurrying });
       }
 
-      cam.position.set(this.pos.x, this.pos.y + this.eye + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
-      cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-      cam.fov = this.view;
+      cam.position.set(this.pos.x, this.pos.y + this.eye + this.eyeOffset + this.landKick + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
+      cam.rotation.set(this.pitch, this.yaw, this.exoRoll, 'YXZ');
+      cam.fov = this.view + this.fovKick;
     } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
       if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {

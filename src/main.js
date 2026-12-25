@@ -46,6 +46,7 @@ import { VAULTS } from './gearSites.js';
 import { Deposits } from './deposits.js';
 import { Wardens } from './wardens.js';
 import { Gear } from './gear.js';
+import { ExoFx } from './exoFx.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -83,7 +84,7 @@ let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, s
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
-let pack, deposits, wardens, gear, kitHud;
+let pack, deposits, wardens, gear, exoFx, kitHud;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
 let shake = 0, kitHinted = false, toolHinted = null, songHinted = false;
 let arrowHinted = false; // whether the player knows that a tap on an arrow turns to it
@@ -229,6 +230,7 @@ function setRealm(camY) {
   outside.skyRig.visible = !surfaceVis || outVis;
   roverParts.group.visible = outVis;
   if (roverParts.dustMesh) roverParts.dustMesh.visible = outVis;
+  if (exoFx) exoFx.group.visible = outVis;
   space.group.visible = !aboard;
   if (spaceMiner) {
     spaceMiner.boltMesh.visible = !aboard;
@@ -998,6 +1000,8 @@ function resetExpedition() {
   setRelayRecovered(false);
   synth?.reset();
   gear?.reset();
+  exoFx?.reset();
+  ui?.setExoGauge?.(null);
   spaceMiner?.reset();
   kitHinted = false;
   litFor = null;
@@ -2341,6 +2345,26 @@ async function build() {
   });
   controls.obstacles.push(...deposits.obstacles, ...gear.obstacles);
   for (const root of [deposits.group, gear.sites]) SunShadow.mark(root);
+  exoFx = new ExoFx(scene);
+  controls.onExo = (ev, data) => {
+    if (ev === 'dash') {
+      exoFx.triggerDash(data.pos, data.dirX, data.dirZ);
+      sound.play('exoDash', { gain: 0.72, pitch: data.airborne ? 1.12 : 1 });
+    } else if (ev === 'slideStart') {
+      sound.play('exoSlide', { gain: 0.58 });
+    } else if (ev === 'slideJump') {
+      exoFx.triggerDash(data.pos, controls.slideDirX, controls.slideDirZ);
+      sound.play('exoSlideJump', { gain: 0.75 });
+    } else if (ev === 'slamStart') {
+      sound.play('exoSlamStart', { gain: 0.7 });
+    } else if (ev === 'slamLand') {
+      exoFx.triggerSlam(data.pos, data.power);
+      shake = Math.max(shake, 0.24 * Math.min(1.5, data.power));
+      sound.play('exoSlam', { gain: 0.92 });
+      const res = gear.kineticSlam(data.pos, data.power);
+      if (res.wardensHit > 0 || res.depositsHit > 0) refreshProgress();
+    }
+  };
   controls.onWheel = (dir) => gear.cycle(dir);
   bindFireButton();
 
@@ -2495,7 +2519,7 @@ async function build() {
     scene, mats, screens,
     controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+    missions, pack, deposits, wardens, gear, exoFx, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
@@ -2516,7 +2540,7 @@ async function build() {
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, spaceMiner, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
-      missions, pack, deposits, wardens, gear, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      missions, pack, deposits, wardens, gear, exoFx, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       updateGoal, get way() { return way; }, get pinned() { return pinned; },
@@ -2861,6 +2885,7 @@ function updateSurface(dt, t) {
   const shipRoof = (controls.zone === 'cabin' || controls.zone === 'cockpit') && controls.pos.y > ship.group.position.y + 3.4;
   controls.canDrop = controls.mode === 'walk' && camera.position.y < SPACE_AT && (inOpen() || shipRoof);
   controls.jetAllowed = controls.canDrop && pack.has('jetpack');
+  controls.exoAllowed = controls.canDrop && !fade;
   if (controls.canDrop && !kitHinted && controls.grounded && !fade && !controls.frozen) {
     kitHinted = true;
     const next = gear.nextLocker;
@@ -2871,6 +2896,36 @@ function updateSurface(dt, t) {
   }
   if (controls.canDrop && controls.grounded && !codex.milestones.has('summit') && (outside.mesaTop(controls.pos.x, controls.pos.z) ?? -Infinity) > groundHeight(controls.pos.x, controls.pos.z) + 6) codex.unlockMilestone('summit');
   ui.setJet(controls.jetAllowed && (controls.jetFlight || controls.jetFuel < 0.98) ? controls.jetFuel : null);
+  const exoShow = controls.exoAllowed && (
+    controls.dashTimer > 0
+    || controls.sliding
+    || controls.slamming
+    || controls.jetting
+    || controls.jetFlight
+    || controls.dashCharges < controls.dashMax - 0.02
+  );
+  const exoState = controls.slamming
+    ? { tag: 'SLAM', kind: 'slam' }
+    : controls.dashTimer > 0
+      ? { tag: 'DASH', kind: 'dash' }
+      : controls.sliding
+        ? { tag: 'SLIDE', kind: 'slide' }
+        : controls.jetting
+          ? { tag: 'JET', kind: 'slide' }
+          : { tag: '', kind: '' };
+  ui.setExoGauge(exoShow ? {
+    charges: controls.dashCharges,
+    max: controls.dashMax,
+    hot: controls.dashTimer > 0 || controls.slamming || controls.sliding,
+    ...exoState,
+  } : null);
+  exoFx.update(awake && !fade ? dt : 0, {
+    visible: inAir,
+    pos: controls.pos,
+    vel: controls.vel,
+    sliding: controls.sliding,
+    jetting: controls.jetting,
+  });
   ui.setRoverGauge(controls.mode === 'drive' ? {
     fuel: rover.boostFuel,
     hot: rover.boosting || rover.surgeTimer > 0,

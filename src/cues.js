@@ -4017,6 +4017,16 @@ const SHUTTLE_CUES = {
   asteroidCrack: { tones: [[0, 0.34, 0.34, 120, 38, 'triangle'], [0.04, 0.32, 0.18, 523.25, 659.25], [0.1, 0.36, 0.16, 659.25, 880], [0.16, 0.42, 0.14, 880, 1174.66]], hiss: [[0, 0.42, 0.55, 1600, 320, 'lowpass', 0.9]] },
 };
 
+// Exo-suit tactical mobility: thruster dash, low-G power slide, slide-jump & kinetic ground slam.
+const EXO_CUES = {
+  exoDash: { tones: [[0, 0.18, 0.24, 190, 560, 'triangle'], [0.02, 0.2, 0.14, 420, 880]], hiss: [[0, 0.24, 0.52, 950, 3400, 'bandpass', 1.4]] },
+  exoSlide: { tones: [[0, 0.24, 0.16, 160, 95, 'triangle']], hiss: [[0, 0.32, 0.45, 1400, 620, 'bandpass', 1.1]] },
+  exoSlideJump: { tones: [[0, 0.22, 0.22, 220, 640, 'triangle'], [0.04, 0.24, 0.14, 523.25, 783.99]], hiss: [[0, 0.26, 0.42, 1100, 3200, 'bandpass', 1.3]] },
+  exoSlamStart: { tones: [[0, 0.26, 0.2, 540, 140, 'sawtooth'], [0.02, 0.24, 0.14, 340, 110, 'triangle']], hiss: [[0, 0.28, 0.44, 2400, 520, 'bandpass', 1.2]] },
+  exoSlam: { tones: [[0, 0.36, 0.38, 130, 34, 'triangle'], [0, 0.24, 0.26, 76, 28, 'sine'], [0.04, 0.34, 0.16, 392, 587.33]], hiss: [[0, 0.42, 0.6, 1500, 260, 'lowpass', 0.85]] },
+  exoSlamHit: { tones: [[0, 0.16, 0.22, 660, 987.77, 'triangle'], [0.05, 0.24, 0.18, 987.77, 1318.5]], hiss: [[0, 0.18, 0.32, 2200, 900, 'bandpass', 1.5]] },
+};
+
 export const CUES = {
   striderCall: striderCallCue,
   skyrayCall: skyrayCallCue,
@@ -4122,5 +4132,5 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
-  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
+  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES, ...EXO_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };
