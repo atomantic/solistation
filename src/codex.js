@@ -96,6 +96,20 @@ export const CREW_LOGS = {
     title: 'Atlas Harmonic Imprint',
     body: 'HARMONIC IMPRINT // NORTHERN BASIN // An ancient floating obsidian polyhedron encircled by basalt rune pillars. Awakening its core floods nearby exo-suits with shield energy and reveals buried salvage signatures across the violet plains.',
   },
+  halcyon: {
+    id: 'halcyon',
+    author: 'Cryo-Comet Halcyon',
+    role: 'Volatile Ice Nucleus · Eastern High Belt',
+    title: 'Comet Core Spectrometry',
+    body: 'HALCYON // VOLATILE ICE NUCLEUS // A crystalline cryo-comet grazing Serath’s eastern high belt. Its shimmering cyan-violet ion tail carries dense Cyan Beryl vapor and Sungold micro-grains — a living clockwork marker for deep-sector navigation.',
+  },
+  observatory: {
+    id: 'observatory',
+    author: 'Sunken Observatory',
+    role: 'Pre-Kestrel Geodesic Ruin · Southern Dunes',
+    title: 'Astrolabe Star-Chart',
+    body: 'ARCHIVE RUIN // SOUTHERN FRONTIER // Beneath six leaning geodesic ribs stands a brass-and-quartz astrolabe still tracking Serath, Vespera Shard, and Cryo-Comet Halcyon. Whoever mapped this sky stood on these dunes long before Kestrel landed.',
+  },
 };
 
 export const ZONE_TITLES = {
@@ -138,8 +152,11 @@ export const MILESTONES = {
   orbit: { title: 'Into the Belt', desc: 'Crossed the Karman line into Serath orbit.' },
   relay: { title: 'Signal Recovered', desc: 'Downloaded the black-box telemetry from derelict relay KSO-R4.' },
   vespera: { title: 'Moonlet Cartographer', desc: 'Flew to the orbital moonlet Vespera Shard and synced its harmonic monolith.' },
+  halcyon: { title: 'Comet Chaser', desc: 'Flew to Cryo-Comet Halcyon in the eastern high belt and scanned its icy core.' },
   geyser: { title: 'Thermal Rider', desc: 'Rode a Serath Prism Geyser updraft skyward in your exo-suit.' },
+  stormrider: { title: 'Stormrider', desc: 'Harnessed a Serath Ion Storm for supercharged jetpack flight or crystal mining.' },
   monolith: { title: 'Atlas Awakening', desc: 'Awakened the floating Obsidian Monolith on the northern frontier.' },
+  observatory: { title: 'Stargazer', desc: 'Activated the ancient Star-Chart Astrolabe inside the Sunken Observatory.' },
   dock: { title: 'Orbital Docking', desc: 'Flew the Ibis-7 to orbit and docked at the Shearwater Flight Deck.' },
   mining: { title: 'Deep Core Online', desc: 'Activated the Mining Camp 04 extractor rig.' },
   drone: { title: 'Friendly Signal', desc: 'Greeted one of Kestrel Outpost\'s autonomous drones.' },
@@ -156,6 +173,7 @@ export const MILESTONES = {
   outfitted: { title: 'Fully Outfitted', desc: 'Found all four pieces of field gear: mining beam, jetpack, blaster and grappling hook.' },
   skyhook: { title: 'Skyhook', desc: 'Reeled up onto a mesa summit with the grappling hook.' },
   vaultbreaker: { title: 'Vaultbreaker', desc: 'Defeated every Warden guarding a Sungold vault.' },
+  overlord: { title: 'Sovereign Slayer', desc: 'Defeated the armored Warden Overlord guarding the Sovereign Vault.' },
   tinkerer: { title: 'Tinkerer', desc: 'Built all ten field upgrades.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
   echo: { title: 'Echo Hunter', desc: 'Recovered all five harmonic Echo Shards drifting through Serath’s asteroid belt.' },

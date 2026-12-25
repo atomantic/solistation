@@ -17,7 +17,7 @@ const THREE = await import('three');
 const { Codex } = await import('../src/codex.js');
 const { Pack, UPGRADES, STACK, ITEMS, GEAR } = await import('../src/inventory.js');
 const { Deposits } = await import('../src/deposits.js');
-const { Wardens, WARDEN_HP, WARDEN_CRIT_MULT, eyePos } = await import('../src/wardens.js');
+const { Wardens, WARDEN_HP, WARDEN_BOSS_HP, WARDEN_CRIT_MULT, eyePos } = await import('../src/wardens.js');
 const { Gear, BEAM_SWEET, beamHeatBonus } = await import('../src/gear.js');
 const { Controls } = await import('../src/controls.js');
 const { Builder } = await import('../src/builder.js');
@@ -494,5 +494,29 @@ const mat = () => new THREE.MeshBasicMaterial();
   assert.ok(gun.shield > 60, 'upgraded Plasma Lance restores suit shield on hit');
   assert.ok(sounds.includes('plasmaLance'), 'plays plasmaLance sound cue');
   assert.equal(haptics.length, 1, 'triggers DualSense haptic feedback');
+}
+
+// --- Sovereign Vault Warden Overlord boss & spread volley
+{
+  const mats = { shipHullDark: mat(), rust: mat() };
+  const downed = [];
+  const shots = [];
+  const ward = new Wardens(new THREE.Scene(), {
+    mats, surfaceAt: ground,
+    on: { shot: (pos, boss) => shots.push(boss), down: (w) => downed.push(w) },
+  });
+  const boss = ward.members.find((w) => w.boss);
+  assert.ok(boss, 'Sovereign Vault spawns a Warden Overlord boss');
+  assert.equal(boss.hp, WARDEN_BOSS_HP);
+  assert.equal(ward.activeBoss, null, 'boss bar stays hidden while calm');
+  ward.provoke(boss.site.id);
+  assert.equal(ward.activeBoss, boss, 'activeBoss exposes the engaged Overlord');
+  boss.wait = 0.01;
+  ward.update(0.05, 1.0, { target: new THREE.Vector3(boss.site.home.x + 15, 0, boss.site.home.z), exposed: true, visible: true });
+  assert.ok(shots.includes(true), 'Overlord fires boss volleys');
+  assert.ok(ward.bolts.filter((b) => b.life > 0).length >= 3, 'Overlord fires a 3-bolt spread volley');
+  ward.damage(boss, WARDEN_BOSS_HP);
+  assert.ok(downed.includes(boss), 'Overlord triggers down callback on defeat');
+  assert.equal(ward.activeBoss, null, 'defeated Overlord clears boss bar');
 }
 console.log('gear: ok');

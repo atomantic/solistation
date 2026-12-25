@@ -770,13 +770,18 @@ export function createWorldScreens(mgr, zones = []) {
       ctx.font = `700 20px ${FONT}`;
       ctx.fillText('SHEARWATER OVERHEAD', w / 2, 194);
 
-      const wind = (8.4 + Math.sin(t * 0.4) * 2.1).toFixed(1);
+      const wind = (8.4 + Math.sin(t * 0.4) * 2.1 + (st.weatherIntensity ?? 0) * 18.5).toFixed(1);
       ctx.textAlign = 'left';
       ctx.fillStyle = PAL.text;
       ctx.font = `700 22px ${FONT}`;
       ctx.fillText(`WIND ${wind} m/s · 0.84 ATM`, 36, 280);
-      ctx.fillStyle = PAL.pink;
-      ctx.fillText('ION DUST: LOW · VISIBILITY CLEAR', 36, 322);
+      const wLabel = st.weatherState === 'storm'
+        ? 'CRYSTAL STORM · +50% JET & MINE'
+        : st.weatherState === 'squall'
+          ? 'ION SQUALL · WINDS RISING'
+          : 'ION DUST: LOW · VISIBILITY CLEAR';
+      ctx.fillStyle = st.weatherState === 'storm' ? PAL.amber : st.weatherState === 'squall' ? PAL.cyan : PAL.pink;
+      ctx.fillText(wLabel, 36, 322);
     },
   });
 
@@ -843,7 +848,7 @@ export function createWorldScreens(mgr, zones = []) {
       ctx.fillText('SKY RUN', w / 2, 42);
       ctx.fillStyle = PAL.cyan;
       ctx.font = `700 16px ${FONT}`;
-      const m = st.arcadeMedals || { gold: 0, medals: 0, total: 64 };
+      const m = st.arcadeMedals || { gold: 0, medals: 0, total: 65 };
       ctx.fillText(`KITE TIME TRIAL · ${m.gold} GOLD · ${m.medals}/${m.total} MEDALS`, w / 2, 71);
 
       const blink = Math.floor(t * 2.2) % 2 === 0;

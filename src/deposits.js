@@ -41,7 +41,7 @@ export class Deposits {
       this.obstacles.push(blocker);
       this._add({ id, item: 'sungold', x, y, z, lift: 1.1 * size, r: 1.5 * size, full, parts: track, keepsBase: true, vault });
     };
-    for (const v of VAULTS) lode(v.id, v.x, ground(v.x, v.z), v.z, 1.5, 60, v.id);
+    for (const v of VAULTS) lode(v.id, v.x, ground(v.x, v.z), v.z, v.boss ? 1.9 : 1.5, v.boss ? 100 : 60, v.id);
     // One lode off-centre on every flat summit worth the climb.
     for (const m of outside.blockers) {
       if (!m.mesa || Math.hypot(m.x, m.z) > 330) continue;

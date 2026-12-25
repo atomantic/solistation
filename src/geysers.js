@@ -17,11 +17,13 @@ export const GEYSER_SITES = [
 ];
 
 export const MONOLITH_SITE = { id: 'monolith', name: 'Obsidian Monolith', x: 112, z: -238, r: 4.5 };
+export const OBSERVATORY_SITE = { id: 'observatory', name: 'Sunken Observatory', x: -154, z: 48, r: 6.2 };
 
 // Exclusions keep mesas and sage clear without shifting saved crystal indices (scatter: 0).
 export const FRONTIER_EXCLUSIONS = [
   ...GEYSER_SITES.map((g) => ({ name: g.id, x: g.x, z: g.z, r: 3.2, mesa: 18, scatter: 0, sage: 10 })),
   { name: MONOLITH_SITE.id, x: MONOLITH_SITE.x, z: MONOLITH_SITE.z, r: MONOLITH_SITE.r, mesa: 24, scatter: 0, sage: 16 },
+  { name: OBSERVATORY_SITE.id, x: OBSERVATORY_SITE.x, z: OBSERVATORY_SITE.z, r: OBSERVATORY_SITE.r, mesa: 26, scatter: 0, sage: 18 },
 ];
 
 const PLUME_PER_GEYSER = 14;
@@ -37,6 +39,7 @@ export class FrontierWonders {
     this.obstacles = [];
     this.geysers = [];
     this.awakened = false;
+    this.observatoryAwake = false;
     this._waveAge = -1;
     this._launchCooldown = 0;
 
@@ -163,6 +166,50 @@ export class FrontierWonders {
     this.monolithBeam.layers.set(1);
 
     this.group.add(this.monolithRoot, this.runeOrbit, this.waveRing, this.monolithBeam);
+
+    // --- Sunken Observatory: half-buried geodesic dome ribs & spinning Star-Chart Astrolabe
+    const ox = OBSERVATORY_SITE.x, oz = OBSERVATORY_SITE.z, oy = ground(ox, oz);
+    this.observatoryPos = new THREE.Vector3(ox, oy + 2.6, oz);
+    // Sunken circular foundation ring & central astrolabe pedestal
+    b.cyl(5.8, 6.4, 0.45, 16, mats.dark, ox, oy + 0.14, oz);
+    b.cyl(1.15, 1.45, 1.35, 10, mats.shipHullDark, ox, oy + 0.72, oz);
+    this.obstacles.push({ x: ox, z: oz, r: 1.5, y0: oy - 1, y1: oy + 4 });
+    // 6 Broken curved geodesic dome ribs leaning inward around the perimeter
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.25;
+      const rx = ox + Math.cos(a) * 5.2, rz = oz + Math.sin(a) * 5.2;
+      const h = i % 2 === 0 ? 4.4 : 3.2;
+      b.box(0.36, h, 0.36, mats.frame, rx, oy + h * 0.46, rz, {
+        rotY: -a,
+        rotZ: 0.38,
+      });
+      this.obstacles.push({ x: rx, z: rz, r: 0.6, y0: oy - 1, y1: oy + h });
+    }
+    // Spinning miniature star-system astrolabe above the pedestal
+    this.astrolabe = new THREE.Group();
+    this.astrolabe.position.set(ox, oy + 2.8, oz);
+    this.astroMat = new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0.78, fog: false });
+    this.astroGoldMat = new THREE.MeshBasicMaterial({ color: 0xffd97a, transparent: true, opacity: 0.82, fog: false });
+    const astroCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 1), this.astroGoldMat);
+    astroCore.layers.set(1);
+    const astroR1 = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.045, 6, 32), this.astroMat);
+    astroR1.layers.set(1);
+    const astroR2 = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.04, 6, 36), this.astroGoldMat);
+    astroR2.rotation.x = Math.PI / 2.6;
+    astroR2.layers.set(1);
+    const astroMoon = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), this.astroMat);
+    astroMoon.position.set(1.35, 0, 0);
+    astroMoon.layers.set(1);
+    astroR1.add(astroMoon);
+    const astroComet = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), this.astroGoldMat);
+    astroComet.position.set(2.05, 0, 0);
+    astroComet.layers.set(1);
+    astroR2.add(astroComet);
+    this.astroR1 = astroR1;
+    this.astroR2 = astroR2;
+    this.astrolabe.add(astroCore, astroR1, astroR2);
+    this.group.add(this.astrolabe);
+
     b.finish(this.group);
     scene?.add(this.group);
 
@@ -185,8 +232,17 @@ export class FrontierWonders {
     return first;
   }
 
+  awakenObservatory() {
+    const first = !this.observatoryAwake;
+    this.observatoryAwake = true;
+    this.astroMat.color.setHex(0x8fffe2);
+    this.astroGoldMat.opacity = 1;
+    return first;
+  }
+
   reset() {
     this.awakened = false;
+    this.observatoryAwake = false;
     this._waveAge = -1;
     this._launchCooldown = 0;
     this.waveRing.visible = false;
@@ -194,6 +250,8 @@ export class FrontierWonders {
     this.monolithHaloMat.color.copy(COL_MONO_IDLE);
     this.monolithBeamMat.color.copy(COL_MONO_IDLE);
     this.monolithBeamMat.opacity = 0.14;
+    this.astroMat.color.setHex(0x8ef4ff);
+    this.astroGoldMat.opacity = 0.82;
   }
 
   update(dt, t, { visible = true, controls = null, onLaunch = null } = {}) {
@@ -254,6 +312,16 @@ export class FrontierWonders {
     this.monolithHalo.rotation.y = t * spin;
     this.monolithInnerHalo.rotation.z = -t * spin * 1.3;
     this.runeOrbit.rotation.y = -t * (this.awakened ? 0.72 : 0.24);
+
+    // Animate Sunken Observatory Star-Chart Astrolabe
+    if (this.astrolabe) {
+      const aSpin = this.observatoryAwake ? 1.45 : 0.48;
+      this.astroR1.rotation.z = t * aSpin;
+      this.astroR1.rotation.x = 0.42 + Math.sin(t * 0.7) * 0.2;
+      this.astroR2.rotation.y = -t * aSpin * 0.8;
+      this.astroR2.rotation.z = t * aSpin * 0.4;
+      this.astrolabe.position.y = this.observatoryPos.y + 0.2 + Math.sin(t * 1.6) * 0.14;
+    }
 
     if (this._waveAge >= 0) {
       this._waveAge += dt;

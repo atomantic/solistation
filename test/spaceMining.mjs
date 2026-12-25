@@ -29,11 +29,12 @@ const mats = {
 const scene = new THREE.Scene();
 const space = buildSpace(scene, { mats, rng: rng(9001), floor: 480, ceiling: 1000 });
 
-// 1. Crystalline asteroid distribution, Vespera moonlet & relay tagging
-assert.equal(space.asteroids.length, 84, '70 medium + 8 large + 1 relay + 1 Vespera moonlet + 4 Vespera ore asteroids');
+// 1. Crystalline asteroid distribution, Vespera moonlet, Halcyon comet & relay tagging
+assert.equal(space.asteroids.length, 85, '70 medium + 8 large + 1 relay + 1 Vespera moonlet + 4 Vespera ore asteroids + 1 Halcyon comet');
 assert.equal(space.crystalAsteroids.length, 22, '22 mineral-rich crystalline asteroids in the belt & Vespera orbit');
 assert.equal(space.relay.userData.isRelay, true, 'derelict relay is protected from mining');
 assert.equal(space.vespera.group.userData.isRelay, true, 'Vespera Shard moonlet is protected from mining');
+assert.equal(space.halcyon.group.userData.isRelay, true, 'Cryo-Comet Halcyon is protected from mining');
 const oreKinds = new Set(space.crystalAsteroids.map((a) => a.userData.ore.item));
 assert.deepEqual([...oreKinds].sort(), ['beryl', 'quartz', 'sungold'], 'all three orbital crystal ores represented');
 assert.ok(space.crystalAsteroids.every((a) => a.children.length === 4), 'each crystal asteroid wears glowing spires');

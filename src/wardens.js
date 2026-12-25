@@ -7,20 +7,23 @@ import { clamp, damp } from './util.js';
 import { VAULTS } from './gearSites.js';
 
 export const WARDEN_HP = 90;
+export const WARDEN_BOSS_HP = 260;
+export const WARDEN_BOSS_SCALE = 1.75;
 export const WARDEN_CRIT_MULT = 1.75;
 const PER_VAULT = 3;
-const LEASH = 62; // metres from the vault before they give up the chase
+const LEASH = 68; // metres from the vault before they give up the chase
 const RESPAWN = 300;
 const BOLT_SPEED = 21;
 const BOLT_DAMAGE = 14;
 const EYE_FORWARD = 0.62;
 const EYE_LIFT = 0.02;
-const CALM = new THREE.Color(0x8ef4ff), WARY = new THREE.Color(0xffc864), HOSTILE = new THREE.Color(0xff4a4a);
+const CALM = new THREE.Color(0x8ef4ff), WARY = new THREE.Color(0xffc864), HOSTILE = new THREE.Color(0xff4a4a), BOSS_EYE = new THREE.Color(0xffd24a);
 
 // World-space centre of a Warden's glowing eye weakpoint.
 export function eyePos(w, out = new THREE.Vector3()) {
   const yaw = w.yaw ?? 0;
-  return out.set(w.pos.x + Math.sin(yaw) * EYE_FORWARD, w.pos.y + EYE_LIFT, w.pos.z + Math.cos(yaw) * EYE_FORWARD);
+  const sc = w.scale ?? 1;
+  return out.set(w.pos.x + Math.sin(yaw) * EYE_FORWARD * sc, w.pos.y + EYE_LIFT * sc, w.pos.z + Math.cos(yaw) * EYE_FORWARD * sc);
 }
 
 function bodyGeometry() {
@@ -43,11 +46,18 @@ export class Wardens {
   constructor(scene, { mats, surfaceAt, on }) {
     this.surfaceAt = surfaceAt;
     this.on = on; // { alert(vault), warn(vault), shot(pos), hit(damage, pos), down(warden), cleared(vault) }
-    this.sites = VAULTS.map((v) => ({ id: v.id, home: new THREE.Vector3(v.x, surfaceAt(v.x, v.z), v.z), hostile: false, warned: false, cleared: false, cool: 0 }));
+    this.sites = VAULTS.map((v) => ({ id: v.id, name: v.name || v.id, boss: Boolean(v.boss), home: new THREE.Vector3(v.x, surfaceAt(v.x, v.z), v.z), hostile: false, warned: false, cleared: false, cool: 0 }));
     this.members = [];
     for (const site of this.sites) {
       for (let i = 0; i < PER_VAULT; i++) {
-        const w = { site, i, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, hp: WARDEN_HP, dead: 0, flash: 0, stagger: 0, charge: 0, wait: 1.4 + i * 0.8 };
+        const isBoss = site.boss && i === 0;
+        const maxHp = isBoss ? WARDEN_BOSS_HP : WARDEN_HP;
+        const w = {
+          site, i, boss: isBoss, name: isBoss ? 'WARDEN OVERLORD' : 'WARDEN',
+          scale: isBoss ? WARDEN_BOSS_SCALE : 1,
+          pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0,
+          hp: maxHp, maxHp, dead: 0, flash: 0, stagger: 0, charge: 0, wait: 1.4 + i * 0.8,
+        };
         this._park(w);
         this.members.push(w);
       }
@@ -56,14 +66,14 @@ export class Wardens {
     const make = (geo, mat, layer) => {
       const m = new THREE.InstancedMesh(geo, mat, n);
       m.layers.set(layer);
-      m.frustumCulled = false; // one bound cannot follow three far-apart sites
+      m.frustumCulled = false; // one bound cannot follow far-apart sites
       return m;
     };
     this.body = make(bodyGeometry(), mats.shipHullDark, 0);
     this.trim = make(trimGeometry(), mats.rust, 0);
     this.eye = make(new THREE.SphereGeometry(0.26, 10, 8).scale(1.2, 0.7, 0.6).translate(0, 0.02, 0.62), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1);
-    for (let i = 0; i < n; i++) this.eye.setColorAt(i, CALM);
-    this.bolts = Array.from({ length: 18 }, () => ({ life: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3() }));
+    for (let i = 0; i < n; i++) this.eye.setColorAt(i, this.members[i].boss ? BOSS_EYE : CALM);
+    this.bolts = Array.from({ length: 28 }, () => ({ life: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), dmg: BOLT_DAMAGE }));
     this.boltMesh = make(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff6a5a }), 1);
     this.boltMesh.count = 0;
     this.meshes = new THREE.Group();
@@ -75,10 +85,15 @@ export class Wardens {
 
   _park(w) {
     const a = (w.i / PER_VAULT) * Math.PI * 2;
-    w.pos.set(w.site.home.x + Math.cos(a) * 6, w.site.home.y + 3.4, w.site.home.z + Math.sin(a) * 6);
+    const lift = w.boss ? 5.2 : 3.4;
+    w.pos.set(w.site.home.x + Math.cos(a) * 6, w.site.home.y + lift, w.site.home.z + Math.sin(a) * 6);
     w.vel.set(0, 0, 0);
-    w.hp = WARDEN_HP;
+    w.hp = w.maxHp ?? WARDEN_HP;
     w.dead = w.flash = w.stagger = w.charge = 0;
+  }
+
+  get activeBoss() {
+    return this.members.find((w) => w.boss && !w.dead && (w.site.hostile || w.site.warned)) || null;
   }
 
   // Wakes every Warden at a vault. False when there is nobody left to wake.
@@ -108,11 +123,12 @@ export class Wardens {
       let tEye = Infinity, tBody = Infinity;
       const yaw = w.yaw ?? 0;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const sc = w.scale ?? 1;
       if (dir.x * fx + dir.z * fz < 0) {
         eyePos(w, eye);
         this._v.subVectors(eye, origin);
         const eAlong = this._v.dot(dir);
-        const eyeR = 0.42 + Math.max(0, eAlong) * slack * 0.45;
+        const eyeR = 0.42 * sc + Math.max(0, eAlong) * slack * 0.45;
         const perp2 = Math.max(0, this._v.lengthSq() - eAlong * eAlong);
         if (perp2 < eyeR * eyeR) {
           const half = Math.sqrt(eyeR * eyeR - perp2);
@@ -124,7 +140,7 @@ export class Wardens {
       }
       this._v.subVectors(w.pos, origin);
       const along = this._v.dot(dir);
-      const bodyR = 0.95 + Math.max(0, along) * slack;
+      const bodyR = 0.95 * sc + Math.max(0, along) * slack;
       const perp2 = Math.max(0, this._v.lengthSq() - along * along);
       if (perp2 < bodyR * bodyR) {
         const half = Math.sqrt(bodyR * bodyR - perp2);
@@ -183,7 +199,7 @@ export class Wardens {
       const away = Math.hypot(target.x - s.home.x, target.z - s.home.z);
       if (s.hostile) {
         s.cool = exposed && away < LEASH ? 0 : s.cool + dt;
-        if (s.cool > 3) { s.hostile = false; for (const w of this.members) if (w.site === s && !w.dead) w.hp = WARDEN_HP; }
+        if (s.cool > 3) { s.hostile = false; for (const w of this.members) if (w.site === s && !w.dead) w.hp = w.maxHp ?? WARDEN_HP; }
       } else if (exposed && !s.cleared && away < 15 && !s.warned) {
         s.warned = true;
         this.on.warn?.(s);
@@ -225,14 +241,22 @@ export class Wardens {
     w.wait -= dt;
     w.charge = clamp(1 - w.wait / 0.55, 0, 1); // the eye swells before every shot
     if (w.wait > 0) return;
-    w.wait = 2.1 + Math.random() * 1.3;
-    if (Math.hypot(target.x - w.pos.x, target.z - w.pos.z) > 34 || !this._sees(w.pos, target)) return;
-    const b = this.bolts.find((o) => o.life <= 0);
-    if (!b) return;
-    b.life = 3;
-    b.pos.copy(w.pos);
-    b.vel.set(target.x - w.pos.x, target.y + 1.1 - w.pos.y, target.z - w.pos.z).setLength(BOLT_SPEED);
-    this.on.shot?.(w.pos);
+    w.wait = w.boss ? 1.8 + Math.random() * 0.9 : 2.1 + Math.random() * 1.3;
+    if (Math.hypot(target.x - w.pos.x, target.z - w.pos.z) > (w.boss ? 46 : 34) || !this._sees(w.pos, target)) return;
+    const base = new THREE.Vector3(target.x - w.pos.x, target.y + 1.1 - w.pos.y, target.z - w.pos.z).normalize();
+    const angles = w.boss ? [-0.14, 0, 0.14] : [0];
+    let fired = false;
+    for (const ang of angles) {
+      const b = this.bolts.find((o) => o.life <= 0);
+      if (!b) break;
+      b.life = 3.2;
+      b.dmg = w.boss ? 18 : BOLT_DAMAGE;
+      b.pos.copy(w.pos);
+      const ca = Math.cos(ang), sa = Math.sin(ang);
+      b.vel.set(base.x * ca - base.z * sa, base.y, base.x * sa + base.z * ca).setLength(w.boss ? BOLT_SPEED * 1.15 : BOLT_SPEED);
+      fired = true;
+    }
+    if (fired) this.on.shot?.(w.pos, w.boss);
   }
 
   _sees(from, to) {
@@ -252,7 +276,7 @@ export class Wardens {
       if (this.surfaceAt(b.pos.x, b.pos.z) > b.pos.y) { b.life = 0; continue; }
       if (exposed && Math.hypot(b.pos.x - target.x, b.pos.z - target.z) < 0.75 && b.pos.y > target.y - 0.2 && b.pos.y < target.y + 2.1) {
         b.life = 0;
-        this.on.hit?.(BOLT_DAMAGE, b.pos);
+        this.on.hit?.(b.dmg ?? BOLT_DAMAGE, b.pos);
         continue;
       }
       this.boltMesh.setMatrixAt(n++, this._m.makeTranslation(b.pos));
@@ -263,15 +287,16 @@ export class Wardens {
 
   _draw(t) {
     this.members.forEach((w, i) => {
-      const hurt = w.flash > 0 ? 1.18 : 1;
+      const sc = (w.scale ?? 1) * (w.flash > 0 ? 1.16 : 1);
       const recoil = w.stagger > 0 ? -w.stagger * 1.4 : 0;
       this._e.set(clamp(w.vel.length() * 0.02, 0, 0.3) + recoil, w.yaw, Math.sin(t * 1.3 + i) * 0.08);
-      this._m.compose(w.pos, this._q.setFromEuler(this._e), this._s.setScalar(w.dead ? 0 : hurt));
+      this._m.compose(w.pos, this._q.setFromEuler(this._e), this._s.setScalar(w.dead ? 0 : sc));
       this.body.setMatrixAt(i, this._m);
       this.trim.setMatrixAt(i, this._m);
-      this._m.compose(w.pos, this._q, this._s.setScalar(w.dead ? 0 : hurt * (1 + w.charge * 0.16)));
+      this._m.compose(w.pos, this._q, this._s.setScalar(w.dead ? 0 : sc * (1 + w.charge * 0.16)));
       this.eye.setMatrixAt(i, this._m);
-      this.eye.setColorAt(i, this._c.copy(w.site.hostile ? HOSTILE : w.site.warned ? WARY : CALM).multiplyScalar(1 + w.charge * 0.8));
+      const eyeBase = w.site.hostile ? HOSTILE : w.site.warned ? WARY : (w.boss ? BOSS_EYE : CALM);
+      this.eye.setColorAt(i, this._c.copy(eyeBase).multiplyScalar(1 + w.charge * 0.8));
     });
     for (const m of [this.body, this.trim, this.eye]) m.instanceMatrix.needsUpdate = true;
     this.eye.instanceColor.needsUpdate = true;
@@ -289,5 +314,5 @@ export class Wardens {
     for (const w of this.members) this._park(w);
     this.calm();
   }
-  get pristine() { return !this.fighting && this.members.every((w) => !w.dead && w.hp === WARDEN_HP) && this.sites.every((s) => !s.cleared); }
+  get pristine() { return !this.fighting && this.members.every((w) => !w.dead && w.hp === (w.maxHp ?? WARDEN_HP)) && this.sites.every((s) => !s.cleared); }
 }

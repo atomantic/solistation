@@ -106,6 +106,7 @@
 
     <div id="reticle" class="reticle" aria-hidden="true">
       <div class="reticle-core"></div>
+      <div id="dmgPops" class="dmg-pops" aria-hidden="true"></div>
       <div id="jetGauge" class="jet-gauge" hidden><i></i></div>
       <div id="toolHeat" class="tool-heat" hidden><i></i></div>
       <div id="gearAim" class="gear-aim" hidden></div>
@@ -159,6 +160,15 @@
             <option value="standard">Standard</option>
             <option value="amber">Amber Survey</option>
             <option value="night">Night Shift</option>
+          </select>
+        </label>
+        <label class="row">
+          <span>Serath weather</span>
+          <select id="weather">
+            <option value="auto">Auto cycle</option>
+            <option value="clear">Clear twilight</option>
+            <option value="squall">Ion squall</option>
+            <option value="storm">Crystal storm</option>
           </select>
         </label>
         <label class="row check">
@@ -438,6 +448,10 @@
     </div>
 
     <div id="hurt" class="hurt" aria-hidden="true"></div>
+    <div id="bossBar" class="boss-bar" hidden aria-hidden="true">
+      <div class="boss-head"><span>WARDEN OVERLORD · SOVEREIGN VAULT</span><b class="boss-hp">260 / 260</b></div>
+      <div class="boss-track"><i class="boss-fill"></i></div>
+    </div>
     <div id="shield" class="shield" hidden aria-hidden="true"><i></i><span>SHIELD</span></div>
     <div id="gains" class="gains" aria-hidden="true"></div>
     <div id="toolbelt" class="toolbelt" hidden></div>
@@ -451,6 +465,7 @@
 
     <div id="fpsBox" class="fps" hidden>-- fps</div>
     <div class="bottom-left-hud">
+      <div id="weatherPill" class="weather-pill" hidden aria-hidden="true"></div>
       <div id="exoGauge" class="exo-gauge" hidden aria-hidden="true">
         <span class="rg-bar eg-dash"><i id="exoDashFill"></i><b id="exoDashLabel">EXO DASH · 2/2</b></span>
         <span class="fg-pill eg-state" id="exoState" hidden></span>

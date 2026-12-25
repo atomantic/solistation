@@ -5,7 +5,7 @@ import { clamp } from './util.js';
 import { SONGS } from './fauna.js';
 import { GEAR } from './inventory.js';
 import { LOCKERS, PODS, VAULTS } from './gearSites.js';
-import { GEYSER_SITES, MONOLITH_SITE } from './geysers.js';
+import { GEYSER_SITES, MONOLITH_SITE, OBSERVATORY_SITE } from './geysers.js';
 
 const VIEW = { x: 2, z: -112, half: 215 }; // the known frontier, in metres
 const SIZE = 720;
@@ -127,9 +127,16 @@ export class WorldMap {
     for (const p of PODS) if (codex.caches.has(p.id)) box(`gear:${p.id}`, 'Salvage pod, emptied', p.x, p.z, '#5f5570', 3.5);
     for (const v of VAULTS) {
       const site = wardens?.sites?.find((s) => s.id === v.id);
-      const color = site?.cleared ? '#7fffe0' : site?.hostile ? '#ff3d4a' : '#ff7a5a';
-      const title = site?.cleared ? 'Warden vault: cleared' : site?.hostile ? 'Warden vault: Wardens alerted!' : 'Warden vault: Sungold, guarded';
-      box(`gear:${v.id}`, title, v.x, v.z, color);
+      const color = site?.cleared ? '#7fffe0' : site?.hostile ? '#ff3d4a' : v.boss ? '#ffd97a' : '#ff7a5a';
+      const title = site?.cleared
+        ? `${v.name || 'Warden vault'}: cleared`
+        : site?.hostile
+          ? `${v.name || 'Warden vault'}: Wardens alerted!`
+          : v.boss
+            ? 'Sovereign Vault · Warden Overlord Boss'
+            : 'Warden vault: Sungold, guarded';
+      const pt = box(`gear:${v.id}`, title, v.x, v.z, color, v.boss ? 6.5 : 5);
+      if (v.boss) label('Overlord', pt[0], pt[1], site?.cleared ? '#7fffe0' : '#ffd97a');
     }
     // Prism Thermal Geysers & Obsidian Monolith
     for (const gs of GEYSER_SITES) {
@@ -141,6 +148,12 @@ export class WorldMap {
       const [px, py] = dot(MONOLITH_SITE.x, MONOLITH_SITE.z, 6.2, awoke ? '#8ef4ff' : '#d888ff', pinned === 'wonder:monolith' ? '#ffd97a' : '#17111f');
       label('Monolith', px, py, awoke ? '#8ef4ff' : '#e6b8ff');
       add('wonder:monolith', awoke ? 'Obsidian Monolith (awakened)' : 'Obsidian Monolith · Ancient Anomaly', px, py);
+    }
+    {
+      const awoke = codex.milestones.has('observatory');
+      const [px, py] = dot(OBSERVATORY_SITE.x, OBSERVATORY_SITE.z, 6.0, awoke ? '#8fffe2' : '#ffd97a', pinned === 'wonder:observatory' ? '#8ef4ff' : '#17111f');
+      label('Observatory', px, py, awoke ? '#8fffe2' : '#ffe69c');
+      add('wonder:observatory', awoke ? 'Sunken Observatory (astrolabe synced)' : 'Sunken Observatory · Ancient Dome', px, py);
     }
     for (const m of herd) dot(m.pos.x, m.pos.z, 2 + m.s * 2, '#c9a8ff', '#241c2e');
     label('Striders', ...toMap(herd[0].pos.x, herd[0].pos.z), '#d9c2ff');

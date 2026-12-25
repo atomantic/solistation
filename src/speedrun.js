@@ -3030,6 +3030,17 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         controls.teleport(new THREE.Vector3(g0.x + 12, ctx.groundHeight ? ctx.groundHeight(g0.x + 12, g0.z) : 0, g0.z), 0, 0);
         simStep(0.05);
       }
+
+      if (ctx.frontier.observatoryPos) {
+        const op = ctx.frontier.observatoryPos;
+        const oStandX = op.x + 3.4;
+        const oStandY = ctx.groundHeight ? ctx.groundHeight(oStandX, op.z) : 0;
+        controls.teleport(new THREE.Vector3(oStandX, oStandY, op.z), Math.PI / 2, 0.12);
+        simStep(0.05);
+        await interactWith('sunkenObservatory', {
+          verify: () => (ctx.frontier.observatoryAwake && codex.logs.has('observatory') && codex.milestones.has('observatory')) || 'Sunken Observatory astrolabe did not sync',
+        });
+      }
     }
 
     // The Dusk Gate — a standing-stone gate on the far western plains,
@@ -4933,6 +4944,19 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       simStep(0.05);
       await interactWith('vesperaBeacon', {
         verify: () => (space.vespera.synced && codex.logs.has('vespera') && codex.milestones.has('vespera')) || 'Vespera Shard monolith did not sync',
+      });
+    }
+
+    // Fly to Cryo-Comet Halcyon & scan its volatile ice core
+    if (space.halcyon) {
+      const hp = space.halcyon.corePos.clone();
+      ship.group.position.set(hp.x - 85, hp.y + 14, hp.z + 55);
+      shuttle.vel.set(0, 0, 0);
+      shuttle.cam.reset();
+      ship.group.updateMatrixWorld(true);
+      simStep(0.05);
+      await interactWith('halcyonCore', {
+        verify: () => (space.halcyon.synced && codex.logs.has('halcyon') && codex.milestones.has('halcyon')) || 'Cryo-Comet Halcyon did not scan',
       });
     }
 

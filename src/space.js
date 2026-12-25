@@ -230,10 +230,89 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
     },
   };
 
+  // --- Cryo-Comet Halcyon: volatile icy comet nucleus with a shimmering ion tail
+  const halcyonPos = new THREE.Vector3(420, floor + 1200, -360);
+  const halcyon = new THREE.Group();
+  halcyon.position.copy(halcyonPos);
+
+  const cometGeo = rock(makeRng(9419), 32, 2, 131);
+  const cometMesh = new THREE.Mesh(cometGeo, mats.crystalCyan || mats.rock);
+  halcyon.add(cometMesh);
+
+  const hCoreRingMat = new THREE.MeshBasicMaterial({ color: 0x9df3ff, transparent: true, opacity: 0.68, fog: false });
+  const hCoreRing = new THREE.Mesh(new THREE.TorusGeometry(46, 0.9, 8, 40), hCoreRingMat);
+  hCoreRing.rotation.set(0.45, 0.25, 0.2);
+  hCoreRing.layers.set(1);
+  halcyon.add(hCoreRing);
+
+  // Shimmering dual-cone ion & dust tail streaming away from the sun
+  const hTailOuterMat = new THREE.MeshBasicMaterial({
+    color: 0x8ef4ff, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  });
+  const hTailInnerMat = new THREE.MeshBasicMaterial({
+    color: 0xdca6ff, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  });
+  const tailPivot = new THREE.Group();
+  tailPivot.rotation.set(0.18, -0.45, -1.25);
+  const tailOuter = new THREE.Mesh(new THREE.ConeGeometry(42, 230, 14, 1, true), hTailOuterMat);
+  tailOuter.position.y = 128;
+  tailOuter.rotation.x = Math.PI;
+  tailOuter.layers.set(1);
+  const tailInner = new THREE.Mesh(new THREE.ConeGeometry(22, 165, 12, 1, true), hTailInnerMat);
+  tailInner.position.y = 95;
+  tailInner.rotation.x = Math.PI;
+  tailInner.layers.set(1);
+  tailPivot.add(tailOuter, tailInner);
+  halcyon.add(tailPivot);
+
+  const hOrbit = new THREE.Group();
+  const hRng = makeRng(9421);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const rad = 44 + hRng.range(-4, 12);
+    const ice = new THREE.Mesh(shardGeo, i % 3 === 0 ? oreMats.quartz : oreMats.beryl);
+    ice.position.set(Math.cos(a) * rad, hRng.range(-10, 10), Math.sin(a) * rad);
+    ice.scale.setScalar(hRng.range(0.5, 1.25));
+    ice.layers.set(1);
+    hOrbit.add(ice);
+  }
+  halcyon.add(hOrbit);
+
+  halcyon.userData.r = 44;
+  halcyon.userData.isRelay = true;
+  halcyon.userData.isComet = true;
+  halcyon.userData.spin = new THREE.Vector3(0.01, 0.022, 0.008);
+  group.add(halcyon);
+  asteroids.push(halcyon);
+
+  let halcyonSynced = false;
+  const setHalcyonSynced = (on) => {
+    halcyonSynced = Boolean(on);
+    hCoreRingMat.color.setHex(halcyonSynced ? 0xffd97a : 0x9df3ff);
+    hTailOuterMat.color.setHex(halcyonSynced ? 0xffd97a : 0x8ef4ff);
+    hTailOuterMat.opacity = halcyonSynced ? 0.28 : 0.18;
+    hTailInnerMat.color.setHex(halcyonSynced ? 0x8ef4ff : 0xdca6ff);
+  };
+  const halcyonHandle = {
+    group: halcyon,
+    pos: halcyonPos,
+    corePos: new THREE.Vector3(halcyonPos.x, halcyonPos.y + 18, halcyonPos.z),
+    get synced() { return halcyonSynced; },
+    setSynced: setHalcyonSynced,
+    update(dt, t) {
+      hOrbit.rotation.y -= dt * (halcyonSynced ? 0.35 : 0.16);
+      hCoreRing.rotation.z = t * (halcyonSynced ? 0.9 : 0.35);
+      hCoreRingMat.opacity = 0.55 + 0.28 * Math.sin(t * 2.9);
+      const pulse = 1 + 0.06 * Math.sin(t * 3.4);
+      tailInner.scale.set(pulse, 1, pulse);
+    },
+  };
+
   scene.add(group);
 
   const resetAsteroids = () => {
     setVesperaSynced(false);
+    setHalcyonSynced(false);
     for (const a of asteroids) {
       if (a.userData.isRelay) continue;
       a.visible = true;
@@ -244,7 +323,7 @@ export function buildSpace(scene, { mats, rng: r, floor = 480, ceiling = 1000 })
     }
   };
 
-  return { group, asteroids, crystalAsteroids, relay, vespera: vesperaHandle, resetAsteroids };
+  return { group, asteroids, crystalAsteroids, relay, vespera: vesperaHandle, halcyon: halcyonHandle, resetAsteroids };
 }
 
 // Stars that live inside the sky rig so they follow the camera.

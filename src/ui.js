@@ -6,10 +6,11 @@ import { MIX_LEVELS } from './soundscape.js';
 import { trapFocus, releaseFocus } from './focusTrap.js';
 import { isTouch, keyText } from './touchText.js';
 import { UPGRADES } from './inventory.js';
+import { CACHES } from './gearSites.js';
 import { padPromptKey } from './gamepad.js';
 
 export const DEFAULTS = {
-  mode: 'walk', stationMood: 'standard', dayCycle: false,
+  mode: 'walk', stationMood: 'standard', weather: 'auto', dayCycle: false,
   pace: 3.4, exposure: 0, sun: 0.3,
   outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
   volume: 0.6, ...MIX_LEVELS, music: true, muted: false,
@@ -65,6 +66,7 @@ const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedi
 const ENUMS = {
   mode: ['walk', 'cinematic', 'gaze'],
   stationMood: ['standard', 'amber', 'night'],
+  weather: ['auto', 'clear', 'squall', 'storm'],
 };
 const RANGES = {
   pace: [1, 6], exposure: [-2, 2], sun: [0, 1], outline: [0, 1], lineWeight: [0.5, 3],
@@ -270,6 +272,7 @@ export class UI {
     this.packModal = this.$('packModal');
     this.jetGauge = this.$('jetGauge');
     this.exoGauge = this.$('exoGauge');
+    this.weatherPill = this.$('weatherPill');
     this.exoDashWrap = this.exoGauge?.querySelector('.eg-dash') ?? null;
     this.exoDashFill = this.$('exoDashFill');
     this.exoDashLabel = this.$('exoDashLabel');
@@ -783,6 +786,17 @@ export class UI {
     if (hide) return;
     this.jetGauge.firstElementChild.style.transform = `scaleX(${fuel.toFixed(3)})`;
     this.jetGauge.classList.toggle('low', fuel < 0.25);
+  }
+
+  // Planetary weather status pill (only shown outdoors during active squall/storm).
+  setWeather(state) {
+    if (!this.weatherPill) return;
+    const hide = !state;
+    if (this.weatherPill.hidden !== hide) this.weatherPill.hidden = hide;
+    if (hide) return;
+    const text = `⚡ ${state.label} · +${Math.round((state.jetpackMul - 1) * 100)}% JET & MINE`;
+    if (this.weatherPill.textContent !== text) this.weatherPill.textContent = text;
+    this.weatherPill.classList.toggle('storm', state.state === 'storm');
   }
 
   // Exo-suit tactical mobility gauge (dash charges & active maneuver pill); null hides it cleanly.
@@ -1537,7 +1551,7 @@ export class UI {
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">FIELD KIT</div>
-            <div class="codex-item-sub">GEAR: ${codex.gear.size}/4 · UPGRADES: ${codex.upgrades.size}/${Object.keys(UPGRADES).length} · CACHES: ${codex.caches.size}/14</div>
+            <div class="codex-item-sub">GEAR: ${codex.gear.size}/4 · UPGRADES: ${codex.upgrades.size}/${Object.keys(UPGRADES).length} · CACHES: ${codex.caches.size}/${CACHES.length}</div>
             <p>Four lockers on the surface hold a mining beam, a jetpack, a blaster and a grappling hook; each one marks the next on your compass. Feather the mining beam hot for faster cuts, and aim the blaster at a Warden's glowing eye to land critical interrupts. Mine crystals, boulders and Sungold for the workbench in your pack (B).</p>
           </div>
           <div class="codex-item found">

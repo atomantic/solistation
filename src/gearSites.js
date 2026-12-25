@@ -19,19 +19,23 @@ export const PODS = [
   { id: 'pod-8', x: -218, z: 8, give: { core: 1, beryl: 20 } },
   { id: 'pod-9', x: 4, z: -304, give: { core: 1, quartz: 25 } },
   { id: 'pod-10', x: -98, z: -196, give: { ferrite: 30, beryl: 20 } },
+  { id: 'pod-11', x: 176, z: -248, give: { sungold: 12, beryl: 15 }, fresh: true },
+  { id: 'pod-12', x: -218, z: -210, give: { core: 1, quartz: 15 }, fresh: true },
 ].map((p, i) => ({ yaw: i * 1.7, ...p }));
 
 export const VAULTS = [
   { id: 'vault-road', x: 124, z: -160 },
   { id: 'vault-north', x: 28, z: -226 },
   { id: 'vault-west', x: -92, z: 8 },
+  { id: 'vault-sovereign', x: -168, z: -210, boss: true, name: 'Sovereign Vault', fresh: true },
 ];
 
 export const CACHES = [...LOCKERS, ...PODS];
 
 // Rows for LANDMARK_EXCLUSIONS. The locker by the airlock ramp stands on the
-// apron, which every placement pass already leaves clear.
+// apron, which every placement pass already leaves clear. Newly added frontier
+// sites use scatter: 0 so existing saved crystal cluster indices never shift.
 export const GEAR_EXCLUSIONS = [
-  ...CACHES.filter((c) => c.id !== 'multitool').map((c) => ({ name: c.id, x: c.x, z: c.z, r: 1.6, mesa: 10, scatter: 9, sage: 5 })),
-  ...VAULTS.map((v) => ({ name: v.id, x: v.x, z: v.z, r: 6, mesa: 14, scatter: 13, sage: 9 })),
+  ...CACHES.filter((c) => c.id !== 'multitool').map((c) => ({ name: c.id, x: c.x, z: c.z, r: 1.6, mesa: 10, scatter: c.fresh ? 0 : 9, sage: 5 })),
+  ...VAULTS.map((v) => ({ name: v.id, x: v.x, z: v.z, r: 6, mesa: 14, scatter: v.fresh ? 0 : 13, sage: 9 })),
 ];

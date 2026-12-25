@@ -47,7 +47,8 @@ import { Deposits } from './deposits.js';
 import { Wardens } from './wardens.js';
 import { Gear } from './gear.js';
 import { ExoFx } from './exoFx.js';
-import { FrontierWonders, GEYSER_SITES, MONOLITH_SITE } from './geysers.js';
+import { FrontierWonders, GEYSER_SITES, MONOLITH_SITE, OBSERVATORY_SITE } from './geysers.js';
+import { SerathWeather } from './weather.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -85,7 +86,7 @@ let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, s
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
-let pack, deposits, wardens, gear, exoFx, frontier, kitHud;
+let pack, deposits, wardens, gear, exoFx, frontier, weather, kitHud;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
 let shake = 0, kitHinted = false, toolHinted = null, songHinted = false;
 let arrowHinted = false; // whether the player knows that a tap on an arrow turns to it
@@ -233,6 +234,7 @@ function setRealm(camY) {
   if (roverParts.dustMesh) roverParts.dustMesh.visible = outVis;
   if (exoFx) exoFx.group.visible = outVis;
   if (frontier) frontier.group.visible = outVis;
+  if (weather) weather.group.visible = outVis;
   space.group.visible = !aboard;
   if (spaceMiner) {
     spaceMiner.boltMesh.visible = !aboard;
@@ -362,6 +364,7 @@ function apply(key, value, { persist = true } = {}) {
       controls.setMode(value);
       break;
     case 'stationMood': applyStationMood(value); break;
+    case 'weather': if (weather) weather.setMode(value); break;
     case 'dayCycle': case 'guide': break;
     case 'pace': controls.pace = value; break;
     case 'exposure': post.uniforms.uExposure.value = value; break;
@@ -1068,6 +1071,8 @@ function resetExpedition() {
   gear?.reset();
   exoFx?.reset();
   frontier?.reset();
+  weather?.reset();
+  ui?.setWeather?.(null);
   ui?.setExoGauge?.(null);
   spaceMiner?.reset();
   kitHinted = false;
@@ -1240,6 +1245,7 @@ function getWaypoints() {
     { id: 'shuttle', label: 'IBIS-7', pos: ship.group.position, kind: 'poi', realm: 'both' },
     { id: 'relay', label: 'RELAY R4', pos: space.relay.position, kind: 'crystal', realm: 'space' },
     ...(space.vespera ? [{ id: 'vespera', label: 'VESPERA SHARD', pos: space.vespera.beaconPos, kind: 'poi', realm: 'space' }] : []),
+    ...(space.halcyon ? [{ id: 'halcyon', label: 'COMET HALCYON', pos: space.halcyon.corePos, kind: 'crystal', realm: 'space' }] : []),
     { id: 'shearwater', label: 'SHEARWATER', pos: starship.docking.corridorCenter, kind: 'poi', realm: 'space' },
   ];
   // Add nearest unscanned crystal cluster on Serath
@@ -1264,6 +1270,7 @@ function getWaypoints() {
     const gs = GEYSER_SITES.find((g) => g.id === key);
     if (gs) pts.push({ id: codex.pinnedWaypoint, label: `GEYSER · ${gs.name.toUpperCase()}`, pos: new THREE.Vector3(gs.x, groundHeight(gs.x, gs.z) + 2, gs.z), kind: 'crystal', realm: 'surface' });
     else if (key === 'monolith') pts.push({ id: codex.pinnedWaypoint, label: 'OBSIDIAN MONOLITH', pos: new THREE.Vector3(MONOLITH_SITE.x, groundHeight(MONOLITH_SITE.x, MONOLITH_SITE.z) + 4, MONOLITH_SITE.z), kind: 'crystal', realm: 'surface' });
+    else if (key === 'observatory') pts.push({ id: codex.pinnedWaypoint, label: 'SUNKEN OBSERVATORY', pos: new THREE.Vector3(OBSERVATORY_SITE.x, groundHeight(OBSERVATORY_SITE.x, OBSERVATORY_SITE.z) + 3, OBSERVATORY_SITE.z), kind: 'poi', realm: 'surface' });
   }
   if (song) pts.push({ id: codex.pinnedWaypoint, label: `${song.name.toUpperCase()} SONG`, pos: songSource(key).clone(), kind: 'poi', realm: 'surface' });
   return pts;
@@ -1648,6 +1655,33 @@ function registerWorldInteractables() {
     });
   }
 
+  // 7b-2. Cryo-Comet Halcyon Core Scan (orbital, scannable while flying!)
+  if (space.halcyon) {
+    interactables.add({
+      id: 'halcyonCore',
+      pos: () => space.halcyon.corePos,
+      radius: 58, maxDist: 185, minDot: 0.4, realm: 'surface', modes: ['fly'],
+      label: 'SCAN CRYO-COMET HALCYON CORE', action: 'SCAN',
+      onInteract: () => {
+        const fresh = !space.halcyon.synced;
+        space.halcyon.setSynced(true);
+        sound.play('halcyonScan', { gain: 1.0 });
+        gamepad?.rumble(0.45, 0.72, 210);
+        codex.unlockLog('halcyon');
+        codex.unlockMilestone('halcyon');
+        if (fresh) {
+          const g1 = pack.add('beryl', 25);
+          const g2 = pack.add('sungold', 15);
+          if (g1) kitHud?.gain?.('beryl', g1);
+          if (g2) kitHud?.gain?.('sungold', g2);
+        }
+        screenMgr.markAllDirty();
+        refreshProgress();
+        ui.showToast('COMET HALCYON SCANNED', fresh ? 'Volatile cryo-core ignited · +25 Cyan Beryl & +15 Sungold collected!' : 'Comet Halcyon’s cyan-gold aurora tail streams across the belt.');
+      },
+    });
+  }
+
   // 7c. Serath Northern Frontier Obsidian Monolith
   if (frontier) {
     interactables.add({
@@ -1679,6 +1713,37 @@ function registerWorldInteractables() {
           first
             ? 'Suit shield restored · +15 Sungold & +15 Quartz · nearest cache pinned on compass!'
             : 'Harmonic pulse swept the plains · suit shield & exo-thrusters recharged.',
+          'cyan',
+        );
+      },
+    });
+
+    // 7d. Sunken Observatory Ancient Star-Chart Astrolabe
+    interactables.add({
+      id: 'sunkenObservatory',
+      pos: frontier.observatoryPos,
+      radius: 3.4, maxDist: 10.5, realm: 'surface',
+      label: 'SYNC SUNKEN OBSERVATORY ASTROLABE', action: 'CHART',
+      onInteract: () => {
+        const first = frontier.awakenObservatory();
+        sound.play('observatorySync', { gain: 0.95 });
+        gamepad?.rumble(0.35, 0.65, 180);
+        controls.dashCharges = controls.dashMax;
+        controls.jetFuel = 1;
+        codex.unlockLog('observatory');
+        codex.unlockMilestone('observatory');
+        if (first) {
+          const g1 = pack.add('quartz', 15);
+          const g2 = pack.add('sungold', 5);
+          if (g1) kitHud?.gain?.('quartz', g1);
+          if (g2) kitHud?.gain?.('sungold', g2);
+        }
+        refreshProgress();
+        ui.showToast(
+          'STAR-CHART ASTROLABE SYNCED',
+          first
+            ? 'Serath, Vespera & Halcyon orbits aligned · +15 Quartz & +5 Sungold collected!'
+            : 'The ancient astrolabe spins cleanly beneath the cracked geodesic dome.',
           'cyan',
         );
       },
@@ -2407,6 +2472,7 @@ async function build() {
   }
   if (codex.logs.has('relay')) setRelayRecovered(true);
   if (codex.logs.has('vespera')) space.vespera?.setSynced(true);
+  if (codex.logs.has('halcyon')) space.halcyon?.setSynced(true);
   controls.eva = eva;
   controls.mesaTop = outside.mesaTop;
   worldMap = new WorldMap({
@@ -2529,6 +2595,8 @@ async function build() {
   controls.obstacles.push(...frontier.obstacles);
   SunShadow.mark(frontier.group);
   if (codex.logs.has('monolith')) frontier.awaken();
+  if (codex.logs.has('observatory')) frontier.awakenObservatory();
+  weather = new SerathWeather(scene);
   exoFx = new ExoFx(scene);
   controls.onExo = (ev, data) => {
     if (ev === 'dash') {
@@ -2722,7 +2790,7 @@ async function build() {
     get skyRun() { return skyRun; },
     controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, pack, deposits, wardens, gear, exoFx, frontier, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+    missions, pack, deposits, wardens, gear, exoFx, frontier, weather, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
@@ -2743,7 +2811,7 @@ async function build() {
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, spaceMiner, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
-      missions, pack, deposits, wardens, gear, exoFx, frontier, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      missions, pack, deposits, wardens, gear, exoFx, frontier, weather, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       updateGoal, get way() { return way; }, get pinned() { return pinned; },
@@ -2849,6 +2917,7 @@ function orbitalTargets() {
   const out = [];
   if (!codex.milestones.has('relay')) out.push({ id: 'relay', name: 'RELAY KSO-R4', pos: space.relay.position, kind: 'crystal' });
   if (space.vespera && !codex.milestones.has('vespera')) out.push({ id: 'vespera', name: 'VESPERA SHARD', pos: space.vespera.beaconPos, kind: 'poi' });
+  if (space.halcyon && !codex.milestones.has('halcyon')) out.push({ id: 'halcyon', name: 'COMET HALCYON', pos: space.halcyon.corePos, kind: 'crystal' });
   const openShard = echoShards?.nextOpen();
   if (openShard) out.push({ id: 'echo', name: 'ECHO SHARD', pos: openShard.pos, kind: 'crystal' });
   out.push({ id: 'shearwater', name: 'SHEARWATER DOCK', pos: starship.docking.corridorCenter, kind: 'poi' });
@@ -3142,6 +3211,44 @@ function updateSurface(dt, t) {
       ui.flash(`${g.name} updraft! Jetpack & Exo-Dash recharged`);
     },
   });
+  if (weather) {
+    const outNow = outside.group.visible && inOpen() && camera.position.y < SPACE_AT;
+    weather.update(awake && !fade ? dt : 0, t, {
+      visible: outside.group.visible,
+      outdoors: outNow,
+      anchor: controls.pos,
+      onEvent: (ev, data) => {
+        if (ev === 'state') {
+          sound.play('stormWarn', { gain: 0.75 });
+          ui.showToast(
+            data.state === 'storm' ? '⚡ CRYSTAL STORM ACTIVE' : '⚡ ION SQUALL INCOMING',
+            data.state === 'storm'
+              ? 'Supercharged atmosphere: +55% jetpack efficiency & +50% mining yield!'
+              : 'Charged dust rising across Serath · jetpack & mining bonuses active.',
+            data.state === 'storm' ? 'amber' : 'cyan',
+          );
+          screenMgr?.markAllDirty();
+        } else if (ev === 'thunder') {
+          sound.play('stormThunder', { gain: 0.55 + data.intensity * 0.35 });
+          gamepad?.rumble(0.35 * data.intensity, 0.25 * data.intensity, 180);
+        }
+      },
+    });
+    const baseBurn = pack.built('tanks') ? 6.4 : 3.6;
+    const baseDash = pack.built('phase') ? 0.95 : pack.built('tanks') ? 1.15 : 1.65;
+    controls.jetBurn = baseBurn * (outNow ? weather.jetpackMul : 1);
+    controls.dashRecharge = baseDash / (outNow ? weather.dashMul : 1);
+    gear.stormMiningMul = outNow ? weather.miningMul : 1;
+    if (outNow && weather.intensity >= 0.4 && controls.jetting && !codex.milestones.has('stormrider')) {
+      codex.unlockMilestone('stormrider');
+      refreshProgress();
+    }
+    ui.setWeather(outNow && weather.intensity >= 0.22 ? {
+      state: weather.state,
+      label: weather.label,
+      jetpackMul: weather.jetpackMul,
+    } : null);
+  }
   ui.setRoverGauge(controls.mode === 'drive' ? {
     fuel: rover.boostFuel,
     hot: rover.boosting || rover.surgeTimer > 0,
@@ -3314,6 +3421,7 @@ function stepSimulation(dt, fadeDt, t) {
     }
     for (const a of space.asteroids) { a.rotation.x += a.userData.spin.x * dt; a.rotation.y += a.userData.spin.y * dt; a.rotation.z += a.userData.spin.z * dt; }
     space.vespera?.update(dt, t);
+    space.halcyon?.update(dt, t);
 
     // Derelict relay KSO-R4: the lamp blinks and the beacon ring breathes. A
     // frozen SOS reads as a crash, not a derelict — and the screens list R4 as
@@ -3454,6 +3562,8 @@ function loop(now) {
       gatesPassed: codex.gates.size,
       relayRecovered: codex.logs.has('relay'),
       arcadeMedals: skyRun?.medalStats?.() ?? null,
+      weatherState: weather?.state ?? 'clear',
+      weatherIntensity: weather?.intensity ?? 0,
     });
 
     camera.updateMatrixWorld();

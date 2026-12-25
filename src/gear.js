@@ -232,6 +232,17 @@ export class Gear {
   }
 
   wardenDown(w) {
+    if (w.boss) {
+      this._burst(w.pos, COLORS.sungold, 26, true);
+      this._burst(w.pos, COLORS.core, 22);
+      this.sound.play('bossDown', { at: w.pos, ref: 30, gain: 1 });
+      this.on?.haptic?.(0.9, 1.0, 320);
+      this._gain('core', 3);
+      this._gain('sungold', 45);
+      this._gain('beryl', 25);
+      this.on.milestone('overlord');
+      return;
+    }
     this._burst(w.pos, COLORS.core, 16);
     this._burst(w.pos, COLORS.ferrite, 6, true);
     this.sound.play('wardenDown', { at: w.pos, ref: 20, gain: 1 });
@@ -366,6 +377,7 @@ export class Gear {
       tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet,
       visor: adsOn, lanceReady: adsOn && this.tool === 'blaster' && !this.jammed && this._lanceCool <= 0,
       shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null,
+      boss: allowed ? this.wardens?.activeBoss ?? null : null,
     });
   }
 
@@ -449,8 +461,10 @@ export class Gear {
         const w = foe.warden;
         this.aim = {
           warden: w,
+          name: w.name || 'WARDEN',
+          boss: Boolean(w.boss),
           hp: Math.max(1, Math.ceil(w.hp)),
-          maxHp: WARDEN_HP,
+          maxHp: w.maxHp ?? WARDEN_HP,
           dist: Math.round(foe.t),
           charging: (w.charge ?? 0) > 0.25,
           state: w.site.hostile ? 'hostile' : w.site.warned ? 'wary' : 'calm',
@@ -489,8 +503,12 @@ export class Gear {
       if (this._fullT <= 0) { this._fullT = 4; this.flash('Pack full. Open it to drop or build something.'); }
       return true;
     }
-    this._owed += this.beamRate * beamHeatBonus(this.heat) * dt;
-    if (this._owed >= CHUNK) { this._owed -= CHUNK; this._chip(dep, CHUNK, hot > 0); }
+    this._owed += this.beamRate * (this.stormMiningMul || 1) * beamHeatBonus(this.heat) * dt;
+    if (this._owed >= CHUNK) {
+      this._owed -= CHUNK;
+      this._chip(dep, CHUNK, hot > 0);
+      if ((this.stormMiningMul || 1) >= 1.2) this.on.milestone('stormrider');
+    }
     return true;
   }
 
@@ -547,11 +565,14 @@ export class Gear {
       this.wardens.damage(foe.warden, dmg, { crit: true });
       this._burst(endPt, COLORS.sungold, 14);
       this.hud?.hitMark?.(true);
+      this.hud?.damagePop?.(dmg, { crit: true });
       if (upgraded || this.pack?.built?.('capacitor')) {
         this.shield = Math.min(this.shieldMax, this.shield + 20);
         const next = this.wardens.nearestLiving?.(foe.warden, 22);
         if (next) {
-          this.wardens.damage(next, Math.round(this.boltDamage * 1.15), { crit: true });
+          const arcDmg = Math.round(this.boltDamage * 1.15);
+          this.wardens.damage(next, arcDmg, { crit: true });
+          this.hud?.damagePop?.(arcDmg, { arc: true });
           if (this.arc && this._w) {
             this._strand(this.arc, foe.warden.pos, next.pos, 0.055);
             this.arc.material.opacity = 0.95;
@@ -614,11 +635,14 @@ export class Gear {
         this.sound.play(crit ? 'boltCrit' : 'boltHit', { gain: crit ? 0.9 : 0.8, pitch: crit ? 1 : 1.3 });
         this.on?.haptic?.(crit ? 0.55 : 0.2, crit ? 0.75 : 0.35, crit ? 120 : 65);
         this.hud.hitMark(crit);
+        this.hud?.damagePop?.(dmg, { crit });
         if (crit && this.pack?.built('capacitor')) {
           this.shield = Math.min(this.shieldMax, this.shield + 18);
           const next = this.wardens.nearestLiving?.(foe.warden, 18);
           if (next) {
-            this.wardens.damage(next, Math.round(this.boltDamage * 0.75));
+            const arcDmg = Math.round(this.boltDamage * 0.75);
+            this.wardens.damage(next, arcDmg);
+            this.hud?.damagePop?.(arcDmg, { arc: true });
             if (this.arc && this._w) {
               this._strand(this.arc, foe.warden.pos, next.pos, 0.045);
               this.arc.material.opacity = 0.9;
@@ -728,7 +752,9 @@ export class Gear {
         const hd = Math.hypot(w.pos.x - pos.x, w.pos.z - pos.z);
         if (hd > wardenRadius || Math.abs(w.pos.y - pos.y) > 6.5) continue;
         const falloff = 1 - 0.35 * (hd / wardenRadius);
-        this.wardens.damage(w, Math.max(12, Math.round(dmg * falloff)), { crit: true });
+        const slamDmg = Math.max(12, Math.round(dmg * falloff));
+        this.wardens.damage(w, slamDmg, { crit: true });
+        this.hud?.damagePop?.(slamDmg, { crit: true });
         this._burst(w.pos, COLORS.sungold, 10);
         wardensHit++;
       }

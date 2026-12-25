@@ -27,9 +27,9 @@ const mats = {
   const scene = new THREE.Scene();
   const fw = new FrontierWonders(scene, { mats, ground: () => 0 });
   assert.equal(fw.geysers.length, GEYSER_SITES.length);
-  assert.equal(FRONTIER_EXCLUSIONS.length, GEYSER_SITES.length + 1);
-  assert.equal(fw.obstacles.length, 1, 'monolith dais registers a bounded obstacle');
-  assert.ok(Number.isFinite(fw.obstacles[0].y0) && Number.isFinite(fw.obstacles[0].y1));
+  assert.equal(FRONTIER_EXCLUSIONS.length, GEYSER_SITES.length + 2);
+  assert.equal(fw.obstacles.length, 8, 'monolith dais + observatory pedestal & 6 dome ribs');
+  assert.ok(fw.obstacles.every((o) => Number.isFinite(o.y0) && Number.isFinite(o.y1)));
 
   const g0 = GEYSER_SITES[0];
   const controls = {
@@ -61,21 +61,36 @@ const mats = {
   fw.reset();
   assert.equal(fw.awakened, false);
   assert.equal(fw.waveRing.visible, false);
+
+  // Sunken Observatory Astrolabe
+  assert.equal(fw.observatoryAwake, false);
+  assert.equal(fw.awakenObservatory(), true, 'first observatory sync returns true');
+  assert.equal(fw.observatoryAwake, true);
+  assert.equal(fw.awakenObservatory(), false);
+  fw.reset();
+  assert.equal(fw.observatoryAwake, false);
 }
 
-// 2. Vespera Shard orbital moonlet in buildSpace()
+// 2. Vespera Shard orbital moonlet & Cryo-Comet Halcyon in buildSpace()
 {
   const scene = new THREE.Scene();
   const space = buildSpace(scene, { mats, rng: rng(77) });
   assert.ok(space.vespera, 'Vespera Shard moonlet constructed');
+  assert.ok(space.halcyon, 'Cryo-Comet Halcyon constructed');
   assert.equal(space.vespera.synced, false);
+  assert.equal(space.halcyon.synced, false);
   assert.ok(space.vespera.beaconPos.y > space.vespera.pos.y + 40, 'beacon crowns the north pole');
   assert.ok(space.vespera.group.userData.isRelay && space.vespera.group.userData.isMoonlet, 'moonlet is indestructible');
+  assert.ok(space.halcyon.group.userData.isRelay && space.halcyon.group.userData.isComet, 'comet is indestructible');
   space.vespera.setSynced(true);
+  space.halcyon.setSynced(true);
   assert.equal(space.vespera.synced, true);
+  assert.equal(space.halcyon.synced, true);
   space.vespera.update(0.05, 3.0);
+  space.halcyon.update(0.05, 3.0);
   space.resetAsteroids();
   assert.equal(space.vespera.synced, false, 'resetAsteroids resets Vespera sync state');
+  assert.equal(space.halcyon.synced, false, 'resetAsteroids resets Halcyon sync state');
 }
 
 console.log('frontier: geysers, obsidian monolith & Vespera Shard tests passed');

@@ -167,6 +167,9 @@ const TWIST_UI = {
         value.textContent = '+' + r.rebated.toFixed(2) + 's';
         sink(icon, Math.min(26, r.rebated * 8));
       } } },
+  slipstream: { startCue: 'slipstream', cues: { perfect: cue('WAKE', 'slipstream') },
+    gauge: { icon: '»', label: 'SLIPSTREAM', bg: '#081426cc', accent: '#7ef6ff', labelColor: '#ddf4ff', transition: SMOOTH,
+      update: rideGauge() } },
 };
 
 export class SkyRun {
@@ -1490,6 +1493,25 @@ const SILHOUETTES = {
       fill(pal.streak, () => { ctx.arc(x + .8, y + len + 2.2, 1.15, 0, tau); });
     }
   },
+  slipstreams(c) {
+    const { ctx, r, pal, w, h, ground, fill } = c;
+    drawMastRow(c, 11, [.12, .45], [9, 19], (x, top, s, i) => {
+      ctx.save();
+      ctx.strokeStyle = hex(i % 2 ? pal.crystal : pal.cap);
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(x - s * .38, top + 1.2);
+      ctx.lineTo(x, top - 4.2);
+      ctx.lineTo(x + s * .38, top + 1.2);
+      ctx.stroke();
+      ctx.restore();
+      fill(pal.streak, () => ctx.arc(x, top - 4.2, 1.5, 0, tau));
+    });
+    for (let i = 0; i < 20; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      fill(i % 2 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 6, 1.4));
+    }
+  },
   ledgers(c) {
     const { ctx, r, pal, w, h, side, ground, fill } = c;
     // A time ledger — a rimmed gauge dial hugging the spine with a fine hand
@@ -1529,6 +1551,25 @@ const SILHOUETTES = {
       // A fine tick mark — a short radial dash with a small bright dot at the tip.
       fill(i % 3 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 1.6, len));
       fill(pal.streak, () => { ctx.arc(x + .8, y + len + 2.2, 1.15, 0, tau); });
+    }
+  },
+  slipstreams(c) {
+    const { ctx, r, pal, w, h, ground, fill } = c;
+    drawMastRow(c, 11, [.12, .45], [9, 19], (x, top, s, i) => {
+      ctx.save();
+      ctx.strokeStyle = hex(i % 2 ? pal.crystal : pal.cap);
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(x - s * .38, top + 1.2);
+      ctx.lineTo(x, top - 4.2);
+      ctx.lineTo(x + s * .38, top + 1.2);
+      ctx.stroke();
+      ctx.restore();
+      fill(pal.streak, () => ctx.arc(x, top - 4.2, 1.5, 0, tau));
+    });
+    for (let i = 0; i < 20; i++) {
+      const x = r.range(0, w), y = ground + r.range(2, h - ground - 2);
+      fill(i % 2 ? pal.streak : pal.crystal, () => ctx.rect(x, y, 6, 1.4));
     }
   },
   springs(c) {
@@ -2035,6 +2076,18 @@ const TRACES = {
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(px, py, 1.7, 0, tau);
+      ctx.stroke();
+    }
+  },
+  slipstream({ ctx, pal, pts }) {
+    ctx.strokeStyle = hex(pal.crystal) + '66';
+    ctx.lineWidth = 1.4;
+    for (let i = 1; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      ctx.beginPath();
+      ctx.moveTo(px - 3.8, py + 2.2);
+      ctx.lineTo(px, py - 2.4);
+      ctx.lineTo(px + 3.8, py + 2.2);
       ctx.stroke();
     }
   },

@@ -770,6 +770,19 @@ const KITS = {
       b.box(.9, .45, .55, m.cap, x, top - 1.6, z, { ink: false });
     });
   },
+  // Slipstream: swept comet-wake chevron pylons with dual cyan slipstream fins
+  // leaning downrange along the lane.
+  slipstreams(b, r, m) {
+    mastField(b, r, m, {
+      top: [-6, 48], w: [1.8, 3.0], streak: SWAY,
+      floor: { n: 160, piece: drip(b, r, m, { w: [.42, .9], tip: [1.2, 3.6], dot: [.5, .28] }) },
+    }, (x, z, top, w, i) => {
+      const side = Math.sign(x) || 1;
+      b.box(w * 2.1, .52, w * .65, i % 2 ? m.cap : m.light, x - side * w * .3, top - .5, z, { rotY: side * .45, ink: false });
+      b.box(w * 1.5, .44, w * .52, m.crystal, x - side * w * .2, top - 1.4, z + 1.2, { rotY: side * .45, ink: false });
+      b.box(.5, 1.4, w * 1.4, m.crystal, x, top - .9, z - .6, { ink: false });
+    });
+  },
   // Glide: low-hung cloud rafts with hanging lantern pods over a pale mist
   // floor — the kite's own float made visible, distinct from islands' rocky
   // masses and mirror's polished slabs, and calm rather than windowed.

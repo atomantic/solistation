@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius, LEDGER, parseBest } from '../src/flight.js';
+import { COURSES, COURSE_LOOK, courseDifficulty, courseSlug, parseSkyRoute, DIFFICULTY, Flight, flightMedal, formatTime, invertedAt, PULSE, SAMPLE_RATE, surgeAt, DOWNDRAFT, ECHO, TWISTS, GLIDE, STATIC, downdraftAt, staticAt, FRAY, frayRadius, TETHER, tetherAt, THERMAL, thermalAt, DRAIN, drainAt, HEAT, heatAt, CRESCENDO, crescendoAt, SWELL, swellAt, GYRE, gyreAngle, STALL, stallAt, SNAG, KNOT, knotAt, SPARK, sparkAt, DIVE, diveAt, WEIGHT, LATCH, latchAt, BEAT, beatAt, SPRING, SIPHON, BLOOM, bloomRadius, LEDGER, SLIPSTREAM, slipstreamAt, parseBest } from '../src/flight.js';
 
 assert.equal(COURSE_LOOK.length, COURSES.length, 'one sky palette per course');
 for (const [i, course] of COURSES.entries()) {
@@ -73,7 +73,7 @@ for (const [i, course] of COURSES.entries()) {
   // A surge, heat, crescendo, stall, knot or spark course's cruise speed
   // varies under the kite, so neither its closed-form finish time nor its
   // projected finish time has a constant-speed closed form.
-  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot' || course.twist === 'spark' || course.twist === 'latch';
+  const surge = course.twist === 'surge' || course.twist === 'heat' || course.twist === 'crescendo' || course.twist === 'stall' || course.twist === 'knot' || course.twist === 'spark' || course.twist === 'latch' || course.twist === 'slipstream';
   for (let tick = 0; tick < 6000 && !slow.finished; tick++) {
     if (slow.step(dt, 0, 0, false) && !surge) {
       // A ledger course refunds seconds off the clock, so its closed form
@@ -1199,6 +1199,24 @@ assert.equal(new Flight(0).wind.x, 0);
   assert.ok(Math.abs(idle.rebated - LEDGER.gain * idle.perfect) < 1e-9, 'the idle flight banks exactly what it perfects');
   assert.equal(idle.penalty, 3 * (idle.next - idle.hits), 'the idle flight reads its charted penalty');
   assert.equal(idle.time, Math.max(0, idle.elapsed + idle.penalty - idle.rebated), 'the idle clock reads the bank');
+}
+
+// Slipstream: hugging the upcoming gate's centerline builds wake speed & boost
+// charge; drifting wide bleeds wake down, and a miss resets it to zero.
+{
+  const idx = byTwist('slipstream');
+  const r = new Flight(idx);
+  assert.equal(r.slip, 0);
+  r.charge = 0.5;
+  for (let i = 0; i < 60; i++) r.step(dt, 0, 0, false);
+  assert.ok(r.slip > 0.5, `aligned flight builds slipstream wake (${r.slip.toFixed(2)})`);
+  assert.ok(r.ride > 1.1, `slipstream wake accelerates pace (${r.ride.toFixed(2)})`);
+  assert.ok(r.charge > 0.5, 'slipstream wake trickles boost fuel while unboosted');
+  r.x = r.gates[r.next].x + SLIPSTREAM.band + 6;
+  const before = r.slip;
+  for (let i = 0; i < 30; i++) r.step(dt, 0, 0, false);
+  assert.ok(r.slip < before, 'drifting wide bleeds off the slipstream wake');
+  assert.ok(slipstreamAt(0) < 1 && slipstreamAt(1) > 1.2);
 }
 
 // Stored personal bests: only well-formed records survive a read.

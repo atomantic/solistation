@@ -133,13 +133,14 @@ src/inventory.js  field pack items, gear, upgrades and the Pack (pure, saved by 
 src/gearSites.js  where lockers, salvage pods and Warden vaults stand
 src/gear.js       lockers and the held tools: mining beam, blaster (+ Charged Plasma Lance alt-fire), grappling hook, suit shield
 src/exoFx.js      3D exo-suit mobility VFX: dash sparks, slide dust wake, jetpack plumes, ground-slam shockwave rings
-src/geysers.js    Prism Thermal Geyser updraft vents and the floating Obsidian Monolith anomaly on Serath's frontier
+src/geysers.js    Prism Thermal Geyser updraft vents, the floating Obsidian Monolith anomaly, and the Sunken Observatory astrolabe on Serath's frontier
+src/weather.js    dynamic Serath planetary weather (Ion Squalls, Crystal Storms, 3D lightning, ion-rain streaks & supercharged jetpack/mining bonuses)
 src/deposits.js   mineable crystals, boulders and lodes, shrunk inside the merged geometry
-src/wardens.js    the sentries that guard the vaults
+src/wardens.js    the sentries (and Sovereign Vault Warden Overlord boss) that guard the vaults
 src/kitHud.js     toolbelt, shield, pickup ticker and the pack window
 src/worldMap.js   the survey map and its song tracker
 src/landmarks.js  one table per surface landmark: milestone, prompt, cue, flashes, shimmer, update args and hum (main.js wires them all from it)
-src/space.js      asteroid belt (with crystalline ore asteroids), interactive derelict relay, visitable Vespera Shard orbital moonlet, stars, Serath orbit
+src/space.js      asteroid belt (with crystalline ore asteroids), interactive derelict relay, visitable Vespera Shard moonlet & Cryo-Comet Halcyon, stars, Serath orbit
 src/spaceMining.js Ibis-7 twin pulse cannon, asteroid target lock, fracture shards & Field Pack harvesting
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain

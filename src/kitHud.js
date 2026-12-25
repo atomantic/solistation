@@ -15,6 +15,8 @@ export class KitHud {
     this.heat = $('toolHeat');
     this.shieldEl = $('shield');
     this.gains = $('gains');
+    this.bossEl = $('bossBar');
+    this.dmgPops = $('dmgPops');
     this.aimEl = $('gearAim');
     this.hurtEl = $('hurt');
     this.fire = $('fireBtn');
@@ -78,8 +80,9 @@ export class KitHud {
     if (a?.warden) {
       const dist = a.dist != null ? ` · ${a.dist}m` : '';
       const visorTag = s.visor ? (s.lanceReady ? ' · LANCE READY' : ' · EYE ×1.75') : '';
-      text = `${a.charging ? 'CHARGING' : 'WARDEN'} · ${a.hp}/${a.maxHp}${dist}${visorTag}`;
-      color = a.charging ? '#ffe07a' : a.state === 'hostile' ? '#ff6a5a' : a.state === 'wary' ? '#ffc864' : '#8ef4ff';
+      const label = a.charging ? 'CHARGING' : (a.name || 'WARDEN');
+      text = `${label} · ${a.hp}/${a.maxHp}${dist}${visorTag}`;
+      color = a.charging ? '#ffe07a' : a.boss ? '#ffd97a' : a.state === 'hostile' ? '#ff6a5a' : a.state === 'wary' ? '#ffc864' : '#8ef4ff';
       bar = Math.max(0, Math.min(1, a.hp / a.maxHp));
     } else if (a?.deposit) {
       const dist = s.visor && a.dist != null ? ` · ${a.dist}m` : '';
@@ -104,6 +107,32 @@ export class KitHud {
       if (bar !== null) this.aimBar.firstElementChild.style.transform = `scaleX(${bar})`;
     });
     set('reach', a?.reach ?? null, (v) => { $('reticle').classList.toggle('in-reach', v === true); $('reticle').classList.toggle('no-reach', v === false); });
+    const boss = s.boss;
+    const bossKey = boss ? `${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}|${boss.site?.hostile ? 1 : 0}` : '';
+    set('boss', bossKey, () => {
+      if (!this.bossEl) return;
+      this.bossEl.hidden = !boss;
+      if (!boss) return;
+      const pct = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
+      this.bossEl.querySelector('.boss-fill').style.transform = `scaleX(${pct})`;
+      this.bossEl.querySelector('.boss-hp').textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+      this.bossEl.classList.toggle('hostile', Boolean(boss.site?.hostile));
+    });
+  }
+
+  // Borderlands-style floating damage / crit / chain-arc popup near reticle.
+  damagePop(amount, { crit = false, arc = false } = {}) {
+    if (!this.dmgPops) return;
+    const el = document.createElement('span');
+    el.className = `dmg-pop${crit ? ' crit' : ''}${arc ? ' arc' : ''}`;
+    el.textContent = arc ? `⚡${amount}` : crit ? `${amount}!` : String(amount);
+    const ox = (Math.random() - 0.5) * 44;
+    const oy = (Math.random() - 0.5) * 20;
+    el.style.setProperty('--ox', `${ox.toFixed(0)}px`);
+    el.style.setProperty('--oy', `${oy.toFixed(0)}px`);
+    this.dmgPops.append(el);
+    while (this.dmgPops.children.length > 8) this.dmgPops.firstElementChild.remove();
+    setTimeout(() => el.remove(), 750);
   }
 
   // "+5 Ferrite", adding up while the same thing keeps coming.

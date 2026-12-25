@@ -76,6 +76,8 @@ export const TWISTS = {
     blurb: 'The window opens with the streak — every perfect pass widens the ring for the next gate, a miss vents it back to the charted line — so a gold run is a streak of open rings, not a sprint held at the charted line.' },
   ledger: { name: 'Ledger', kit: 'ledgers', weight: .3,
     blurb: 'The clock is the streak — every perfect pass banks seconds on the time sheet, a miss keeps the usual three seconds — so a gold run is a chain of credits, not a sprint held at the charted line.' },
+  slipstream: { name: 'Slipstream', kit: 'slipstreams', weight: .35,
+    blurb: 'Hold the wake — flying tight to the upcoming ring\'s centerline builds a high-speed slipstream that accelerates the kite and trickles boost fuel; drifting wide drops you into slow air.' },
 };
 export const twistOf = course => TWISTS[course.twist] ?? TWISTS.classic;
 
@@ -1873,7 +1875,24 @@ export const COURSES = [
   // saffron and jade look in the catalogue and from every slate, ember and
   // verdant look.
   look: { tint: 'hue-rotate(168deg) saturate(.78) brightness(.82) contrast(1.08)', fog: 0x16222c, canyon: { rock: 0x1c2628, cap: 0x7fb8a8, dark: 0x0c1014, light: 0xd8eae0, crystal: 0xaaf2dc, water: 0x121a1e, streak: 0xe0f0e6 } } },
+  // Halcyon Wake: a high-speed comet-tail double weave at 82 m/s with tight
+  // 7.2 m rings and wide 102 m spacing — rewarding pilots who snap early onto
+  // the next gate's centerline to build full slipstream acceleration.
+  { name: 'Halcyon Wake', twist: 'slipstream', speed: 82, radius: 7.2, spacing: 102, medals: targets(14.0, 18.2, 22.0), points: [
+    [0,0],
+    [4.6,1.8], [8.8,3.2], [10.4,1.2], [7.2,-2.4], [1.4,-4.4], [-5.2,-3.8],
+    [-9.8,-1.0], [-10.2,2.6], [-6.4,4.8], [-0.8,4.0], [5.4,1.2], [9.6,-2.0],
+    [8.8,-4.2], [3.6,-3.4], [-2.8,-0.8], [-8.0,2.2], [-7.4,4.4], [-3.2,2.6],
+    [0,0],
+  ],
+  look: { tint: 'hue-rotate(196deg) saturate(1.12) brightness(.84) contrast(1.1)', fog: 0x101e36, canyon: { rock: 0x162038, cap: 0x7ad4ff, dark: 0x090d1a, light: 0xddf4ff, crystal: 0x7ef6ff, water: 0x0d172c, streak: 0xffe49a } } },
 ];
+
+// Slipstream: hugging the upcoming gate's centerline builds a wake (0..1) that
+// accelerates cruise pace and gently trickles boost fuel; drifting wide bleeds
+// it back down into slightly slower air.
+export const SLIPSTREAM = { band: 4.5, floor: .94, peak: 1.30, rise: 1.7, fall: 2.1, trickle: .08 };
+export const slipstreamAt = (s) => SLIPSTREAM.floor + (SLIPSTREAM.peak - SLIPSTREAM.floor) * clamp(s, 0, 1);
 
 // One palette per course, read from each course's own `look`, so a palette can
 // never slide onto a neighbouring course when courses are reordered.
@@ -2041,6 +2060,19 @@ const TWIST_BEHAVIOR = {
   },
   // A perfect pass banks seconds on the time sheet; a miss returns nothing.
   ledger: { onPass(f, perfect) { if (perfect) f.rebated += LEDGER.gain; } },
+  // Slipstream: real-time alignment with the upcoming gate builds wake speed and
+  // trickles boost charge; drifting off-axis bleeds wake back down.
+  slipstream: {
+    tick(f, dt) {
+      const gate = f.gates[f.next];
+      const off = gate ? Math.hypot(gate.x - f.x, gate.y - f.y) : SLIPSTREAM.band + 1;
+      const inWake = off <= SLIPSTREAM.band;
+      f.slip = clamp(f.slip + (inWake ? SLIPSTREAM.rise : -SLIPSTREAM.fall) * dt, 0, 1);
+      if (inWake && !f.boosting) f.charge = Math.min(1, f.charge + SLIPSTREAM.trickle * f.slip * dt);
+    },
+    ride: f => slipstreamAt(f.slip),
+    onMiss(f) { f.slip = 0; },
+  },
 };
 const NOOP_MOD = {};
 
@@ -2060,6 +2092,7 @@ export class Flight {
     this.siphoned = 0;
     this.bloom = 0;
     this.rebated = 0;
+    this.slip = 0;
     this.speed = this.course.speed;
     this.elapsed = this.penalty = this.next = this.hits = this.perfect = this.chain = 0;
     this.missed = [];
