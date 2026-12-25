@@ -523,7 +523,7 @@ export class UI {
     window.addEventListener('keydown', (e) => {
       if (this.faultEl && !this.faultEl.hidden) return;
       if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-      if (document.body.classList.contains('menu-open')) return;
+      if (document.body.classList.contains('menu-open') || document.body.classList.contains('arcade-station')) return;
 
       // Crystal Synth number key playing (1..5)
       if (this.synthModal && !this.synthModal.hidden) {

@@ -100,6 +100,7 @@ let litFor = null; // the daylight the rover's headlights were last set for
 let nextTask = null, goalText = '';
 let firstEntry = false; // true until the expedition is first entered
 let wasLocked = false;
+let arcadeCam = null; // { pos, look } while seated at an in-station arcade cabinet
 let saveAcc = 0;
 let saveClearedExternally = false; // another tab erased the expedition: see codex.onReload and build()'s storage listener
 const SAVE_KEY = 'solistation-save-v1';
@@ -926,6 +927,7 @@ function tap(x, y) {
 const reach = () => ({ mode: controls.mode, aboard: camera.position.y > ABOARD_AT, visibleZones: starship.visibleZones });
 
 function relock() {
+  if (skyRun?.inStation) return;
   if (isTouch || gamepad?.active || (controls.mode !== 'walk' && controls.mode !== 'sit' && controls.mode !== 'eva' && controls.mode !== 'fly' && controls.mode !== 'ride')) return;
   try {
     const p = canvas.requestPointerLock();
@@ -935,6 +937,7 @@ function relock() {
 
 function setPaused(on, { lock = true } = {}) {
   if (!menu || menu.titleOpen || faulted || menu.pauseOpen === on) return;
+  if (skyRun?.inStation && skyRun.mode !== 'title') return;
   if (on && fade) return;
   if (on) {
     savePosition();
@@ -1008,20 +1011,27 @@ function ensureSkyRun() {
 }
 
 // Launch Sky Run directly from an in-station arcade cabinet, keeping the player's
-// expedition position frozen and rewarding medal runs into their Field Pack.
-function openArcadeCabinet(locationName) {
-  if (fade || menu?.open || ui.hasOpenModal()) return;
+// expedition position frozen, framing the 3D cabinet in the background, and
+// rewarding medal runs into their Field Pack.
+function openArcadeCabinet(locationName, camTarget = null) {
+  if (fade || menu?.open || ui.hasOpenModal() || skyRun?.inStation) return;
+  const sr = ensureSkyRun();
+  // Mark inStation & clear wasLocked BEFORE releasing pointer lock so the
+  // async pointerlockchange event never pops the expedition Pause menu over the cabinet!
+  sr.inStation = true;
+  wasLocked = false;
   if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   controls.resetInput();
   controls.frozen = true;
+  arcadeCam = camTarget;
   sound.fadeWorld();
   sound.play('arcadeStart', { gain: 0.85 });
   gamepad?.rumble(0.25, 0.45, 110);
   codex.unlockMilestone('arcade');
-  const sr = ensureSkyRun();
   let earnedGold = false;
   let completedRuns = 0;
   sr.openFromStation({
+    locationName,
     onFinish: ({ course, medal }) => {
       completedRuns++;
       if (medal?.name === 'Gold') earnedGold = true;
@@ -1036,7 +1046,9 @@ function openArcadeCabinet(locationName) {
       if (course) ui.flash(`${course.name} · ${medal ? `${medal.name} medal!` : 'Run logged'}`);
     },
     onExit: () => {
+      arcadeCam = null;
       controls.frozen = false;
+      controls.update(0);
       last = performance.now();
       sound.play('arcadeExit', { gain: 0.75 });
       screenMgr?.markAllDirty();
@@ -1517,7 +1529,10 @@ function registerWorldInteractables() {
       pos: new THREE.Vector3(room.arcadePos.x, 1.35, room.arcadePos.z),
       radius: 1.0, maxDist: 3.4, realm: 'surface',
       label: 'PLAY SKY RUN ARCADE', action: 'ARCADE',
-      onInteract: () => openArcadeCabinet('Kestrel Bay Arcade'),
+      onInteract: () => openArcadeCabinet('Kestrel Bay Arcade', {
+        pos: new THREE.Vector3(room.arcadePos.x, 1.56, room.arcadePos.z - 1.6),
+        look: new THREE.Vector3(room.arcadePos.x, 1.44, room.arcadePos.z),
+      }),
     });
   }
 
@@ -1895,7 +1910,10 @@ function registerWorldInteractables() {
     pos: new THREE.Vector3(ORBIT.x + 13.34, ORBIT.y + 1.35, ORBIT.z - 3.74),
     radius: 1.0, maxDist: 3.4, realm: 'aboard', zone: 'wardroom',
     label: 'PLAY SKY RUN ARCADE', action: 'ARCADE',
-    onInteract: () => openArcadeCabinet('Shearwater Wardroom Arcade'),
+    onInteract: () => openArcadeCabinet('Shearwater Wardroom Arcade', {
+      pos: new THREE.Vector3(ORBIT.x + 13.34 - 1.6, ORBIT.y + 1.56, ORBIT.z - 3.74),
+      look: new THREE.Vector3(ORBIT.x + 13.34, ORBIT.y + 1.44, ORBIT.z - 3.74),
+    }),
   });
 
   // 11. Survey Lab Assay Scanner Arch
@@ -2816,7 +2834,7 @@ async function build() {
   }, true);
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
-    if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal()
+    if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal() && !skyRun?.inStation
       && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva' || controls.mode === 'fly' || controls.mode === 'ride')) {
       if (ui.photoMode) ui.togglePhotoMode(false);
       else setPaused(true);
@@ -3734,9 +3752,27 @@ function loop(now) {
     const fadeDt = Math.min(0.1, rawDt);
     last = now;
     gamepad.update(dt);
-    if (menu.titleOpen || (skyRun?.inStation && skyRun.mode !== 'title')) {
+    if (menu.titleOpen) {
       renderer.info.reset();
       skyRun.render(dt);
+      scheduleLoop();
+      return;
+    }
+    if (skyRun?.inStation && skyRun.mode !== 'title') {
+      renderer.info.reset();
+      if (skyRun.mode === 'race') {
+        skyRun.render(dt);
+      } else {
+        // Keep the live 3D station world framed on the arcade cabinet behind
+        // the diegetic CRT console menu!
+        simTime += dt;
+        if (arcadeCam) {
+          camera.position.lerp(arcadeCam.pos, 1 - Math.exp(-8 * dt));
+          camera.lookAt(arcadeCam.look);
+          camera.updateMatrixWorld();
+        }
+        post.render(simTime);
+      }
       scheduleLoop();
       return;
     }

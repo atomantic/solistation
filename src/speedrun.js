@@ -2085,8 +2085,31 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await interactWith('bayArcade', {
       verify: () => (ctx.skyRun?.inStation && ctx.skyRun.mode === 'select' && codex.milestones.has('arcade')) || 'bay arcade did not launch Sky Run',
     });
-    ctx.skyRun?.closeFromStation?.();
-    record('Arcade: Kestrel Bay cabinet steps back into bay cleanly', !ctx.skyRun?.inStation && ctx.skyRun?.mode === 'title' && !controls.frozen);
+    const flightEl = document.getElementById('flight');
+    record(
+      'Arcade: opens inside diegetic console without expedition pause menu',
+      Boolean(!document.getElementById('pauseMenu') || document.getElementById('pauseMenu').hidden)
+        && document.body.classList.contains('arcade-station')
+        && Boolean(flightEl?.classList.contains('station-console'))
+        && !document.getElementById('arcadeConsoleBar')?.hidden,
+    );
+    document.querySelector('#courses .course-card')?.click();
+    record(
+      'Arcade: clicking a course card inside console launches Sky Run flight',
+      ctx.skyRun?.mode === 'race' && Boolean(flightEl?.classList.contains('in-race')),
+    );
+    ctx.skyRun?.pause?.();
+    document.getElementById('resumeRun')?.click();
+    record(
+      'Arcade: pausing and resuming returns to active Sky Run flight',
+      ctx.skyRun?.mode === 'race',
+    );
+    ctx.skyRun?.pause?.();
+    document.getElementById('arcadeStepAway')?.click();
+    record(
+      'Arcade: Kestrel Bay cabinet steps back into bay cleanly',
+      !ctx.skyRun?.inStation && ctx.skyRun?.mode === 'title' && !controls.frozen && !document.body.classList.contains('arcade-station'),
+    );
 
     await walkRoute('Walk: Bay -> Expedition Relic Pedestal', [[2.5, 2.5], [-5.0, hd - 1.9]], { expectZone: 'bay' });
     await interactWith('bayTrophies', {

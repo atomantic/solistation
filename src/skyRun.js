@@ -224,10 +224,16 @@ export class SkyRun {
     return { gold, medals, flown, total: COURSES.length };
   }
 
-  openFromStation({ onExit = null, onFinish = null } = {}) {
+  openFromStation({ locationName = 'Station Arcade', onExit = null, onFinish = null } = {}) {
     this.inStation = true;
     this.onStationExit = onExit;
     this.onStationFinish = onFinish;
+    document.body.classList.add('arcade-station');
+    $('flight')?.classList.add('station-console');
+    const bar = $('arcadeConsoleBar');
+    if (bar) bar.hidden = false;
+    const titleEl = $('arcadeConsoleTitle');
+    if (titleEl) titleEl.textContent = `${locationName.toUpperCase()} · SKY RUN MK-IV`;
     const exitBtn = $('exitRun');
     if (exitBtn) exitBtn.textContent = '← \u00A0 Step away from cabinet';
     this.show('select');
@@ -263,6 +269,7 @@ export class SkyRun {
     });
     $('titleRun').onclick = () => this.show('select');
     $('exitRun').onclick = () => this.show('title');
+    if ($('arcadeStepAway')) $('arcadeStepAway').onclick = () => this.show('title');
     $('routes').onclick = () => this.show('select');
     $('titleSound').onclick = $('raceSound').onclick = () => {
       toggleSound();
@@ -295,6 +302,9 @@ export class SkyRun {
     window.addEventListener('blur', () => this.pause());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     const flight = $('flight');
+    flight.addEventListener('click', e => {
+      if (this.inStation && this.mode !== 'race' && e.target === flight) this.show('title');
+    });
     flight.addEventListener('pointerdown', e => {
       if (this.mode !== 'race' || e.target === $('hold')) return;
       flight.setPointerCapture(e.pointerId);
@@ -596,6 +606,7 @@ export class SkyRun {
     const title = mode === 'title', select = mode === 'select', paused = mode === 'paused';
     document.body.classList.toggle('racing', !title);
     $('flight').hidden = title;
+    $('flight').classList.toggle('in-race', this.inStation && mode === 'race');
     this.hud.hidden = mode !== 'race';
     this.panel.hidden = !this.hud.hidden;
     if (title || select) {
@@ -612,6 +623,10 @@ export class SkyRun {
       releaseFocus($('flight'), { restore: false });
       if (this.inStation) {
         this.inStation = false;
+        document.body.classList.remove('arcade-station');
+        $('flight')?.classList.remove('station-console', 'in-race');
+        const bar = $('arcadeConsoleBar');
+        if (bar) bar.hidden = true;
         const exitBtn = $('exitRun');
         if (exitBtn) exitBtn.textContent = '← \u00A0 Back to title';
         const onExit = this.onStationExit;
