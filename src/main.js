@@ -227,6 +227,7 @@ function setRealm(camY) {
   outside.group.visible = outVis;
   outside.skyRig.visible = !surfaceVis || outVis;
   roverParts.group.visible = outVis;
+  if (roverParts.dustMesh) roverParts.dustMesh.visible = outVis;
   space.group.visible = !aboard;
 
   const shuttleHigh = ship.group.position.y > ABOARD_AT;
@@ -292,7 +293,7 @@ function hintText() {
   }
   if (gamepad?.active) {
     if (m === 'sit') return 'Command Chair · right stick to look · A or left stick to stand up';
-    if (m === 'drive') return 'Left stick drive · RT boost · LB radar · RB headlights · X to get out';
+    if (m === 'drive') return 'Left stick drive · RT turbo · LT drift · A jump · LB radar · RB lights · X to get out';
     if (m === 'fly') {
       if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
       if (shuttle.landed) return shuttle.docked ? 'Docked aboard Shearwater · A to undock · Y to disembark' : 'A to lift off · Y to leave the pilot seat';
@@ -310,7 +311,7 @@ function hintText() {
     }
   }
   if (m === 'sit') return isTouch ? 'Command Chair · drag to look · STAND to get up' : 'Command Chair · drag or move mouse to look · WASD or E to stand up';
-  if (m === 'drive') return isTouch ? 'Left thumb drives, push further to boost · tap a marker to steer for it · EXIT to get out' : 'W/S drive · A/D steer · Shift boost · Q radar pulse · L headlights · E to get out';
+  if (m === 'drive') return isTouch ? 'Left thumb drives, push further to boost · tap a marker to steer for it · EXIT to get out' : 'W/S drive · A/D steer · Shift turbo · X drift · Space jump · Q radar · L lights · E exit';
   if (m === 'fly') {
     if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
     if (shuttle.landed) return isTouch ? 'UP to lift off · LEAVE to exit pilot seat' : (shuttle.docked ? 'Docked aboard Shearwater · Space to undock · F to disembark onto Flight Deck' : 'Space to lift off · F to leave the pilot seat');
@@ -436,8 +437,8 @@ function leaveVehicle() {
   if (controls.mode === 'drive') {
     const spot = rover.exitSpot();
     spot.y = controls.floorAt(spot.x, spot.z, { vehicle: true, near: rover.group.position.y }) ?? rover.group.position.y;
-    rover.speed = 0;
-    rover.throttle = 0;
+    rover.park();
+    ui.setRoverGauge(null);
     controls.setMode('walk');
     controls.teleport(spot, yawFacing(rover.forward), 0);
   } else if (controls.mode === 'fly') {
@@ -1115,7 +1116,7 @@ function goTo(dest) {
     leaveVehicle();
   }
   if (controls.mode === 'fly' && !shuttle.landed && dest !== 'fly') { ui.flash('Land the shuttle first'); return; }
-  if (controls.mode === 'drive') { rover.speed = 0; rover.throttle = 0; }
+  if (controls.mode === 'drive') { rover.park(); ui.setRoverGauge(null); }
 
   const aboard = controls.pos.y > ABOARD_AT;
   const aboardDests = new Set(['starship', 'bridge', 'engineering', 'hydroponics', 'flightDeck']);
@@ -2252,7 +2253,22 @@ async function build() {
     floorAt: (x, z, near) => controls.floorAt(x, z, { vehicle: true, near }),
     free: (x, z, m, skip) => controls.free(x, z, m, skip),
   };
-  rover = new Rover(roverParts.group, roverParts.wheels, world, { headlightGroup: roverParts.headlights });
+  rover = new Rover(roverParts.group, roverParts.wheels, world, {
+    headlightGroup: roverParts.headlights,
+    steerPivots: roverParts.steerPivots,
+    boostPlumes: roverParts.boostPlumes,
+    boostOuterMat: roverParts.boostOuterMat,
+    jumpPlumes: roverParts.jumpPlumes,
+    jumpMat: roverParts.jumpMat,
+    brakeLamps: roverParts.brakeLamps,
+    dustMesh: roverParts.dustMesh,
+    onEvent: (ev, data) => {
+      if (ev === 'jump') sound?.play('roverJump', { gain: 0.85 });
+      else if (ev === 'land') sound?.play('roverLand', { gain: clamp(0.45 + (data?.impact ?? 6) * 0.05, 0.45, 0.95) });
+      else if (ev === 'boostStart') sound?.play('roverBoost', { gain: 0.78 });
+      else if (ev === 'driftBoost') sound?.play('roverDriftBoost', { gain: 0.88, pitch: 0.95 + (data?.power ?? 0.5) * 0.2 });
+    },
+  });
   shuttle = new Shuttle(ship.group, world, {
     asteroids: space.asteroids,
     bumpers: starship.bumpers,
@@ -2835,6 +2851,13 @@ function updateSurface(dt, t) {
   }
   if (controls.canDrop && controls.grounded && !codex.milestones.has('summit') && (outside.mesaTop(controls.pos.x, controls.pos.z) ?? -Infinity) > groundHeight(controls.pos.x, controls.pos.z) + 6) codex.unlockMilestone('summit');
   ui.setJet(controls.jetAllowed && (controls.jetFlight || controls.jetFuel < 0.98) ? controls.jetFuel : null);
+  ui.setRoverGauge(controls.mode === 'drive' ? {
+    fuel: rover.boostFuel,
+    hot: rover.boosting || rover.surgeTimer > 0,
+    low: rover.boostLock || rover.boostFuel < 0.22,
+    drift: rover.drifting ? rover.driftCharge : 0,
+    driftReady: rover.drifting && rover.driftCharge >= 0.45,
+  } : null);
 
   // The field kit. It needs both feet of the player and open sky.
   const live = awake && !fade && (controls.mode === 'walk' || controls.mode === 'drive' || controls.mode === 'ride');
@@ -3265,7 +3288,9 @@ function loop(now) {
         const dark = sunNow() < 0.16;
         if (isTouch && dark !== litFor) { litFor = dark; if (rover.headlights !== dark) rover.toggleHeadlights(); }
         const lights = rover.headlights ? ' · LIGHTS ON' : isTouch ? '' : ' · [L] LIGHTS';
-        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s${lights}${isTouch ? '' : ' · [Q] RADAR'}${circuitTag}`);
+        const stateTag = rover.airborne ? ' · AIR' : rover.drifting ? ' · DRIFT' : (rover.boosting || rover.surgeTimer > 0) ? ' · TURBO' : '';
+        const boostTag = ` · BOOST ${Math.round(rover.boostFuel * 100)}%`;
+        ui.setHud(`ROVER · ${Math.abs(rover.speed).toFixed(0)} m/s${stateTag}${boostTag}${lights}${isTouch ? '' : ' · [Q] RADAR'}${circuitTag}`);
       } else if (controls.mode === 'ride') {
         ui.setHud(`THE LEVIATHAN · ${Math.max(0, leviathan.pos.y - groundHeight(leviathan.pos.x, leviathan.pos.z)).toFixed(0)} m up · ${leviathan.speed.toFixed(0)} m/s`);
       } else if (controls.mode === 'eva') {

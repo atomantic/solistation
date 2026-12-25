@@ -2196,6 +2196,38 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     controls.keys.delete('KeyW');
     const roverMoved = Math.hypot(rover.x - rx0, rover.z - rz0);
     record('Vehicle: Rover drives freely on apron', roverMoved > 2.0, `moved ${roverMoved.toFixed(1)}m`);
+
+    // Exercise Exocraft Rover turbo boost, powerslide drift, jump thrusters & gauge
+    controls.keys.add('KeyW');
+    controls.keys.add('ShiftLeft');
+    for (let i = 0; i < 20; i++) simStep(0.04);
+    const boostUsed = rover.boostFuel < 0.95;
+    const boostPlumeOn = Boolean(rover.boostPlumes?.visible);
+    const gaugeShown = Boolean(ui.roverGauge && !ui.roverGauge.hidden);
+    controls.keys.delete('ShiftLeft');
+    record('Vehicle: Rover turbo boost burns fuel & shows HUD gauge', boostUsed && boostPlumeOn && gaugeShown, `fuel=${rover.boostFuel.toFixed(2)}`);
+
+    controls.keys.add('KeyA');
+    controls.keys.add('KeyX');
+    let driftPeak = 0;
+    for (let i = 0; i < 24; i++) {
+      simStep(0.04);
+      driftPeak = Math.max(driftPeak, rover.driftCharge);
+    }
+    controls.keys.delete('KeyX');
+    controls.keys.delete('KeyA');
+    simStep(0.04);
+    record('Vehicle: Rover powerslide drift charges & fires mini-turbo', driftPeak >= 0.45 && rover.surgeTimer > 0, `peak=${driftPeak.toFixed(2)} surge=${rover.surgeTimer.toFixed(2)}`);
+
+    controls.jumpQueued = true;
+    let jumpApex = 0;
+    for (let i = 0; i < 35; i++) {
+      simStep(0.04);
+      jumpApex = Math.max(jumpApex, rover.airY);
+    }
+    controls.keys.delete('KeyW');
+    record('Vehicle: Rover jump thrusters hop and land cleanly', jumpApex > 1.2 && !rover.airborne, `apex=${jumpApex.toFixed(2)}m`);
+
     const hlOn = rover.toggleHeadlights();
     record('Vehicle: Rover headlights toggle', hlOn === true, 'ON');
     rover.toggleHeadlights();
@@ -5031,8 +5063,11 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const cores = pack.count('core');
       wardens.provoke(site.id);
       const foes = wardens.members.filter((w) => w.site === site);
-      aim(foes[0].pos.x, foes[0].pos.y, foes[0].pos.z);
-      for (let i = 0; i < 6; i++) simStep(1 / 30);
+      const targetFoe = [...foes].sort((a, b) => a.pos.distanceTo(controls.pos) - b.pos.distanceTo(controls.pos))[0];
+      for (let i = 0; i < 6; i++) {
+        aim(targetFoe.pos.x, targetFoe.pos.y, targetFoe.pos.z);
+        simStep(1 / 30);
+      }
       const wardenAimEl = document.getElementById('gearAim');
       const wardenAimVisible = Boolean(wardenAimEl && !wardenAimEl.hidden);
       const wardenAimText = wardenAimEl?.textContent || '';

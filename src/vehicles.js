@@ -30,12 +30,38 @@ export class ChaseCam {
   }
 }
 
+const DUST_COUNT = 40;
+const DUST_NORMAL = new THREE.Color(0xcab2e0);
+const DUST_DRIFT = new THREE.Color(0xf0b2e6);
+const DUST_BOOST = new THREE.Color(0x8ef4ff);
+const DUST_DRIFT_HOT = new THREE.Color(0xffd97a);
+const PLUME_CYAN = new THREE.Color(0x7ef6ff);
+const PLUME_GOLD = new THREE.Color(0xffcf6e);
+
 export class Rover {
-  constructor(group, wheels, world, { headlightGroup = null } = {}) {
+  constructor(group, wheels, world, {
+    headlightGroup = null,
+    steerPivots = [],
+    boostPlumes = null,
+    boostOuterMat = null,
+    jumpPlumes = null,
+    jumpMat = null,
+    brakeLamps = null,
+    dustMesh = null,
+    onEvent = null,
+  } = {}) {
     this.group = group;
     this.wheels = wheels;
+    this.steerPivots = steerPivots;
     this.world = world; // { floorAt(x, z, near?), free(x, z, margin, skipFrame) }
     this.headlightGroup = headlightGroup;
+    this.boostPlumes = boostPlumes;
+    this.boostOuterMat = boostOuterMat;
+    this.jumpPlumes = jumpPlumes;
+    this.jumpMat = jumpMat;
+    this.brakeLamps = brakeLamps;
+    this.dustMesh = dustMesh;
+    this.onEvent = onEvent;
     this.headlights = false;
     this.x = group.position.x;
     this.z = group.position.z;
@@ -49,6 +75,43 @@ export class Rover {
     this.facing = null; // { pos }: where to steer for while nobody else does
     this.pitch = 0;
     this.roll = 0;
+    // Exocraft dynamics: turbo cell, powerslide drift, low-G jump jets & suspension
+    this.boostFuel = 1;
+    this.boosting = false;
+    this.boostLock = false;
+    this.boostRegenDelay = 0;
+    this.surgeTimer = 0;
+    this.drifting = false;
+    this.driftCharge = 0;
+    this.driftAngle = 0;
+    this.braking = false;
+    this.airY = 0;
+    this.vy = 0;
+    this.airborne = false;
+    this.jumpCool = 0;
+    this.jumpFlare = 0;
+    this.squash = 0;
+    this.steerAngle = 0;
+    this.turnRoll = 0;
+    this.accelPitch = 0;
+    this.fovKick = 0;
+    this._camDist = 8.5;
+    this._spaceWas = false;
+    this._fxClock = 0;
+    this._dustAcc = 0;
+    this._dustIdx = 0;
+    this._dust = Array.from({ length: DUST_COUNT }, () => ({
+      life: 0,
+      maxLife: 0.65,
+      size: 1,
+      pos: new THREE.Vector3(),
+      vel: new THREE.Vector3(),
+    }));
+    this._m = new THREE.Matrix4();
+    this._q = new THREE.Quaternion();
+    this._s = new THREE.Vector3();
+    this._v = new THREE.Vector3();
+    this._c = new THREE.Color();
     this.cam = new ChaseCam();
     this.euler = new THREE.Euler();
     this.place();
@@ -62,6 +125,42 @@ export class Rover {
     return this.headlights;
   }
 
+  // Refills boost fuel and kicks a short afterburner surge (used by Circuit
+  // gates and charged drift releases).
+  surge(fuelGain = 0.35, speedAdd = 5.5, duration = 0.65) {
+    this.boostFuel = clamp(this.boostFuel + fuelGain, 0, 1);
+    if (this.boostFuel >= 0.16) this.boostLock = false;
+    this.surgeTimer = Math.max(this.surgeTimer, duration);
+    this.speed = clamp(Math.max(this.speed + speedAdd, 12), -7, 30);
+  }
+
+  // Settles the rover down safely when the driver exits without moving it home.
+  park() {
+    this.speed = 0;
+    this.throttle = 0;
+    this.boosting = false;
+    this.surgeTimer = 0;
+    this.drifting = false;
+    this.driftCharge = 0;
+    this.driftAngle = 0;
+    this.braking = false;
+    this.airY = 0;
+    this.vy = 0;
+    this.airborne = false;
+    this.jumpFlare = 0;
+    this.squash = 0;
+    this.steerAngle = 0;
+    this.turnRoll = 0;
+    this.accelPitch = 0;
+    this.fovKick = 0;
+    this._spaceWas = false;
+    for (const p of this.steerPivots) p.rotation.y = 0;
+    if (this.boostPlumes) this.boostPlumes.visible = false;
+    if (this.jumpPlumes) this.jumpPlumes.visible = false;
+    if (this.brakeLamps) this.brakeLamps.visible = false;
+    this.place();
+  }
+
   // Park the rover back in its home spot. Called by the New-expedition reset,
   // so it must restore everything visible: position, heading, speed, and
   // headlights — anything else left behind is a stale vehicle in the world.
@@ -71,24 +170,110 @@ export class Rover {
     this.x = this.home.x;
     this.z = this.home.z;
     this.heading = 0;
-    this.speed = 0;
-    this.throttle = 0;
     this.pitch = 0;
     this.roll = 0;
+    this.boostFuel = 1;
+    this.boostLock = false;
+    this.boostRegenDelay = 0;
+    this.jumpCool = 0;
+    this._camDist = 8.5;
+    this._dustAcc = 0;
+    for (const d of this._dust) d.life = 0;
+    if (this.dustMesh) this.dustMesh.count = 0;
     this.cam.reset();
-    this.place();
+    this.park();
   }
 
   place() {
     const h = this.world.floorAt(this.x, this.z, this.group.position.y) ?? 0;
-    this.group.position.set(this.x, h + 0.5, this.z);
-    this.euler.set(this.roll, this.heading, this.pitch, 'YZX');
+    this.group.position.set(this.x, h + 0.5 + this.airY + this.squash, this.z);
+    this.euler.set(this.roll + this.turnRoll, this.heading + this.driftAngle, this.pitch + this.accelPitch, 'YZX');
     this.group.quaternion.setFromEuler(this.euler);
     this.group.updateMatrixWorld(true);
   }
 
+  _spawnDust(x, y, z, vx, vy, vz, size, color) {
+    if (!this.dustMesh) return;
+    const d = this._dust[this._dustIdx++ % DUST_COUNT];
+    d.life = d.maxLife = 0.5 + Math.random() * 0.28;
+    d.size = size;
+    d.pos.set(x, y, z);
+    d.vel.set(vx, vy, vz);
+    this.dustMesh.setColorAt((this._dustIdx - 1) % DUST_COUNT, color);
+    if (this.dustMesh.instanceColor) this.dustMesh.instanceColor.needsUpdate = true;
+  }
+
+  _spawnDustBurst(count, colorHex) {
+    if (!this.dustMesh) return;
+    this._c.setHex(colorHex);
+    const y = (this.world.floorAt(this.x, this.z, this.group.position.y) ?? 0) + 0.2;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 2.6 + Math.random() * 2.2;
+      this._spawnDust(
+        this.x + Math.cos(a) * 1.1,
+        y,
+        this.z + Math.sin(a) * 1.1,
+        Math.cos(a) * spd,
+        1.4 + Math.random() * 1.2,
+        Math.sin(a) * spd,
+        0.95 + Math.random() * 0.45,
+        this._c,
+      );
+    }
+  }
+
+  _updateDust(dt, f, hotBoost) {
+    if (!this.dustMesh) return;
+    if (!this.airborne && Math.abs(this.speed) > 7) {
+      const rate = this.drifting ? 34 : hotBoost ? 24 : 11;
+      this._dustAcc += dt * rate;
+      const rx = -f.z, rz = f.x;
+      const color = this.drifting
+        ? (this.driftCharge >= 0.45 ? DUST_DRIFT_HOT : DUST_DRIFT)
+        : hotBoost ? DUST_BOOST : DUST_NORMAL;
+      while (this._dustAcc >= 1) {
+        this._dustAcc -= 1;
+        const side = (this._dustIdx % 2 === 0 ? 1 : -1) * 1.05;
+        const px = this.x - f.x * 1.55 + rx * side + (Math.random() - 0.5) * 0.25;
+        const pz = this.z - f.z * 1.55 + rz * side + (Math.random() - 0.5) * 0.25;
+        const py = (this.world.floorAt(px, pz, this.group.position.y) ?? 0) + 0.16;
+        this._spawnDust(
+          px, py, pz,
+          -f.x * (2.5 + Math.abs(this.speed) * 0.15) + rx * side * (this.drifting ? 1.8 : 0.4) + (Math.random() - 0.5) * 0.8,
+          1.2 + Math.random() * 1.1,
+          -f.z * (2.5 + Math.abs(this.speed) * 0.15) + rz * side * (this.drifting ? 1.8 : 0.4) + (Math.random() - 0.5) * 0.8,
+          (this.drifting ? 1.05 : hotBoost ? 0.9 : 0.72) + Math.random() * 0.35,
+          color,
+        );
+      }
+    }
+    let any = false;
+    for (let i = 0; i < DUST_COUNT; i++) {
+      const d = this._dust[i];
+      if (d.life > 0) {
+        any = true;
+        d.life = Math.max(0, d.life - dt);
+        d.vel.multiplyScalar(Math.exp(-2.8 * dt));
+        d.vel.y += 0.6 * dt;
+        d.pos.addScaledVector(d.vel, dt);
+      }
+      const u = d.life > 0 ? 1 - d.life / d.maxLife : 1;
+      const sc = d.life > 0 ? d.size * (0.45 + u * 1.35) * Math.min(1, (d.life / d.maxLife) * 2.5) : 0;
+      this._m.makeScale(sc, sc * 0.8, sc).setPosition(d.pos);
+      this.dustMesh.setMatrixAt(i, this._m);
+    }
+    this.dustMesh.count = any ? DUST_COUNT : 0;
+    if (any) this.dustMesh.instanceMatrix.needsUpdate = true;
+  }
+
   update(dt, input, camera) {
     const { keys, lookDX, lookDY } = input;
+    if (dt <= 0) {
+      this.cam.update(camera, this.group.position, this.forward, this._camDist, 3.2, 0, 0, 0);
+      return;
+    }
+    this._fxClock += dt;
     const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
     const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay, -1, 1);
     this.throttle = throttle;
@@ -99,14 +284,107 @@ export class Rover {
       if (Math.abs(steer) > HANDS_ON || throttle < 0 || Math.hypot(dx, dz) < 9) this.facing = null;
       else steer = clamp(turn(this.heading, Math.atan2(-dz, dx)) * 2, -1, 1);
     }
-    const max = key(keys, 'ShiftLeft', 'ShiftRight') || input.boost ? 24 : 14;
-    this.speed += throttle * (this.speed < 0 || throttle < 0 ? 7 : 10) * dt;
-    this.speed = clamp(this.speed, -7, max);
-    this.speed = damp(this.speed, 0, throttle ? 0.1 : 1.4, dt);
-    this.heading += steer * 1.5 * Math.tanh(this.speed / 5) * dt;
+
+    // --- Jump Thrusters (Space): 0.72G Serath hop
+    if (this.jumpCool > 0) this.jumpCool = Math.max(0, this.jumpCool - dt);
+    if (this.jumpFlare > 0) this.jumpFlare = Math.max(0, this.jumpFlare - dt);
+    const spaceHeld = key(keys, 'Space');
+    const wantJump = Boolean(input.jump) || (spaceHeld && !this._spaceWas);
+    this._spaceWas = spaceHeld;
+    if (wantJump && !this.airborne && this.jumpCool <= 0) {
+      this.airborne = true;
+      this.vy = 7.6;
+      this.airY = 0.05;
+      this.jumpFlare = 0.42;
+      this.squash = 0.12;
+      this.drifting = false;
+      this.driftCharge = 0;
+      this._spawnDustBurst(6, 0x8ef4ff);
+      this.onEvent?.('jump', { speed: this.speed });
+    }
+
+    // --- Powerslide Drift & Handbrake (KeyX)
+    const handbrake = key(keys, 'KeyX');
+    const wasDrifting = this.drifting;
+    if (!this.airborne && handbrake && this.speed > 5.5) {
+      this.drifting = true;
+      this.braking = false;
+      if (Math.abs(steer) > 0.2) {
+        this.driftCharge = Math.min(1, this.driftCharge + dt * 0.9);
+        this.boostFuel = Math.min(1, this.boostFuel + dt * 0.16);
+      }
+    } else {
+      if (wasDrifting && !this.airborne && this.driftCharge >= 0.45) {
+        const power = clamp(this.driftCharge, 0.45, 1);
+        this.surge(0.28 * power, 5.5 * power, 0.72 * power);
+        this.onEvent?.('driftBoost', { power });
+        this._spawnDustBurst(5, 0xffd97a);
+      }
+      this.drifting = false;
+      this.driftCharge = 0;
+      this.braking = !this.airborne && handbrake;
+    }
+
+    // --- Turbo Boost Cell (Shift / touch run / gamepad RT)
+    if (this.surgeTimer > 0) this.surgeTimer = Math.max(0, this.surgeTimer - dt);
+    const wantBoost = (key(keys, 'ShiftLeft', 'ShiftRight') || Boolean(input.boost)) && throttle >= 0 && !this.braking;
+    if (this.boostLock && this.boostFuel >= 0.16) this.boostLock = false;
+    const wasBoosting = this.boosting;
+    this.boosting = !this.boostLock && wantBoost && this.boostFuel > 0.005;
+    if (this.boosting) {
+      if (!wasBoosting) this.onEvent?.('boostStart', { fuel: this.boostFuel });
+      this.boostFuel = Math.max(0, this.boostFuel - dt * 0.3);
+      this.boostRegenDelay = 0.45;
+      if (this.boostFuel <= 0.001) {
+        this.boostFuel = 0;
+        this.boostLock = true;
+        this.boosting = false;
+      }
+    } else if (this.boostRegenDelay > 0) {
+      this.boostRegenDelay = Math.max(0, this.boostRegenDelay - dt);
+    } else {
+      this.boostFuel = Math.min(1, this.boostFuel + dt * 0.24);
+    }
+
+    const hotBoost = this.boosting || this.surgeTimer > 0;
+    const targetMax = hotBoost ? 28 : 14;
+    if (this.braking) {
+      this.speed = damp(this.speed, 0, 5.5, dt);
+    } else {
+      if (this.speed > targetMax) {
+        // Coast smoothly back to cruise after a drift boost or gate surge
+        this.speed = Math.max(targetMax, damp(this.speed, targetMax, 2.2, dt));
+      } else {
+        const accelRate = this.speed < 0 || throttle < 0 ? 7 : this.boosting ? 18 : 10;
+        const push = this.boosting && throttle === 0 ? 0.75 : throttle;
+        this.speed = clamp(this.speed + push * accelRate * dt, -7, targetMax);
+      }
+      const drag = this.drifting ? 0.35 : (throttle || this.boosting) ? 0.1 : 1.4;
+      this.speed = damp(this.speed, 0, drag, dt);
+    }
+
+    const steerRate = this.airborne ? 0.65 : this.drifting ? 2.35 : 1.5;
+    this.heading += steer * steerRate * Math.tanh(this.speed / 5) * dt;
 
     if (!this._advance(dt, steer)) this.speed *= -0.3;
     const f = this.forward;
+
+    // --- Vertical jump-jet kinematics (0.72G Serath)
+    if (this.airborne) {
+      this.vy -= 13.5 * dt;
+      this.airY += this.vy * dt;
+      if (this.airY <= 0) {
+        const impact = Math.abs(this.vy);
+        this.airY = 0;
+        this.vy = 0;
+        this.airborne = false;
+        this.jumpCool = 0.3;
+        this.squash = -clamp(impact * 0.032, 0.08, 0.28);
+        this._spawnDustBurst(7, 0xd8c2ea);
+        this.onEvent?.('land', { impact });
+      }
+    }
+    this.squash = damp(this.squash, 0, 9, dt);
 
     // fit the body to the ground under the wheels
     const fl = this.world.floorAt;
@@ -115,15 +393,56 @@ export class Rover {
     const hf = fl(this.x + f.x * 1.5, this.z + f.z * 1.5, refY) ?? h, hb = fl(this.x - f.x * 1.5, this.z - f.z * 1.5, refY) ?? h;
     const rx = -f.z, rz = f.x;
     const hr = fl(this.x + rx, this.z + rz, refY) ?? h, hl = fl(this.x - rx, this.z - rz, refY) ?? h;
-    this.pitch = damp(this.pitch, Math.atan2(hf - hb, 3.0), 7, dt);
-    this.roll = damp(this.roll, Math.atan2(hl - hr, 2.0), 7, dt);
-    this.group.position.set(this.x, damp(this.group.position.y, h + 0.5, 10, dt), this.z);
-    this.euler.set(this.roll, this.heading, this.pitch, 'YZX');
+    this.pitch = damp(this.pitch, this.airborne ? clamp(this.vy * 0.032, -0.18, 0.22) : Math.atan2(hf - hb, 3.0), 7, dt);
+    this.roll = damp(this.roll, this.airborne ? 0 : Math.atan2(hl - hr, 2.0), 7, dt);
+
+    // Expressive body roll, squat/dive, drift slip angle & articulated front wheels
+    const speedFactor = clamp(Math.abs(this.speed) / 14, 0, 1.4);
+    this.steerAngle = damp(this.steerAngle, steer * 0.42, 10, dt);
+    this.driftAngle = damp(this.driftAngle, this.drifting ? steer * 0.34 : 0, 8, dt);
+    this.turnRoll = damp(this.turnRoll, -steer * speedFactor * (this.drifting ? 0.14 : 0.075), 8, dt);
+    const wantAccelPitch = this.braking || throttle < 0 ? -0.055 * speedFactor : hotBoost ? 0.065 : throttle > 0 ? 0.025 : 0;
+    this.accelPitch = damp(this.accelPitch, this.airborne ? 0 : wantAccelPitch, 7, dt);
+
+    const targetY = h + 0.5 + this.airY + this.squash;
+    this.group.position.set(this.x, this.airborne ? targetY : damp(this.group.position.y, targetY, 12, dt), this.z);
+    this.euler.set(this.roll + this.turnRoll, this.heading + this.driftAngle, this.pitch + this.accelPitch, 'YZX');
     this.group.quaternion.setFromEuler(this.euler);
-    for (const w of this.wheels) w.rotation.z -= (this.speed * dt) / 0.5;
+
+    for (const p of this.steerPivots) p.rotation.y = this.steerAngle;
+    const spinMul = this.airborne ? 0.35 : 1;
+    for (const w of this.wheels) w.rotation.z -= (this.speed * dt * spinMul) / 0.5;
+
+    // Thruster plumes, brake lamps & dust plumes
+    if (this.boostPlumes) {
+      this.boostPlumes.visible = hotBoost;
+      if (hotBoost) {
+        const flicker = 0.85 + 0.25 * Math.sin(this._fxClock * 48);
+        const len = (this.surgeTimer > 0 ? 1.35 : 1.0) * flicker;
+        this.boostPlumes.scale.set(len, 0.9 + 0.15 * flicker, 0.9 + 0.15 * flicker);
+        if (this.boostOuterMat) this.boostOuterMat.color.copy(this.surgeTimer > 0 ? PLUME_GOLD : PLUME_CYAN);
+      }
+    }
+    if (this.jumpPlumes) {
+      const showJet = this.jumpFlare > 0;
+      this.jumpPlumes.visible = showJet;
+      if (showJet) {
+        const u = clamp(this.jumpFlare / 0.42, 0, 1);
+        this.jumpPlumes.scale.set(0.8 + u * 0.4, 0.4 + u * 1.15, 0.8 + u * 0.4);
+        if (this.jumpMat) this.jumpMat.opacity = 0.25 + u * 0.65;
+      }
+    }
+    if (this.brakeLamps) {
+      this.brakeLamps.visible = this.braking || this.drifting || (throttle < 0 && this.speed > 0.5);
+    }
+    this._updateDust(dt, f, hotBoost);
     this.group.updateMatrixWorld(true);
 
-    this.cam.update(camera, this.group.position, f, 8.5, 3.2, dt, lookDX, lookDY);
+    // Dynamic chase camera distance & speed FOV kick
+    const wantDist = 8.5 + (hotBoost ? 1.7 : 0) + (this.airborne ? 0.9 : 0);
+    this._camDist = damp(this._camDist, wantDist, 5, dt);
+    this.fovKick = damp(this.fovKick, hotBoost ? 6.5 : this.drifting ? 2.5 : 0, 6, dt);
+    this.cam.update(camera, this.group.position, f, this._camDist, 3.2, dt, lookDX, lookDY);
   }
 
   // Roll forward, or along whatever is in the way: a glancing hit on a boulder

@@ -21,6 +21,14 @@ export function buildRover(scene, mats, at) {
   // lights
   for (const z of [-0.65, 0.65]) b.box(0.08, 0.22, 0.3, mats.lightWarm, 1.82, 1.1, z, { ink: false });
   for (const z of [-0.7, 0.7]) b.box(0.06, 0.18, 0.3, mats.redLamp, -1.83, 1.05, z, { ink: false });
+  // twin rear turbo thruster housings + ventral jump-jet pods (merged into body)
+  for (const z of [-0.42, 0.42]) {
+    b.cyl(0.22, 0.16, 0.52, 10, mats.hullDark, -1.92, 1.22, z, { rotZ: Math.PI / 2 });
+    b.cyl(0.14, 0.14, 0.06, 10, mats.corePlasma, -2.18, 1.22, z, { rotZ: Math.PI / 2, ink: false });
+  }
+  for (const x of [-1.05, 1.05]) for (const z of [-0.72, 0.72]) {
+    b.cyl(0.14, 0.19, 0.2, 8, mats.dark, x, 0.52, z, { ink: false });
+  }
   // antenna and dish
   b.cyl(0.03, 0.03, 1.6, 6, mats.frame, -1.4, 2.6, -0.6, { ink: false });
   b.box(0.3, 0.3, 0.06, mats.redLamp, -1.4, 3.4, -0.6, { ink: false });
@@ -32,6 +40,7 @@ export function buildRover(scene, mats, at) {
   const group = b.finish(scene);
 
   const wheels = [];
+  const steerPivots = [];
   const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.42, 14);
   wheelGeo.rotateX(Math.PI / 2);
   const hubGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.46, 8);
@@ -43,8 +52,16 @@ export function buildRover(scene, mats, at) {
     const ink = new THREE.LineSegments(new THREE.EdgesGeometry(wheelGeo, 40), inkMat);
     ink.layers.set(1);
     w.add(ink);
-    w.position.set(x, 0, z);
-    group.add(w);
+    if (x > 0) {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, 0, z);
+      pivot.add(w);
+      group.add(pivot);
+      steerPivots.push(pivot);
+    } else {
+      w.position.set(x, 0, z);
+      group.add(w);
+    }
     wheels.push(w);
   }
   // Toggleable volumetric twin headlight beams + warm pool (L key while driving)
@@ -65,7 +82,80 @@ export function buildRover(scene, mats, at) {
   headlights.visible = false;
   group.add(headlights);
 
+  // Twin rear plasma turbo plumes (layer 1 for bloom without outlines)
+  const boostPlumes = new THREE.Group();
+  const outerPlumeGeo = new THREE.ConeGeometry(0.22, 2.2, 10, 1, true);
+  outerPlumeGeo.rotateZ(-Math.PI / 2);
+  outerPlumeGeo.translate(-1.1, 0, 0);
+  const innerPlumeGeo = new THREE.ConeGeometry(0.11, 1.4, 8, 1, true);
+  innerPlumeGeo.rotateZ(-Math.PI / 2);
+  innerPlumeGeo.translate(-0.7, 0, 0);
+  const boostOuterMat = new THREE.MeshBasicMaterial({ color: 0x7ef6ff, transparent: true, opacity: 0.72, depthWrite: false, side: THREE.DoubleSide });
+  const boostInnerMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
+  for (const z of [-0.42, 0.42]) {
+    const outer = new THREE.Mesh(outerPlumeGeo, boostOuterMat);
+    const inner = new THREE.Mesh(innerPlumeGeo, boostInnerMat);
+    outer.position.set(-2.18, 1.22, z);
+    inner.position.set(-2.18, 1.22, z);
+    outer.layers.set(1);
+    inner.layers.set(1);
+    boostPlumes.add(outer, inner);
+  }
+  boostPlumes.visible = false;
+  group.add(boostPlumes);
+
+  // Four ventral jump-jet thruster cones
+  const jumpPlumes = new THREE.Group();
+  const jetConeGeo = new THREE.ConeGeometry(0.22, 1.45, 8, 1, true);
+  jetConeGeo.rotateX(Math.PI);
+  jetConeGeo.translate(0, -0.72, 0);
+  const jumpMat = new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide });
+  for (const x of [-1.05, 1.05]) for (const z of [-0.72, 0.72]) {
+    const cone = new THREE.Mesh(jetConeGeo, jumpMat);
+    cone.position.set(x, 0.44, z);
+    cone.layers.set(1);
+    jumpPlumes.add(cone);
+  }
+  jumpPlumes.visible = false;
+  group.add(jumpPlumes);
+
+  // Bright brake / drift tail glow strips
+  const brakeLamps = new THREE.Group();
+  const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff3b4e, transparent: true, opacity: 0.95 });
+  const brakeGeo = new THREE.BoxGeometry(0.1, 0.24, 0.36);
+  for (const z of [-0.7, 0.7]) {
+    const lamp = new THREE.Mesh(brakeGeo, brakeMat);
+    lamp.position.set(-1.87, 1.05, z);
+    lamp.layers.set(1);
+    brakeLamps.add(lamp);
+  }
+  brakeLamps.visible = false;
+  group.add(brakeLamps);
+
+  // World-space Serath dust plumes (1 instanced draw call while driving, 0 when parked)
+  const dustMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, depthWrite: false });
+  const dustMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.32, 0), dustMat, 40);
+  dustMesh.layers.set(1);
+  dustMesh.frustumCulled = false;
+  dustMesh.count = 0;
+  const baseDust = new THREE.Color(0xcab2e0);
+  for (let i = 0; i < 40; i++) dustMesh.setColorAt(i, baseDust);
+  if (dustMesh.instanceColor) dustMesh.instanceColor.needsUpdate = true;
+  scene.add(dustMesh);
+
   group.position.copy(at);
   const obstacle = { x0: -2.1, x1: 2.1, z0: -1.5, z1: 1.5, y0: -0.8, y1: 3.0, frame: group };
-  return { group, wheels, obstacle, headlights };
+  return {
+    group,
+    wheels,
+    steerPivots,
+    obstacle,
+    headlights,
+    boostPlumes,
+    boostOuterMat,
+    jumpPlumes,
+    jumpMat,
+    brakeLamps,
+    dustMesh,
+  };
 }

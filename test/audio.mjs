@@ -179,7 +179,7 @@ const everything = (active) => {
 // --- play() dispatches every cue through the CUES map -------------------------
 {
   const names = Object.keys(CUES);
-  assert.equal(names.length, 133, `all 133 cue names are mapped (${names.length})`);
+  assert.equal(names.length, 137, `all 137 cue names are mapped (${names.length})`);
   const s = fresh();
   for (const name of names) {
     for (const opts of [{}, { at: { x: 1, y: 0, z: 2 }, pitch: 1.1, freq: 440 }]) {
@@ -409,6 +409,24 @@ const everything = (active) => {
   // An unknown surface falls back to the deck profile and its seed, matching
   // playFootstep's `?? this._footsteps.deck` fallback.
   assert.deepEqual(generateFootstepSample('no-such-surface', 'step', 0, 48000), stepDeck, 'unknown surface falls back to deck');
+}
+
+// --- Exocraft rover cues and adaptive motor response ------------------------
+{
+  const s = fresh();
+  for (const name of ['roverJump', 'roverLand', 'roverBoost', 'roverDriftBoost']) {
+    assert.equal(typeof CUES[name], 'function', `${name} cue is registered`);
+    s.play(name, { gain: 0.8 });
+  }
+  s.update({ zone: 'outdoors', camera, rover: { speed: 12, throttle: 1, boosting: false, drifting: false, airborne: false } });
+  const baseFreq = s._nodes.roverOsc1.frequency.eff;
+  const baseNoise = s._nodes.roverNoiseGain.gain.eff;
+  s.update({ zone: 'outdoors', camera, rover: { speed: 22, throttle: 1, boosting: true, drifting: false, airborne: false } });
+  assert.ok(s._nodes.roverOsc1.frequency.eff > baseFreq + 20, 'turbo boost sweeps rover motor pitch higher');
+  s.update({ zone: 'outdoors', camera, rover: { speed: 14, throttle: 1, boosting: false, drifting: true, airborne: false } });
+  assert.ok(s._nodes.roverNoiseGain.gain.eff > baseNoise + 0.15, 'powerslide drift boosts gravel/dust noise');
+  s.update({ zone: 'outdoors', camera, rover: { speed: 14, throttle: 0, boosting: false, drifting: false, airborne: true } });
+  assert.ok(s._nodes.roverNoiseGain.gain.eff < baseNoise, 'airborne jump unloads tire noise');
 }
 
 console.log('audio: all ambient voice and cue tests passed');

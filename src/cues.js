@@ -4000,6 +4000,14 @@ const VAULT_CUES = {
   crewTalk: { tones: [[0, 0.11, 0.2, 196, 222, 'triangle'], [0.13, 0.09, 0.17, 236, 208, 'triangle'], [0.25, 0.17, 0.18, 208, 172, 'triangle']], hiss: [[0, 0.36, 0.06, 900, 1500, 'bandpass', 3]] },
 };
 
+// Rover exocraft dynamics: jump thrusters, landing suspension, turbo ignition, drift release.
+const ROVER_CUES = {
+  roverJump: { tones: [[0, 0.24, 0.28, 92, 260, 'triangle'], [0.02, 0.28, 0.16, 220, 520, 'sawtooth']], hiss: [[0, 0.34, 0.55, 650, 2600, 'bandpass', 1.1]] },
+  roverLand: { tones: [[0, 0.18, 0.36, 115, 42, 'triangle'], [0, 0.12, 0.2, 68, 34, 'sine']], hiss: [[0, 0.22, 0.45, 920, 260, 'lowpass', 0.9]] },
+  roverBoost: { tones: [[0, 0.3, 0.24, 140, 420, 'sawtooth'], [0.03, 0.32, 0.16, 280, 680, 'triangle']], hiss: [[0, 0.36, 0.48, 800, 3200, 'bandpass', 1.4]] },
+  roverDriftBoost: { tones: [[0, 0.26, 0.24, 260, 660, 'sawtooth'], [0.04, 0.34, 0.2, 523.25, 783.99, 'triangle'], [0.09, 0.36, 0.14, 783.99, 1046.5]], hiss: [[0, 0.34, 0.5, 1100, 3800, 'bandpass', 1.6]] },
+};
+
 export const CUES = {
   striderCall: striderCallCue,
   skyrayCall: skyrayCallCue,
@@ -4105,5 +4113,5 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
-  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
+  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };
