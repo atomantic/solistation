@@ -7,7 +7,9 @@ import { trapFocus, releaseFocus } from './focusTrap.js';
 import { isTouch, keyText } from './touchText.js';
 import { UPGRADES } from './inventory.js';
 import { CACHES } from './gearSites.js';
-import { padPromptKey } from './gamepad.js';
+import { PAD_GLYPHS, padPromptKey } from './gamepad.js';
+import { SUIT_PRESETS, SUIT_PRESET_IDS } from './player.js';
+import { SKILL_BRANCHES, SKILLS, computePilotProgress, skillState, computeSkillMods } from './skills.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', weather: 'auto', dayCycle: false,
@@ -340,17 +342,25 @@ export class UI {
       if (e.detail > 0) e.currentTarget.blur();
       fn(e);
     });
-    bindClick('enterHall', () => handlers.onGo('hall'));
-    bindClick('enterPod', () => handlers.onGo('pod'));
-    bindClick('boardShip', () => handlers.onGo('ship'));
-    bindClick('driveRover', () => handlers.onGo('rover'));
-    bindClick('transitShip', () => handlers.onGo('starship'));
-    bindClick('flyShip', () => handlers.onGo('fly'));
-    bindClick('goCamp', () => handlers.onGo('camp'));
-    bindClick('goBridge', () => handlers.onGo('bridge'));
-    bindClick('goEngineering', () => handlers.onGo('engineering'));
-    bindClick('goHydro', () => handlers.onGo('hydroponics'));
-    bindClick('goHangar', () => handlers.onGo('flightDeck'));
+    const bindTravel = (id, dest) => bindClick(id, () => {
+      if (this.panel && !this.panel.hidden) this.togglePanel(false);
+      handlers.onGo(dest);
+    });
+    bindTravel('enterHall', 'hall');
+    bindTravel('enterPod', 'pod');
+    bindTravel('boardShip', 'ship');
+    bindTravel('driveRover', 'rover');
+    bindTravel('transitShip', 'starship');
+    bindTravel('flyShip', 'fly');
+    bindTravel('goCamp', 'camp');
+    bindTravel('goBridge', 'bridge');
+    bindTravel('goEngineering', 'engineering');
+    bindTravel('goHydro', 'hydroponics');
+    bindTravel('goHangar', 'flightDeck');
+    bindClick('resetPos', () => {
+      if (this.panel && !this.panel.hidden) this.togglePanel(false);
+      handlers.onResetPos?.();
+    });
     this.outsideBtn = this.$('outsideView');
     this.outsideBtn?.addEventListener('click', (e) => {
       if (e.detail > 0) this.outsideBtn.blur();
@@ -448,7 +458,7 @@ export class UI {
     this._buildSynthPads();
 
     this.hud = this.$('hud');
-    bindClick('resetPos', () => handlers.onResetPos());
+    // resetPos is bound above with auto-close Command Hub.
     const resetAllBtn = this.$('resetAll');
     const disarmResetAll = () => {
       if (!resetAllBtn || !this._confirmResetAll) return;
@@ -469,7 +479,27 @@ export class UI {
       disarmResetAll();
       handlers.onResetAll();
     });
-    this.infoBtn.addEventListener('click', () => this.togglePanel());
+    this.infoBtn.addEventListener('click', () => {
+      if (this.panel.hidden) this.openHub('settings');
+      else this.togglePanel(false);
+    });
+    this.$('skillsBtn')?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      if (!this.panel.hidden && this.hubTab === 'skills') this.togglePanel(false);
+      else this.openHub('skills');
+    });
+    this.hubTab = 'skills';
+    this.panel?.addEventListener('click', (e) => {
+      if (e.target === this.panel) this.togglePanel(false);
+    });
+    this.panel?.querySelectorAll('.hub-tab').forEach((btn) => {
+      btn.addEventListener('click', () => this.setHubTab(btn.dataset.hubTab));
+    });
+    this.$('respecSkillsBtn')?.addEventListener('click', () => this.handlers.onRespecSkills?.());
+    this.$('hubPauseMenuBtn')?.addEventListener('click', () => {
+      this.togglePanel(false);
+      this.handlers.onOpenPause?.();
+    });
 
     this.isTouch = isTouch;
     if (isTouch) {
@@ -620,7 +650,21 @@ export class UI {
         this.togglePhotoMode();
         return;
       }
-      if (e.code === 'KeyI' && !e.repeat) this.togglePanel();
+      if (e.code === 'KeyI' && !e.repeat) {
+        if (this.panel.hidden) this.openHub('settings');
+        else this.togglePanel(false);
+      }
+      if (e.code === 'KeyU' && !e.repeat && !this.hasOpenModal() && !this.photoMode) {
+        if (!this.panel.hidden && this.hubTab === 'skills') this.togglePanel(false);
+        else this.openHub('skills');
+        return;
+      }
+      if (!this.panel.hidden && !e.repeat && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+        const idx = Number(e.code.slice(-1)) - 1;
+        const tabIds = ['skills', 'world', 'settings', 'controls'];
+        if (tabIds[idx]) this.setHubTab(tabIds[idx]);
+        return;
+      }
       if (e.code === 'KeyM' && !e.repeat) {
         this.settings.muted = !this.settings.muted;
         this.sync();
@@ -1742,11 +1786,205 @@ export class UI {
     }
   }
 
+  setHubTab(tab) {
+    const valid = ['skills', 'world', 'settings', 'controls'];
+    if (!valid.includes(tab)) return;
+    this.hubTab = tab;
+    this.panel?.querySelectorAll('.hub-tab').forEach((btn) => {
+      const active = btn.dataset.hubTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    this.panel?.querySelectorAll('.hub-pane').forEach((pane) => {
+      pane.hidden = pane.dataset.hubPane !== tab;
+    });
+    const body = this.$('hubBody');
+    if (body) body.scrollTop = 0;
+  }
+
+  openHub(tab = 'skills') {
+    this.setHubTab(tab);
+    this.togglePanel(true);
+  }
+
+  stepHubTab(dir) {
+    const tabs = ['skills', 'world', 'settings', 'controls'];
+    const i = tabs.indexOf(this.hubTab);
+    this.setHubTab(tabs[(i + dir + tabs.length) % tabs.length]);
+  }
+
+  updatePadProfileUI(profile = 'xbox') {
+    this.padProfile = profile;
+    const g = PAD_GLYPHS[profile] || PAD_GLYPHS.xbox;
+    const name = profile === 'playstation' ? 'PS5 DUALSENSE' : profile === 'nintendo' ? 'PRO CONTROLLER' : 'XBOX CONTROLLER';
+    const pill = this.$('padPillText');
+    if (pill) pill.textContent = `${name} · ${g.Menu.toUpperCase()} SETTINGS · ${g.View.toUpperCase()} SKILLS · ${g.R3} VIEW`;
+    const closeGlyph = this.$('hubCloseGlyph');
+    if (closeGlyph) closeGlyph.textContent = g.B;
+    const bL = this.$('hubBumperL');
+    const bR = this.$('hubBumperR');
+    if (bL) bL.textContent = g.LB;
+    if (bR) bR.textContent = g.RB;
+    const footPad = this.$('hubFootPad');
+    if (footPad) footPad.textContent = `${g.LB} / ${g.RB} Switch Tabs · ${g.A} Select / Unlock · ${g.B} / ${g.Menu} / ${g.View} Close`;
+    this._renderHubControls(profile);
+  }
+
+  _renderHubControls(profile = this.padProfile || 'xbox') {
+    const box = this.$('hubControlsBody');
+    if (!box) return;
+    const g = PAD_GLYPHS[profile] || PAD_GLYPHS.xbox;
+    const padLabel = profile === 'playstation' ? 'PS5 DUALSENSE (BORDERLANDS 4 LAYOUT)' : profile === 'nintendo' ? 'NINTENDO CONTROLLER' : 'XBOX CONTROLLER';
+    const card = (title, rows) => `<div class="hub-card"><div class="hub-sec-kicker">${title}</div>${rows.map(([a, k]) => `<div class="ctrl-row"><span>${a}</span><span class="ctrl-key">${k}</span></div>`).join('')}</div>`;
+    box.innerHTML = [
+      card(`${padLabel} · ON FOOT`, [
+        ['Move / Sprint', `Left Stick / ${g.L3}`],
+        ['Look / Toggle 1st–3rd View', `Right Stick / ${g.R3}`],
+        ['Fire / Mine / Grapple', g.RT],
+        ['Aim Down Sights / Visor Scan', g.LT],
+        ['Jump / Hold Jetpack Glide', g.A],
+        ['Slide / Ground Slam', g.B],
+        ['Interact / Scan / Board', g.X],
+        ['Cycle Tool / Pilot Seat', g.Y],
+        ['Exo-Dash / Transit Pad', g.RB],
+        ['Radar Pulse / Echo Ping', g.LB],
+      ]),
+      card(`${padLabel} · VEHICLES & MENUS`, [
+        ['Rover Accelerate & Turbo', g.RT],
+        ['Rover Brake / Reverse', g.LT],
+        ['Rover Drift / Jump / Exit', `${g.B} / ${g.A} / ${g.X}`],
+        ['Rover Mining Turret / Lights', `${g.RB} / ${g.Y}`],
+        ['Ibis-7 Cannon / Boost / Roll', `${g.RT} / ${g.B} / ${g.RB}`],
+        ['Settings & Command Hub', g.Menu],
+        ['Skills Tree & Exo-Suit', g.View],
+        ['Survey Map / Field Pack', `${profile === 'playstation' ? g.Touch : 'D-Pad ←'} / D-Pad ↑`],
+        ['Switch Hub Tabs / Close', `${g.LB}–${g.RB} / ${g.B}`],
+      ]),
+      card('KEYBOARD & MOUSE', [
+        ['Move / Sprint / Jump-Jet', 'WASD / Shift / Space'],
+        ['Fire / Aim & Analysis Visor', 'LMB / RMB'],
+        ['Exo-Dash / Slide & Slam', 'Z / C'],
+        ['Toggle 1st / 3rd-Person View', 'V'],
+        ['Interact / Radar / Tools', 'E / Q / 1–3'],
+        ['Skills & Exo-Suit Hub', 'U'],
+        ['Settings Command Hub', 'I'],
+        ['Field Pack / Codex / Map', 'B / K / N'],
+        ['Pause Menu / Close Overlay', 'Esc'],
+      ]),
+    ].join('');
+  }
+
+  renderHub(codex, { pack } = {}) {
+    if (!codex) return;
+    const prog = computePilotProgress(codex);
+    const mods = computeSkillMods(codex);
+    const rankEl = this.$('hubRankTitle');
+    const lvlEl = this.$('hubLevelPill');
+    const spEl = this.$('hubSpPill');
+    const spTop = this.$('skillsSpBadge');
+    const xpTxt = this.$('hubXpText');
+    const xpFill = this.$('hubXpFill');
+    const respecBtn = this.$('respecSkillsBtn');
+
+    if (rankEl) rankEl.textContent = prog.rank;
+    if (lvlEl) lvlEl.textContent = `LVL ${prog.level}`;
+    if (spEl) {
+      spEl.textContent = prog.availablePoints > 0 ? `${prog.availablePoints} SP READY` : `${prog.spentPoints}/${SKILLS.length} SKILLS`;
+      spEl.classList.toggle('sp', prog.availablePoints > 0);
+    }
+    if (spTop) {
+      spTop.hidden = prog.availablePoints <= 0;
+      spTop.textContent = `${prog.availablePoints} SP`;
+    }
+    if (xpTxt) xpTxt.textContent = `${prog.xpInLevel} / ${prog.xpForNext} XP (${prog.xp} TOTAL)`;
+    if (xpFill) xpFill.style.width = `${Math.min(100, Math.round((prog.xpInLevel / Math.max(1, prog.xpForNext)) * 100))}%`;
+    if (respecBtn) respecBtn.disabled = prog.spentPoints === 0;
+
+    // Render 3-Branch Interactive Skill Tree
+    const grid = this.$('skillTreeGrid');
+    if (grid) {
+      grid.innerHTML = SKILL_BRANCHES.map((br) => {
+        const nodes = SKILLS.filter((s) => s.branch === br.id).map((s) => {
+          const st = skillState(codex, s.id);
+          const badge = st === 'unlocked' ? 'ACTIVE' : st === 'available' ? 'UNLOCK · 1 SP' : st === 'need-sp' ? 'NEED 1 SP' : `REQ T${s.tier - 1}`;
+          return `<button type="button" class="skill-node ${st}" data-skill-id="${s.id}" ${st === 'locked' || st === 'need-sp' ? 'aria-disabled="true"' : ''}>
+            <div class="sn-top"><span class="sn-name">${s.name}</span><span class="sn-badge">${badge}</span></div>
+            <div class="sn-short">${s.short}</div>
+            <div class="sn-desc">${s.desc}</div>
+          </button>`;
+        }).join('');
+        return `<div class="skill-branch" style="--branch-color:${br.color}">
+          <div class="sb-head"><div><div class="sb-title">${br.icon} ${br.name}</div><div class="sb-sub">${br.subtitle}</div></div></div>
+          <div class="skill-nodes">${nodes}</div>
+        </div>`;
+      }).join('');
+      grid.querySelectorAll('.skill-node').forEach((btn) => {
+        btn.addEventListener('click', () => this.handlers.onUnlockSkill?.(btn.dataset.skillId));
+      });
+    }
+
+    // Render Suit Theme Swatch Cards
+    const sw = this.$('suitSwatches');
+    if (sw) {
+      const cur = this.settings.suitTheme || 'kestrel';
+      sw.innerHTML = SUIT_PRESET_IDS.map((id) => {
+        const p = SUIT_PRESETS[id];
+        const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+        return `<button type="button" class="suit-swatch ${id === cur ? 'active' : ''}" data-suit-preset="${id}" title="${p.name}" aria-label="${p.name}">
+          <i style="background:${hex(p.primary)}"></i>
+          <i style="background:${hex(p.accent)}"></i>
+          <i style="background:${hex(p.visor)}"></i>
+        </button>`;
+      }).join('');
+      sw.querySelectorAll('.suit-swatch').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.suitPreset;
+          this.settings.suitTheme = id;
+          this.sync();
+          this.handlers.onChange?.('suitTheme', id);
+          this.renderHub(codex, { pack });
+        });
+      });
+    }
+
+    // Render Live Suit Telemetry Stats
+    const stBox = this.$('suitStatsGrid');
+    if (stBox) {
+      const maxShield = (pack?.built('weave') ? 175 : 100) + mods.shieldBonus;
+      const pacePct = Math.round(mods.speedMul * 100);
+      const jetPct = Math.round((pack?.built('tanks') ? 145 : 100) * mods.jetMul);
+      const blastPct = Math.round((pack?.built('coil') ? 145 : 100) * mods.blasterDmgMul);
+      const visorPct = Math.round(mods.visorSpeedMul * 100);
+      const yieldPct = Math.round(mods.yieldMul * 100);
+      const rows = [
+        ['MAX SUIT SHIELD', `${maxShield} HP`, Math.min(100, (maxShield / 210) * 100)],
+        ['EXO-SERVOS PACE', `${pacePct}%`, Math.min(100, pacePct / 1.3)],
+        ['JETPACK ENDURANCE', `${jetPct}%`, Math.min(100, jetPct / 2.0)],
+        ['BLASTER OUTPUT', `${blastPct}%`, Math.min(100, blastPct / 2.0)],
+        ['ANALYSIS VISOR', `${visorPct}%`, Math.min(100, visorPct / 1.5)],
+        ['RESOURCE YIELD', `${yieldPct}%`, Math.min(100, yieldPct / 1.5)],
+      ];
+      stBox.innerHTML = rows.map(([l, v, pct]) => `
+        <div class="suit-stat-row">
+          <span class="suit-stat-lbl">${l}</span>
+          <span class="suit-stat-val">${v}</span>
+          <span class="suit-stat-bar"><i style="width:${Math.round(pct)}%"></i></span>
+        </div>
+      `).join('');
+    }
+    this._renderHubControls(this.padProfile);
+  }
+
   togglePanel(force) {
     const open = force ?? this.panel.hidden;
     if (open && this.photoMode) this.togglePhotoMode(false);
     this.panel.hidden = !open;
-    if (!open) this._disarmResetAll?.();
+    if (open) {
+      this._renderHubControls(this.padProfile);
+      this.handlers.onRefreshHub?.();
+    } else {
+      this._disarmResetAll?.();
+    }
     this.infoBtn.setAttribute('aria-expanded', String(open));
     this.handlers.onPanel?.(open);
   }

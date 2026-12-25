@@ -671,7 +671,8 @@ export class Controls {
         climb: this.touchClimb,
         descend: this.touchDescend,
         boost: Boolean(this.joy?.run),
-        fire: Boolean(this.triggerMouse || this.triggerTouch),
+        padDrive: this.padDrive || null,
+        fire: Boolean(this.triggerMouse || this.triggerTouch || this.padDrive?.fire),
       };
       this.lookDX = 0; this.lookDY = 0; this.jumpQueued = false;
       this.vehicle.update(dt, input, cam);

@@ -112,7 +112,7 @@ export class VisorScanner {
       if (!pos) return;
       this._v.subVectors(pos, origin);
       const dist = this._v.length();
-      if (dist < 1.5 || dist > maxDist) return;
+      if (dist < 1.5 || dist > maxDist * (this.skillRangeMul || 1)) return;
       const dot = this._v.dot(dir) / dist;
       if (dot < minDot) return;
       const scanned = this.hasScanned(id);
@@ -174,7 +174,7 @@ export class VisorScanner {
       this._progress = 0;
       this._tickAcc = 0;
     }
-    this._progress = Math.min(1, this._progress + dt / SCAN_SECONDS);
+    this._progress = Math.min(1, this._progress + (dt * (this.skillSpeedMul || 1)) / SCAN_SECONDS);
     this._tickAcc += dt;
     if (this._tickAcc >= 0.22 && this._progress < 1) {
       this._tickAcc = 0;
@@ -187,7 +187,8 @@ export class VisorScanner {
 
       const deposited = {};
       for (const [item, qty] of Object.entries(found.spec.reward || {})) {
-        const took = this.pack ? this.pack.add(item, qty) : qty;
+        const scaled = Math.max(1, Math.round(qty * (this.skillYieldMul || 1)));
+        const took = this.pack ? this.pack.add(item, scaled) : scaled;
         if (took > 0) deposited[item] = took;
       }
       this.onComplete?.({ id: found.id, spec: found.spec, deposited, count: this.count, total: BIO_TOTAL });

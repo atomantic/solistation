@@ -1,0 +1,162 @@
+// Lightweight, zero-dependency glTF 2.0 binary (.glb) loader for Three.js.
+// Parses standard GLB v2 JSON + BIN chunks into named THREE.Group parts,
+// preserving smooth normals, UVs, multi-material primitives, and mapping
+// semantic material names to SoliStation's cel-shaded toon / emissive mats.
+import * as THREE from 'three';
+
+const MAGIC_GLTF = 0x46546c67; // 'glTF'
+const CHUNK_JSON = 0x4e4f534a; // 'JSON'
+const CHUNK_BIN  = 0x004e4942; // 'BIN\0'
+
+const TYPE_SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+const COMP_ARRAY = {
+  5120: Int8Array,
+  5121: Uint8Array,
+  5122: Int16Array,
+  5123: Uint16Array,
+  5125: Uint32Array,
+  5126: Float32Array,
+};
+
+function readAccessor(gltf, bin, accessorIndex) {
+  const acc = gltf.accessors[accessorIndex];
+  const bv = gltf.bufferViews[acc.bufferView];
+  const Ctor = COMP_ARRAY[acc.componentType];
+  if (!Ctor) throw new Error(`Unsupported glTF componentType ${acc.componentType}`);
+  const itemSize = TYPE_SIZE[acc.type] || 1;
+  const byteOffset = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+  const stride = bv.byteStride || 0;
+  const elemBytes = Ctor.BYTES_PER_ELEMENT;
+  let array;
+  if (!stride || stride === itemSize * elemBytes) {
+    array = new Ctor(bin.buffer, bin.byteOffset + byteOffset, acc.count * itemSize);
+    // Copy into standalone typed array so BufferAttribute stays decoupled from the GLB buffer
+    array = new Ctor(array);
+  } else {
+    array = new Ctor(acc.count * itemSize);
+    const dv = new DataView(bin.buffer, bin.byteOffset);
+    for (let i = 0; i < acc.count; i++) {
+      const base = byteOffset + i * stride;
+      for (let k = 0; k < itemSize; k++) {
+        const off = base + k * elemBytes;
+        if (Ctor === Float32Array) array[i * itemSize + k] = dv.getFloat32(off, true);
+        else if (Ctor === Uint32Array) array[i * itemSize + k] = dv.getUint32(off, true);
+        else if (Ctor === Uint16Array) array[i * itemSize + k] = dv.getUint16(off, true);
+        else if (Ctor === Uint8Array) array[i * itemSize + k] = dv.getUint8(off);
+        else if (Ctor === Int16Array) array[i * itemSize + k] = dv.getInt16(off, true);
+        else array[i * itemSize + k] = dv.getInt8(off);
+      }
+    }
+  }
+  return { array, itemSize, normalized: Boolean(acc.normalized) };
+}
+
+/**
+ * Parse a GLB ArrayBuffer into a map of named THREE.Group parts.
+ * @param {ArrayBuffer} buffer
+ * @param {{ materialMap?: (matName: string, pbr: object) => { material: THREE.Material, layer?: number, ink?: boolean }, inkMaterial?: THREE.Material, inkAngle?: number }} [opts]
+ * @returns {{ parts: Record<string, THREE.Group>, root: THREE.Group, partNames: string[] }}
+ */
+export function parseGLB(buffer, { materialMap = null, inkMaterial = null, inkAngle = 44 } = {}) {
+  const view = new DataView(buffer);
+  if (buffer.byteLength < 20 || view.getUint32(0, true) !== MAGIC_GLTF) {
+    throw new Error('Invalid GLB header');
+  }
+  let offset = 12;
+  let gltf = null;
+  let bin = null;
+  const totalLen = view.getUint32(8, true);
+  while (offset + 8 <= totalLen) {
+    const chunkLen = view.getUint32(offset, true);
+    const chunkType = view.getUint32(offset + 4, true);
+    const start = offset + 8;
+    if (chunkType === CHUNK_JSON) {
+      const text = new TextDecoder('utf-8').decode(new Uint8Array(buffer, start, chunkLen));
+      gltf = JSON.parse(text);
+    } else if (chunkType === CHUNK_BIN) {
+      bin = new Uint8Array(buffer, start, chunkLen);
+    }
+    offset = start + chunkLen;
+  }
+  if (!gltf || !bin) throw new Error('GLB missing JSON or BIN chunk');
+
+  const materials = (gltf.materials || []).map((m) => {
+    const name = m.name || '';
+    const pbr = m.pbrMetallicRoughness || {};
+    if (materialMap) return materialMap(name, pbr, m);
+    const col = pbr.baseColorFactor || [0.85, 0.85, 0.9, 1];
+    return {
+      material: new THREE.MeshStandardMaterial({
+        color: new THREE.Color(col[0], col[1], col[2]),
+        roughness: pbr.roughnessFactor ?? 0.5,
+        metalness: pbr.metallicFactor ?? 0.1,
+      }),
+      layer: 0,
+      ink: true,
+    };
+  });
+
+  const parts = {};
+  const root = new THREE.Group();
+  const nodes = gltf.nodes || [];
+
+  for (const node of nodes) {
+    if (node.mesh === undefined) continue;
+    const meshDef = gltf.meshes[node.mesh];
+    const grp = new THREE.Group();
+    grp.name = node.name || meshDef.name || `part_${node.mesh}`;
+    if (node.translation) grp.position.set(...node.translation);
+    if (node.rotation) grp.quaternion.set(...node.rotation);
+    if (node.scale) grp.scale.set(...node.scale);
+
+    for (const prim of meshDef.primitives || []) {
+      const geo = new THREE.BufferGeometry();
+      if (prim.attributes.POSITION !== undefined) {
+        const pos = readAccessor(gltf, bin, prim.attributes.POSITION);
+        geo.setAttribute('position', new THREE.BufferAttribute(pos.array, pos.itemSize, pos.normalized));
+      }
+      if (prim.attributes.NORMAL !== undefined) {
+        const nrm = readAccessor(gltf, bin, prim.attributes.NORMAL);
+        geo.setAttribute('normal', new THREE.BufferAttribute(nrm.array, nrm.itemSize, nrm.normalized));
+      }
+      if (prim.attributes.TEXCOORD_0 !== undefined) {
+        const uv = readAccessor(gltf, bin, prim.attributes.TEXCOORD_0);
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv.array, uv.itemSize, uv.normalized));
+      }
+      if (prim.indices !== undefined) {
+        const idx = readAccessor(gltf, bin, prim.indices);
+        geo.setIndex(new THREE.BufferAttribute(idx.array, 1));
+      }
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+
+      const slot = materials[prim.material ?? 0] || { material: new THREE.MeshBasicMaterial({ color: 0xcccccc }), layer: 0, ink: true };
+      const mesh = new THREE.Mesh(geo, slot.material);
+      mesh.frustumCulled = false;
+      mesh.castShadow = slot.layer !== 1;
+      if (slot.layer === 1) mesh.layers.set(1);
+      grp.add(mesh);
+
+      // Subtle architectural ink contours matching SoliStation's hand-drawn comic/cel style
+      if (inkMaterial && slot.ink !== false && slot.layer !== 1) {
+        const edges = new THREE.EdgesGeometry(geo, inkAngle);
+        if (edges.attributes.position.count > 0) {
+          const lines = new THREE.LineSegments(edges, inkMaterial);
+          lines.frustumCulled = false;
+          grp.add(lines);
+        }
+      }
+    }
+
+    parts[grp.name] = grp;
+    root.add(grp);
+  }
+
+  return { parts, root, partNames: Object.keys(parts) };
+}
+
+export async function loadGLB(url, opts = {}) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Failed to fetch GLB ${url}: ${res.status}`);
+  const buf = await res.arrayBuffer();
+  return parseGLB(buf, opts);
+}

@@ -30,6 +30,9 @@
         <span id="zoneTag" class="zone-tag">OBSERVATION BAY</span>
       </div>
       <div class="top-actions">
+        <button id="skillsBtn" class="pill-btn skills-pill" type="button" title="Exo-Suit Skills &amp; Command Hub (U)">
+          <span class="pill-dot cyan"></span><span>SKILLS</span><span id="skillsSpBadge" class="sp-badge" hidden>1 SP</span>
+        </button>
         <button id="missionBtn" class="pill-btn mission-pill" type="button" aria-expanded="false" title="Toggle Mission Tracker (J)">
           <span class="pill-dot amber"></span><span id="missionBadge">CH 1/7</span>
         </button>
@@ -62,9 +65,10 @@
           </svg>
           <span>PAUSE</span>
         </button>
-        <button id="infoBtn" class="icon-btn" type="button" aria-label="Toggle panel" aria-expanded="false" title="Panel (I)">
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6">
-            <circle cx="12" cy="12" r="9.5" /><path d="M12 11v6" /><circle cx="12" cy="7.5" r="0.9" fill="currentColor" stroke="none" />
+        <button id="infoBtn" class="icon-btn" type="button" aria-label="Command Hub &amp; Settings" aria-expanded="false" title="Command Hub &amp; Settings (I)">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
         </button>
       </div>
@@ -151,197 +155,283 @@
     </div>
 
 
-    <aside id="panel" class="panel" hidden>
-      <button id="panelClose" class="btn accent panel-close" type="button">Done</button>
-      <div class="card">
-        <h1>Kestrel Outpost</h1>
-        <p>Complete <strong>Operation Harmonic Dawn</strong> across Serath and the two-deck <em>Shearwater</em>: sample resonant crystals, play with low-G Grav-Orbs &amp; the Crystal Synth, race the Rover Circuit, fly the Ibis-7 to dock in orbit, and ignite the planetary aurora.</p>
+    <aside id="panel" class="panel cmd-hub" role="dialog" aria-modal="true" aria-label="Solis Command Hub" hidden>
+      <div class="hub-shell">
+        <header class="hub-head">
+          <div class="hub-brand">
+            <div class="hub-kicker">SOLIS OS // EXO-SUIT COMMAND</div>
+            <div class="hub-pilot-row">
+              <strong id="hubRankTitle">Cadet Surveyor</strong>
+              <span id="hubLevelPill" class="hub-pill">LVL 1</span>
+              <span id="hubSpPill" class="hub-pill sp">1 SP READY</span>
+            </div>
+          </div>
+          <nav class="hub-tabs" role="tablist" aria-label="Command Hub sections">
+            <span class="hub-bumper pad-only" id="hubBumperL">L1</span>
+            <button class="hub-tab active" role="tab" aria-selected="true" data-hub-tab="skills" type="button">SKILLS &amp; SUIT</button>
+            <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="world" type="button">WORLD &amp; TRAVEL</button>
+            <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="settings" type="button">SETTINGS</button>
+            <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="controls" type="button">CONTROLS</button>
+            <span class="hub-bumper pad-only" id="hubBumperR">R1</span>
+          </nav>
+          <div class="hub-head-actions">
+            <button id="panelClose" class="hub-close-btn" type="button" aria-label="Close Command Hub">
+              <span>CLOSE</span>
+              <kbd class="keys-only">ESC</kbd>
+              <kbd class="pad-only" id="hubCloseGlyph">○</kbd>
+            </button>
+          </div>
+        </header>
+
+        <div id="hubBody" class="hub-body">
+          <!-- TAB 1: CHARACTER DEVELOPMENT, SKILL TREE & EXO-SUIT LOADOUT -->
+          <section class="hub-pane" data-hub-pane="skills">
+            <div class="hub-skills-layout">
+              <div class="hub-skills-main">
+                <div class="hub-xp-card">
+                  <div class="hub-xp-top">
+                    <div>
+                      <div class="hub-sec-kicker">EXO-SUIT EVOLUTION TREE</div>
+                      <p class="hub-xp-sub">Earn XP from biometric Visor scans, crystal surveys, salvage pods, Warden takedowns &amp; milestones.</p>
+                    </div>
+                    <div class="hub-xp-actions">
+                      <span id="hubXpText" class="hub-xp-num">0 / 180 XP</span>
+                      <button id="respecSkillsBtn" class="btn hub-respec-btn" type="button">RESPEC SKILLS</button>
+                    </div>
+                  </div>
+                  <div class="hub-xp-bar"><i id="hubXpFill" style="width:0%"></i></div>
+                </div>
+                <div id="skillTreeGrid" class="skill-tree-grid"></div>
+              </div>
+
+              <div class="hub-suit-side">
+                <div class="hub-card">
+                  <div class="hub-sec-kicker">EXO-SUIT RIG &amp; CAMERA</div>
+                  <label class="row">
+                    <span>Exo-Suit Theme</span>
+                    <select id="suitTheme">
+                      <option value="kestrel">Kestrel White</option>
+                      <option value="vanguard">Crimson Vanguard</option>
+                      <option value="solar">Solar Explorer</option>
+                      <option value="aurora">Aurora Void</option>
+                      <option value="nomad">Serath Nomad</option>
+                    </select>
+                  </label>
+                  <div id="suitSwatches" class="suit-swatches"></div>
+                  <label class="row check">
+                    <input id="thirdPerson" type="checkbox" /><span>3rd-Person View (V / R3)</span>
+                  </label>
+                </div>
+                <div class="hub-card">
+                  <div class="hub-sec-kicker">ACTIVE SUIT TELEMETRY</div>
+                  <div id="suitStatsGrid" class="suit-stats-grid"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: WORLD, VEHICLES, FAST TRAVEL & TOOLS -->
+          <section class="hub-pane" data-hub-pane="world" hidden>
+            <div class="hub-grid-3">
+              <div class="hub-card">
+                <div class="hub-sec-kicker">VEHICLES &amp; TRANSIT</div>
+                <button id="transitShip" class="btn accent" type="button">Transit to the Shearwater</button>
+                <button id="flyShip" class="btn" type="button">Fly the Ibis-7</button>
+                <button id="driveRover" class="btn" type="button">Drive the Rover</button>
+                <button id="outsideView" class="btn" type="button" disabled>Outside View</button>
+                <button id="resetPos" class="btn" type="button">Back to Kestrel Bay</button>
+                <div class="hub-sec-kicker" style="margin-top:14px">EXPEDITION TOOLS</div>
+                <button id="openPackPanel" class="btn" type="button">Field Pack &amp; Base Tech (B)</button>
+                <button id="openCodexPanel" class="btn" type="button">Field Survey Codex (K)</button>
+                <button id="openSynthPanel" class="btn" type="button">Crystal Harmonic Synth (H)</button>
+                <button id="openHelpPanel" class="btn accent" type="button">Mission Help &amp; Hints (?)</button>
+              </div>
+
+              <div class="hub-card">
+                <div class="hub-sec-kicker">FAST TRAVEL NETWORK</div>
+                <div class="hub-travel-list">
+                  <button id="enterHall" class="btn" type="button">Outpost Hallway</button>
+                  <button id="enterPod" class="btn" type="button">Observation Pod</button>
+                  <button id="boardShip" class="btn" type="button">Board the Ibis-7</button>
+                  <button id="goCamp" class="btn" type="button">Mining Camp 04</button>
+                  <button id="goBridge" class="btn" type="button">Shearwater · Bridge</button>
+                  <button id="goEngineering" class="btn" type="button">Shearwater · Drive Core</button>
+                  <button id="goHydro" class="btn" type="button">Shearwater · Hydroponics</button>
+                  <button id="goHangar" class="btn" type="button">Shearwater · Flight Deck</button>
+                </div>
+              </div>
+
+              <div class="hub-card">
+                <div class="hub-sec-kicker">ENVIRONMENT &amp; ATMOSPHERE</div>
+                <label class="row">
+                  <span>View mode</span>
+                  <select id="mode">
+                    <option value="walk">Walk</option>
+                    <option value="cinematic">Cinematic drift</option>
+                    <option value="gaze">Window gaze</option>
+                  </select>
+                </label>
+                <label class="row">
+                  <span>Station mood</span>
+                  <select id="stationMood">
+                    <option value="standard">Standard</option>
+                    <option value="amber">Amber Survey</option>
+                    <option value="night">Night Shift</option>
+                  </select>
+                </label>
+                <label class="row">
+                  <span>Serath weather</span>
+                  <select id="weather">
+                    <option value="auto">Auto cycle</option>
+                    <option value="clear">Clear twilight</option>
+                    <option value="squall">Ion squall</option>
+                    <option value="storm">Crystal storm</option>
+                  </select>
+                </label>
+                <label class="row check">
+                  <input id="dayCycle" type="checkbox" /><span>Living sky cycle</span>
+                </label>
+                <div class="row slider">
+                  <label for="sun">Sun height</label><output id="sun-out" for="sun">0.30</output>
+                  <input id="sun" type="range" min="0" max="1" step="0.01" value="0.3" />
+                </div>
+                <p class="note">Complete <strong>Operation Harmonic Dawn</strong> across Serath and the two-deck <em>Shearwater</em> to awaken the planetary aurora.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: AAA CATEGORIZED SETTINGS -->
+          <section class="hub-pane" data-hub-pane="settings" hidden>
+            <div class="hub-grid-2">
+              <div class="hub-card">
+                <div class="hub-sec-kicker">GAMEPLAY &amp; CONTROLS</div>
+                <div class="row slider">
+                  <label for="pace">Walking pace</label><output id="pace-out" for="pace">3.4</output>
+                  <input id="pace" type="range" min="1" max="6" step="0.1" value="3.4" />
+                </div>
+                <div class="row slider">
+                  <label for="sensitivity">Look sensitivity</label><output id="sensitivity-out" for="sensitivity">1.00</output>
+                  <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" />
+                </div>
+                <div class="row slider">
+                  <label for="deadzone">Stick deadzone</label><output id="deadzone-out" for="deadzone">0.16</output>
+                  <input id="deadzone" type="range" min="0.05" max="0.35" step="0.01" value="0.16" />
+                </div>
+                <label class="row check">
+                  <input id="invertY" type="checkbox" /><span>Invert vertical look</span>
+                </label>
+                <label class="row check">
+                  <input id="vibration" type="checkbox" checked /><span>Controller vibration (DualSense / Pad)</span>
+                </label>
+                <label class="row check">
+                  <input id="headBob" type="checkbox" checked /><span>Head bob while walking</span>
+                </label>
+                <label class="row check">
+                  <input id="guide" type="checkbox" checked /><span>Marker on the next goal</span>
+                </label>
+              </div>
+
+              <div class="hub-card">
+                <div class="hub-sec-kicker">AUDIO MIX</div>
+                <div class="row slider">
+                  <label for="volume">Master volume</label><output id="volume-out" for="volume">60%</output>
+                  <input id="volume" type="range" min="0" max="1" step="0.01" value="0.6" />
+                </div>
+                <div class="row slider">
+                  <label for="effectsLevel">Effects</label><output id="effectsLevel-out" for="effectsLevel">85%</output>
+                  <input id="effectsLevel" type="range" min="0" max="1" step="0.01" value="0.85" />
+                </div>
+                <div class="row slider">
+                  <label for="ambienceLevel">Ambience</label><output id="ambienceLevel-out" for="ambienceLevel">80%</output>
+                  <input id="ambienceLevel" type="range" min="0" max="1" step="0.01" value="0.8" />
+                </div>
+                <div class="row slider">
+                  <label for="musicLevel">Music</label><output id="musicLevel-out" for="musicLevel">80%</output>
+                  <input id="musicLevel" type="range" min="0" max="1" step="0.01" value="0.8" />
+                </div>
+                <label class="row check">
+                  <input id="music" type="checkbox" checked /><span>Play music</span>
+                </label>
+                <label class="row check">
+                  <input id="muted" type="checkbox" /><span>Mute all</span>
+                </label>
+              </div>
+
+              <div class="hub-card">
+                <div class="hub-sec-kicker">VISUAL STYLE &amp; CEL SHADER</div>
+                <div class="row slider">
+                  <label for="exposure">Exposure</label><output id="exposure-out" for="exposure">0.00</output>
+                  <input id="exposure" type="range" min="-2" max="2" step="0.05" value="0" />
+                </div>
+                <div class="row slider">
+                  <label for="outline">Outline strength</label><output id="outline-out" for="outline">0.85</output>
+                  <input id="outline" type="range" min="0" max="1" step="0.01" value="0.85" />
+                </div>
+                <div class="row slider">
+                  <label for="lineWeight">Line weight</label><output id="lineWeight-out" for="lineWeight">1.2</output>
+                  <input id="lineWeight" type="range" min="0.5" max="3" step="0.1" value="1.2" />
+                </div>
+                <div class="row slider">
+                  <label for="steps">Toon steps</label><output id="steps-out" for="steps">3</output>
+                  <input id="steps" type="range" min="2" max="5" step="1" value="3" />
+                </div>
+                <div class="row slider">
+                  <label for="halftone">Halftone</label><output id="halftone-out" for="halftone">0.30</output>
+                  <input id="halftone" type="range" min="0" max="1" step="0.01" value="0.3" />
+                </div>
+                <div class="row slider">
+                  <label for="glow">Glow</label><output id="glow-out" for="glow">0.70</output>
+                  <input id="glow" type="range" min="0" max="1.5" step="0.05" value="0.7" />
+                </div>
+                <div class="row slider">
+                  <label for="vignette">Vignette</label><output id="vignette-out" for="vignette">0.22</output>
+                  <input id="vignette" type="range" min="0" max="0.6" step="0.01" value="0.22" />
+                </div>
+                <div class="row slider">
+                  <label for="grain">Grain</label><output id="grain-out" for="grain">0.02</output>
+                  <input id="grain" type="range" min="0" max="0.12" step="0.005" value="0.02" />
+                </div>
+              </div>
+
+              <div class="hub-card">
+                <div class="hub-sec-kicker">DISPLAY, PERFORMANCE &amp; SAVE DATA</div>
+                <div class="row slider">
+                  <label for="fov">Field of view</label><output id="fov-out" for="fov">70</output>
+                  <input id="fov" type="range" min="50" max="100" step="1" value="70" />
+                </div>
+                <div class="row slider">
+                  <label for="resolution">Render scale</label><output id="resolution-out" for="resolution">1.00</output>
+                  <input id="resolution" type="range" min="0.5" max="1" step="0.05" value="1" />
+                </div>
+                <label class="row check">
+                  <input id="shadows" type="checkbox" checked /><span>Sun shadows</span>
+                </label>
+                <div class="row slider">
+                  <label for="meadow">Meadow density</label><output id="meadow-out" for="meadow">1.00</output>
+                  <input id="meadow" type="range" min="0" max="1" step="0.05" value="1" />
+                </div>
+                <label class="row check">
+                  <input id="fps" type="checkbox" /><span>Show frame rate</span>
+                </label>
+                <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--line);">
+                  <button id="resetAll" class="btn" type="button">Reset all saved data</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: BORDERLANDS 4 PS5 DUALSENSE / XBOX / KEYBOARD CONTROLS -->
+          <section class="hub-pane" data-hub-pane="controls" hidden>
+            <div id="hubControlsBody" class="hub-controls-grid"></div>
+          </section>
+        </div>
+
+        <footer class="hub-foot">
+          <span class="keys-only">Click tabs or press <kbd>1</kbd>–<kbd>4</kbd> · <kbd>Esc</kbd> or <kbd>I</kbd> to resume expedition</span>
+          <span class="pad-only" id="hubFootPad">L1 / R1 Switch Tabs · × Select / Unlock · ○ / Options / Create Resume</span>
+          <button id="hubPauseMenuBtn" class="hub-foot-btn" type="button">PAUSE &amp; TITLE MENU</button>
+        </footer>
       </div>
-
-      <details class="section" open>
-        <summary>Explore</summary>
-        <label class="row">
-          <span>View mode</span>
-          <select id="mode">
-            <option value="walk">Walk</option>
-            <option value="cinematic">Cinematic drift</option>
-            <option value="gaze">Window gaze</option>
-          </select>
-        </label>
-        <label class="row">
-          <span>Station mood</span>
-          <select id="stationMood">
-            <option value="standard">Standard</option>
-            <option value="amber">Amber Survey</option>
-            <option value="night">Night Shift</option>
-          </select>
-        </label>
-        <label class="row">
-          <span>Serath weather</span>
-          <select id="weather">
-            <option value="auto">Auto cycle</option>
-            <option value="clear">Clear twilight</option>
-            <option value="squall">Ion squall</option>
-            <option value="storm">Crystal storm</option>
-          </select>
-        </label>
-        <label class="row">
-          <span>Exo-Suit theme</span>
-          <select id="suitTheme">
-            <option value="kestrel">Kestrel White</option>
-            <option value="vanguard">Crimson Vanguard</option>
-            <option value="solar">Solar Explorer</option>
-            <option value="aurora">Aurora Void</option>
-            <option value="nomad">Serath Nomad</option>
-          </select>
-        </label>
-        <label class="row check">
-          <input id="thirdPerson" type="checkbox" /><span>3rd-Person View (V)</span>
-        </label>
-        <label class="row check">
-          <input id="dayCycle" type="checkbox" /><span>Living sky cycle</span>
-        </label>
-        <div class="row slider">
-          <label for="sun">Sun height</label><output id="sun-out" for="sun">0.30</output>
-          <input id="sun" type="range" min="0" max="1" step="0.01" value="0.3" />
-        </div>
-        <div class="row slider">
-          <label for="pace">Walking pace</label><output id="pace-out" for="pace">3.4</output>
-          <input id="pace" type="range" min="1" max="6" step="0.1" value="3.4" />
-        </div>
-        <div class="row slider">
-          <label for="exposure">Exposure</label><output id="exposure-out" for="exposure">0.00</output>
-          <input id="exposure" type="range" min="-2" max="2" step="0.05" value="0" />
-        </div>
-        <button id="transitShip" class="btn accent" type="button">Transit to the Shearwater</button>
-        <button id="outsideView" class="btn" type="button" disabled>Outside view</button>
-        <button id="flyShip" class="btn" type="button">Fly the Ibis-7</button>
-        <button id="driveRover" class="btn" type="button">Drive the rover</button>
-        <button id="openSynthPanel" class="btn" type="button">Crystal Harmonic Synth (H)</button>
-        <button id="openCodexPanel" class="btn" type="button">Field Survey Codex (K)</button>
-        <button id="openPackPanel" class="btn" type="button">Field Pack (B)</button>
-        <button id="openHelpPanel" class="btn accent" type="button">Mission Help &amp; Hints (?)</button>
-        <button id="resetPos" class="btn" type="button">Back to the bay</button>
-      </details>
-
-      <details class="section">
-        <summary>Fast Travel</summary>
-        <button id="enterHall" class="btn" type="button">Outpost Hallway</button>
-        <button id="enterPod" class="btn" type="button">Observation Pod</button>
-        <button id="boardShip" class="btn" type="button">Board the Ibis-7</button>
-        <button id="goCamp" class="btn" type="button">Mining Camp 04</button>
-        <button id="goBridge" class="btn" type="button">Shearwater · Bridge</button>
-        <button id="goEngineering" class="btn" type="button">Shearwater · Drive Core</button>
-        <button id="goHydro" class="btn" type="button">Shearwater · Hydroponics</button>
-        <button id="goHangar" class="btn" type="button">Shearwater · Flight Deck</button>
-      </details>
-
-      <details class="section">
-        <summary>Style</summary>
-        <div class="row slider">
-          <label for="outline">Outline strength</label><output id="outline-out" for="outline">0.85</output>
-          <input id="outline" type="range" min="0" max="1" step="0.01" value="0.85" />
-        </div>
-        <div class="row slider">
-          <label for="lineWeight">Line weight</label><output id="lineWeight-out" for="lineWeight">1.2</output>
-          <input id="lineWeight" type="range" min="0.5" max="3" step="0.1" value="1.2" />
-        </div>
-        <div class="row slider">
-          <label for="steps">Toon steps</label><output id="steps-out" for="steps">3</output>
-          <input id="steps" type="range" min="2" max="5" step="1" value="3" />
-        </div>
-        <div class="row slider">
-          <label for="halftone">Halftone</label><output id="halftone-out" for="halftone">0.30</output>
-          <input id="halftone" type="range" min="0" max="1" step="0.01" value="0.3" />
-        </div>
-        <div class="row slider">
-          <label for="glow">Glow</label><output id="glow-out" for="glow">0.70</output>
-          <input id="glow" type="range" min="0" max="1.5" step="0.05" value="0.7" />
-        </div>
-        <div class="row slider">
-          <label for="vignette">Vignette</label><output id="vignette-out" for="vignette">0.22</output>
-          <input id="vignette" type="range" min="0" max="0.6" step="0.01" value="0.22" />
-        </div>
-        <div class="row slider">
-          <label for="grain">Grain</label><output id="grain-out" for="grain">0.02</output>
-          <input id="grain" type="range" min="0" max="0.12" step="0.005" value="0.02" />
-        </div>
-      </details>
-
-      <details class="section">
-        <summary>Controls</summary>
-        <div class="row slider">
-          <label for="sensitivity">Look sensitivity</label><output id="sensitivity-out" for="sensitivity">1.00</output>
-          <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" />
-        </div>
-        <div class="row slider">
-          <label for="deadzone">Stick deadzone</label><output id="deadzone-out" for="deadzone">0.16</output>
-          <input id="deadzone" type="range" min="0.05" max="0.35" step="0.01" value="0.16" />
-        </div>
-        <label class="row check">
-          <input id="invertY" type="checkbox" /><span>Invert vertical look</span>
-        </label>
-        <label class="row check">
-          <input id="vibration" type="checkbox" checked /><span>Controller vibration (DualSense / Pad)</span>
-        </label>
-        <label class="row check">
-          <input id="headBob" type="checkbox" checked /><span>Head bob while walking</span>
-        </label>
-        <label class="row check">
-          <input id="guide" type="checkbox" checked /><span>Marker on the next goal</span>
-        </label>
-        <p class="note">PS5 DualSense, Xbox &amp; standard gamepads work automatically with haptics and native glyphs. <span class="keys-only">Press <kbd>Esc</kbd> for the pause menu and full control list.</span><span class="touch-only">The pause menu has the full control list.</span></p>
-      </details>
-
-      <details class="section">
-        <summary>Sound</summary>
-        <div class="row slider">
-          <label for="volume">Master volume</label><output id="volume-out" for="volume">60%</output>
-          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.6" />
-        </div>
-        <div class="row slider">
-          <label for="effectsLevel">Effects</label><output id="effectsLevel-out" for="effectsLevel">85%</output>
-          <input id="effectsLevel" type="range" min="0" max="1" step="0.01" value="0.85" />
-        </div>
-        <div class="row slider">
-          <label for="ambienceLevel">Ambience</label><output id="ambienceLevel-out" for="ambienceLevel">80%</output>
-          <input id="ambienceLevel" type="range" min="0" max="1" step="0.01" value="0.8" />
-        </div>
-        <div class="row slider">
-          <label for="musicLevel">Music</label><output id="musicLevel-out" for="musicLevel">80%</output>
-          <input id="musicLevel" type="range" min="0" max="1" step="0.01" value="0.8" />
-        </div>
-        <label class="row check">
-          <input id="music" type="checkbox" checked /><span>Play music</span>
-        </label>
-        <label class="row check">
-          <input id="muted" type="checkbox" /><span>Mute all</span>
-        </label>
-      </details>
-
-      <details class="section">
-        <summary>Advanced</summary>
-        <div class="row slider">
-          <label for="fov">Field of view</label><output id="fov-out" for="fov">70</output>
-          <input id="fov" type="range" min="50" max="100" step="1" value="70" />
-        </div>
-        <div class="row slider">
-          <label for="resolution">Render scale</label><output id="resolution-out" for="resolution">1.00</output>
-          <input id="resolution" type="range" min="0.5" max="1" step="0.05" value="1" />
-        </div>
-        <label class="row check">
-          <input id="shadows" type="checkbox" checked /><span>Sun shadows</span>
-        </label>
-        <div class="row slider">
-          <label for="meadow">Meadow density</label><output id="meadow-out" for="meadow">1.00</output>
-          <input id="meadow" type="range" min="0" max="1" step="0.05" value="1" />
-        </div>
-        <label class="row check">
-          <input id="fps" type="checkbox" /><span>Show frame rate</span>
-        </label>
-        <button id="resetAll" class="btn" type="button">Reset all saved data</button>
-        <p class="note keys-only">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>Z</kbd> exo-dash / roll · <kbd>C</kbd> slide / ground slam · <kbd>E</kbd> interact / board · <kbd>Q</kbd> radar · <kbd>G</kbd> starcatch · <kbd>B</kbd> field pack · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> tools · <kbd>H</kbd> crystal synth · <kbd>J</kbd> missions · <kbd>F</kbd> cockpit / dock · <kbd>?</kbd> help · <kbd>L</kbd> lights · <kbd>T</kbd> transit · <kbd>O</kbd> outside view · <kbd>K</kbd> codex · <kbd>P</kbd> photo · <kbd>I</kbd> panel · <kbd>M</kbd> mute.</p>
-      </details>
     </aside>
 
     <!-- Live Collapsible Active Mission Card -->
@@ -474,6 +564,7 @@
       </div>
     </div>
 
+    <div id="rainVisor" class="rain-visor" aria-hidden="true"></div>
     <div id="hurt" class="hurt" aria-hidden="true"></div>
     <div id="bossBar" class="boss-bar" hidden aria-hidden="true">
       <div class="boss-head"><span>WARDEN OVERLORD · SOVEREIGN VAULT</span><b class="boss-hp">260 / 260</b></div>
@@ -488,6 +579,10 @@
       <div class="k" data-key="KeyA">A</div>
       <div class="k" data-key="KeyS">S</div>
       <div class="k" data-key="KeyD">D</div>
+    </div>
+    <div id="padPill" class="pad-pill pad-only" aria-hidden="true">
+      <span class="pp-dot"></span>
+      <span id="padPillText">PS5 DUALSENSE · OPTIONS SETTINGS · CREATE SKILLS</span>
     </div>
 
     <div id="fpsBox" class="fps" hidden>-- fps</div>

@@ -47,10 +47,11 @@ export function padPromptKey(key, profile = 'xbox') {
     case 'T': return g.RB;
     case 'Space': return g.A;
     case 'G': return g.R3;
+    case 'V': return g.R3;
     case 'Q': return g.LB;
     case 'Z': return g.RB;
     case 'C': return g.B;
-    case 'B': return g.LT;
+    case 'B': return `D-pad ${g.DUp}`;
     case 'N': return profile === 'playstation' ? g.Touch : `D-pad ${g.DLeft}`;
     default: return key;
   }
@@ -61,19 +62,19 @@ const COMMON = {
   2: 'KeyE', // □ / X — interact, scan, board, exit rover
   3: 'KeyF', // △ / Y — pilot seat, dock, disembark
   4: 'KeyQ', // L1 / LB — radar pulse
-  8: 'KeyK', // Create / View — Field Survey Codex
-  10: 'Slash', // L3 — Mission Help fallback when the OS/Steam swallows Guide
+  8: 'KeyK', // Create / View — fallback Codex when onCommandMenu is unset
+  10: 'ShiftLeft', // L3 — Sprint / Hurry (Borderlands 4 standard!)
   16: 'Slash', // PS / Guide — Mission Help
   17: 'KeyN', // PS5 DualSense Touchpad click — Survey Map
-  11: 'KeyG', // R3 — Starcatch
-  12: 'KeyJ', // d-pad up — Missions
+  11: 'KeyV', // R3 — Toggle 1st / 3rd-Person Camera (on foot & EVA!)
+  12: 'KeyJ', // d-pad up — Missions (upgraded to Field Pack KeyB outdoors)
   13: 'KeyH', // d-pad down — Crystal Synth
   15: 'KeyP', // d-pad right — Photo mode
 };
 const BY_MODE = {
   walk: { 0: 'Space', 1: 'KeyR', 6: 'KeyB', 7: 'ShiftLeft', 5: 'KeyT', 14: 'KeyO' }, // context-upgraded in update()
   sit: { 0: 'Space', 1: 'Enter', 14: 'KeyO' }, // ○ / B skips the opening
-  drive: { 0: 'Space', 1: 'KeyX', 6: 'KeyX', 7: 'ShiftLeft', 5: 'KeyL', 14: 'KeyN' },
+  drive: { 0: 'Space', 1: 'KeyX', 3: 'KeyL', 6: 'KeyX', 7: 'ShiftLeft', 5: 'KeyL', 14: 'KeyN' },
   fly: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL', 14: 'KeyV' },
   ride: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 14: 'KeyV' },
   outside: { 14: 'KeyO', 1: 'KeyO' },
@@ -96,13 +97,14 @@ const axis = (v, dead = DEFAULT_DEADZONE) => {
 
 export class GamepadInput {
   constructor({
-    controls, menu, ui, onPause, onActive, onProfile, arcade,
+    controls, menu, ui, onPause, onCommandMenu, onActive, onProfile, arcade,
     toolReady, exoReady, onPad, nearPilot, aboard, shuttleAirborne,
   }) {
     this.controls = controls;
     this.menu = menu;
     this.ui = ui;
     this.onPause = onPause;
+    this.onCommandMenu = onCommandMenu || null; // (tab: 'settings' | 'skills') => void
     this.arcade = arcade;
     this.onActive = onActive;
     this.onProfile = onProfile;
@@ -290,6 +292,16 @@ export class GamepadInput {
       const exoOut = c.mode === 'walk' && Boolean(this.exoReady?.());
       const adsHeld = (toolOut || exoOut) && Boolean(down[6]);
       if ('ads' in c) c.ads = adsHeld;
+      if (c.mode === 'drive') {
+        // Borderlands 4 vehicle triggers: R2 analog accelerate (+turbo at full pull), L2 analog brake/reverse, R1 mining turret
+        c.padDrive = {
+          throttle: pad.buttons[7]?.value || (down[7] ? 1 : 0),
+          brake: pad.buttons[6]?.value || (down[6] ? 1 : 0),
+          fire: Boolean(down[5]),
+        };
+      } else if (c.padDrive) {
+        c.padDrive = null;
+      }
 
       c.pad = lx || ly ? { x: lx, y: -ly } : null;
       if (rx || ry) {
@@ -300,9 +312,15 @@ export class GamepadInput {
           c.mode === 'outside' ? 0.0042 : 0.0022,
         );
       }
-      if (pressed(9)) this.onPause(true);
+      if (pressed(9)) {
+        if (this.onCommandMenu) this.onCommandMenu('settings');
+        else this.onPause(true);
+      } else if (pressed(8) && this.onCommandMenu) {
+        this.onCommandMenu('skills');
+      }
 
       const map = { ...COMMON, ...(BY_MODE[c.mode] || {}) };
+      if (this.onCommandMenu) delete map[8]; // handled directly above for Skills & Suit Command Hub
       if (c.mode === 'walk') {
         if (toolOut) {
           map[7] = 'KeyX'; // R2 / RT fires or mines
@@ -312,12 +330,12 @@ export class GamepadInput {
           map[1] = 'KeyC'; // ○ / B slides on ground or kinetic ground-slams in air (Borderlands 4!)
           if (!this.onPad?.()) map[5] = 'KeyZ'; // R1 / RB fires Exo-Dash outdoors
           if (!this.nearPilot?.()) map[3] = 'KeyR'; // △ / Y cycles multitool / blaster / grapple
-          map[10] = 'KeyV'; // L3 toggles 1st / 3rd-person Exo-Suit camera outdoors
+          map[12] = 'KeyB'; // D-pad up opens Field Pack & Base Tech outdoors
           delete map[6]; // L2 holds No Man's Sky Analysis Visor / precision ADS even empty-handed
         }
         if (this.aboard && !this.aboard()) map[14] = 'KeyN'; // D-pad left opens Survey Map on surface
       } else if (c.mode === 'eva') {
-        map[14] = 'KeyV'; // D-pad left toggles 1st / 3rd-person EVA camera!
+        map[14] = 'KeyV'; // D-pad left also toggles 1st / 3rd-person EVA camera (alongside R3)
       } else if (c.mode === 'fly' && this.shuttleAirborne?.()) {
         // No Man's Sky style starship flight bindings when airborne:
         // R2 fires twin pulse cannons, ○ triggers Pulse Boost, R1 executes Barrel Roll,
@@ -434,7 +452,14 @@ export class GamepadInput {
       this.ui.togglePanel(false);
       return;
     }
-    if (ry) panel.scrollTop += ry * 900 * dt;
+    // L1 / R1 switch tabs inside the Full-Screen AAA Command Hub!
+    if (pressed(4) || pressed(5)) {
+      this.ui.stepHubTab?.(pressed(4) ? -1 : 1);
+      return;
+    }
+    const hubBody = panel.querySelector?.('#hubBody');
+    const scroller = hubBody?.id === 'hubBody' ? hubBody : panel;
+    if (ry && scroller) scroller.scrollTop += ry * 900 * dt;
     const items = focusables(panel);
     const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
     const [dx, dy] = this._navDir(pressed, lx, ly);

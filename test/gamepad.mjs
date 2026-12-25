@@ -501,16 +501,26 @@ console.log('gamepad tests passed');
   assert.equal(input.profile, 'playstation', 'detects DualSense profile');
   assert.equal(profiles.at(-1)[0], 'playstation');
 
-  // Borderlands 4 / NMS walk bindings on DualSense: R1=Exo-Dash (KeyZ), ○=Slide/Slam (KeyC), △=Cycle Tool (KeyR), L2=ADS zoom, Touchpad=Map (KeyN)
-  run([5, 1, 3, 6, 17]);
+  // Borderlands 4 / NMS walk bindings on DualSense:
+  // L3=Sprint (ShiftLeft), R3=1st/3rd View (KeyV), R1=Exo-Dash (KeyZ), ○=Slide/Slam (KeyC), △=Cycle Tool (KeyR), L2=ADS zoom, Touchpad=Map (KeyN), D-Pad Up=Field Pack (KeyB)
+  const hubCalls = [];
+  input.onCommandMenu = (tab) => hubCalls.push(tab);
+  run([5, 1, 3, 6, 10, 11, 12, 17]);
+  assert.ok(sent.includes('keydown:ShiftLeft'), 'L3 sprints outdoors (Borderlands 4)');
+  assert.ok(sent.includes('keydown:KeyV'), 'R3 toggles 1st/3rd-person camera');
   assert.ok(sent.includes('keydown:KeyZ'), 'R1 fires Exo-Dash outdoors');
   assert.ok(sent.includes('keydown:KeyC'), 'Circle triggers Power Slide / Ground Slam outdoors');
   assert.ok(sent.includes('keydown:KeyR'), 'Triangle cycles tool outdoors');
+  assert.ok(sent.includes('keydown:KeyB'), 'D-Pad Up opens Field Pack outdoors');
   assert.ok(sent.includes('keydown:KeyN'), 'DualSense Touchpad opens Survey Map');
   assert.equal(controls.ads, true, 'L2 activates precision ADS zoom when a tool is ready');
-  assert.ok(!sent.includes('keydown:KeyB'), 'L2 does not open Field Pack while aiming a tool');
   run();
   assert.equal(controls.ads, false, 'releasing L2 exits ADS zoom');
+
+  // Options (9) opens Settings Hub, Create/Share (8) opens Skills Hub
+  run([9]); run();
+  run([8]); run();
+  assert.deepEqual(hubCalls, ['settings', 'skills'], 'Options opens settings hub and Create/Share opens skills hub');
 
   // DualSense haptic rumble respects vibration setting
   withNavigator(() => [psPad], () => {

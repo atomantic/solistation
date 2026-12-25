@@ -275,7 +275,9 @@ export class Rover {
     }
     this._fxClock += dt;
     const ax = input.axis?.x || 0, ay = input.axis?.y || 0;
-    const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay, -1, 1);
+    const padDrive = input.padDrive || null;
+    const padAccel = padDrive ? (padDrive.throttle - padDrive.brake) : 0;
+    const throttle = clamp((key(keys, 'KeyW', 'ArrowUp') ? 1 : 0) - (key(keys, 'KeyS', 'ArrowDown') ? 1 : 0) + ay + padAccel, -1, 1);
     this.throttle = throttle;
     let steer = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
     const at = this.facing?.pos;

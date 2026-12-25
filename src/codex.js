@@ -250,7 +250,7 @@ export const MILESTONES = {
 const PROGRESS_SETS = [
   'zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
   'circuitMedals', 'echoShards', 'starCatches', 'resonance', 'songs',
-  'gear', 'upgrades', 'caches', 'heard', 'scannedBio',
+  'gear', 'upgrades', 'caches', 'heard', 'scannedBio', 'skills',
 ];
 
 export class Codex {
@@ -359,6 +359,7 @@ export class Codex {
       if (Array.isArray(d.songs)) d.songs.forEach((v) => this.songs.add(v));
       if (Array.isArray(d.heard)) d.heard.forEach((v) => this.heard.add(v));
       if (Array.isArray(d.scannedBio)) d.scannedBio.forEach((v) => this.scannedBio.add(v));
+      if (Array.isArray(d.skills)) d.skills.forEach((v) => this.skills.add(v));
       if (Array.isArray(d.upgrades)) d.upgrades.forEach((v) => this.upgrades.add(v));
       // Tinkerer tracks every workbench upgrade: saves from when there were seven
       // re-earn it once any newer upgrade is built.
@@ -408,6 +409,7 @@ export class Codex {
         songs: [...this.songs],
         heard: [...this.heard],
         scannedBio: [...this.scannedBio],
+        skills: [...this.skills],
         gear: [...this.gear],
         upgrades: [...this.upgrades],
         caches: [...this.caches],
@@ -438,6 +440,24 @@ export class Codex {
     this.syncFromStorage();
     if (this.scannedBio.has(id)) return false;
     this.scannedBio.add(id);
+    this._save();
+    this.onChange();
+    return true;
+  }
+
+  unlockSkill(id) {
+    this.syncFromStorage();
+    if (this.skills.has(id)) return false;
+    this.skills.add(id);
+    this._save();
+    this.onChange();
+    return true;
+  }
+
+  respecSkills() {
+    this.syncFromStorage();
+    if (!this.skills.size) return false;
+    this.skills.clear();
     this._save();
     this.onChange();
     return true;

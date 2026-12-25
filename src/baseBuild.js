@@ -236,7 +236,8 @@ export class BaseBuilder {
       }
       if (!refPos) continue;
       const d = Math.hypot(refPos.x - o.pos.x, refPos.z - o.pos.z);
-      if (o.kind === 'pylon' && d < 16) {
+      const pylonR = 16 * (gear?.skillMods?.pylonRangeMul || 1);
+      if (o.kind === 'pylon' && d < pylonR) {
         if (gear) gear.shield = Math.min(gear.shieldMax, gear.shield + dt * 26);
         if (controls) {
           controls.jetFuel = Math.min(1, (controls.jetFuel ?? 1) + dt * 0.45);
@@ -246,8 +247,9 @@ export class BaseBuilder {
         o.timer += dt;
         if (o.timer >= 18 && d < 12 && pack) {
           o.timer = 0;
-          const q = pack.add('quartz', 5);
-          const g = pack.add('sungold', 5);
+          const mult = gear?.skillMods?.yieldMul || 1;
+          const q = pack.add('quartz', Math.round(5 * mult));
+          const g = pack.add('sungold', Math.round(5 * mult));
           if (q || g) onHarvest?.({ quartz: q, sungold: g }, o);
         }
       } else if (o.kind === 'jumppad' && this._padCool <= 0) {

@@ -5,7 +5,10 @@
 // presets. Pure Three.js with zero runtime dependencies.
 import * as THREE from 'three';
 import { Builder } from './builder.js';
+import { loadGLB, parseGLB } from './glbLoader.js';
 import { clamp, damp } from './util.js';
+
+export const EXOSUIT_GLB_URL = new URL('./assets/exosuit.glb', import.meta.url).href;
 
 export const SUIT_PRESETS = {
   kestrel: { name: 'Kestrel White', primary: 0xebe6f2, dark: 0x261f38, accent: 0x4cc7b9, visor: 0x7ef6ff },
@@ -94,8 +97,10 @@ export function buildFirstPersonArms(mats) {
 }
 
 export class PlayerRig {
-  constructor(scene, { toon, preset = 'kestrel' } = {}) {
+  constructor(scene, { toon, preset = 'kestrel', glbUrl = EXOSUIT_GLB_URL } = {}) {
     this.scene = scene;
+    this._toon = toon;
+    this.glbLoaded = false;
     this.presetId = SUIT_PRESETS[preset] ? preset : 'kestrel';
     const p = SUIT_PRESETS[this.presetId];
 
@@ -105,6 +110,7 @@ export class PlayerRig {
       primary: makeMat(p.primary),
       dark: makeMat(p.dark),
       accent: makeMat(p.accent),
+      metal: makeMat(0x7c8296),
       visorGlow: new THREE.MeshBasicMaterial({ color: p.visor, fog: false }),
       flameOuter: new THREE.MeshBasicMaterial({ color: 0x7ef6ff, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide }),
       flameInner: new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide }),
@@ -133,6 +139,7 @@ export class PlayerRig {
       }
     }, { castShadow: true });
     this.hips.add(pelvisMesh);
+    this._fallbackParts = { pelvis: [pelvisMesh], torso: [], head: [], thighL: [], shinL: [], thighR: [], shinR: [], armL: [], armR: [] };
     this.root.add(this.hips);
 
     // --- 2. Articulated Legs (wider athletic stance, subtle toe-out, sculpted EVA boots)
@@ -172,10 +179,14 @@ export class PlayerRig {
       kneePivot.add(shinMesh);
       hipPivot.add(kneePivot);
       this.hips.add(hipPivot);
-      return { hip: hipPivot, knee: kneePivot };
+      return { hip: hipPivot, knee: kneePivot, thighMesh, shinMesh };
     };
     this.legL = buildLeg(-1);
     this.legR = buildLeg(1);
+    this._fallbackParts.thighL.push(this.legL.thighMesh);
+    this._fallbackParts.shinL.push(this.legL.shinMesh);
+    this._fallbackParts.thighR.push(this.legR.thighMesh);
+    this._fallbackParts.shinR.push(this.legR.shinMesh);
 
     // --- 3. Upper Body (torso + curved armor + NMS Exo-Backpack + live thrusters + diegetic bars + shoulder scanner)
     this.upperBody = new THREE.Group();
@@ -205,12 +216,14 @@ export class PlayerRig {
       }
     }, { castShadow: true });
     this.upperBody.add(torsoMesh);
+    this._fallbackParts.torso.push(torsoMesh);
 
     // Glowing central Exo-Pack reactor halo (layer 1 -> cleanly centered between outboard flank bars!)
     const packRing = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.014, 6, 18), this.mats.visorGlow);
     packRing.position.set(0, 0.3, 0.345);
     packRing.layers.set(1);
     this.upperBody.add(packRing);
+    this._fallbackParts.torso.push(packRing);
 
     // Glowing chest telemetry core (layer 1)
     const chestCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), this.mats.visorGlow);
@@ -218,15 +231,18 @@ export class PlayerRig {
     chestCore.scale.set(1.2, 0.9, 0.45);
     chestCore.layers.set(1);
     this.upperBody.add(chestCore);
+    this._fallbackParts.torso.push(chestCore);
 
     // Diegetic backpack status spine bars mounted outboard at x = ±0.142 (zero overlap with center halo!)
     const barBgGeo = new THREE.BoxGeometry(0.032, 0.22, 0.022);
     const barFillGeo = new THREE.BoxGeometry(0.022, 0.2, 0.026);
     barFillGeo.translate(0, 0.1, 0);
+    this._barBgs = [];
     for (const sx of [-0.142, 0.142]) {
       const bg = new THREE.Mesh(barBgGeo, this.mats.dark);
       bg.position.set(sx, 0.3, 0.312);
       this.upperBody.add(bg);
+      this._barBgs.push(bg);
     }
     this.fuelBarMesh = new THREE.Mesh(barFillGeo, this.mats.fuelBar);
     this.fuelBarMesh.position.set(-0.142, 0.2, 0.32);
@@ -302,6 +318,7 @@ export class PlayerRig {
     visorMesh.position.set(0, 0.13, -0.012);
     visorMesh.layers.set(1);
     this.head.add(helmMesh, visorMesh);
+    this._fallbackParts.head.push(helmMesh, visorMesh, napeGlow);
     this.upperBody.add(this.head);
 
     // --- 5. Articulated Arms + Right-Hand Weapon Socket (zero floating tools in 3rd-person!)
@@ -341,7 +358,7 @@ export class PlayerRig {
 
       shoulder.add(elbow);
       this.upperBody.add(shoulder);
-      return { shoulder, elbow, handSocket };
+      return { shoulder, elbow, handSocket, upperMesh, foreMesh };
     };
     this.armL = buildArm(-1);
     this.armR = buildArm(1);
@@ -350,6 +367,8 @@ export class PlayerRig {
     pad3p.position.set(-0.045, -0.2, -0.02);
     pad3p.layers.set(1);
     this.armL.elbow.add(pad3p);
+    this._fallbackParts.armL.push(this.armL.upperMesh, this.armL.foreMesh, pad3p);
+    this._fallbackParts.armR.push(this.armR.upperMesh, this.armR.foreMesh);
 
     this.hips.add(this.upperBody);
 
@@ -367,6 +386,95 @@ export class PlayerRig {
     this._tmpTip = new THREE.Vector3();
 
     scene?.add(this.root);
+
+    // Asynchronously upgrade procedural meshes with our Blender-sculpted AAA GLB when in browser!
+    if (glbUrl && typeof fetch === 'function' && typeof window !== 'undefined') {
+      this._glbReady = loadGLB(glbUrl, this._glbOpts())
+        .then((res) => this._mountGLBParts(res.parts))
+        .catch(() => false);
+    } else {
+      this._glbReady = Promise.resolve(false);
+    }
+  }
+
+  _glbOpts() {
+    return {
+      inkMaterial: this._toon?.ink || null,
+      inkAngle: 46,
+      materialMap: (name) => {
+        if (name.includes('visor')) return { material: this.mats.visorGlow, layer: 1, ink: false };
+        if (name.includes('accent')) return { material: this.mats.accent, layer: 0, ink: true };
+        if (name.includes('dark')) return { material: this.mats.dark, layer: 0, ink: true };
+        if (name.includes('metal')) return { material: this.mats.metal, layer: 0, ink: true };
+        return { material: this.mats.primary, layer: 0, ink: true };
+      },
+    };
+  }
+
+  /** Synchronously parse & mount an already-loaded GLB ArrayBuffer (used by tests or custom rigs). */
+  loadFromBuffer(buffer) {
+    const res = parseGLB(buffer, this._glbOpts());
+    return this._mountGLBParts(res.parts);
+  }
+
+  _mountGLBParts(parts) {
+    if (!parts || !parts.suit_torso || !parts.suit_head) return false;
+    const hideAll = (arr) => { for (const m of arr) if (m) m.visible = false; };
+    hideAll(this._fallbackParts.pelvis);
+    hideAll(this._fallbackParts.torso);
+    hideAll(this._fallbackParts.head);
+    hideAll(this._fallbackParts.thighL);
+    hideAll(this._fallbackParts.shinL);
+    hideAll(this._fallbackParts.thighR);
+    hideAll(this._fallbackParts.shinR);
+    hideAll(this._fallbackParts.armL);
+    hideAll(this._fallbackParts.armR);
+
+    if (parts.suit_hips) this.hips.add(parts.suit_hips);
+    if (parts.suit_torso) this.upperBody.add(parts.suit_torso);
+    if (parts.suit_backpack) {
+      parts.suit_backpack.position.set(0, 0.28, 0.13);
+      this.upperBody.add(parts.suit_backpack);
+    }
+    if (parts.suit_head) {
+      this.head.position.set(0, 0.56, 0);
+      this.head.add(parts.suit_head);
+    }
+    if (parts.suit_thighL) this.legL.hip.add(parts.suit_thighL);
+    if (parts.suit_shinL) this.legL.knee.add(parts.suit_shinL);
+    if (parts.suit_thighR) this.legR.hip.add(parts.suit_thighR);
+    if (parts.suit_shinR) this.legR.knee.add(parts.suit_shinR);
+    if (parts.suit_armL) this.armL.shoulder.add(parts.suit_armL);
+    if (parts.suit_armR) {
+      this.armR.shoulder.add(parts.suit_armR);
+      // Reparent weapon socket directly into the Blender right glove palm
+      this.armR.shoulder.add(this.armR.handSocket);
+      this.armR.handSocket.position.set(0.01, -0.60, -0.025);
+    }
+    if (parts.suit_fp_arms) {
+      for (const ch of [...this.fpArms.children]) ch.visible = false;
+      this.fpArms.add(parts.suit_fp_arms);
+      this.fpArms.userData.glb = parts.suit_fp_arms;
+    }
+
+    // Align twin jetpack flame cones with the Blender backpack flared vernier nozzles!
+    if (this.jetFlames?.children?.length === 2) {
+      const [leftPod, rightPod] = this.jetFlames.children;
+      leftPod.position.set(-0.178, 0.03, 0.255);
+      rightPod.position.set(0.178, 0.03, 0.255);
+    }
+    // Align diegetic Fuel & Shield spine bars cleanly outboard on the Blender backpack flanks!
+    if (this._barBgs?.length === 2) {
+      this._barBgs[0].position.set(-0.125, 0.30, 0.295);
+      this._barBgs[1].position.set(0.125, 0.30, 0.295);
+    }
+    this.fuelBarMesh.position.set(-0.125, 0.20, 0.304);
+    this.shieldBarMesh.position.set(0.125, 0.20, 0.304);
+
+    // Align Analysis Scanner arm on right dorsal shoulder collar
+    this.scannerPivot.position.set(0.14, 0.52, 0.19);
+    this.glbLoaded = true;
+    return true;
   }
 
   setPreset(id) {

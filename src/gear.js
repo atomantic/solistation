@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { clamp, damp } from './util.js';
 import { GEAR, ITEMS, UPGRADES } from './inventory.js';
+import { computeSkillMods } from './skills.js';
 import { CACHES, LOCKERS, VAULTS } from './gearSites.js';
 import { WARDEN_CRIT_MULT, WARDEN_HP } from './wardens.js';
 
@@ -249,27 +250,30 @@ export class Gear {
     this._burst(w.pos, COLORS.core, 16);
     this._burst(w.pos, COLORS.ferrite, 6, true);
     this.sound.play('wardenDown', { at: w.pos, ref: 20, gain: 1 });
+    if (this.skillMods?.siphonShield) this.shield = Math.min(this.shieldMax, this.shield + this.skillMods.siphonShield);
     this._gain('core', 1);
     this._gain('ferrite', 5);
   }
 
-  // --- state that follows the pack
+  // --- state that follows the pack & character evolution skill tree
   refresh() {
     const { pack, controls } = this;
-    controls.jetBurn = pack.built('tanks') ? 6.4 : 3.6;
-    controls.jetPower = pack.built('nozzles') ? 1.3 : 1;
+    const sk = computeSkillMods(pack.codex);
+    this.skillMods = sk;
+    controls.jetBurn = (pack.built('tanks') ? 6.4 : 3.6) * sk.jetMul;
+    controls.jetPower = (pack.built('nozzles') ? 1.3 : 1) * (sk.jetMul > 1 ? 1.12 : 1);
     const phase = pack.built('phase');
     const prevMax = controls.dashMax ?? 2;
     controls.dashMax = phase ? 3 : 2;
     if (controls.dashMax > prevMax) controls.dashCharges = Math.min(controls.dashMax, (controls.dashCharges ?? 2) + (controls.dashMax - prevMax));
     else if (controls.dashCharges > controls.dashMax) controls.dashCharges = controls.dashMax;
-    controls.dashRecharge = phase ? 0.95 : pack.built('tanks') ? 1.15 : 1.65;
-    controls.exoPower = (pack.built('nozzles') ? 1.22 : 1) * (phase ? 1.08 : 1);
-    this.beamRate = BEAM_RATE * (pack.built('lens') ? 1.8 : 1);
-    this.boltDamage = pack.built('coil') ? 34 : 20;
+    controls.dashRecharge = (phase ? 0.95 : pack.built('tanks') ? 1.15 : 1.65) * sk.dashCdMul;
+    controls.exoPower = (pack.built('nozzles') ? 1.22 : 1) * (phase ? 1.08 : 1) * sk.speedMul;
+    this.beamRate = BEAM_RATE * (pack.built('lens') ? 1.8 : 1) * sk.miningSpeedMul;
+    this.boltDamage = Math.round((pack.built('coil') ? 34 : 20) * sk.blasterDmgMul);
     this.lanceUpgraded = pack.built('lance');
-    this.hookRange = pack.built('cable') ? 80 : 45;
-    const max = pack.built('weave') ? 175 : 100;
+    this.hookRange = (pack.built('cable') ? 80 : 45) + sk.grappleRangeBonus;
+    const max = (pack.built('weave') ? 175 : 100) + sk.shieldBonus;
     if (max !== this.shieldMax) { this.shield += Math.max(0, max - this.shieldMax); this.shieldMax = max; this.shield = Math.min(max, this.shield); }
     for (const c of this.caches) c.isOpen = pack.codex.caches.has(c.id);
     if (this.tool && !pack.has(this.tool)) this.tool = null;

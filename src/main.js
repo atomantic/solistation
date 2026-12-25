@@ -55,6 +55,7 @@ import { PlayerRig } from './player.js';
 import { VisorScanner } from './visorScan.js';
 import { SerathBiomes, BIOME_SITES } from './biomes.js';
 import { BaseBuilder } from './baseBuild.js';
+import { unlockSkill, respecSkills, computeSkillMods, SKILL_BY_ID } from './skills.js';
 import { TrophyPedestal, TROPHY_POS } from './trophies.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
@@ -324,7 +325,7 @@ function hintText() {
   }
   if (gamepad?.active) {
     if (m === 'sit') return `Command Chair · right stick to look · ${g.A} or left stick to stand up`;
-    if (m === 'drive') return `Left stick drive · ${g.RT} turbo · ${g.LT}/${g.B} drift · ${g.A} jump · ${g.LB} radar · ${g.RB} lights · ${g.X} exit`;
+    if (m === 'drive') return `Left stick steer · ${g.RT} accel/turbo · ${g.LT} brake · ${g.B} drift · ${g.A} jump · ${g.RB} turret · ${g.X} exit`;
     if (m === 'fly') {
       if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
       if (shuttle.landed) return shuttle.docked ? `Docked aboard Shearwater · ${g.A} to undock · ${g.Y} to disembark` : `${g.A} to lift off · ${g.Y} to leave the pilot seat`;
@@ -339,10 +340,10 @@ function hintText() {
       if (padZone === 'starship') return `${g.RB} to return to Kestrel Outpost · D-pad left for outside view`;
       if (padZone === 'lift') return `${g.RB} to ride the lift ${vault.below ? 'up to the bay' : 'down to the cryo vault'}`;
       const mapKey = gamepad.profile === 'playstation' ? g.Touch : `D-pad ${g.DLeft}`;
-      if (gear?.ready) return `${TOOL_HINT[gear.tool][0](g)} · ${g.Y} next tool · ${g.RB} exo-dash · ${g.B} slide/slam`;
+      if (gear?.ready) return `${TOOL_HINT[gear.tool][0](g)} · ${g.Y} swap · ${g.RB} dash · ${g.B} slide/slam · ${g.R3} view · ${g.View} skills`;
       return inOpen()
-        ? `Left stick move · ${g.A} jump/jetpack · ${g.RB} exo-dash · ${g.B} slide/slam · ${g.X} interact · ${g.LB} radar · ${g.LT} pack · ${mapKey} map`
-        : `Left stick move · right stick look · ${g.X} interact · ${g.LB} radar · ${g.Y} cockpit · ${g.View} codex · ${g.Menu} pause`;
+        ? `Left stick move · ${g.L3} sprint · ${g.A} jump/jet · ${g.RB} dash · ${g.B} slide · ${g.X} interact · ${g.R3} view · ${g.View} skills · ${g.Menu} settings`
+        : `Left stick move · ${g.L3} sprint · ${g.R3} view · ${g.X} interact · ${g.LB} radar · ${g.View} skills · ${g.Menu} settings`;
     }
   }
   if (m === 'sit') return isTouch ? 'Command Chair · drag to look · STAND to get up' : 'Command Chair · drag or move mouse to look · WASD or E to stand up';
@@ -1325,6 +1326,12 @@ function goTo(dest) {
     else if (dest === 'fly') { boardShip(); takeControls(); }
     else if (dest === 'rover') enterRover();
     else controls.reset();
+    if (playerRig) {
+      playerRig.bodyYaw = controls.yaw;
+      playerRig._moveBlend = 0;
+      playerRig._airBlend = 0;
+      playerRig._slideBlend = 0;
+    }
     lastPad = activePad();
     ui.setHint(hintText());
   };
@@ -1483,6 +1490,21 @@ function refreshProgress() {
     refreshProgress();
   }, st);
   if (ui.helpModal && !ui.helpModal.hidden) renderHelpState();
+  syncSkills();
+}
+
+function syncSkills() {
+  if (!codex || !ui) return;
+  const sk = computeSkillMods(codex);
+  if (gear) gear.refresh();
+  if (visorScanner) {
+    visorScanner.skillSpeedMul = sk.visorSpeedMul;
+    visorScanner.skillRangeMul = sk.visorRangeMul;
+    visorScanner.skillYieldMul = sk.yieldMul;
+  }
+  if (weather) weather.skillBonus = sk.stormMul;
+  if (controls) controls.speed = settings.pace * sk.speedMul;
+  ui.renderHub(codex, { pack });
 }
 
 const CAMPAIGN = CHAPTERS.flatMap((ch) => ch.tasks.map((t) => t.id));
@@ -2261,6 +2283,29 @@ async function build() {
         if (open) controls.resetInput();
       }
     },
+    onPanel: (open) => {
+      if (open && document.pointerLockElement === canvas) document.exitPointerLock?.();
+      if (controls && !fade) {
+        controls.frozen = open || ui.hasOpenModal();
+        if (open) controls.resetInput();
+      }
+    },
+    onRefreshHub: () => syncSkills(),
+    onOpenPause: () => { if (!fade) setPaused(true); },
+    onUnlockSkill: (id) => {
+      if (!unlockSkill(codex, id)) return;
+      const sk = SKILL_BY_ID[id];
+      sound?.play('craft', { gain: 0.85 });
+      gamepad?.rumble(0.35, 0.55, 110);
+      syncSkills();
+      if (sk) ui.showToast('EXO-SUIT EVOLVED', `${sk.name} active · ${sk.short}`, 'cyan');
+    },
+    onRespecSkills: () => {
+      if (!respecSkills(codex)) return;
+      sound?.playEffect('click', 0.35);
+      syncSkills();
+      ui.flash('All skill points refunded');
+    },
     onReplayFinale: () => {
       ui.toggleFinale(false);
       triggerHarmonicDawn({ showModal: false });
@@ -2983,7 +3028,7 @@ async function build() {
   });
   if (codex.logs.has('monolith')) frontier.awaken();
   if (codex.logs.has('observatory')) frontier.awakenObservatory();
-  weather = new SerathWeather(scene);
+  weather = new SerathWeather(scene, { ground: groundHeight });
   exoFx = new ExoFx(scene);
   controls.onExo = (ev, data) => {
     if (ev === 'dash') {
@@ -3026,6 +3071,11 @@ async function build() {
     menu,
     ui,
     onPause: setPaused,
+    onCommandMenu: (tab) => {
+      if (fade || menu?.open) return;
+      if (!ui.panel.hidden && ui.hubTab === tab) ui.togglePanel(false);
+      else ui.openHub(tab);
+    },
     arcade: (...args) => {
       if (!skyRun || skyRun.mode === 'title') return false;
       skyRun.gamepad(...args);
@@ -3038,7 +3088,7 @@ async function build() {
     aboard: () => controls.pos.y > ABOARD_AT,
     shuttleAirborne: () => controls.mode === 'fly' && !shuttle.landed && !shuttle.autopilot,
     onProfile: (profile, name) => {
-      ui.padProfile = profile;
+      ui.updatePadProfileUI(profile);
       document.body.classList.toggle('pad-ps', profile === 'playstation');
       menu.setPadProfile(profile, name);
       ui.setHint(hintText());
@@ -3046,6 +3096,7 @@ async function build() {
     onActive: (on) => {
       ui.padPrompts = on;
       document.body.classList.toggle('pad-active', on);
+      if (on) ui.updatePadProfileUI(gamepad.profile);
       ui.setHint(hintText());
     },
   });
@@ -3066,7 +3117,7 @@ async function build() {
   }, true);
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
-    if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal() && !skyRun?.inStation
+    if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal() && ui.panel.hidden && !skyRun?.inStation
       && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva' || controls.mode === 'fly' || controls.mode === 'ride')) {
       if (ui.photoMode) ui.togglePhotoMode(false);
       else setPaused(true);
@@ -3684,8 +3735,8 @@ function updateSurface(dt, t) {
       }
     }
 
-    // Rover Roof Turret Fire (LMB / touch fire / Digit1 while driving)
-    const turretFire = controls.triggerMouse || controls.triggerTouch || controls.keys.has('Digit1');
+    // Rover Roof Turret Fire (LMB / touch fire / Digit1 / PS5 R1 while driving)
+    const turretFire = controls.triggerMouse || controls.triggerTouch || controls.keys.has('Digit1') || Boolean(controls.padDrive?.fire);
     if (turretFire && roverTurretCool <= 0) {
       roverTurretCool = 0.24;
       roverParts.turretPitch.updateMatrixWorld(true);
@@ -3756,11 +3807,14 @@ function updateSurface(dt, t) {
         }
       },
     });
-    const baseBurn = pack.built('tanks') ? 6.4 : 3.6;
-    const baseDash = pack.built('phase') ? 0.95 : pack.built('tanks') ? 1.15 : 1.65;
+    const sk = computeSkillMods(codex);
+    const baseBurn = (pack.built('tanks') ? 6.4 : 3.6) * sk.jetMul;
+    const baseDash = (pack.built('phase') ? 0.95 : pack.built('tanks') ? 1.15 : 1.65) * sk.dashCdMul;
     controls.jetBurn = baseBurn * (outNow ? weather.jetpackMul : 1);
     controls.dashRecharge = baseDash / (outNow ? weather.dashMul : 1);
     gear.stormMiningMul = outNow ? weather.miningMul : 1;
+    document.body.classList.toggle('weather-squall', outNow && weather.state === 'squall');
+    document.body.classList.toggle('weather-storm', outNow && weather.state === 'storm');
     if (outNow && weather.intensity >= 0.4 && controls.jetting && !codex.milestones.has('stormrider')) {
       codex.unlockMilestone('stormrider');
       refreshProgress();
@@ -3816,9 +3870,11 @@ function updateSurface(dt, t) {
     });
   }
   // Update playable Exo-Suit character rig BEFORE gear so 3rd-person right-hand weapon socket is fresh!
+  // Always step with real dt whenever not frozen/fading — works on Serath, Cryo Vault, Shearwater (y=2400) & Orbital EVA!
   if (playerRig) {
     const showRig = !ui.photoMode || controls.thirdPerson;
-    playerRig.update(awake && !fade ? dt : 0, t, {
+    const rigDt = !controls.frozen && !fade ? dt : 0;
+    playerRig.update(rigDt, t, {
       controls,
       thirdPerson: controls.thirdPerson,
       visible: showRig && !fade && !intro.running,

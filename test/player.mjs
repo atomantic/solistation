@@ -58,4 +58,14 @@ assert.equal(player.setPreset('vanguard'), true, 'setPreset switches suit theme'
 assert.equal(player.mats.accent.color.getHex(), SUIT_PRESETS.vanguard.accent, 'accent color updates live');
 assert.equal(player.setPreset('unknown'), false, 'invalid preset rejected cleanly');
 
-console.log('player: Exo-Suit character rig, 1st/3rd-person visibility, backpack VFX & suit presets passed');
+// Blender-authored GLB loads & mounts all 11 articulated parts cleanly
+import { readFileSync } from 'node:fs';
+const glbRaw = readFileSync(new URL('../src/assets/exosuit.glb', import.meta.url));
+const glbBuf = glbRaw.buffer.slice(glbRaw.byteOffset, glbRaw.byteOffset + glbRaw.byteLength);
+assert.equal(player.loadFromBuffer(glbBuf), true, 'Blender Exo-Suit GLB parses and mounts cleanly');
+assert.equal(player.glbLoaded, true, 'glbLoaded flag set after mounting GLB');
+assert.ok(player.fpArms.userData.glb, 'Blender 1st-person gloved arms mounted');
+player.setPreset('solar');
+assert.equal(player.mats.primary.color.getHex(), SUIT_PRESETS.solar.primary, 'live preset recolors mounted GLB materials');
+
+console.log('player: Exo-Suit Blender GLB rig, 1st/3rd-person visibility, backpack VFX & suit presets passed');
