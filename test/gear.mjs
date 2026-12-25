@@ -211,8 +211,10 @@ const mat = () => new THREE.MeshBasicMaterial();
   w0.hp = WARDEN_HP; w1.hp = WARDEN_HP; w0.charge = 0; w0.yaw = 0;
   const cues = [], marks = [];
   const v = () => new THREE.Vector3(), gun = Object.create(Gear.prototype);
+  const arc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 7, 1, true), new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0 }));
+  arc.visible = false;
   Object.assign(gun, {
-    wardens: ward, pack, shield: 60, shieldMax: 100, boltDamage: 20, _arcT: 0,
+    wardens: ward, pack, shield: 60, shieldMax: 100, boltDamage: 20, _arcT: 0, arc,
     camera: { position: frontOrigin.clone() }, _tip: frontOrigin.clone(), _dir: frontDir.clone(),
     _at: v(), _w: v(), _m: new THREE.Matrix4(), _q: new THREE.Quaternion(), _s: v(),
     bolts: Array.from({ length: 16 }, () => ({ life: 0, pos: v(), dir: v() })),
@@ -229,6 +231,36 @@ const mat = () => new THREE.MeshBasicMaterial();
   assert.equal(gun.shield, 78, 'Harmonic Capacitor restores 18 suit shield on crit');
   assert.ok(marks.includes(true), 'HUD receives critical hit marker');
   assert.ok(cues.includes('boltCrit') && cues.includes('arcChain'), `expected crit + arc cues, got ${cues.join(', ')}`);
+  assert.equal(arc.visible, true, 'chain arc becomes visible on activation');
+  near(arc.material.opacity, 0.9, 1e-6);
+
+  // Regression: when the protruding eye and body center fall in consecutive
+  // bolt steps (eye at 1.93 m, body center at 2.55 m vs 2.5 m sweep), the
+  // swept segment still registers a critical eye hit on the first step and
+  // restores a previously faded arc's opacity immediately.
+  w0.hp = WARDEN_HP; w1.hp = WARDEN_HP; w0.dead = 0; w1.dead = 0; w0.charge = 0; w0.yaw = 0;
+  arc.material.opacity = 0; arc.visible = false; gun._arcT = 0;
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -17.45);
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(gun.bolts[0].life, 0, 'bolt hits on the first step');
+  assert.equal(w0.hp, WARDEN_HP - Math.round(20 * WARDEN_CRIT_MULT), 'consecutive-step front eye shot still crits');
+  assert.equal(w1.hp, WARDEN_HP - Math.round(20 * 0.75), 'consecutive-step crit still triggers capacitor arc');
+  near(arc.material.opacity, 0.9, 1e-6);
+
+  // Regression: HUD aim telemetry respects terrain occlusion so Wardens behind
+  // a mesa are not revealed through rock.
+  Object.assign(gun, { allowed: true, paused: false, tool: 'blaster', _aimT: 0, aim: null });
+  gun.camera.position.set(0, 4, -5);
+  gun._dir.set(0, 0, -1);
+  gun.surfaceAt = (x, z) => (z < -10 && z > -14 ? 20 : -10);
+  gun._findAim(0.1);
+  assert.equal(gun.aim, null, 'Warden behind terrain does not appear on aim HUD');
+  gun.surfaceAt = () => -10;
+  gun._aimT = 0;
+  gun._findAim(0.1);
+  assert.equal(gun.aim?.warden, w0, 'unobstructed Warden appears on aim HUD');
 }
 
 // --- The grappling hook pulls a walker over open ground, up a wall and lets go.

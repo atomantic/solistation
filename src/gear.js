@@ -391,8 +391,9 @@ export class Gear {
       const dist = this._reach(this.hookRange, 1.5);
       this.aim = { reach: dist < Infinity, dist: dist < Infinity ? Math.round(dist) : null };
     } else if (this.tool === 'blaster' || this.tool === 'multitool') {
-      const range = this.tool === 'blaster' ? 75 : BEAM_RANGE;
-      const foe = this.wardens.hit(this.camera.position, this._dir, range, 0.03);
+      const maxRange = this.tool === 'blaster' ? 75 : BEAM_RANGE;
+      const wall = Math.min(maxRange, this._reach(maxRange, this.tool === 'blaster' ? 1.5 : 0.75));
+      const foe = this.wardens.hit(this.camera.position, this._dir, wall, 0.03);
       if (foe) {
         const w = foe.warden;
         this.aim = {
@@ -403,7 +404,7 @@ export class Gear {
           state: w.site.hostile ? 'hostile' : w.site.warned ? 'wary' : 'calm',
         };
       } else if (this.tool === 'multitool') {
-        const d = this.deposits.hit(this.camera.position, this._dir, BEAM_RANGE, this._at);
+        const d = this.deposits.hit(this.camera.position, this._dir, wall + 1, this._at);
         if (d) this.aim = { deposit: d, item: d.item, share: this.deposits.share(d), hot: this.heat >= BEAM_SWEET && !this.jammed };
       }
     }
@@ -504,6 +505,7 @@ export class Gear {
             this.wardens.damage(next, Math.round(this.boltDamage * 0.75));
             if (this.arc && this._w) {
               this._strand(this.arc, foe.warden.pos, next.pos, 0.045);
+              this.arc.material.opacity = 0.9;
               this._arcT = 0.22;
             }
             this._burst(next.pos, COLORS.beryl, 8);

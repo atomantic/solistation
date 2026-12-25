@@ -97,31 +97,37 @@ export class Wardens {
   // The nearest Warden a ray meets within `range`; `slack` widens it by an angle.
   // Returns `{ warden, t, crit }`, where `crit` is true on a front-hemisphere
   // eye strike or while the Warden's eye is actively charging a shot.
+  // The swept segment is checked against the protruding eye before the body
+  // center so a fast bolt aimed at the eye never slips past it between steps.
   hit(origin, dir, range, slack = 0) {
     let best = null, bestT = range, bestCrit = false;
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
     for (const w of this.members) {
       if (w.dead) continue;
+      const yaw = w.yaw ?? 0;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      const facingShot = dir.x * fx + dir.z * fz < 0;
+      if (facingShot) {
+        eyePos(w, eye);
+        this._v.subVectors(eye, origin);
+        const eAlong = this._v.dot(dir);
+        const s = clamp(eAlong, 0, bestT);
+        const dx = this._v.x - dir.x * s, dy = this._v.y - dir.y * s, dz = this._v.z - dir.z * s;
+        const eyeR = 0.42 + s * slack * 0.45;
+        if (dx * dx + dy * dy + dz * dz < eyeR * eyeR) {
+          bestT = s;
+          best = w;
+          bestCrit = true;
+          continue;
+        }
+      }
       this._v.subVectors(w.pos, origin);
       const along = this._v.dot(dir);
       if (along < 0 || along > bestT) continue;
       if (Math.sqrt(Math.max(0, this._v.lengthSq() - along * along)) < 0.95 + along * slack) {
         bestT = along;
         best = w;
-        const yaw = w.yaw ?? 0;
-        const fx = Math.sin(yaw), fz = Math.cos(yaw);
-        const front = (origin.x - w.pos.x) * fx + (origin.z - w.pos.z) * fz > 0;
-        let eyeHit = false;
-        if (front) {
-          eyePos(w, eye);
-          this._v.subVectors(eye, origin);
-          const eAlong = this._v.dot(dir);
-          if (eAlong > 0) {
-            const eOff = Math.sqrt(Math.max(0, this._v.lengthSq() - eAlong * eAlong));
-            eyeHit = eOff < 0.42 + eAlong * slack * 0.45;
-          }
-        }
-        bestCrit = (w.charge ?? 0) > 0.25 || eyeHit;
+        bestCrit = (w.charge ?? 0) > 0.25;
       }
     }
     return best ? { warden: best, t: bestT, crit: bestCrit } : null;
