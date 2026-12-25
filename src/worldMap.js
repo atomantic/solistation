@@ -71,7 +71,7 @@ export class WorldMap {
     this.relief = c;
   }
 
-  draw({ player, yaw, rover, shuttle, codex, names, herd, flock, warren, leviathan, pinned }) {
+  draw({ player, yaw, rover, shuttle, codex, names, herd, flock, warren, leviathan, wardens, pinned }) {
     if (!this.relief) this._paintRelief();
     const { ctx: g, outside } = this;
     g.imageSmoothingEnabled = true;
@@ -124,7 +124,12 @@ export class WorldMap {
     };
     for (const l of LOCKERS) if (!codex.gear.has(l.gear)) label(GEAR[l.gear].name, ...box(`gear:${l.id}`, `${GEAR[l.gear].name} locker`, l.x, l.z, '#8ef4ff'), '#8ef4ff');
     for (const p of PODS) if (codex.caches.has(p.id)) box(`gear:${p.id}`, 'Salvage pod, emptied', p.x, p.z, '#5f5570', 3.5);
-    for (const v of VAULTS) box(`gear:${v.id}`, 'Warden vault: Sungold, guarded', v.x, v.z, '#ff7a5a');
+    for (const v of VAULTS) {
+      const site = wardens?.sites?.find((s) => s.id === v.id);
+      const color = site?.cleared ? '#7fffe0' : site?.hostile ? '#ff3d4a' : '#ff7a5a';
+      const title = site?.cleared ? 'Warden vault: cleared' : site?.hostile ? 'Warden vault: Wardens alerted!' : 'Warden vault: Sungold, guarded';
+      box(`gear:${v.id}`, title, v.x, v.z, color);
+    }
     for (const m of herd) dot(m.pos.x, m.pos.z, 2 + m.s * 2, '#c9a8ff', '#241c2e');
     label('Striders', ...toMap(herd[0].pos.x, herd[0].pos.z), '#d9c2ff');
     for (const m of flock) dot(m.pos.x, m.pos.z, 1.6, '#9ff2e4');

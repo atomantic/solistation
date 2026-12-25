@@ -1,7 +1,7 @@
 // Field Survey Codex, original world lore, discovery persistence, and waypoint tracker.
 
 import { circuitMedal } from './circuitMedal.js';
-import { ITEMS } from './inventory.js';
+import { ITEMS, UPGRADES } from './inventory.js';
 
 const CODEX_KEY = 'solistation-codex-v1';
 
@@ -138,7 +138,7 @@ export const MILESTONES = {
   outfitted: { title: 'Fully Outfitted', desc: 'Found all four pieces of field gear: mining beam, jetpack, blaster and grappling hook.' },
   skyhook: { title: 'Skyhook', desc: 'Reeled up onto a mesa summit with the grappling hook.' },
   vaultbreaker: { title: 'Vaultbreaker', desc: 'Defeated every Warden guarding a Sungold vault.' },
-  tinkerer: { title: 'Tinkerer', desc: 'Built all seven field upgrades.' },
+  tinkerer: { title: 'Tinkerer', desc: 'Built all eight field upgrades.' },
   finale: { title: 'Harmonic Dawn', desc: 'Ignited the Serath Orbital Resonance Beacon from the Shearwater Bridge.' },
   echo: { title: 'Echo Hunter', desc: 'Recovered all five harmonic Echo Shards drifting through Serath’s asteroid belt.' },
   eva: { title: 'First Steps Outside', desc: 'Cycled the Deck 02 airlock and floated out on a tethered spacewalk.' },
@@ -292,6 +292,11 @@ export class Codex {
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
       if (Array.isArray(d.songs)) d.songs.forEach((v) => this.songs.add(v));
       if (Array.isArray(d.upgrades)) d.upgrades.forEach((v) => this.upgrades.add(v));
+      // Tinkerer tracks every workbench upgrade: saves from when there were seven
+      // re-earn it once any newer upgrade is built.
+      if (this.milestones.has('tinkerer') && Object.keys(UPGRADES).some((id) => !this.upgrades.has(id))) {
+        this.milestones.delete('tinkerer');
+      }
       if (Array.isArray(d.caches)) d.caches.forEach((v) => this.caches.add(v));
       if (d.pack && typeof d.pack === 'object') for (const id of Object.keys(ITEMS)) if (isCount(d.pack[id])) this.pack[id] = d.pack[id];
       if (Array.isArray(d.gear)) d.gear.forEach((v) => this.gear.add(v));

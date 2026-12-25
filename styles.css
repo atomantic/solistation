@@ -1118,14 +1118,21 @@ body.racing #titleScreen { display:none; }
 .tool-slot.on kbd { color: var(--ink); }
 .tool-heat { position: absolute; left: 50%; bottom: 22px; width: 76px; height: 5px; margin-left: -38px; border-radius: 3px; overflow: hidden; background: rgba(14, 11, 26, 0.65); }
 .tool-heat i { display: block; height: 100%; background: var(--amber); transform-origin: left; }
+.tool-heat.sweet { box-shadow: 0 0 8px rgba(255, 200, 96, 0.65); }
+.tool-heat.sweet i { background: #ffe07a; }
 .tool-heat.jammed i { background: #ff5a4a; animation: jam 0.3s steps(2) infinite; }
 @keyframes jam { 50% { opacity: 0.45; } }
-.tool-heat[hidden], .gear-aim[hidden], .shield[hidden] { display: none; }
-.gear-aim { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); padding: 3px 9px; border-radius: 5px; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: rgba(14, 11, 26, 0.72); }
+/* Inside .reticle (center of viewport), above .tool-heat. */
+.gear-aim { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; padding: 3px 9px; border-radius: 5px; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: rgba(14, 11, 26, 0.72); }
+.aim-bar { display: block; width: 100%; min-width: 72px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.16); }
+.aim-bar i { display: block; height: 100%; background: currentColor; transform-origin: left; transition: transform 90ms linear; }
+.tool-heat[hidden], .gear-aim[hidden], .shield[hidden], .aim-bar[hidden] { display: none; }
 .reticle.in-reach .reticle-core { border-color: var(--amber); box-shadow: 0 0 0 4px rgba(245, 210, 122, 0.4); }
 .reticle.no-reach .reticle-core { opacity: 0.4; }
 .reticle.hit .reticle-core { animation: hitmark 0.18s ease-out; }
+.reticle.crit .reticle-core { animation: critmark 0.26s ease-out; }
 @keyframes hitmark { from { transform: scale(2.1); border-color: #ff7a6a; background: #ff7a6a; } }
+@keyframes critmark { from { transform: scale(2.8) rotate(45deg); border-color: #ffe07a; background: #ffe07a; box-shadow: 0 0 12px rgba(255, 224, 122, 0.85); } }
 .shield { position: absolute; left: 50%; bottom: 30px; width: 210px; margin: 0 0 var(--sb) -105px; padding: 3px; border-radius: 6px; z-index: 4; pointer-events: none; background: rgba(14, 11, 26, 0.72); border: 1px solid rgba(142, 244, 255, 0.45); }
 .shield i { display: block; height: 9px; border-radius: 3px; background: var(--cyan); transform-origin: left; transition: transform 120ms linear; }
 .shield span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 8px; font-weight: 800; letter-spacing: 0.3em; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
@@ -1193,7 +1200,7 @@ body.racing #titleScreen { display:none; }
   .pack-body { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 14px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tool-heat.jammed i, .reticle.hit .reticle-core { animation: none; }
+  .tool-heat.jammed i, .reticle.hit .reticle-core, .reticle.crit .reticle-core { animation: none; }
   .hurt.on { animation-duration: 0.3s; }
 }
 

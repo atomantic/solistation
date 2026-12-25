@@ -17,8 +17,8 @@ const THREE = await import('three');
 const { Codex } = await import('../src/codex.js');
 const { Pack, UPGRADES, STACK, ITEMS, GEAR } = await import('../src/inventory.js');
 const { Deposits } = await import('../src/deposits.js');
-const { Wardens, WARDEN_HP } = await import('../src/wardens.js');
-const { Gear } = await import('../src/gear.js');
+const { Wardens, WARDEN_HP, WARDEN_CRIT_MULT, eyePos } = await import('../src/wardens.js');
+const { Gear, BEAM_SWEET, beamHeatBonus } = await import('../src/gear.js');
 const { Controls } = await import('../src/controls.js');
 const { Builder } = await import('../src/builder.js');
 const { CACHES, LOCKERS, VAULTS } = await import('../src/gearSites.js');
@@ -64,10 +64,23 @@ for (const u of Object.values(UPGRADES)) {
 }
 
 // --- Saves from before the field kit: whoever had been outside keeps the jetpack.
+// --- Saves with old seven-upgrade Tinkerer re-earn it once newer upgrades are built.
 {
   const save = (zones) => { store.clear(); const c = new Codex(); for (const z of zones) c.visitZone(z); const k = [...store.keys()][0], d = JSON.parse(store.get(k)); delete d.gear; store.set(k, JSON.stringify(d)); return new Codex(); };
   assert.ok(save(['bay', 'outdoors']).gear.has('jetpack'));
   assert.ok(!save(['bay']).gear.has('jetpack'));
+  store.clear();
+
+  const legacy = new Codex();
+  legacy.unlockMilestone('tinkerer');
+  const k = [...store.keys()][0], d = JSON.parse(store.get(k));
+  d.upgrades = Object.keys(UPGRADES).filter((id) => id !== 'capacitor');
+  store.set(k, JSON.stringify(d));
+  const reloaded = new Codex();
+  assert.ok(!reloaded.milestones.has('tinkerer'), 'seven-upgrade save clears Tinkerer until Harmonic Capacitor is built');
+  d.upgrades = Object.keys(UPGRADES);
+  store.set(k, JSON.stringify(d));
+  assert.ok(new Codex().milestones.has('tinkerer'), 'eight-upgrade save keeps Tinkerer');
   store.clear();
 }
 
@@ -155,6 +168,237 @@ const mat = () => new THREE.MeshBasicMaterial();
     for (let i = 0; i < 30; i++) { foe.pos.addScaledVector(foe.vel, 1 / 60); gun._stepBolts(1 / 60); }
   }
   assert.equal(hits, fast.length);
+}
+
+// --- Mining beam thermal sweet spot: cool is 1x, hot scales up to 1.5x.
+{
+  near(beamHeatBonus(0), 1);
+  near(beamHeatBonus(BEAM_SWEET - 0.01), 1);
+  near(beamHeatBonus(BEAM_SWEET), 1);
+  assert.ok(beamHeatBonus(0.8) > 1.2 && beamHeatBonus(0.8) < 1.4);
+  near(beamHeatBonus(1), 1.5);
+  near(beamHeatBonus(1.5), 1.5);
+}
+
+// --- Warden eye weakpoint, charge interrupt, stagger and Harmonic Capacitor chain arc.
+{
+  const mats = { shipHullDark: mat(), rust: mat() };
+  const ward = new Wardens(new THREE.Scene(), { mats, surfaceAt: ground, on: {} });
+  const [w0, w1] = ward.members.filter((w) => w.site === ward.sites[0]);
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.charge = 0; w0.wait = 0.2;
+  w1.pos.set(6, 4, -20); w1.yaw = 0; w1.charge = 0;
+  const eye = eyePos(w0);
+  near(eye.x, 0); near(eye.y, 4.02); near(eye.z, -19.38);
+
+  // Shooting the glowing eye from the front is a critical hit.
+  const frontOrigin = new THREE.Vector3(0, 4.02, -5);
+  const frontDir = eye.clone().sub(frontOrigin).normalize();
+  const frontHit = ward.hit(frontOrigin, frontDir, 60);
+  assert.ok(frontHit && frontHit.warden === w0 && frontHit.crit === true, 'front eye shot crits');
+
+  // Shooting from behind (not charging) is a body hit, not a crit.
+  const backOrigin = new THREE.Vector3(0, 4, -35);
+  const backDir = w0.pos.clone().sub(backOrigin).normalize();
+  const backHit = ward.hit(backOrigin, backDir, 60);
+  assert.ok(backHit && backHit.warden === w0 && backHit.crit === false, 'rear body shot does not crit');
+
+  // Shooting while the Warden is charging is a critical interrupt even from behind.
+  w0.charge = 0.6;
+  const chargeHit = ward.hit(backOrigin, backDir, 60);
+  assert.ok(chargeHit && chargeHit.crit === true, 'charging shot counts as critical interrupt');
+  ward.damage(w0, 20, { crit: true });
+  assert.equal(w0.charge, 0, 'critical hit interrupts charge');
+  assert.ok(w0.wait >= 1.35 && w0.stagger > 0, 'critical hit delays shot and staggers');
+
+  // nearestLiving finds the neighboring Warden within range.
+  assert.equal(ward.nearestLiving(w0, 18), w1);
+  assert.equal(ward.nearestLiving(w0, 4), null);
+
+  // Blaster crit with Harmonic Capacitor deals crit damage, siphons shield, and arcs to neighbor.
+  const pack = new Pack(new Codex({ persist: false }));
+  pack.grant('blaster');
+  pack.add('sungold', UPGRADES.capacitor.cost.sungold);
+  pack.add('core', UPGRADES.capacitor.cost.core);
+  assert.equal(pack.build('capacitor'), true);
+
+  w0.hp = WARDEN_HP; w1.hp = WARDEN_HP; w0.charge = 0; w0.yaw = 0;
+  const cues = [], marks = [];
+  const v = () => new THREE.Vector3(), gun = Object.create(Gear.prototype);
+  const arc = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 7, 1, true), new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0 }));
+  arc.visible = false;
+  Object.assign(gun, {
+    wardens: ward, pack, shield: 60, shieldMax: 100, boltDamage: 20, _arcT: 0, arc,
+    camera: { position: frontOrigin.clone() }, _tip: frontOrigin.clone(), _dir: frontDir.clone(),
+    _at: v(), _w: v(), _m: new THREE.Matrix4(), _q: new THREE.Quaternion(), _s: v(),
+    bolts: Array.from({ length: 16 }, () => ({ life: 0, pos: v(), dir: v() })),
+    boltMesh: { setMatrixAt() {}, instanceMatrix: {} },
+    deposits: { hit: () => null }, surfaceAt: () => -1e3,
+    sound: { play(name) { cues.push(name); } },
+    hud: { hitMark(crit) { marks.push(crit); } },
+    _burst() {}, heat: 0, _cool: 0,
+  });
+  gun._shoot();
+  for (let i = 0; i < 30; i++) gun._stepBolts(1 / 60);
+  assert.equal(w0.hp, WARDEN_HP - Math.round(20 * WARDEN_CRIT_MULT), 'primary Warden takes crit damage');
+  assert.equal(w1.hp, WARDEN_HP - Math.round(20 * 0.75), 'neighboring Warden takes chain arc damage');
+  assert.equal(gun.shield, 78, 'Harmonic Capacitor restores 18 suit shield on crit');
+  assert.ok(marks.includes(true), 'HUD receives critical hit marker');
+  assert.ok(cues.includes('boltCrit') && cues.includes('arcChain'), `expected crit + arc cues, got ${cues.join(', ')}`);
+  assert.equal(arc.visible, true, 'chain arc becomes visible on activation');
+  near(arc.material.opacity, 0.9, 1e-6);
+
+  // Regression: when the protruding eye and body center fall in consecutive
+  // bolt steps (eye entry at 1.51 m, body center at 2.55 m vs 2.0 m sweep), the
+  // swept segment still registers a critical eye hit on the first step and
+  // restores a previously faded arc's opacity immediately.
+  w0.hp = WARDEN_HP; w1.hp = WARDEN_HP; w0.dead = 0; w1.dead = 0; w0.charge = 0; w0.yaw = 0;
+  arc.material.opacity = 0; arc.visible = false; gun._arcT = 0;
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -17.45);
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(gun.bolts[0].life, 0, 'bolt hits on the first step');
+  assert.equal(w0.hp, WARDEN_HP - Math.round(20 * WARDEN_CRIT_MULT), 'consecutive-step front eye shot still crits');
+  assert.equal(w1.hp, WARDEN_HP - Math.round(20 * 0.75), 'consecutive-step crit still triggers capacitor arc');
+  near(arc.material.opacity, 0.9, 1e-6);
+
+  // Regression: two aligned eyes less than 0.42 m apart still select the nearer Warden.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(0, 4, -20.25); w1.yaw = 0; w1.dead = 0; w1.charge = 0;
+  const stackedHit = ward.hit(frontOrigin, new THREE.Vector3(0, 0, -1), 60);
+  assert.ok(stackedHit && stackedHit.warden === w0 && stackedHit.crit === true, 'nearer aligned eye wins over farther eye within 0.42 m');
+
+  // Regression: a nearer Warden's body blocks a farther Warden's eye regardless
+  // of member iteration order (body entry distance vs eye entry distance).
+  const dirZ = new THREE.Vector3(0, 0, -1);
+  w0.pos.set(0, 4, -20); w0.yaw = Math.PI; w0.dead = 0; w0.charge = 0; // body entry at z = -19.05
+  w1.pos.set(0, 4, -20.5); w1.yaw = 0; w1.dead = 0; w1.charge = 0; // eye entry at z = -19.46
+  const bodyBlocksEye = ward.hit(frontOrigin, dirZ, 60);
+  assert.ok(bodyBlocksEye && bodyBlocksEye.warden === w0 && bodyBlocksEye.crit === false, 'nearer body blocks farther eye');
+  w0.pos.set(0, 4, -20.5); w0.yaw = 0;
+  w1.pos.set(0, 4, -20); w1.yaw = Math.PI;
+  const reversedBodyBlocksEye = ward.hit(frontOrigin, dirZ, 60);
+  assert.ok(reversedBodyBlocksEye && reversedBodyBlocksEye.warden === w1 && reversedBodyBlocksEye.crit === false, 'nearer body blocks farther eye even when visited second');
+
+  // Regression: first-surface contact is consistent across both member order
+  // and sweep length. On a grazing path where the body shell is struck before
+  // the eye, both a short sweep ending between contacts and a longer sweep
+  // register a non-critical body hit (never awarding an out-of-range eye crit),
+  // and an overlapping Warden's body between them loses in both member orders.
+  const grazeOrigin = new THREE.Vector3(0.4, 4.02, -5);
+  const bodyEntry = 15 - Math.sqrt(0.95 ** 2 - (0.4 ** 2 + 0.02 ** 2)); // ~14.139 m
+  const eyeEntry = 14.38 - Math.sqrt(0.42 ** 2 - 0.4 ** 2); // ~14.252 m
+  const competeEntry = 15.06 - Math.sqrt(0.95 ** 2 - (0.4 ** 2 + 0.02 ** 2)); // ~14.199 m
+  assert.ok(bodyEntry < competeEntry && competeEntry < eyeEntry, 'competing body sits strictly between body and eye entries');
+  assert.ok(bodyEntry < 14.2 && 14.2 < eyeEntry, 'short sweep ends strictly between body and eye entries');
+
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(0, 4, -20.06); w1.yaw = Math.PI; w1.dead = 0; w1.charge = 0;
+  const grazeA = ward.hit(grazeOrigin, dirZ, 60);
+  assert.ok(grazeA && grazeA.warden === w0 && grazeA.crit === false, 'grazing body-first shot selects front Warden when visited first');
+  w0.pos.set(0, 4, -20.06); w0.yaw = Math.PI;
+  w1.pos.set(0, 4, -20); w1.yaw = 0;
+  const grazeB = ward.hit(grazeOrigin, dirZ, 60);
+  assert.ok(grazeB && grazeB.warden === w1 && grazeB.crit === false, 'grazing body-first shot selects front Warden when visited second');
+
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(20, 4, -20); w1.dead = 0;
+  const grazeBetween = ward.hit(grazeOrigin, dirZ, 14.2);
+  const grazeBeyond = ward.hit(grazeOrigin, dirZ, 60);
+  assert.ok(grazeBetween && grazeBetween.warden === w0 && grazeBetween.crit === false, 'short sweep ending before eye registers body hit');
+  assert.ok(grazeBeyond && grazeBeyond.warden === w0 && grazeBeyond.crit === false, 'longer sweep on same body-first path matches body hit');
+  near(grazeBeyond.t, bodyEntry, 1e-3);
+
+  // Equal entry distances (bolt starting inside overlapping body hitboxes,
+  // t === 0 for both) break ties deterministically by Warden identity
+  // regardless of member iteration order.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(0, 4, -20); w1.yaw = Math.PI; w1.dead = 0; w1.charge = 0;
+  const insideOrigin = new THREE.Vector3(0, 4, -20);
+  const tieA = ward.hit(insideOrigin, dirZ, 60);
+  const savedOrder = ward.members.slice();
+  ward.members.reverse();
+  const tieB = ward.hit(insideOrigin, dirZ, 60);
+  ward.members = savedOrder;
+  assert.ok(tieA && tieB && tieA.warden === w0 && tieB.warden === w0 && tieA.t === 0 && tieB.t === 0, 'equal-distance tie selects the same Warden in both orders');
+
+  // Eye impact bursts spawn at the exact eye entry contact point (never behind
+  // the bolt origin at close range, and at eye entry on a direct front-eye hit).
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.hp = WARDEN_HP; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(20, 4, -20); w1.dead = 0;
+  let burstAt = null;
+  gun._burst = (at) => { if (!burstAt) burstAt = at.clone(); };
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -18.7);
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.ok(burstAt && burstAt.z <= -18.7, `impact sparks stay in front of bolt origin (z=${burstAt?.z})`);
+  near(burstAt.z, -18.96, 1e-3);
+
+  // On a body-first grazing shot, sparks spawn at the body entry contact point.
+  w0.hp = WARDEN_HP; w0.dead = 0; burstAt = null;
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0.4, 4.02, -18);
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  near(burstAt.z, -5 - bodyEntry, 1e-3);
+
+  // Regression: bolt step does not overshoot past `step` into a Warden, and a
+  // nearer deposit along the same step absorbs the bolt before a Warden behind it.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.hp = WARDEN_HP; w0.dead = 0; w0.charge = 0;
+  let chipped = 0;
+  gun.deposits = { hit: (o, d, range) => (range > 0.8 ? { item: 'ferrite', vault: null } : null) };
+  gun._chip = () => { chipped++; };
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -17.45); // eye entry at 1.51 m, deposit at 0.8 m
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(chipped, 1, 'nearer deposit absorbs the bolt before the Warden behind it');
+  assert.equal(w0.hp, WARDEN_HP, 'Warden behind the nearer deposit takes no damage');
+  gun.deposits = { hit: () => null };
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -16.8); // eye entry at 2.16 m > 2.0 m step
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(w0.hp, WARDEN_HP, 'bolt does not hit a Warden beyond its current travel step');
+
+  // Regression: terrain within the same bolt step blocks a Warden behind it,
+  // even when terrain crossing (0.75 m) and Warden contact (0.78 m) fall
+  // between the same two 0.4 m terrain samples (0.4 m and 0.8 m).
+  gun.surfaceAt = (x, z) => (z <= -18.93 ? 20 : -10);
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -18.18); // terrain at 0.75 m (z=-18.93), eye entry at 0.78 m (z=-18.96)
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(w0.hp, WARDEN_HP, 'sub-sample terrain crossing blocks Warden behind it');
+  gun.surfaceAt = () => -10;
+
+  // Regression: HUD aim telemetry and mining beam share target selection, so a
+  // nearer deposit blocks both the HUD and the beam from hitting a Warden behind it.
+  Object.assign(gun, { allowed: true, paused: false, tool: 'blaster', _aimT: 0, aim: null });
+  gun.camera.position.set(0, 4, -5);
+  gun._dir.set(0, 0, -1);
+  gun.surfaceAt = (x, z) => (z < -10 && z > -14 ? 20 : -10);
+  gun._findAim(0.1);
+  assert.equal(gun.aim, null, 'Warden behind terrain does not appear on aim HUD');
+  gun.surfaceAt = () => -10;
+  const frontDep = { item: 'quartz', left: 30 };
+  gun.deposits = { hit: (o, d, range) => (range > 5 ? frontDep : null), share: () => 0.75 };
+  gun._aimT = 0;
+  gun._findAim(0.1);
+  assert.equal(gun.aim, null, 'Warden behind a nearer deposit does not appear on blaster aim HUD');
+  gun.tool = 'multitool';
+  gun._aimT = 0;
+  gun._findAim(0.1);
+  const mineTarget = gun._targetOnRay('multitool');
+  assert.equal(gun.aim?.deposit, frontDep, 'multitool aim HUD selects nearer deposit');
+  assert.equal(mineTarget.dep, frontDep, 'multitool beam selects the same nearer deposit');
+  assert.equal(mineTarget.foe, null, 'multitool beam does not hit Warden behind nearer deposit');
+  gun.tool = 'blaster';
+  gun.deposits = { hit: () => null };
+  gun._aimT = 0;
+  gun._findAim(0.1);
+  assert.equal(gun.aim?.warden, w0, 'unobstructed Warden appears on aim HUD');
 }
 
 // --- The grappling hook pulls a walker over open ground, up a wall and lets go.

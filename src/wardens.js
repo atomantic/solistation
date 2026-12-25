@@ -7,12 +7,21 @@ import { clamp, damp } from './util.js';
 import { VAULTS } from './gearSites.js';
 
 export const WARDEN_HP = 90;
+export const WARDEN_CRIT_MULT = 1.75;
 const PER_VAULT = 3;
 const LEASH = 62; // metres from the vault before they give up the chase
 const RESPAWN = 300;
 const BOLT_SPEED = 21;
 const BOLT_DAMAGE = 14;
+const EYE_FORWARD = 0.62;
+const EYE_LIFT = 0.02;
 const CALM = new THREE.Color(0x8ef4ff), WARY = new THREE.Color(0xffc864), HOSTILE = new THREE.Color(0xff4a4a);
+
+// World-space centre of a Warden's glowing eye weakpoint.
+export function eyePos(w, out = new THREE.Vector3()) {
+  const yaw = w.yaw ?? 0;
+  return out.set(w.pos.x + Math.sin(yaw) * EYE_FORWARD, w.pos.y + EYE_LIFT, w.pos.z + Math.cos(yaw) * EYE_FORWARD);
+}
 
 function bodyGeometry() {
   const core = new THREE.OctahedronGeometry(0.62, 1);
@@ -38,7 +47,7 @@ export class Wardens {
     this.members = [];
     for (const site of this.sites) {
       for (let i = 0; i < PER_VAULT; i++) {
-        const w = { site, i, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, hp: WARDEN_HP, dead: 0, flash: 0, charge: 0, wait: 1.4 + i * 0.8 };
+        const w = { site, i, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, hp: WARDEN_HP, dead: 0, flash: 0, stagger: 0, charge: 0, wait: 1.4 + i * 0.8 };
         this._park(w);
         this.members.push(w);
       }
@@ -61,7 +70,7 @@ export class Wardens {
     this.meshes.add(this.body, this.trim, this.eye, this.boltMesh);
     scene.add(this.meshes);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ');
-    this._s = new THREE.Vector3(); this._v = new THREE.Vector3(); this._c = new THREE.Color();
+    this._s = new THREE.Vector3(); this._v = new THREE.Vector3(); this._eye = new THREE.Vector3(); this._c = new THREE.Color();
   }
 
   _park(w) {
@@ -69,7 +78,7 @@ export class Wardens {
     w.pos.set(w.site.home.x + Math.cos(a) * 6, w.site.home.y + 3.4, w.site.home.z + Math.sin(a) * 6);
     w.vel.set(0, 0, 0);
     w.hp = WARDEN_HP;
-    w.dead = w.flash = w.charge = 0;
+    w.dead = w.flash = w.stagger = w.charge = 0;
   }
 
   // Wakes every Warden at a vault. False when there is nobody left to wake.
@@ -86,23 +95,76 @@ export class Wardens {
   get fighting() { return this.sites.some((s) => s.hostile); }
 
   // The nearest Warden a ray meets within `range`; `slack` widens it by an angle.
+  // Returns `{ warden, t, crit }` where `t` is the earliest ray-sphere entry
+  // distance along `dir`. An eye critical requires striking the front eye
+  // surface before or at the body surface (`tEye <= tBody`) within `range`,
+  // while charging shots always count as critical interrupts. Every Warden's
+  // contact is computed independently of `bestT` and ties break stably by id.
   hit(origin, dir, range, slack = 0) {
-    let best = null, bestT = range;
+    let best = null, bestT = range, bestCrit = false;
+    const eye = this._eye ?? (this._eye = new THREE.Vector3());
     for (const w of this.members) {
       if (w.dead) continue;
+      let tEye = Infinity, tBody = Infinity;
+      const yaw = w.yaw ?? 0;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      if (dir.x * fx + dir.z * fz < 0) {
+        eyePos(w, eye);
+        this._v.subVectors(eye, origin);
+        const eAlong = this._v.dot(dir);
+        const eyeR = 0.42 + Math.max(0, eAlong) * slack * 0.45;
+        const perp2 = Math.max(0, this._v.lengthSq() - eAlong * eAlong);
+        if (perp2 < eyeR * eyeR) {
+          const half = Math.sqrt(eyeR * eyeR - perp2);
+          if (eAlong + half >= 0) {
+            const hit = Math.max(0, eAlong - half);
+            if (hit < range) tEye = hit;
+          }
+        }
+      }
       this._v.subVectors(w.pos, origin);
       const along = this._v.dot(dir);
-      if (along < 0 || along > bestT) continue;
-      if (Math.sqrt(Math.max(0, this._v.lengthSq() - along * along)) < 0.95 + along * slack) { bestT = along; best = w; }
+      const bodyR = 0.95 + Math.max(0, along) * slack;
+      const perp2 = Math.max(0, this._v.lengthSq() - along * along);
+      if (perp2 < bodyR * bodyR) {
+        const half = Math.sqrt(bodyR * bodyR - perp2);
+        if (along + half >= 0) {
+          const hit = Math.max(0, along - half);
+          if (hit < range) tBody = hit;
+        }
+      }
+      const t = Math.min(tEye, tBody);
+      const wSite = w.site?.id ?? '', bSite = best?.site?.id ?? '';
+      const earlier = t < bestT || (t === bestT && best !== null && (wSite < bSite || (wSite === bSite && (w.i ?? 0) < (best.i ?? 0))));
+      if (earlier) {
+        bestT = t;
+        best = w;
+        bestCrit = (tEye < range && tEye <= tBody) || (w.charge ?? 0) > 0.25;
+      }
     }
-    return best ? { warden: best, t: bestT } : null;
+    return best ? { warden: best, t: bestT, crit: bestCrit } : null;
   }
 
-  damage(w, n) {
+  // Nearest living Warden within `maxDist` of `exclude` (for chain arcs).
+  nearestLiving(exclude, maxDist = 18) {
+    let best = null, bestD = maxDist;
+    for (const w of this.members) {
+      if (w === exclude || w.dead) continue;
+      const d = w.pos.distanceTo(exclude.pos);
+      if (d < bestD) { bestD = d; best = w; }
+    }
+    return best;
+  }
+
+  damage(w, n, { crit = false } = {}) {
     if (w.dead) return;
     this.provoke(w.site.id);
     w.hp -= n;
-    w.flash = 0.12;
+    w.flash = crit ? 0.18 : 0.12;
+    if (crit) {
+      w.stagger = 0.28;
+      if (w.charge > 0.15) { w.charge = 0; w.wait = Math.max(w.wait, 1.35); }
+    }
     if (w.hp > 0) return;
     w.dead = 0.001;
     this.on.down?.(w);
@@ -140,6 +202,7 @@ export class Wardens {
       return;
     }
     w.flash = Math.max(0, w.flash - dt);
+    w.stagger = Math.max(0, w.stagger - dt);
     const fight = s.hostile && exposed, phase = (w.i / PER_VAULT) * Math.PI * 2;
     const goal = this._v;
     if (fight) {
@@ -201,7 +264,8 @@ export class Wardens {
   _draw(t) {
     this.members.forEach((w, i) => {
       const hurt = w.flash > 0 ? 1.18 : 1;
-      this._e.set(clamp(w.vel.length() * 0.02, 0, 0.3), w.yaw, Math.sin(t * 1.3 + i) * 0.08);
+      const recoil = w.stagger > 0 ? -w.stagger * 1.4 : 0;
+      this._e.set(clamp(w.vel.length() * 0.02, 0, 0.3) + recoil, w.yaw, Math.sin(t * 1.3 + i) * 0.08);
       this._m.compose(w.pos, this._q.setFromEuler(this._e), this._s.setScalar(w.dead ? 0 : hurt));
       this.body.setMatrixAt(i, this._m);
       this.trim.setMatrixAt(i, this._m);

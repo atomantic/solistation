@@ -581,7 +581,7 @@ function drawMap() {
   worldMap.draw({
     player: aboard ? starship.center : controls.pos, yaw: controls.mode === 'ride' ? leviathan.yaw - Math.PI / 2 : controls.mode === 'drive' ? yawFacing(rover.forward) : controls.mode === 'fly' ? yawFacing(shuttle.forward) : controls.yaw,
     rover: rover.group.position, shuttle: ship.group.position, codex, names: MILESTONES,
-    herd: fauna.herd.members, flock: fauna.flock.members, warren: fauna.warren.home, leviathan, pinned: codex.pinnedWaypoint,
+    herd: fauna.herd.members, flock: fauna.flock.members, warren: fauna.warren.home, leviathan, wardens, pinned: codex.pinnedWaypoint,
   });
 }
 
@@ -2111,7 +2111,8 @@ async function build() {
       shot: (at) => sound.play('wardenShot', { at, ref: 14, gain: 0.7 }),
       hit: (n) => { gear.hurt(n); shake = Math.min(0.12, shake + 0.08); },
       down: (w) => gear.wardenDown(w),
-      cleared: () => {
+      cleared: (v) => {
+        sound.play('vaultCleared', { at: v.home, ref: 45, gain: 0.9 });
         ui.showToast('VAULT CLEARED', 'The Sungold is yours', 'amber');
         codex.unlockMilestone('vaultbreaker');
       },
