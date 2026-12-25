@@ -4,30 +4,36 @@
 
 import { trapFocus, releaseFocus } from './focusTrap.js';
 import { isTouch } from './touchText.js';
+import { PAD_GLYPHS } from './gamepad.js';
 
-// Action, keyboard, gamepad, touch. The table shows touch or keyboard, never both.
-const CONTROL_ROWS = [
-  ['Move', 'W A S D', 'Left stick', 'Left thumb'],
-  ['Look', 'Mouse', 'Right stick', 'Right thumb'],
-  ['Jump · lift off · climb', 'Space', 'A', 'JUMP · UP'],
-  ['Jetpack (once found, in the air)', 'Hold Space', 'Hold A', 'Hold JUMP'],
-  ['Hold mining beam · blaster · grapple', '1 · 2 · 3 · wheel', 'B', 'Tool icons'],
-  ['Use the held tool', 'Left mouse · X', 'RT', 'MINE · FIRE · HOOK'],
-  ['Field pack and workbench', 'B', 'LT on foot', 'Bag icon'],
-  ['Run · boost', 'Shift', 'RT', 'Push left thumb further'],
-  ['Descend', 'Shift', 'LT', 'DOWN'],
-  ['Interact · scan · rover', 'E', 'X', 'Tap it, or the blue button'],
-  ['Pilot seat · dock', 'F', 'Y', 'SEAT · DOCK'],
-  ['Radar pulse', 'Q', 'LB', 'PING'],
-  ['Starcatch (reticle on comet head)', 'G', 'R3', 'STARCATCH'],
-  ['Lights · transit pad', 'L · T', 'RB', 'LAMP · TRANSIT'],
-  ['Field Survey Codex', 'K', 'View', 'SURVEY'],
-  ['Survey map', 'N', '–', 'MAP'],
-  ['Missions · crystal synth', 'J · H', 'D-pad ↑ ↓', '◆ goal · pause menu'],
-  ['Photo mode · outside view', 'P · O', 'D-pad → ←', 'Pause menu · Settings'],
-  ['Mission Help', '?', 'Guide · L3', 'HELP'],
-  ['Pause', 'Esc', 'Menu', '❚❚'],
-];
+// Action, keyboard, gamepad builder(g), touch. The table shows touch or keyboard, never both.
+function controlRows(profile = 'xbox') {
+  const g = PAD_GLYPHS[profile] || PAD_GLYPHS.xbox;
+  return [
+    ['Move', 'W A S D', 'Left stick', 'Left thumb'],
+    ['Look', 'Mouse', 'Right stick', 'Right thumb'],
+    ['Jump · lift off · climb', 'Space', g.A, 'JUMP · UP'],
+    ['Jetpack (once found, in the air)', 'Hold Space', `Hold ${g.A}`, 'Hold JUMP'],
+    ['Exo-Dash · Barrel Roll', 'Z', `${g.RB} outdoors / in flight`, '—'],
+    ['Power Slide · Ground Slam', 'C', `${g.B} outdoors`, '—'],
+    ['Switch tool (beam · blaster · grapple)', '1 · 2 · 3 · wheel · R', `${g.Y} outdoors · ${g.B} indoors`, 'Tool icons'],
+    ['Use held tool · Shuttle Pulse Cannon', 'Left mouse · X', g.RT, 'MINE · FIRE · HOOK'],
+    ['Precision Aim Zoom · Field Pack', 'Right mouse · B', `${g.LT} (tool out: zoom · unarmed: pack)`, 'Bag icon'],
+    ['Run · Rover turbo · Shuttle boost', 'Shift · R (flight)', `${g.RT} (unarmed/rover) · ${g.B} (flight)`, 'Push left thumb further'],
+    ['Descend · Rover drift', 'Shift · X (rover)', g.LT, 'DOWN'],
+    ['Interact · scan · rover · arcade', 'E', g.X, 'Tap it, or the blue button'],
+    ['Pilot seat · dock', 'F', g.Y, 'SEAT · DOCK'],
+    ['Radar pulse', 'Q', g.LB, 'PING'],
+    ['Starcatch (reticle on comet head)', 'G', g.R3, 'STARCATCH'],
+    ['Lights · transit pad', 'L · T', `${g.RB} (pad/rover) · ${g.L3} (flight)`, 'LAMP · TRANSIT'],
+    ['Field Survey Codex', 'K', g.View, 'SURVEY'],
+    ['Survey map', 'N', profile === 'playstation' ? `${g.Touch} · D-pad ${g.DLeft}` : `D-pad ${g.DLeft} (surface)`, 'MAP'],
+    ['Missions · crystal synth', 'J · H', `D-pad ${g.DUp} ${g.DDown}`, '◆ goal · pause menu'],
+    ['Photo mode · outside view', 'P · O', `D-pad ${g.DRight} ${g.DLeft}`, 'Pause menu · Settings'],
+    ['Mission Help', '?', `${g.Guide} · ${g.L3}`, 'HELP'],
+    ['Pause', 'Esc', g.Menu, '❚❚'],
+  ];
+}
 
 const MENU_ITEMS = 'button, a[href]';
 
@@ -44,13 +50,8 @@ export class Menu {
     this.fullscreenBtns = [$('titleFullscreen'), $('pauseFullscreen')].filter(Boolean);
     this._confirmNew = false;
     this._hasSave = false;
-
-    for (const id of ['titleControls', 'pauseControls']) {
-      const el = $(id);
-      if (!el) continue;
-      el.innerHTML = `<table><thead><tr><th scope="col">Action</th><th scope="col">${isTouch ? 'Touch' : 'Keyboard'}</th><th scope="col">Gamepad</th></tr></thead><tbody>${
-        CONTROL_ROWS.map(([a, k, g, t]) => `<tr><td>${a}</td><td>${isTouch ? t : k}</td><td>${g}</td></tr>`).join('')}</tbody></table>`;
-    }
+    this._padProfile = 'xbox';
+    this._renderControlsTable();
 
     const on = (id, fn) => $(id)?.addEventListener('click', fn);
     this.newBtn.addEventListener('blur', () => {
@@ -93,6 +94,34 @@ export class Menu {
     if (!document.documentElement.requestFullscreen) for (const btn of this.fullscreenBtns) btn.hidden = true;
     document.addEventListener('fullscreenchange', () => this._syncFullscreen());
     this.pauseEl?.addEventListener('click', (e) => { if (e.target === this.pauseEl) handlers.onResume(); });
+  }
+
+  _renderControlsTable() {
+    const padCol = this._padProfile === 'playstation' ? 'PS5 DualSense' : this._padProfile === 'nintendo' ? 'Nintendo Pad' : 'Gamepad';
+    const rows = controlRows(this._padProfile);
+    for (const id of ['titleControls', 'pauseControls']) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.innerHTML = `<table><thead><tr><th scope="col">Action</th><th scope="col">${isTouch ? 'Touch' : 'Keyboard'}</th><th scope="col">${padCol}</th></tr></thead><tbody>${
+        rows.map(([a, k, g, t]) => `<tr><td>${a}</td><td>${isTouch ? t : k}</td><td>${g}</td></tr>`).join('')}</tbody></table>`;
+    }
+  }
+
+  setPadProfile(profile, name = '') {
+    this._padProfile = profile || 'xbox';
+    this._renderControlsTable();
+    const badge = document.getElementById('titlePadBadge');
+    if (badge) {
+      if (name) {
+        const prefix = profile === 'playstation' ? 'PS5 DUALSENSE READY' : 'CONTROLLER READY';
+        badge.textContent = `${prefix} · ${name}`;
+        badge.classList.add('connected');
+        badge.hidden = false;
+      } else {
+        badge.textContent = 'KEYBOARD · MOUSE · PS5 & XBOX GAMEPAD READY';
+        badge.classList.remove('connected');
+      }
+    }
   }
 
   _showTitleControls(on) {

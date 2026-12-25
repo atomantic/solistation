@@ -34,7 +34,7 @@ import { GravOrbSystem, RoverCircuit, HarmonicFinale, HarmonicSynth, EchoShardSy
 import { SkyRun, clearSkyRunData } from './skyRun.js';
 import { parseSkyRoute } from './flight.js';
 import { Menu } from './menu.js';
-import { GamepadInput } from './gamepad.js';
+import { GamepadInput, PAD_GLYPHS } from './gamepad.js';
 import { Meadow } from './flora.js';
 import { SunShadow } from './sunShadow.js';
 import { Fauna, SONGS } from './fauna.js';
@@ -286,36 +286,41 @@ function applySky() {
   return horizon;
 }
 
-// What each held tool does: gamepad, keyboard and mouse, touch.
+// What each held tool does: gamepad(g), keyboard and mouse, touch.
 const TOOL_HINT = {
-  multitool: ['Hold RT to mine', 'Hold the left mouse button or X to mine', 'Hold MINE on a crystal or boulder · drag to aim'],
-  blaster: ['Hold RT to fire', 'Hold the left mouse button or X to fire', 'Hold FIRE · drag to aim'],
-  grapple: ['Hold RT to hook and reel, let go to fling', 'Hold left mouse or X to reel in · let go to fling', 'Hold HOOK to reel in · let go to fling'],
+  multitool: [(g) => `Hold ${g.RT} to mine · ${g.LT} zoom`, 'Hold the left mouse button or X to mine · right-click zoom', 'Hold MINE on a crystal or boulder · drag to aim'],
+  blaster: [(g) => `Hold ${g.RT} to fire · ${g.LT} precision aim`, 'Hold the left mouse button or X to fire · right-click aim', 'Hold FIRE · drag to aim'],
+  grapple: [(g) => `Hold ${g.RT} to hook & reel, release to fling`, 'Hold left mouse or X to reel in · let go to fling', 'Hold HOOK to reel in · let go to fling'],
 };
 function hintText() {
   if (!controls) return '';
   const m = controls.mode;
+  const g = PAD_GLYPHS[gamepad?.profile || 'xbox'] || PAD_GLYPHS.xbox;
   if (m === 'ride') {
-    if (gamepad?.active) return 'Left stick steer and surge · right stick look · A climb · LT dive · D-pad left view · Y to leap off';
+    if (gamepad?.active) return `Left stick steer and surge · right stick look · ${g.A} climb · ${g.LT} dive · D-pad left view · ${g.Y} to leap off`;
     return isTouch ? 'Left thumb steer and surge · right thumb look · UP / DOWN · LEAP to jump off' : 'A/D steer · W/S surge · Space/Shift climb and dive · mouse look · V view · E to leap off';
   }
   if (gamepad?.active) {
-    if (m === 'sit') return 'Command Chair · right stick to look · A or left stick to stand up';
-    if (m === 'drive') return 'Left stick drive · RT turbo · LT drift · A jump · LB radar · RB lights · X to get out';
+    if (m === 'sit') return `Command Chair · right stick to look · ${g.A} or left stick to stand up`;
+    if (m === 'drive') return `Left stick drive · ${g.RT} turbo · ${g.LT}/${g.B} drift · ${g.A} jump · ${g.LB} radar · ${g.RB} lights · ${g.X} exit`;
     if (m === 'fly') {
       if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
-      if (shuttle.landed) return shuttle.docked ? 'Docked aboard Shearwater · A to undock · Y to disembark' : 'A to lift off · Y to leave the pilot seat';
-      if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press Y to engage docking autopilot';
-      return 'Left stick thrust and turn · right stick pitch · A or RT climb · LT descend · LB scan · RB spotlight';
+      if (shuttle.landed) return shuttle.docked ? `Docked aboard Shearwater · ${g.A} to undock · ${g.Y} to disembark` : `${g.A} to lift off · ${g.Y} to leave the pilot seat`;
+      if (shuttle.inDockCorridor()) return `Shearwater Flight Deck corridor · press ${g.Y} to engage docking autopilot`;
+      return `Left stick fly · ${g.A}/${g.LT} climb/descend · ${g.B} pulse boost · ${g.RB} barrel roll · ${g.RT} pulse cannon · ${g.LB} scan`;
     }
-    if (m === 'eva') return 'Left stick thrust · right stick look · A or RT up · LT down · RB helmet lamp · X calibrate node · LB ping · Y return to the airlock';
-    if (m === 'outside') return 'Outside view · right stick to orbit · B to go back inside';
+    if (m === 'eva') return `Left stick thrust · right stick look · ${g.A}/${g.RT} up · ${g.LT} down · ${g.RB} lamp · ${g.X} align · ${g.LB} ping · ${g.Y} airlock`;
+    if (m === 'outside') return `Outside view · right stick to orbit · ${g.B} to go back inside`;
     if (m === 'walk') {
       const padZone = activePad();
-      if (padZone === 'pod') return 'RB to transit to the Shearwater · View for the Field Survey Codex';
-      if (padZone === 'starship') return 'RB to return to Kestrel Outpost · D-pad left for outside view';
-      if (padZone === 'lift') return `RB to ride the lift ${vault.below ? 'up to the bay' : 'down to the cryo vault'}`;
-      return gear?.ready ? `${TOOL_HINT[gear.tool][0]} · B next tool · LT field pack` : 'Left stick move · right stick look · X interact · LB radar · Y cockpit · View codex · Menu pause';
+      if (padZone === 'pod') return `${g.RB} to transit to the Shearwater · ${g.View} for Field Survey Codex`;
+      if (padZone === 'starship') return `${g.RB} to return to Kestrel Outpost · D-pad left for outside view`;
+      if (padZone === 'lift') return `${g.RB} to ride the lift ${vault.below ? 'up to the bay' : 'down to the cryo vault'}`;
+      const mapKey = gamepad.profile === 'playstation' ? g.Touch : `D-pad ${g.DLeft}`;
+      if (gear?.ready) return `${TOOL_HINT[gear.tool][0](g)} · ${g.Y} next tool · ${g.RB} exo-dash · ${g.B} slide/slam`;
+      return inOpen()
+        ? `Left stick move · ${g.A} jump/jetpack · ${g.RB} exo-dash · ${g.B} slide/slam · ${g.X} interact · ${g.LB} radar · ${g.LT} pack · ${mapKey} map`
+        : `Left stick move · right stick look · ${g.X} interact · ${g.LB} radar · ${g.Y} cockpit · ${g.View} codex · ${g.Menu} pause`;
     }
   }
   if (m === 'sit') return isTouch ? 'Command Chair · drag to look · STAND to get up' : 'Command Chair · drag or move mouse to look · WASD or E to stand up';
@@ -380,6 +385,8 @@ function apply(key, value, { persist = true } = {}) {
     case 'resolution': persisted.resolution = value; resize(); break;
     case 'fps': ui.showFps(value); break;
     case 'sensitivity': controls.sensitivity = value; break;
+    case 'deadzone': if (gamepad) gamepad.deadzone = value; break;
+    case 'vibration': if (gamepad) gamepad.vibration = value; break;
     case 'invertY': controls.invertY = value; break;
     case 'headBob': controls.headBob = value; break;
     case 'shadows': sunShadow.setEnabled(value); break;
@@ -944,6 +951,63 @@ function titleSummary() {
   };
 }
 
+// Ensure the Sky Run arcade instance exists (used by both the landing screen and in-station cabinets).
+function ensureSkyRun() {
+  skyRun ??= new SkyRun(renderer, sound, () => {
+    settings.muted = !settings.muted;
+    apply('muted', settings.muted);
+    ui.sync();
+  });
+  skyRun.syncSound();
+  return skyRun;
+}
+
+// Launch Sky Run directly from an in-station arcade cabinet, keeping the player's
+// expedition position frozen and rewarding medal runs into their Field Pack.
+function openArcadeCabinet(locationName) {
+  if (fade || menu?.open || ui.hasOpenModal()) return;
+  if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  controls.resetInput();
+  controls.frozen = true;
+  sound.fadeWorld();
+  sound.play('arcadeStart', { gain: 0.85 });
+  gamepad?.rumble(0.25, 0.45, 110);
+  codex.unlockMilestone('arcade');
+  const sr = ensureSkyRun();
+  let earnedGold = false;
+  let completedRuns = 0;
+  sr.openFromStation({
+    onFinish: ({ course, medal }) => {
+      completedRuns++;
+      if (medal?.name === 'Gold') earnedGold = true;
+      const rewardQuartz = pack.add('quartz', 15);
+      const rewardGold = medal?.name === 'Gold' ? pack.add('sungold', 15) : 0;
+      if (rewardQuartz) kitHud?.gain?.('quartz', rewardQuartz);
+      if (rewardGold) kitHud?.gain?.('sungold', rewardGold);
+      if (medal) sound.play('arcadeMedal', { gain: 0.9 });
+      gamepad?.rumble(0.45, 0.7, 160);
+      screenMgr?.markAllDirty();
+      refreshProgress();
+      if (course) ui.flash(`${course.name} · ${medal ? `${medal.name} medal!` : 'Run logged'}`);
+    },
+    onExit: () => {
+      controls.frozen = false;
+      last = performance.now();
+      sound.play('arcadeExit', { gain: 0.75 });
+      screenMgr?.markAllDirty();
+      ui.setHint(hintText());
+      if (completedRuns > 0) {
+        ui.showToast(
+          'ARCADE TELEMETRY LOGGED',
+          earnedGold ? `${locationName}: Gold run bonus added to your Field Pack!` : `${locationName}: Flight sim rewards transferred to Field Pack.`,
+          earnedGold ? 'amber' : 'cyan',
+        );
+      }
+      canvas.focus();
+    },
+  });
+}
+
 // The title and arcade render their own scene while the expedition stays frozen.
 function openTitle({ initial = false } = {}) {
   if (fade || !menu) return;
@@ -953,12 +1017,7 @@ function openTitle({ initial = false } = {}) {
   ui.closeAllOverlays();
   sound.fadeWorld();
   controls.resetInput();
-  skyRun ??= new SkyRun(renderer, sound, () => {
-    settings.muted = !settings.muted;
-    apply('muted', settings.muted);
-    ui.sync();
-  });
-  skyRun.syncSound();
+  ensureSkyRun();
   menu.showTitle(titleSummary());
 }
 
@@ -1374,6 +1433,17 @@ function registerWorldInteractables() {
     },
   });
 
+  // 2b. Kestrel Bay In-Station Sky Run Arcade Cabinet
+  if (room.arcadePos) {
+    interactables.add({
+      id: 'bayArcade',
+      pos: new THREE.Vector3(room.arcadePos.x, 1.35, room.arcadePos.z),
+      radius: 1.0, maxDist: 3.4, realm: 'surface',
+      label: 'PLAY SKY RUN ARCADE', action: 'ARCADE',
+      onInteract: () => openArcadeCabinet('Kestrel Bay Arcade'),
+    });
+  }
+
   // 3. Observation Pod Interactive Holo Table (4 switchable 3D models!)
   interactables.add({
     id: 'podHolo',
@@ -1605,6 +1675,13 @@ function registerWorldInteractables() {
       sound.play('print', { gain: 0.85 });
       ui.showToast('GALLEY PRINTER', 'Warm hydroponic violet-kale & citrus flatbread dispensed');
     },
+  });
+  interactables.add({
+    id: 'wardroomArcade',
+    pos: new THREE.Vector3(ORBIT.x + 13.34, ORBIT.y + 1.35, ORBIT.z - 3.74),
+    radius: 1.0, maxDist: 3.4, realm: 'aboard', zone: 'wardroom',
+    label: 'PLAY SKY RUN ARCADE', action: 'ARCADE',
+    onInteract: () => openArcadeCabinet('Shearwater Wardroom Arcade'),
   });
 
   // 11. Survey Lab Assay Scanner Arch
@@ -2265,10 +2342,13 @@ async function build() {
     brakeLamps: roverParts.brakeLamps,
     dustMesh: roverParts.dustMesh,
     onEvent: (ev, data) => {
-      if (ev === 'jump') sound?.play('roverJump', { gain: 0.85 });
-      else if (ev === 'land') sound?.play('roverLand', { gain: clamp(0.45 + (data?.impact ?? 6) * 0.05, 0.45, 0.95) });
-      else if (ev === 'boostStart') sound?.play('roverBoost', { gain: 0.78 });
-      else if (ev === 'driftBoost') sound?.play('roverDriftBoost', { gain: 0.88, pitch: 0.95 + (data?.power ?? 0.5) * 0.2 });
+      if (ev === 'jump') { sound?.play('roverJump', { gain: 0.85 }); gamepad?.rumble(0.35, 0.5, 110); }
+      else if (ev === 'land') {
+        const g = clamp(0.45 + (data?.impact ?? 6) * 0.05, 0.45, 0.95);
+        sound?.play('roverLand', { gain: g });
+        gamepad?.rumble(g * 0.6, g * 0.4, 100);
+      } else if (ev === 'boostStart') { sound?.play('roverBoost', { gain: 0.78 }); gamepad?.rumble(0.3, 0.55, 130); }
+      else if (ev === 'driftBoost') { sound?.play('roverDriftBoost', { gain: 0.88, pitch: 0.95 + (data?.power ?? 0.5) * 0.2 }); gamepad?.rumble(0.55, 0.7, 160); }
     },
   });
   shuttle = new Shuttle(ship.group, world, {
@@ -2279,8 +2359,8 @@ async function build() {
     maxAlt: ORBIT.y + 450,
     spotlightGroup: ship.spotlight,
     onEvent: (ev) => {
-      if (ev === 'boostStart') sound?.play('shuttleBoost', { gain: 0.85 });
-      else if (ev === 'roll') sound?.play('shuttleRoll', { gain: 0.78 });
+      if (ev === 'boostStart') { sound?.play('shuttleBoost', { gain: 0.85 }); gamepad?.rumble(0.45, 0.65, 160); }
+      else if (ev === 'roll') { sound?.play('shuttleRoll', { gain: 0.78 }); gamepad?.rumble(0.25, 0.55, 120); }
     },
     onDockEvent: (ev) => {
       if (ev === 'dockStart') {
@@ -2315,12 +2395,14 @@ async function build() {
     space,
     pack,
     onEvent: (ev, data) => {
-      if (ev === 'cannon') sound?.play('shuttleCannon', { gain: 0.72 });
+      if (ev === 'cannon') { sound?.play('shuttleCannon', { gain: 0.72 }); gamepad?.rumble(0.18, 0.32, 60); }
       else if (ev === 'asteroidHit') {
         sound?.play('asteroidHit', { gain: 0.65, pitch: 0.92 + Math.random() * 0.16 });
+        gamepad?.rumble(0.25, 0.4, 75);
         kitHud?.hitMark?.(false);
       } else if (ev === 'asteroidCrack') {
         sound?.play('asteroidCrack', { gain: 0.95 });
+        gamepad?.rumble(0.7, 0.85, 220);
         kitHud?.hitMark?.(Boolean(data?.ore));
       }
     },
@@ -2336,6 +2418,7 @@ async function build() {
     flash: (text) => ui.flash(text),
     on: {
       milestone: (key) => codex.unlockMilestone(key),
+      haptic: (s, w, d) => gamepad?.rumble(s, w, d),
       recall: () => {
         ui.showToast('SUIT SHIELD DOWN', 'Emergency recall to Kestrel. Your pack is safe.', 'amber');
         goTo('bay');
@@ -2350,17 +2433,22 @@ async function build() {
     if (ev === 'dash') {
       exoFx.triggerDash(data.pos, data.dirX, data.dirZ);
       sound.play('exoDash', { gain: 0.72, pitch: data.airborne ? 1.12 : 1 });
+      gamepad?.rumble(0.28, 0.55, 95);
     } else if (ev === 'slideStart') {
       sound.play('exoSlide', { gain: 0.58 });
+      gamepad?.rumble(0.22, 0.35, 90);
     } else if (ev === 'slideJump') {
       exoFx.triggerDash(data.pos, controls.slideDirX, controls.slideDirZ);
       sound.play('exoSlideJump', { gain: 0.75 });
+      gamepad?.rumble(0.32, 0.5, 100);
     } else if (ev === 'slamStart') {
       sound.play('exoSlamStart', { gain: 0.7 });
+      gamepad?.rumble(0.3, 0.25, 80);
     } else if (ev === 'slamLand') {
       exoFx.triggerSlam(data.pos, data.power);
       shake = Math.max(shake, 0.24 * Math.min(1.5, data.power));
       sound.play('exoSlam', { gain: 0.92 });
+      gamepad?.rumble(Math.min(1, 0.65 * data.power), Math.min(1, 0.85 * data.power), 220);
       const res = gear.kineticSlam(data.pos, data.power);
       if (res.wardensHit > 0 || res.depositsHit > 0) refreshProgress();
     }
@@ -2377,11 +2465,22 @@ async function build() {
     ui,
     onPause: setPaused,
     arcade: (...args) => {
-      if (!menu.titleOpen || skyRun.mode === 'title') return false;
+      if (!skyRun || skyRun.mode === 'title') return false;
       skyRun.gamepad(...args);
       return true;
     },
     toolReady: () => gear.ready,
+    exoReady: () => Boolean(controls.exoAllowed),
+    onPad: () => Boolean(activePad()),
+    nearPilot: () => Boolean(inCockpit() || nearShipOutside(6)),
+    aboard: () => controls.pos.y > ABOARD_AT,
+    shuttleAirborne: () => controls.mode === 'fly' && !shuttle.landed && !shuttle.autopilot,
+    onProfile: (profile, name) => {
+      ui.padProfile = profile;
+      document.body.classList.toggle('pad-ps', profile === 'playstation');
+      menu.setPadProfile(profile, name);
+      ui.setHint(hintText());
+    },
     onActive: (on) => {
       ui.padPrompts = on;
       document.body.classList.toggle('pad-active', on);
@@ -2393,6 +2492,7 @@ async function build() {
   // releases the pointer, so losing the capture pauses too.
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'Escape' || e.repeat || faulted || contextLost || !menu || menu.titleOpen) return;
+    if (skyRun?.inStation && skyRun.mode !== 'title') return;
     if (menu.pauseOpen) { setPaused(false); return; }
     if (ui.hasOpenModal() || controls.mode === 'outside' || fade) return;
     if (ui.photoMode) { ui.togglePhotoMode(false); return; }
@@ -2435,6 +2535,7 @@ async function build() {
   window.addEventListener('keydown', (e) => {
     if (faulted || contextLost) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || fade) return;
+    if (skyRun?.inStation && skyRun.mode !== 'title') return;
     if (ui.hasOpenModal()) return;
     if (e.code === 'Enter' && !e.repeat) intro.skip();
     if (e.code === 'KeyE' && !e.repeat) {
@@ -2517,6 +2618,7 @@ async function build() {
 
   speedrunCtx = () => ({
     scene, mats, screens,
+    get skyRun() { return skyRun; },
     controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
     missions, pack, deposits, wardens, gear, exoFx, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
@@ -3206,7 +3308,7 @@ function loop(now) {
     const fadeDt = Math.min(0.1, rawDt);
     last = now;
     gamepad.update(dt);
-    if (menu.titleOpen) {
+    if (menu.titleOpen || (skyRun?.inStation && skyRun.mode !== 'title')) {
       renderer.info.reset();
       skyRun.render(dt);
       scheduleLoop();
@@ -3236,6 +3338,7 @@ function loop(now) {
       lastCrystal: codex.lastCrystal,
       gatesPassed: codex.gates.size,
       relayRecovered: codex.logs.has('relay'),
+      arcadeMedals: skyRun?.medalStats?.() ?? null,
     });
 
     camera.updateMatrixWorld();

@@ -66,6 +66,9 @@ export class Controls {
     this.hurry = false;
     this.triggerMouse = false; // left button while the mouse is captured
     this.triggerTouch = false;
+    this.adsMouse = false; // right mouse button precision zoom while captured
+    this.ads = false; // precision aim zoom (gamepad L2 or mouse RMB)
+    this.adsZoom = 0;
     this.lookDX = 0;
     this.lookDY = 0;
     this.vehicle = null;
@@ -174,8 +177,12 @@ export class Controls {
 
     canvas.addEventListener('mousedown', (e) => {
       if (this.locked && e.button === 0 && !this.frozen) this.triggerMouse = true;
+      if (this.locked && e.button === 2 && !this.frozen) this.adsMouse = true;
     });
-    window.addEventListener('mouseup', (e) => { if (e.button === 0) this.triggerMouse = false; });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.triggerMouse = false;
+      if (e.button === 2) this.adsMouse = false;
+    });
     canvas.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
       this._look(e.movementX, e.movementY, 0.0022);
@@ -419,6 +426,8 @@ export class Controls {
     this.hurry = false;
     this.triggerMouse = false;
     this.triggerTouch = false;
+    this.adsMouse = false;
+    this.ads = false;
     this.pad = null;
   }
 
@@ -927,6 +936,8 @@ export class Controls {
       this.landKick = damp(this.landKick, 0, 11, dt);
       const targetFovKick = this.dashTimer > 0 ? 8.5 : this.slamming ? 6 : this.sliding ? 4.5 : this.jetting ? 3.5 : 0;
       this.fovKick = damp(this.fovKick, targetFovKick, 9, dt);
+      const wantAds = Boolean((this.ads || this.adsMouse) && !this.sliding && !this.slamming);
+      this.adsZoom = damp(this.adsZoom || 0, wantAds ? -14 : 0, 14, dt);
       const targetRoll = this.sliding ? clamp(-s * 0.065, -0.08, 0.08) : this.dashTimer > 0 ? clamp(-s * 0.045, -0.06, 0.06) : 0;
       this.exoRoll = damp(this.exoRoll, targetRoll, 10, dt);
 
@@ -947,7 +958,7 @@ export class Controls {
 
       cam.position.set(this.pos.x, this.pos.y + this.eye + this.eyeOffset + this.landKick + Math.sin(this.bobPhase) * this.bobAmp, this.pos.z);
       cam.rotation.set(this.pitch, this.yaw, this.exoRoll, 'YXZ');
-      cam.fov = this.view + this.fovKick;
+      cam.fov = Math.max(36, this.view + this.fovKick + this.adsZoom);
     } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
       if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {

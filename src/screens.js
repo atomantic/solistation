@@ -780,5 +780,80 @@ export function createWorldScreens(mgr, zones = []) {
     },
   });
 
+  // 14. IN-STATION ARCADE CABINET: Live Sky Run Attract Screen
+  s.arcade = mgr.create({
+    width: 512, height: 384, hz: 2, realm: 'both',
+    draw(ctx, w, h, t, st) {
+      // Sunset-violet canyon sky gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#140e34');
+      sky.addColorStop(0.55, '#4b2668');
+      sky.addColorStop(1, '#ff7d5c');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Perspective neon horizon grid
+      ctx.strokeStyle = 'rgba(142, 244, 255, 0.28)';
+      ctx.lineWidth = 2;
+      const hy = 236;
+      for (let i = 0; i < 6; i++) {
+        const y = hy + Math.pow(i / 5, 1.7) * (h - hy);
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      for (let i = -5; i <= 5; i++) {
+        ctx.beginPath(); ctx.moveTo(w / 2 + i * 24, hy); ctx.lineTo(w / 2 + i * 115, h); ctx.stroke();
+      }
+
+      // Approaching glowing flight rings
+      for (let i = 0; i < 3; i++) {
+        const phase = (t * 0.42 + i / 3) % 1;
+        const rx = w / 2 + Math.sin(phase * 4 + i * 2) * 58 * phase;
+        const ry = 165 + (1 - phase) * 52;
+        const rad = 16 + phase * 64;
+        ctx.strokeStyle = i === 0 ? '#ffd97a' : '#8ef4ff';
+        ctx.lineWidth = 2 + phase * 4;
+        ctx.beginPath(); ctx.arc(rx, ry, rad, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // Banking kite silhouette
+      const kx = w / 2 + Math.sin(t * 1.4) * 44;
+      const ky = 258 + Math.cos(t * 1.9) * 14;
+      ctx.save();
+      ctx.translate(kx, ky);
+      ctx.rotate(Math.sin(t * 1.4) * 0.28);
+      ctx.fillStyle = '#fff5e4';
+      ctx.beginPath();
+      ctx.moveTo(0, -24); ctx.lineTo(36, 14); ctx.lineTo(0, 5); ctx.lineTo(-36, 14);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff7952';
+      ctx.fillRect(-5, 4, 10, 12);
+      ctx.restore();
+
+      // Header marquee + live medals + attract banner
+      ctx.fillStyle = 'rgba(14, 11, 32, 0.82)';
+      ctx.fillRect(14, 14, w - 28, 74);
+      ctx.strokeStyle = '#ff8b66';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(14, 14, w - 28, 74);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff4e6';
+      ctx.font = `900 34px ${FONT}`;
+      ctx.fillText('SKY RUN', w / 2, 42);
+      ctx.fillStyle = PAL.cyan;
+      ctx.font = `700 16px ${FONT}`;
+      const m = st.arcadeMedals || { gold: 0, medals: 0, total: 64 };
+      ctx.fillText(`KITE TIME TRIAL · ${m.gold} GOLD · ${m.medals}/${m.total} MEDALS`, w / 2, 71);
+
+      const blink = Math.floor(t * 2.2) % 2 === 0;
+      ctx.fillStyle = 'rgba(14, 11, 32, 0.86)';
+      ctx.fillRect(66, h - 54, w - 132, 38);
+      ctx.fillStyle = blink ? PAL.amber : PAL.cyan;
+      ctx.font = `800 20px ${FONT}`;
+      ctx.fillText(isTouch ? 'TAP CABINET TO PLAY' : 'PRESS [E] TO PLAY ARCADE', w / 2, h - 35);
+    },
+  });
+
   return s;
 }

@@ -201,7 +201,37 @@ export class SkyRun {
     this.ghost.visible = false;
     this.scene.add(this.ghost);
     this.mode = 'title';
+    this.inStation = false;
+    this.onStationExit = null;
+    this.onStationFinish = null;
     this.bind(toggleSound);
+  }
+
+  medalStats() {
+    let gold = 0, medals = 0, flown = 0;
+    for (let i = 0; i < COURSES.length; i++) {
+      const b = this.best?.[i] ?? readBest(i);
+      if (!b) continue;
+      flown++;
+      const m = flightMedal(COURSES[i], b.time)?.name;
+      if (m) medals++;
+      if (m === 'Gold') gold++;
+    }
+    return { gold, medals, flown, total: COURSES.length };
+  }
+
+  openFromStation({ onExit = null, onFinish = null } = {}) {
+    this.inStation = true;
+    this.onStationExit = onExit;
+    this.onStationFinish = onFinish;
+    const exitBtn = $('exitRun');
+    if (exitBtn) exitBtn.textContent = '← \u00A0 Step away from cabinet';
+    this.show('select');
+  }
+
+  closeFromStation() {
+    if (!this.inStation && this.mode === 'title') return;
+    this.show('title');
   }
 
   bind(toggleSound) {
@@ -310,6 +340,7 @@ export class SkyRun {
     this.pad = { x, y, boost };
     if (this.mode === 'race') {
       if (pressed(9)) this.pause();
+      else if (pressed(2)) this.start(this.index);
       return;
     }
     const now = performance.now();
@@ -535,6 +566,7 @@ export class SkyRun {
   // Going back up returns through those entries when this session pushed
   // them, and otherwise replaces the current one.
   syncUrl() {
+    if (this.inStation) return;
     const depth = this.mode === 'title' ? 0 : this.mode === 'select' ? 1 : 2;
     const course = COURSES[this.index];
     const hash = ['', '#/sky', '#/sky/' + courseSlug(course ?? COURSES[0])][depth];
@@ -574,6 +606,16 @@ export class SkyRun {
     if (title) {
       this.syncSound();
       releaseFocus($('flight'), { restore: false });
+      if (this.inStation) {
+        this.inStation = false;
+        const exitBtn = $('exitRun');
+        if (exitBtn) exitBtn.textContent = '← \u00A0 Back to title';
+        const onExit = this.onStationExit;
+        this.onStationExit = null;
+        this.onStationFinish = null;
+        onExit?.();
+        return;
+      }
       $('titleRun').focus();
       return;
     }
@@ -811,6 +853,14 @@ export class SkyRun {
       }
       this.show('finish');
       this.sound.play('chapterComplete');
+      if (this.inStation) {
+        this.onStationFinish?.({
+          course: r.course,
+          medal: flightMedal(r.course, r.time),
+          record: this.record,
+          time: r.time,
+        });
+      }
     }
   }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { wallFrame, decorateWall, screen, pipeH } from './greebles.js';
 import { LIFT, slabWithShaft, hatchFloor } from './vault.js';
+import { arcadeCabinet } from './props.js';
 
 export const ROOM = { W: 18, D: 16, H: 5.2, T: 0.4 };
 export const DOOR = { z0: 1.0, z1: 3.4, h: 2.8, x: -9 };
@@ -106,7 +107,7 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   // --- wall dressing
   const left = { matrix: wallFrame(new THREE.Vector3(-hw, 0, 0), Math.PI / 2), uMin: -hd + 0.2, uMax: hd - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[-DOOR.z1 - 0.6, -DOOR.z0 + 0.6, 0, DOOR.h + 0.5]] };
   const right = { matrix: wallFrame(new THREE.Vector3(hw, 0, 0), -Math.PI / 2), uMin: -hd + 0.2, uMax: hd - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[1.6, 4.6, 0, 1.0], [-6.8, -3.2, 0, 1.6]] };
-  const back = { matrix: wallFrame(new THREE.Vector3(0, 0, hd), Math.PI), uMin: -hw + 0.2, uMax: hw - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[-1.7, 1.7, 0, 3.4]] };
+  const back = { matrix: wallFrame(new THREE.Vector3(0, 0, hd), Math.PI), uMin: -hw + 0.2, uMax: hw - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[-1.7, 1.7, 0, 3.4], [-6.5, -4.3, 0, 2.6]] };
   const front = { matrix: wallFrame(new THREE.Vector3(0, 0, -hd), 0), uMin: -hw + 0.2, uMax: hw - 0.2, vMin: 0.5, vMax: H - 0.45, exclude: [[win.x0 - 0.6, win.x1 + 0.6, 0.3, win.y1 + 0.6]] };
 
   // feature screens on the window piers, like a control room
@@ -134,6 +135,16 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   b.box(0.6, 0.45, 2.4, mats.ledge, hw - 0.4, 0.225, 3.1);
   b.box(0.7, 0.06, 2.5, mats.panelDark, hw - 0.4, 0.48, 3.1);
   obstacles.push({ x0: hw - 0.8, x1: hw, z0: 1.8, z1: 4.4, y0: -0.5, y1: H });
+
+  // Sky Run in-station arcade cabinet along the south-east bay wall
+  const arcadePos = { x: 5.4, y: 0, z: hd - 0.58 };
+  obstacles.push(arcadeCabinet(b, mats, arcadePos.x, 0, arcadePos.z, {
+    rotY: Math.PI,
+    screenMat: sMat('arcade', mats.screens[0]),
+  }));
+  const arcadeGlow = new THREE.PointLight(0x8ef4ff, 3.2, 5.5, 2);
+  arcadeGlow.position.set(arcadePos.x, 1.9, arcadePos.z - 0.7);
+  lights.add(arcadeGlow);
 
   // sealed bulkhead hatch on the back wall
   b.cyl(1.25, 1.25, 0.18, 24, mats.frame, 0, 1.7, hd - 0.09, { rotX: Math.PI / 2 });
@@ -241,5 +252,5 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   }
 
   doors.unshift({ mesh: door, baseY: DOOR.h / 2, center: new THREE.Vector3(DOOR.x, 0, dz), slide: 2.6 });
-  return { doors, obstacles, outdoor, bayLights };
+  return { doors, obstacles, outdoor, bayLights, arcadePos };
 }

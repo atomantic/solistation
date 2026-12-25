@@ -2,7 +2,7 @@
 // throw SecurityError (Permissions-Policy gamepad=()) or return null; the render
 // loop calls _pad() every frame, so it must never throw and must stop polling.
 import assert from 'node:assert/strict';
-import { GamepadInput } from '../src/gamepad.js';
+import { GamepadInput, detectPadProfile, padPromptKey, PAD_GLYPHS } from '../src/gamepad.js';
 import { adjustControl, focusables, moveFocus } from '../src/focusNav.js';
 
 globalThis.window = { addEventListener() {} };
@@ -455,4 +455,96 @@ console.log('gamepad tests passed');
   r.hold();
   r.step();
   assert.ok(r.log.keys.includes('keyup:KeyX'), 'releasing LT ends drift');
+}
+
+// PS5 DualSense detection, native PlayStation glyphs, and haptics
+{
+  assert.equal(detectPadProfile('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'playstation');
+  assert.equal(detectPadProfile('Sony Interactive Entertainment Wireless Controller'), 'playstation');
+  assert.equal(detectPadProfile('Xbox Wireless Controller (STANDARD GAMEPAD)'), 'xbox');
+  assert.equal(detectPadProfile('Nintendo Switch Pro Controller'), 'nintendo');
+  assert.equal(padPromptKey('E', 'playstation'), '□');
+  assert.equal(padPromptKey('F', 'playstation'), '△');
+  assert.equal(padPromptKey('Space', 'playstation'), '×');
+  assert.equal(padPromptKey('T', 'playstation'), 'R1');
+  assert.equal(padPromptKey('N', 'playstation'), 'Touchpad');
+  assert.equal(padPromptKey('E', 'xbox'), 'X');
+  assert.equal(PAD_GLYPHS.playstation.RT, 'R2');
+
+  const rumbles = [];
+  const profiles = [];
+  const psPad = {
+    index: 0, connected: true, mapping: 'standard',
+    id: 'DualSense Wireless Controller (054c)',
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })),
+    vibrationActuator: { playEffect: (type, params) => { rumbles.push({ type, params }); return Promise.resolve(); } },
+  };
+  const sent = [];
+  const controls = { pad: null, mode: 'walk', ads: false, _look() {} };
+  const input = new GamepadInput({
+    controls, menu: { open: false }, ui: { flash() {}, hasOpenModal: () => false },
+    onPause() {}, onActive() {}, onProfile: (p, n) => profiles.push([p, n]),
+    arcade: null,
+    toolReady: () => true,
+    exoReady: () => true,
+    onPad: () => false,
+    nearPilot: () => false,
+    aboard: () => false,
+  });
+  input._key = (t, c) => sent.push(`${t}:${c}`);
+  const run = (downIdx = []) => {
+    psPad.buttons = Array.from({ length: 18 }, (_, i) => ({ pressed: downIdx.includes(i), value: downIdx.includes(i) ? 1 : 0 }));
+    withNavigator(() => [psPad], () => input.update(0.016));
+  };
+  run();
+  assert.equal(input.profile, 'playstation', 'detects DualSense profile');
+  assert.equal(profiles.at(-1)[0], 'playstation');
+
+  // Borderlands 4 / NMS walk bindings on DualSense: R1=Exo-Dash (KeyZ), ○=Slide/Slam (KeyC), △=Cycle Tool (KeyR), L2=ADS zoom, Touchpad=Map (KeyN)
+  run([5, 1, 3, 6, 17]);
+  assert.ok(sent.includes('keydown:KeyZ'), 'R1 fires Exo-Dash outdoors');
+  assert.ok(sent.includes('keydown:KeyC'), 'Circle triggers Power Slide / Ground Slam outdoors');
+  assert.ok(sent.includes('keydown:KeyR'), 'Triangle cycles tool outdoors');
+  assert.ok(sent.includes('keydown:KeyN'), 'DualSense Touchpad opens Survey Map');
+  assert.equal(controls.ads, true, 'L2 activates precision ADS zoom when a tool is ready');
+  assert.ok(!sent.includes('keydown:KeyB'), 'L2 does not open Field Pack while aiming a tool');
+  run();
+  assert.equal(controls.ads, false, 'releasing L2 exits ADS zoom');
+
+  // DualSense haptic rumble respects vibration setting
+  withNavigator(() => [psPad], () => {
+    assert.equal(input.rumble(0.5, 0.8, 120), true);
+    assert.equal(rumbles.length, 1);
+    assert.equal(rumbles[0].type, 'dual-rumble');
+    input.vibration = false;
+    assert.equal(input.rumble(0.5, 0.8, 120), false);
+    assert.equal(rumbles.length, 1);
+  });
+}
+
+// Airborne Shuttle flight bindings on DualSense (NMS starship feel)
+{
+  const sent = [];
+  const controls = { pad: null, mode: 'fly', _look() {} };
+  const pad = {
+    index: 0, connected: true, mapping: 'standard', id: 'DualSense (054c)',
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })),
+  };
+  const input = new GamepadInput({
+    controls, menu: { open: false }, ui: { flash() {}, hasOpenModal: () => false },
+    onPause() {}, onActive() {}, arcade: null,
+    shuttleAirborne: () => true,
+  });
+  input._key = (t, c) => sent.push(`${t}:${c}`);
+  const run = (downIdx = []) => {
+    pad.buttons = Array.from({ length: 18 }, (_, i) => ({ pressed: downIdx.includes(i), value: downIdx.includes(i) ? 1 : 0 }));
+    withNavigator(() => [pad], () => input.update(0.016));
+  };
+  run([7, 1, 5, 10]);
+  assert.ok(sent.includes('keydown:Digit1'), 'R2 fires twin pulse cannon in flight');
+  assert.ok(sent.includes('keydown:KeyR'), 'Circle triggers Shuttle Pulse Boost in flight');
+  assert.ok(sent.includes('keydown:KeyZ'), 'R1 executes Shuttle Barrel Roll in flight');
+  assert.ok(sent.includes('keydown:KeyL'), 'L3 toggles Shuttle spotlight in flight');
 }

@@ -237,8 +237,15 @@
           <label for="sensitivity">Look sensitivity</label><output id="sensitivity-out" for="sensitivity">1.00</output>
           <input id="sensitivity" type="range" min="0.3" max="2.5" step="0.05" value="1" />
         </div>
+        <div class="row slider">
+          <label for="deadzone">Stick deadzone</label><output id="deadzone-out" for="deadzone">0.16</output>
+          <input id="deadzone" type="range" min="0.05" max="0.35" step="0.01" value="0.16" />
+        </div>
         <label class="row check">
           <input id="invertY" type="checkbox" /><span>Invert vertical look</span>
+        </label>
+        <label class="row check">
+          <input id="vibration" type="checkbox" checked /><span>Controller vibration (DualSense / Pad)</span>
         </label>
         <label class="row check">
           <input id="headBob" type="checkbox" checked /><span>Head bob while walking</span>
@@ -246,7 +253,7 @@
         <label class="row check">
           <input id="guide" type="checkbox" checked /><span>Marker on the next goal</span>
         </label>
-        <p class="note">A gamepad works as soon as you press a button on it. <span class="keys-only">Press <kbd>Esc</kbd> for the pause menu and the full control list.</span><span class="touch-only">The pause menu has the full control list.</span></p>
+        <p class="note">PS5 DualSense, Xbox &amp; standard gamepads work automatically with haptics and native glyphs. <span class="keys-only">Press <kbd>Esc</kbd> for the pause menu and full control list.</span><span class="touch-only">The pause menu has the full control list.</span></p>
       </details>
 
       <details class="section">
@@ -529,7 +536,7 @@
         <div>KESTREL<span>SURVEY DIVISION</span></div>
       </div>
       <div class="title-inner">
-        <div class="title-kicker"><i></i> SERATH &nbsp; / &nbsp; SECTOR 07</div>
+        <div class="title-kicker"><i></i> SERATH &nbsp; / &nbsp; SECTOR 07 &nbsp; / &nbsp; KESTREL EXPEDITION</div>
         <h1 id="titleName" aria-label="SoliStation">
           <svg viewBox="0 0 682 78" fill="currentColor" aria-hidden="true">
             <g transform="translate(14 3) skewX(-10)" fill-rule="evenodd">
@@ -547,10 +554,18 @@
           </svg>
         </h1>
         <p id="titleStatus" class="title-status"></p>
+        <div class="title-pillars" aria-hidden="true">
+          <span>SERATH FRONTIER</span>
+          <span>EXO-SUIT &amp; GEAR</span>
+          <span>ROVER &amp; IBIS-7</span>
+          <span>ORBITAL SHEARWATER</span>
+          <span>IN-STATION ARCADE</span>
+        </div>
+        <div id="titlePadBadge" class="title-pad-badge">KEYBOARD · MOUSE · PS5 &amp; XBOX GAMEPAD READY</div>
         <div class="title-actions">
           <button id="titleContinue" class="launch accent" type="button" hidden>Continue expedition</button>
           <button id="titleNew" class="launch" type="button">Begin expedition</button>
-          <button id="titleRun" class="launch" type="button">Sky Run <span>ARCADE</span></button>
+          <button id="titleRun" class="launch secondary" type="button" title="Jump straight into Sky Run — also playable at the arcade cabinets inside Kestrel Bay and Shearwater Wardroom">Sky Run <span>IN-STATION ARCADE</span></button>
         </div>
         <div class="utilities">
           <button id="titleHow" type="button" aria-expanded="false">

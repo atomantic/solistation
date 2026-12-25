@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { wallFrame, decorateWall, plate, vent, conduit, screen, pipeH, pipeV, transitPad } from './greebles.js';
-import { chair, bench, table, bunk, locker, console as propConsole, rack, crate, pottedPlant, growRack, crateRack, suitLocker, scrubber } from './props.js';
+import { chair, bench, table, bunk, locker, console as propConsole, rack, crate, pottedPlant, growRack, crateRack, suitLocker, scrubber, arcadeCabinet } from './props.js';
 import { makeNameplateMaterial, makeDeckSignMaterial } from './screens.js';
 import { rng, clamp, damp } from './util.js';
 
@@ -1078,10 +1078,15 @@ export function buildStarship(scene, { mats, rng: r, screens = null }, at = ORBI
     obstacles.push({ x0: ax + 7.08, x1: ax + 7.86, z0: az - 4.5, z1: az - 1.7, y0: ay, y1: ay + 1.6 });
     obstacles.push(locker(zb, mats, 13.44, 0, -2.2, { rotY: -Math.PI / 2, origin }));
     obstacles.push(locker(zb, mats, 13.44, 0, -2.82, { rotY: -Math.PI / 2, origin }));
+    obstacles.push(arcadeCabinet(zb, mats, 13.34, 0, -3.74, {
+      rotY: -Math.PI / 2,
+      screenMat: sMat('arcade', mats.screens[0]),
+      origin,
+    }));
     obstacles.push(pottedPlant(zb, mats, 13.32, 0, -4.65, { scale: 1.05, seed: 3, origin }));
 
     walls.west.exclude.push([-1.6, 1.6, 0, 1.8]);
-    walls.east.exclude.push([-0.6, 1.5, 0, 2.2]);
+    walls.east.exclude.push([-1.8, 1.8, 0, 2.5]);
     walls.south.exclude.push([-3.5, -2.5, 0, 2.3]); // lockers in the south-east corner
     decorateWall(zb, mats, r, walls.west, { density: 0.6, cell: 1.1 });
     decorateWall(zb, mats, r, walls.east, { density: 0.65, cell: 1.1 });

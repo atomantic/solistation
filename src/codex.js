@@ -130,6 +130,7 @@ export const MILESTONES = {
   overdrive: { title: 'Harmonic Resonance', desc: 'Modulated the Shearwater Drive Core on Deck 02.' },
   synth: { title: 'Choir Calibration', desc: 'Tuned all 4 harmonic chord sequences on the Crystal Synth Console.' },
   orb: { title: 'Zero-G Striker', desc: 'Scored a goal with a Harmonic Grav-Orb through a floating holo-hoop.' },
+  arcade: { title: 'Kestrel Arcade Pilot', desc: 'Launched Sky Run from an in-station arcade cabinet.' },
   circuit: { title: 'Frontier Drifter', desc: 'Completed a full lap of the Serath Apron Rover Circuit.' },
   songbook: { title: 'Song of the Deep Sky', desc: 'Recorded all three voices of the plains: Strider, Skyray and Glimmer.' },
   leviathan: { title: 'The Leviathan', desc: 'Called the sky whale down from the edge of sight and flew on her back.' },

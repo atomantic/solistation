@@ -504,6 +504,7 @@ export class Gear {
     b.dir.sub(b.pos).normalize();
     this._kick = 1;
     this.sound.play('blaster', { gain: 0.6, pitch: 0.94 + Math.random() * 0.12 });
+    this.on?.haptic?.(0.18, 0.35, 55);
     return true;
   }
 
@@ -526,6 +527,7 @@ export class Gear {
         this.wardens.damage(foe.warden, dmg, { crit });
         this._burst(this._at, crit ? COLORS.sungold : COLORS.core, crit ? 10 : 6);
         this.sound.play(crit ? 'boltCrit' : 'boltHit', { gain: crit ? 0.9 : 0.8, pitch: crit ? 1 : 1.3 });
+        this.on?.haptic?.(crit ? 0.55 : 0.2, crit ? 0.75 : 0.35, crit ? 120 : 65);
         this.hud.hitMark(crit);
         if (crit && this.pack?.built('capacitor')) {
           this.shield = Math.min(this.shieldMax, this.shield + 18);
@@ -677,6 +679,7 @@ export class Gear {
     this.shield -= n;
     this.sinceHit = 0;
     this.sound.play('shieldHit', { gain: 0.9 });
+    this.on?.haptic?.(0.7, 0.5, 160);
     this.hud.hurt();
     if (this.shield > 0) return;
     this.shield = this.shieldMax;

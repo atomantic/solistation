@@ -4027,6 +4027,13 @@ const EXO_CUES = {
   exoSlamHit: { tones: [[0, 0.16, 0.22, 660, 987.77, 'triangle'], [0.05, 0.24, 0.18, 987.77, 1318.5]], hiss: [[0, 0.18, 0.32, 2200, 900, 'bandpass', 1.5]] },
 };
 
+// In-station Sky Run arcade cabinet power-up, exit, and medal fanfare.
+const ARCADE_CUES = {
+  arcadeStart: { tones: [[0, 0.08, 0.18, 392, 392, 'square'], [0.08, 0.08, 0.18, 523.25, 523.25, 'square'], [0.16, 0.08, 0.18, 659.25, 659.25, 'square'], [0.24, 0.28, 0.22, 783.99, 1046.5, 'triangle']] },
+  arcadeExit: { tones: [[0, 0.09, 0.16, 659.25, 523.25, 'triangle'], [0.09, 0.16, 0.14, 523.25, 392, 'sine']] },
+  arcadeMedal: { tones: [[0, 0.12, 0.2, 523.25, 523.25, 'triangle'], [0.1, 0.12, 0.2, 659.25, 659.25, 'triangle'], [0.2, 0.14, 0.22, 783.99, 783.99, 'triangle'], [0.3, 0.45, 0.24, 1046.5, 1048, 'sine']] },
+};
+
 export const CUES = {
   striderCall: striderCallCue,
   skyrayCall: skyrayCallCue,
@@ -4132,5 +4139,5 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
-  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES, ...EXO_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
+  ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES, ...EXO_CUES, ...ARCADE_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };

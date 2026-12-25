@@ -277,3 +277,46 @@ export function scrubber(b, mats, x, y, z, { rotY = 0, origin = null } = {}) {
   b.box(0.14, 0.06, 0.06, mats.crystalCyan, 0.2, 2.24, 0.2, { matrix: m, ink: false });
   return bounds(x, y, z, 1.15, 2.4, 0.78, rotY, origin);
 }
+
+// Retro-futuristic Sky Run arcade cabinet with glowing marquee, ball-top
+// joystick, illuminated buttons, and a live animated CRT display. The screen
+// plane sits proud of the upper bezel so rays along its normal stay clear.
+export function arcadeCabinet(b, mats, x, y, z, { rotY = 0, screenMat = null, origin = null } = {}) {
+  const m = propMatrix(x, y, z, rotY);
+  const w = 0.86, d = 0.74, h = 2.02;
+  // Lower pedestal & coin door
+  b.box(w, 0.9, d, mats.shipHullDark, 0, 0.45, 0, { matrix: m });
+  b.box(w - 0.14, 0.54, 0.04, mats.panelDark, 0, 0.42, d / 2 + 0.01, { matrix: m });
+  // Coin slots + speaker grille
+  for (const sx of [-0.12, 0.12]) {
+    b.box(0.1, 0.14, 0.03, mats.engineGlow, sx, 0.46, d / 2 + 0.03, { matrix: m, ink: false });
+  }
+  for (let i = 0; i < 3; i++) {
+    b.box(0.42, 0.025, 0.02, mats.dark, 0, 0.18 + i * 0.055, d / 2 + 0.03, { matrix: m, ink: false });
+  }
+  // Upper screen housing (recessed behind the control shelf)
+  b.box(w, 1.06, d * 0.72, mats.shipHullDark, 0, 1.43, -d * 0.14, { matrix: m });
+  // Glowing cyan side T-molding trim
+  for (const sx of [-1, 1]) {
+    b.box(0.035, 0.9, 0.04, mats.shipTeal, sx * (w / 2 + 0.008), 0.45, d / 2 - 0.02, { matrix: m, ink: false });
+    b.box(0.035, 1.04, 0.04, mats.crystalCyan, sx * (w / 2 + 0.008), 1.43, d * 0.22, { matrix: m, ink: false });
+  }
+  // Top marquee header (flush with upper housing, never overhanging screen normal)
+  b.box(w + 0.02, 0.24, d * 0.74, mats.panelDark, 0, 1.96, -d * 0.14, { matrix: m });
+  b.box(w - 0.1, 0.15, 0.04, mats.engineGlow, 0, 1.96, d * 0.235, { matrix: m, ink: false });
+  // Slanted control deck protruding forward
+  b.box(w + 0.02, 0.1, 0.34, mats.panelDark, 0, 0.92, d * 0.34, { matrix: m, rotX: 0.14 });
+  b.box(w, 0.03, 0.04, mats.crystal, 0, 0.9, d * 0.51, { matrix: m, ink: false });
+  // Ball-top joystick (left) + 4 illuminated arcade buttons (right)
+  b.cyl(0.016, 0.02, 0.09, 8, mats.frame, -0.22, 1.01, d * 0.34, { matrix: m, ink: false });
+  b.cyl(0.036, 0.036, 0.055, 10, mats.crystalCyan, -0.22, 1.065, d * 0.34, { matrix: m, ink: false });
+  const btnMats = [mats.crystal, mats.crystalCyan, mats.greenLamp, mats.engineGlow];
+  for (let i = 0; i < 4; i++) {
+    b.cyl(0.03, 0.034, 0.025, 8, btnMats[i], 0.04 + (i % 2) * 0.11, 0.985, d * 0.29 + Math.floor(i / 2) * 0.1, { matrix: m, ink: false });
+  }
+  // CRT bezel & live animated screen (vertical face at z = d * 0.245, clear of control deck below and marquee above)
+  b.box(w - 0.1, 0.56, 0.06, mats.screenBody, 0, 1.44, d * 0.21, { matrix: m });
+  const sm = screenMat || mats.screens[0];
+  b.plane(w - 0.18, 0.46, sm, 0, 1.44, d * 0.246, { matrix: m });
+  return bounds(x, y, z, w + 0.06, h + 0.1, d + 0.12, rotY, origin);
+}

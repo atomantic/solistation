@@ -6,6 +6,7 @@ import { MIX_LEVELS } from './soundscape.js';
 import { trapFocus, releaseFocus } from './focusTrap.js';
 import { isTouch, keyText } from './touchText.js';
 import { UPGRADES } from './inventory.js';
+import { padPromptKey } from './gamepad.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', dayCycle: false,
@@ -14,6 +15,7 @@ export const DEFAULTS = {
   volume: 0.6, ...MIX_LEVELS, music: true, muted: false,
   fov: 70, resolution: 1, fps: false,
   sensitivity: 1, invertY: false, headBob: true, guide: true,
+  deadzone: 0.16, vibration: true,
   shadows: true, meadow: 1,
 };
 const percent = (v) => Math.round(v * 100) + '%';
@@ -23,6 +25,7 @@ const FORMAT = {
   halftone: (v) => v.toFixed(2), grain: (v) => v.toFixed(3), volume: percent,
   musicLevel: percent, effectsLevel: percent, ambienceLevel: percent,
   glow: (v) => v.toFixed(2), vignette: (v) => v.toFixed(2), sensitivity: (v) => v.toFixed(2),
+  deadzone: (v) => v.toFixed(2),
   meadow: (v) => v.toFixed(2),
   fov: (v) => String(Math.round(v)), resolution: (v) => v.toFixed(2),
 };
@@ -67,7 +70,7 @@ const RANGES = {
   pace: [1, 6], exposure: [-2, 2], sun: [0, 1], outline: [0, 1], lineWeight: [0.5, 3],
   steps: [2, 5], halftone: [0, 1], grain: [0, 0.12], glow: [0, 1.5], vignette: [0, 0.6],
   volume: [0, 1], musicLevel: [0, 1], effectsLevel: [0, 1], ambienceLevel: [0, 1],
-  fov: [50, 100], resolution: [0.5, 1], sensitivity: [0.3, 2.5], meadow: [0, 1],
+  fov: [50, 100], resolution: [0.5, 1], sensitivity: [0.3, 2.5], deadzone: [0.05, 0.35], meadow: [0, 1],
 };
 // Coerce one persisted value to something the renderer can safely consume;
 // anything of the wrong type, off-enum or non-finite falls back to the default.
@@ -287,6 +290,8 @@ export class UI {
     this._helpTaskId = null;
     this._lastMissionState = null;
 
+    this.padPrompts = false;
+    this.padProfile = 'xbox';
     this.isCoarse = matchMedia('(pointer: coarse)').matches;
     this.photoMode = false;
     this.photoCount = this.$('photoCount');
@@ -1220,8 +1225,9 @@ export class UI {
     this.interactPrompt.hidden = false;
     // On touch the action button beside it already names the action.
     this.promptKey.hidden = this.isTouch && !this.padPrompts;
-    const key = this.padPrompts ? (PAD_PROMPT_KEYS[target.key || 'E'] || target.key) : (target.key || 'E');
+    const key = this.padPrompts ? padPromptKey(target.key || 'E', this.padProfile) : (target.key || 'E');
     if (this.promptKey.textContent !== key) this.promptKey.textContent = key;
+    this.promptKey.classList.toggle('ps-glyph', Boolean(this.padPrompts && this.padProfile === 'playstation'));
     if (this.promptText.textContent !== target.label) this.promptText.textContent = target.label;
   }
 

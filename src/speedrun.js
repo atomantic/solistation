@@ -2081,6 +2081,13 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await walkRoute('Walk: Bay start -> Sealed Bulkhead', [[0, hd - 1.1]], { expectZone: 'bay' });
     await interactWith('bayHatch');
 
+    await walkRoute('Walk: Bay -> Sky Run Arcade Cabinet', [[5.4, hd - 1.8]], { expectZone: 'bay' });
+    await interactWith('bayArcade', {
+      verify: () => (ctx.skyRun?.inStation && ctx.skyRun.mode === 'select' && codex.milestones.has('arcade')) || 'bay arcade did not launch Sky Run',
+    });
+    ctx.skyRun?.closeFromStation?.();
+    record('Arcade: Kestrel Bay cabinet steps back into bay cleanly', !ctx.skyRun?.inStation && ctx.skyRun?.mode === 'title' && !controls.frozen);
+
     await walkRoute('Walk: Bay -> Command Console', [[hw - 2.4, -5.0]], { expectZone: 'bay' });
     const moodBefore = ctx.settings.stationMood;
     await interactWith('bayConsole', { verify: () => ctx.settings.stationMood !== moodBefore || 'lighting mood did not cycle' });
@@ -4279,10 +4286,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     await walkRoute('Walk: Wardroom -> Food Printer', [[8.6, -3.7]], { expectZone: 'wardroom' });
     await interactWith('foodPrinter', { expectCue: 'print' });
 
+    await walkRoute(
+      'Walk: Wardroom -> Sky Run Arcade Cabinet',
+      [[8.6, -1.8], [12.35, -1.8], [12.35, -3.74]],
+      { expectZone: 'wardroom' },
+    );
+    await interactWith('wardroomArcade', {
+      verify: () => (ctx.skyRun?.inStation && ctx.skyRun.mode === 'select') || 'wardroom arcade did not launch Sky Run',
+    });
+    ctx.skyRun?.closeFromStation?.();
+    record('Arcade: Shearwater Wardroom cabinet steps back cleanly', !ctx.skyRun?.inStation && ctx.skyRun?.mode === 'title' && !controls.frozen);
+
     // Wardroom -> Main Spine (Aft) -> Medbay
     await walkRoute(
       'Walk: Wardroom -> Main Spine (Aft) -> Medbay',
-      [[8.6, -2.0], [10.3, -1.7], [10.3, 0], [8.6, 0], [8.6, 2.1]],
+      [[12.35, -1.8], [10.3, -1.7], [10.3, 0], [8.6, 0], [8.6, 2.1]],
       { expectZone: 'medbay', tol: 0.35 },
     );
     await interactWith('medBioscan', { verify: () => life.bioscanTimer > 0 || 'bioscan did not trigger' });
