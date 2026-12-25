@@ -933,7 +933,7 @@ function relock() {
   } catch { /* the next click on the scene retries */ }
 }
 
-function setPaused(on) {
+function setPaused(on, { lock = true } = {}) {
   if (!menu || menu.titleOpen || faulted || menu.pauseOpen === on) return;
   if (on && fade) return;
   if (on) {
@@ -942,7 +942,7 @@ function setPaused(on) {
   }
   document.getElementById('pauseBay').textContent = intro.running ? 'Skip to the bay' : 'Return to the bay';
   menu.showPause(on); // closing hands focus back to whatever opened the menu
-  if (!on) relock();
+  if (!on && lock) relock();
 }
 
 // --- where you left off
@@ -2805,7 +2805,10 @@ async function build() {
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'Escape' || e.repeat || faulted || contextLost || !menu || menu.titleOpen) return;
     if (skyRun?.inStation && skyRun.mode !== 'title') return;
-    if (menu.pauseOpen) { setPaused(false); return; }
+    // Closing Pause with Esc must not request pointer lock: Esc is also the
+    // browser's own pointer-lock exit key, so requesting lock here races with
+    // Chromium dropping lock and firing pointerlockchange -> setPaused(true).
+    if (menu.pauseOpen) { setPaused(false, { lock: false }); return; }
     if (ui.hasOpenModal() || controls.mode === 'outside' || fade) return;
     if (ui.photoMode) { ui.togglePhotoMode(false); return; }
     if (!ui.panel.hidden) { ui.togglePanel(false); return; }
