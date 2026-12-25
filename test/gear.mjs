@@ -248,7 +248,7 @@ const mat = () => new THREE.MeshBasicMaterial();
   near(arc.material.opacity, 0.9, 1e-6);
 
   // Regression: when the protruding eye and body center fall in consecutive
-  // bolt steps (eye at 1.93 m, body center at 2.55 m vs 2.5 m sweep), the
+  // bolt steps (eye entry at 1.51 m, body center at 2.55 m vs 2.0 m sweep), the
   // swept segment still registers a critical eye hit on the first step and
   // restores a previously faded arc's opacity immediately.
   w0.hp = WARDEN_HP; w1.hp = WARDEN_HP; w0.dead = 0; w1.dead = 0; w0.charge = 0; w0.yaw = 0;
@@ -362,8 +362,17 @@ const mat = () => new THREE.MeshBasicMaterial();
   gun._stepBolts(1 / 60);
   assert.equal(w0.hp, WARDEN_HP, 'bolt does not hit a Warden beyond its current travel step');
 
-  // Regression: HUD aim telemetry respects terrain occlusion so Wardens behind
-  // a mesa are not revealed through rock.
+  // Regression: terrain within the same bolt step blocks a Warden behind it.
+  gun.surfaceAt = (x, z) => (z <= -18.2 ? 20 : -10);
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -17.45); // terrain at 0.75 m, eye entry at 1.51 m
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(w0.hp, WARDEN_HP, 'terrain inside the same step blocks the Warden behind it');
+  gun.surfaceAt = () => -10;
+
+  // Regression: HUD aim telemetry respects terrain and nearer deposit occlusion
+  // so Wardens behind rock or a crystal deposit are not revealed.
   Object.assign(gun, { allowed: true, paused: false, tool: 'blaster', _aimT: 0, aim: null });
   gun.camera.position.set(0, 4, -5);
   gun._dir.set(0, 0, -1);
@@ -371,6 +380,11 @@ const mat = () => new THREE.MeshBasicMaterial();
   gun._findAim(0.1);
   assert.equal(gun.aim, null, 'Warden behind terrain does not appear on aim HUD');
   gun.surfaceAt = () => -10;
+  gun.deposits = { hit: (o, d, range) => (range > 5 ? { item: 'quartz', left: 30 } : null), share: () => 0.75 };
+  gun._aimT = 0;
+  gun._findAim(0.1);
+  assert.equal(gun.aim, null, 'Warden behind a nearer deposit does not appear on blaster aim HUD');
+  gun.deposits = { hit: () => null };
   gun._aimT = 0;
   gun._findAim(0.1);
   assert.equal(gun.aim?.warden, w0, 'unobstructed Warden appears on aim HUD');

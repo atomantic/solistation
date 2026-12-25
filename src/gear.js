@@ -374,12 +374,15 @@ export class Gear {
     mesh.visible = true;
   }
 
-  // How far the view ray runs before it meets the ground or a mesa.
-  _reach(range, step = 0.75) {
-    const o = this.camera.position, d = this._dir;
+  // How far a ray runs before it meets the ground or a mesa.
+  _raySurface(o, d, range, step = 0.75) {
     for (let s = step; s < range; s += step) if (this.surfaceAt(o.x + d.x * s, o.z + d.z * s) > o.y + d.y * s) return s;
+    if (this.surfaceAt(o.x + d.x * range, o.z + d.z * range) > o.y + d.y * range) return range;
     return Infinity;
   }
+
+  // How far the view ray runs before it meets the ground or a mesa.
+  _reach(range, step = 0.75) { return this._raySurface(this.camera.position, this._dir, range, step); }
 
   _findAim(dt) {
     this._aimT -= dt;
@@ -394,7 +397,10 @@ export class Gear {
       const maxRange = this.tool === 'blaster' ? 75 : BEAM_RANGE;
       const wall = Math.min(maxRange, this._reach(maxRange, this.tool === 'blaster' ? 1.5 : 0.75));
       const foe = this.wardens.hit(this.camera.position, this._dir, wall);
-      if (foe) {
+      const dep = this.deposits.hit(this.camera.position, this._dir, foe ? foe.t : (this.tool === 'multitool' ? wall + 1 : wall), this._at);
+      if (dep) {
+        if (this.tool === 'multitool') this.aim = { deposit: dep, item: dep.item, share: this.deposits.share(dep), hot: this.heat >= BEAM_SWEET && !this.jammed };
+      } else if (foe) {
         const w = foe.warden;
         this.aim = {
           warden: w,
@@ -403,9 +409,6 @@ export class Gear {
           charging: (w.charge ?? 0) > 0.25,
           state: w.site.hostile ? 'hostile' : w.site.warned ? 'wary' : 'calm',
         };
-      } else if (this.tool === 'multitool') {
-        const d = this.deposits.hit(this.camera.position, this._dir, wall + 1, this._at);
-        if (d) this.aim = { deposit: d, item: d.item, share: this.deposits.share(d), hot: this.heat >= BEAM_SWEET && !this.jammed };
       }
     }
   }
@@ -488,8 +491,10 @@ export class Gear {
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       const step = BOLT_SPEED * dt;
-      const foe = this.wardens.hit(b.pos, b.dir, step);
-      const dep = this.deposits.hit(b.pos, b.dir, foe ? foe.t : step, this._at);
+      const groundHit = this._raySurface(b.pos, b.dir, step, 0.4);
+      const travel = Math.min(step, groundHit);
+      const foe = this.wardens.hit(b.pos, b.dir, travel);
+      const dep = this.deposits.hit(b.pos, b.dir, foe ? foe.t : travel, this._at);
       if (dep) {
         if (dep.vault) this.wardens.provoke(dep.vault);
         if (this.pack.room(dep.item) >= 2) this._chip(dep, 2); // rough work: a pick, not a drill
@@ -515,15 +520,15 @@ export class Gear {
             this.sound.play('arcChain', { at: next.pos, ref: 18, gain: 0.8 });
           }
         }
+      } else if (groundHit <= step) {
+        b.pos.addScaledVector(b.dir, groundHit);
+        this._burst(b.pos, COLORS.sungold, 5);
+        this.sound.play('boltHit', { at: b.pos, ref: 12, gain: 0.5 });
       } else {
         b.pos.addScaledVector(b.dir, step);
         b.life -= dt;
-        if (this.surfaceAt(b.pos.x, b.pos.z) < b.pos.y) {
-          this.boltMesh.setMatrixAt(n++, this._m.compose(b.pos, this._q.setFromUnitVectors(UP, b.dir), this._s.set(1, 1, 1)));
-          continue;
-        }
-        this._burst(b.pos, COLORS.sungold, 5);
-        this.sound.play('boltHit', { at: b.pos, ref: 12, gain: 0.5 });
+        this.boltMesh.setMatrixAt(n++, this._m.compose(b.pos, this._q.setFromUnitVectors(UP, b.dir), this._s.set(1, 1, 1)));
+        continue;
       }
       b.life = 0;
     }
