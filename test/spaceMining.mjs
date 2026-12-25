@@ -109,4 +109,17 @@ assert.equal(miner.boltMesh.count, 0);
 assert.equal(miner.shardMesh.count, 0);
 assert.equal(miner.ringMesh.count, 0);
 
+// 4. NMS Phase Mining Laser Beam mode: +50% bonus crystal yield + Tritium pulse refill
+let pulseRefilled = 0;
+shuttle.refillPulse = (amt) => { pulseRefilled += amt; };
+assert.equal(miner.toggleWeapon(), 'beam', 'toggles from pulse cannon to phase mining beam');
+const beforeBeam = pack.count(expectedItem);
+for (let i = 0; i < 90 && !targetAst.userData.cracked; i++) {
+  miner.update(1 / 30, { active: true, firing: true, shuttle });
+}
+assert.equal(targetAst.userData.cracked, true, 'Phase Mining Beam fractures crystal asteroid');
+assert.equal(pack.count(expectedItem) - beforeBeam, Math.round(expectedQty * 1.5), 'Phase Beam yields +50% bonus crystal ore');
+assert.ok(pulseRefilled >= 0.4, 'fracturing crystal asteroid recharges Pulse Engine fuel');
+console.log('spaceMining: pulse cannon, phase mining beam, Tritium fuel & asteroid harvest passed');
+
 console.log('spaceMining: crystalline asteroid & pulse cannon tests passed');

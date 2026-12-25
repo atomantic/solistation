@@ -44,6 +44,9 @@
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20" /></svg>
           <span>SURVEY</span><span id="codexBadge">0/0</span>
         </button>
+        <button id="galaxyBtn" class="pill-btn galaxy-pill" type="button" title="Universe &amp; Galaxy Map (Y)">
+          <span class="pill-dot cyan"></span><span>GALAXY</span>
+        </button>
         <button id="mapBtn" class="pill-btn map-pill" type="button" title="Survey map (N)">
           <span class="pill-dot violet"></span>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3.5 6.5V20L9 17.5l6 2.5 5.5-2.5V4L15 6.5 9 4zM9 4v13.5M15 6.5V20" /></svg>
@@ -169,6 +172,7 @@
           <nav class="hub-tabs" role="tablist" aria-label="Command Hub sections">
             <span class="hub-bumper pad-only" id="hubBumperL">L1</span>
             <button class="hub-tab active" role="tab" aria-selected="true" data-hub-tab="skills" type="button">SKILLS &amp; SUIT</button>
+            <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="galaxy" type="button">GALAXY MAP</button>
             <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="world" type="button">WORLD &amp; TRAVEL</button>
             <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="settings" type="button">SETTINGS</button>
             <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="controls" type="button">CONTROLS</button>
@@ -230,7 +234,36 @@
             </div>
           </section>
 
-          <!-- TAB 2: WORLD, VEHICLES, FAST TRAVEL & TOOLS -->
+          <!-- TAB 2: INTERACTIVE 3D UNIVERSE & GALAXY MAP -->
+          <section class="hub-pane" data-hub-pane="galaxy" hidden>
+            <div class="galaxy-layout">
+              <div class="galaxy-stage">
+                <div class="galaxy-bar">
+                  <div class="galaxy-view-group">
+                    <button id="galViewSystem" class="gal-chip active" type="button">SERATH SYSTEM</button>
+                    <button id="galViewGalaxy" class="gal-chip" type="button">FIRST CHOIR GALAXY</button>
+                  </div>
+                  <div id="galFilterGroup" class="galaxy-filter-group" hidden>
+                    <button class="gal-chip active" data-gal-filter="all" type="button">ALL STARS</button>
+                    <button class="gal-chip" data-gal-filter="choir" type="button">CHOIR PATH</button>
+                    <button class="gal-chip" data-gal-filter="economy" type="button">RICH ECONOMY</button>
+                    <button class="gal-chip" data-gal-filter="peaceful" type="button">LOW CONFLICT</button>
+                  </div>
+                </div>
+                <canvas id="galaxyCanvas" class="galaxy-canvas" aria-label="Interactive 3D Universe and Star System Map"></canvas>
+                <div class="galaxy-canvas-hint">Drag to orbit 3D starmap · Scroll to zoom · Click any planet or star to lock warp vector</div>
+              </div>
+              <div class="galaxy-side">
+                <div id="galaxyInspect" class="hub-card galaxy-inspect"></div>
+                <div class="hub-card">
+                  <div class="hub-sec-kicker">CHARTED DESTINATIONS</div>
+                  <div id="galaxyQuickList" class="galaxy-quick-list"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: WORLD, VEHICLES, FAST TRAVEL & TOOLS -->
           <section class="hub-pane" data-hub-pane="world" hidden>
             <div class="hub-grid-3">
               <div class="hub-card">
@@ -427,7 +460,7 @@
         </div>
 
         <footer class="hub-foot">
-          <span class="keys-only">Click tabs or press <kbd>1</kbd>–<kbd>4</kbd> · <kbd>Esc</kbd> or <kbd>I</kbd> to resume expedition</span>
+          <span class="keys-only">Click tabs or press <kbd>1</kbd>–<kbd>5</kbd> · <kbd>Esc</kbd> or <kbd>I</kbd> to resume expedition</span>
           <span class="pad-only" id="hubFootPad">L1 / R1 Switch Tabs · × Select / Unlock · ○ / Options / Create Resume</span>
           <button id="hubPauseMenuBtn" class="hub-foot-btn" type="button">PAUSE &amp; TITLE MENU</button>
         </footer>
@@ -565,6 +598,21 @@
     </div>
 
     <div id="rainVisor" class="rain-visor" aria-hidden="true"></div>
+    <div id="warpTunnel" class="warp-tunnel" aria-hidden="true"></div>
+    <div id="cockpitHud" class="cockpit-hud" hidden aria-hidden="true">
+      <div class="ck-canopy"></div>
+      <div id="ckHorizon" class="ck-horizon"><i></i><b></b><i></i></div>
+      <div class="ck-side ck-left">
+        <span class="ck-kicker">IBIS-7 // COCKPIT HUD</span>
+        <strong id="ckSpeed">0 m/s</strong>
+        <span id="ckAlt">ALT 0 m</span>
+      </div>
+      <div class="ck-side ck-right">
+        <span class="ck-kicker">STARSHIP SYSTEMS</span>
+        <strong id="ckWeapon">PULSE CANNON</strong>
+        <span id="ckFuel">PULSE 100%</span>
+      </div>
+    </div>
     <div id="hurt" class="hurt" aria-hidden="true"></div>
     <div id="bossBar" class="boss-bar" hidden aria-hidden="true">
       <div class="boss-head"><span>WARDEN OVERLORD · SOVEREIGN VAULT</span><b class="boss-hp">260 / 260</b></div>
@@ -601,6 +649,7 @@
         <span class="rg-bar fg-shield" id="flightShieldWrap" hidden><i id="flightShieldFill"></i><b>SHIELD</b></span>
         <span class="fg-pill" id="flightSpeed">0 m/s</span>
         <span class="fg-pill" id="flightAlt">ALT 0 m</span>
+        <span class="fg-pill fg-weapon" id="flightWeapon">PULSE CANNON</span>
         <span class="fg-pill fg-regime" id="flightRegime">LANDED</span>
         <span class="fg-pill fg-target" id="flightTarget" hidden></span>
       </div>

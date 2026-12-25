@@ -338,12 +338,17 @@ export class GamepadInput {
         map[14] = 'KeyV'; // D-pad left also toggles 1st / 3rd-person EVA camera (alongside R3)
       } else if (c.mode === 'fly' && this.shuttleAirborne?.()) {
         // No Man's Sky style starship flight bindings when airborne:
-        // R2 fires twin pulse cannons, ○ triggers Pulse Boost, R1 executes Barrel Roll,
-        // L2 descends/brakes, × climbs, △ docks, L3 toggles spotlight.
+        // R2 fires active starship weapon (Pulse Cannon / Phase Mining Beam),
+        // ○ triggers Pulse Boost, R1 executes Barrel Roll, L2 hovers/brakes/descends,
+        // × climbs, □ swaps Pulse Cannon ↔ Phase Mining Beam (KeyC),
+        // R3 toggles Chase / Cockpit view (KeyV), L3 toggles spotlight, Touchpad opens Galaxy Map.
         map[7] = 'Digit1';
         map[1] = 'KeyR';
         map[5] = 'KeyZ';
         map[10] = 'KeyL';
+        map[2] = 'KeyC';
+        map[6] = 'KeyX';
+        map[17] = 'KeyY';
       }
 
       if (this.ui.photoMode) {

@@ -56,6 +56,7 @@ import { VisorScanner } from './visorScan.js';
 import { SerathBiomes, BIOME_SITES } from './biomes.js';
 import { BaseBuilder } from './baseBuild.js';
 import { unlockSkill, respecSkills, computeSkillMods, SKILL_BY_ID } from './skills.js';
+import { GalaxyMap } from './galaxyMap.js';
 import { TrophyPedestal, TROPHY_POS } from './trophies.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
@@ -94,7 +95,7 @@ let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, s
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
-let pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, exoFx, frontier, weather, worldEvents, trophies, kitHud;
+let pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, galaxyMap, exoFx, frontier, weather, worldEvents, trophies, kitHud;
 let roverBeam = null, roverBeamT = 0, roverTurretCool = 0, roverRamCool = 0;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
 let shake = 0, screenFlash = 0, damagePulse = 0, speedFx = 0, visorFx = 0;
@@ -258,6 +259,7 @@ function setRealm(camY) {
     spaceMiner.boltMesh.visible = !aboard;
     spaceMiner.shardMesh.visible = !aboard;
     spaceMiner.ringMesh.visible = !aboard;
+    if (aboard && spaceMiner.beamGroup) spaceMiner.beamGroup.visible = false;
   }
   if (spaceCombat) spaceCombat.group.visible = !aboard;
 
@@ -330,7 +332,7 @@ function hintText() {
       if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
       if (shuttle.landed) return shuttle.docked ? `Docked aboard Shearwater · ${g.A} to undock · ${g.Y} to disembark` : `${g.A} to lift off · ${g.Y} to leave the pilot seat`;
       if (shuttle.inDockCorridor()) return `Shearwater Flight Deck corridor · press ${g.Y} to engage docking autopilot`;
-      return `Left stick fly · ${g.A}/${g.LT} climb/descend · ${g.B} pulse boost · ${g.RB} barrel roll · ${g.RT} pulse cannon · ${g.LB} scan`;
+      return `Left stick fly · ${g.A}/${g.LT} climb/hover · ${g.B} pulse boost · ${g.RB} barrel roll · ${g.RT} fire/mine · ${g.X} swap beam · ${g.R3} view · ${g.Touch} galaxy`;
     }
     if (m === 'eva') return `Left stick thrust · right stick look · ${g.A}/${g.RT} up · ${g.LT} down · ${g.RB} lamp · ${g.X} align · ${g.LB} ping · ${g.Y} airlock`;
     if (m === 'outside') return `Outside view · right stick to orbit · ${g.B} to go back inside`;
@@ -354,7 +356,7 @@ function hintText() {
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
     return isTouch
       ? 'Left thumb flies, push further to boost · right thumb aims · tap a marker to turn to it · PING marks what is near'
-      : 'W/S thrust · A/D turn · R pulse boost · Z roll · Click cannon · Space/Shift climb · X brake · V view';
+      : 'W/S thrust · A/D turn · R pulse boost · X hover-brake · Z roll · Click fire/mine · C swap beam · V cockpit/chase · Y galaxy map';
   }
   if (m === 'eva') return isTouch ? 'Left thumb flies · right thumb looks · tap a marker to turn to it' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return isTouch ? 'Outside view · drag to orbit · INSIDE to go back' : 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
@@ -1284,6 +1286,90 @@ function startExpedition(kind) {
 // deck, back-to-bay) — the two read as different kinds of jumps.
 const TRANSIT_DESTS = new Set(['starship', 'podPad']);
 const FAST_TRAVEL_DESTS = new Set(['bay', 'hall', 'pod', 'camp', 'bridge', 'engineering', 'hydroponics', 'flightDeck']);
+
+function engageGalaxyJump(sel) {
+  if (!sel?.item || !shuttle || !controls) return;
+  ui.togglePanel(false);
+  // Ensure player is in the Ibis-7 flight controls (board/undock automatically if needed)
+  if (controls.mode !== 'fly') {
+    if (controls.mode === 'drive') leaveVehicle();
+    if (controls.mode === 'eva') endEva({ instant: true });
+    if (controls.mode === 'sit') controls.standUp();
+    if (controls.pos.y > ABOARD_AT && !shuttle.docked) {
+      // Bring shuttle to orbital launch staging if player was walking aboard Shearwater
+      ship.group.position.set(ORBIT.x - 95, ORBIT.y - 12, ORBIT.z - 220);
+    }
+    boardShip();
+    takeControls();
+  }
+  if (shuttle.docked) {
+    shuttle.docked = false;
+    shuttle.landed = false;
+    shuttle.autopilot = null;
+    ship.group.position.set(ORBIT.x - 85, ORBIT.y - 8, ORBIT.z - 240);
+  }
+  if (shuttle.landed) {
+    shuttle.landed = false;
+    ship.group.position.y = Math.max(ship.group.position.y + 45, 90);
+  }
+
+  let destPos = new THREE.Vector3(165, 680, -180);
+  let destYaw = 0;
+  let arrivalTitle = sel.item.name.toUpperCase();
+  let arrivalSub = sel.item.kind || sel.item.spectral || 'ORBITAL ARRIVAL';
+
+  if (sel.view === 'system') {
+    const id = sel.item.id;
+    if (id === 'serath-orbit') {
+      destPos.set(0, 260, 140);
+      destYaw = Math.PI / 2;
+    } else if (id === 'prism-belt') {
+      const targetAst = space?.crystalAsteroids?.find((a) => !a.userData.cracked) || space?.crystalAsteroids?.[0];
+      if (targetAst) {
+        destPos.copy(targetAst.position).add(new THREE.Vector3(-125, 16, 40));
+        destYaw = Math.atan2(-(targetAst.position.z - destPos.z), targetAst.position.x - destPos.x);
+      }
+      if (spaceMiner && spaceMiner.weapon !== 'beam') spaceMiner.toggleWeapon();
+      arrivalSub = 'Phase Mining Beam armed · Hold LMB / R2 on crystal asteroids!';
+    } else if (id === 'relay-r4' && space?.relay) {
+      destPos.copy(space.relay.position).add(new THREE.Vector3(-110, 12, 55));
+      destYaw = Math.atan2(-(space.relay.position.z - destPos.z), space.relay.position.x - destPos.x);
+    } else if (id === 'vespera' && space?.vespera) {
+      destPos.copy(space.vespera.pos).add(new THREE.Vector3(115, 28, 105));
+      destYaw = Math.atan2(-(space.vespera.pos.z - destPos.z), space.vespera.pos.x - destPos.x);
+    } else if (id === 'halcyon' && space?.halcyon) {
+      destPos.copy(space.halcyon.pos).add(new THREE.Vector3(-135, 22, 90));
+      destYaw = Math.atan2(-(space.halcyon.pos.z - destPos.z), space.halcyon.pos.x - destPos.x);
+    } else if (id === 'shearwater' && starship?.docking) {
+      destPos.copy(starship.docking.corridorCenter).add(new THREE.Vector3(0, 0, -145));
+      destYaw = -Math.PI / 2;
+      arrivalSub = 'Approaching Shearwater Flight Deck docking corridor';
+    }
+  } else {
+    // Interstellar Hyper-Warp to another First Choir star system!
+    const sys = sel.item;
+    galaxyMap.currentSystemId = sys.id;
+    const beltAst = space?.crystalAsteroids?.[0];
+    destPos.copy(beltAst ? beltAst.position : new THREE.Vector3(180, 740, -180)).add(new THREE.Vector3(-140, 22, 48));
+    destYaw = 0.25;
+    space?.resetAsteroids?.();
+    if (space?.stars?.material?.color) space.stars.material.color.setHex(sys.tintHex || 0xffffff);
+    arrivalSub = `${sys.spectral} · ${sys.economy} · Fresh orbital veins detected`;
+  }
+
+  sound?.play('transit', { gain: 0.9 });
+  gamepad?.rumble(0.55, 0.75, 420);
+  ui.showStyle('HYPER-PULSE ENGAGED', arrivalTitle, 'cyan');
+  shuttle.startWarp(destPos, destYaw, {
+    dur: sel.view === 'galaxy' ? 2.5 : 1.9,
+    label: sel.item.name,
+    onArrive: () => {
+      sound?.play('chime', { gain: 0.7, pitch: 1.15 });
+      ui.showToast(`ARRIVED · ${arrivalTitle}`, arrivalSub, 'cyan');
+      ui.setHint(hintText());
+    },
+  });
+}
 
 function goTo(dest) {
   if (fade) return;
@@ -2306,6 +2392,25 @@ async function build() {
       syncSkills();
       ui.flash('All skill points refunded');
     },
+    onGalaxyOpen: () => {
+      if (galaxyMap) {
+        ui.renderGalaxyInspector(galaxyMap);
+        galaxyMap.render(0.016, { shipPos: shuttle?.group?.position });
+      }
+    },
+    onGalaxyView: (v) => {
+      if (!galaxyMap) return;
+      galaxyMap.setView(v);
+      ui.renderGalaxyInspector(galaxyMap);
+      galaxyMap.render(0.016, { shipPos: shuttle?.group?.position });
+    },
+    onGalaxyFilter: (f) => {
+      if (!galaxyMap) return;
+      galaxyMap.setFilter(f);
+      ui.renderGalaxyInspector(galaxyMap);
+      galaxyMap.render(0.016, { shipPos: shuttle?.group?.position });
+    },
+    onGalaxyWarp: (sel) => engageGalaxyJump(sel),
     onReplayFinale: () => {
       ui.toggleFinale(false);
       triggerHarmonicDawn({ showModal: false });
@@ -2904,7 +3009,11 @@ async function build() {
         gamepad?.rumble(0.42, 0.65, 140);
         ui.showStyle('MICRO-MISSILES', data?.target ? `LOCK: ${data.target.name}` : 'HOMING SALVO', 'cyan');
       }
-      else if (ev === 'asteroidHit') {
+      else if (ev === 'beamMine') {
+        sound?.play('mineChip', { gain: 0.45, pitch: 0.95 + Math.random() * 0.25 });
+        gamepad?.rumble(0.14, 0.28, 50);
+        kitHud?.hitMark?.(false);
+      } else if (ev === 'asteroidHit') {
         sound?.play('asteroidHit', { gain: 0.65, pitch: 0.92 + Math.random() * 0.16 });
         gamepad?.rumble(0.25, 0.4, 75);
         kitHud?.hitMark?.(false);
@@ -2912,6 +3021,7 @@ async function build() {
         sound?.play('asteroidCrack', { gain: 0.95 });
         gamepad?.rumble(0.7, 0.85, 220);
         kitHud?.hitMark?.(Boolean(data?.ore));
+        if (data?.viaBeam) ui.showStyle('PHASE EXTRACTION', '+50% ORE · PULSE FUEL RECHARGED', 'amber');
         shake = Math.max(shake, 0.14);
         screenFlash = Math.max(screenFlash, 0.35);
       }
@@ -3028,6 +3138,11 @@ async function build() {
   });
   if (codex.logs.has('monolith')) frontier.awaken();
   if (codex.logs.has('observatory')) frontier.awakenObservatory();
+  galaxyMap = new GalaxyMap(document.getElementById('galaxyCanvas'), {
+    onSelect: () => ui.renderGalaxyInspector(galaxyMap),
+    onWarp: (sel) => engageGalaxyJump(sel),
+  });
+  ui.renderGalaxyInspector(galaxyMap);
   weather = new SerathWeather(scene, { ground: groundHeight });
   exoFx = new ExoFx(scene);
   controls.onExo = (ev, data) => {
@@ -3185,7 +3300,21 @@ async function build() {
         toggleHelmetLamp();
       }
     }
-    if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) { shuttle.cockpit = !shuttle.cockpit; shuttle.cam.reset(); }
+    if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) {
+      shuttle.cockpit = !shuttle.cockpit;
+      shuttle.cam.reset();
+      sound.play('chime', { gain: 0.45, pitch: shuttle.cockpit ? 1.18 : 0.92 });
+      ui.flash(shuttle.cockpit ? 'Ibis-7 Cockpit View' : 'Ibis-7 Chase Cam');
+    }
+    if (e.code === 'KeyC' && controls.mode === 'fly' && !shuttle.landed && !e.repeat && spaceMiner) {
+      const w = spaceMiner.toggleWeapon();
+      sound.play('chime', { gain: 0.55, pitch: w === 'beam' ? 1.28 : 0.96 });
+      ui.showStyle(w === 'beam' ? 'PHASE MINING BEAM' : 'TWIN PULSE CANNON', w === 'beam' ? '+50% ORE YIELD · TRITIUM REFILL' : 'HIGH-RATE ORBITAL COMBAT', w === 'beam' ? 'amber' : 'cyan');
+    }
+    if (e.code === 'KeyY' && !e.repeat && !ui.hasOpenModal() && !ui.photoMode) {
+      if (!ui.panel.hidden && ui.hubTab === 'galaxy') ui.togglePanel(false);
+      else ui.openHub('galaxy');
+    }
     if (e.code === 'KeyV' && controls.mode === 'ride' && !e.repeat) { leviathan.chase = !leviathan.chase; leviathan.lookPitch = -0.12; }
     if (e.code === 'KeyV' && (controls.mode === 'walk' || controls.mode === 'eva') && !e.repeat) {
       settings.thirdPerson = !settings.thirdPerson;
@@ -3267,7 +3396,7 @@ async function build() {
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, spaceMiner, spaceCombat, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
-      missions, pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      missions, pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, galaxyMap, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       updateGoal, get way() { return way; }, get pinned() { return pinned; },
@@ -4049,14 +4178,29 @@ function stepSimulation(dt, fadeDt, t) {
     altitude: shuttle.altitude,
     orbit: shuttle.space > 0.35,
     dockReady: shuttle.inDockCorridor(),
-    regime: shuttle.autopilot ? 'AUTOPILOT'
-      : shuttle.docked ? 'DOCKED'
-        : shuttle.landed ? 'LANDED'
-          : shuttle.inDockCorridor() ? 'DOCK READY'
-            : spaceCombat.engaged ? (spaceMiner.missileReady ? 'COMBAT · MSL' : 'COMBAT')
-              : shuttle.space > 0.35 ? (spaceMiner.missileReady ? 'ORBIT · MSL' : 'ORBIT') : 'ATMO',
+    regime: shuttle.warp ? 'HYPER-PULSE'
+      : shuttle.autopilot ? 'AUTOPILOT'
+        : shuttle.docked ? 'DOCKED'
+          : shuttle.landed ? 'LANDED'
+            : shuttle.inDockCorridor() ? 'DOCK READY'
+              : spaceCombat.engaged ? (spaceMiner.missileReady ? 'COMBAT · MSL' : 'COMBAT')
+                : shuttle.space > 0.35 ? (spaceMiner.missileReady ? 'ORBIT · MSL' : 'ORBIT') : 'ATMO',
+    weapon: spaceMiner.weapon,
+    beamOverheated: spaceMiner.beamOverheated,
     target: spaceMiner.target,
   } : null);
+  document.body.classList.toggle('warping', Boolean(shuttle.warp));
+  ui.setCockpitHud(controls.mode === 'fly' && shuttle.cockpit && !ui.photoMode ? {
+    roll: shuttle.roll,
+    pitch: shuttle.pitch,
+    speed: shuttle.speed,
+    alt: shuttle.altitude,
+    weapon: spaceMiner.weapon,
+    fuel: shuttle.boostFuel,
+  } : null);
+  if (galaxyMap && ui.panel && !ui.panel.hidden && ui.hubTab === 'galaxy') {
+    galaxyMap.render(dt, { shipPos: shuttle.group.position });
+  }
 
   // Update Shearwater (active whenever visible above SPACE_AT so chevrons/core animate on approach!)
   if (starship.group.visible) {

@@ -525,19 +525,108 @@ body.photo-mode .pad-pill { opacity: 0 !important; }
 
 /* Subtle atmospheric raindrop visor sheen during Serath Ion Squalls & Crystal Storms */
 .rain-visor {
+  display: none;
   position: fixed; inset: 0; pointer-events: none; z-index: 2; opacity: 0;
   background:
     radial-gradient(ellipse at 50% 50%, transparent 56%, rgba(120, 210, 255, 0.14) 100%),
     repeating-linear-gradient(108deg, rgba(175, 240, 255, 0.05) 0 1px, transparent 1px 28px);
-  transition: opacity 700ms ease;
 }
-body.weather-squall .rain-visor { opacity: 0.42; }
-body.weather-storm .rain-visor { opacity: 0.85; }
+body.weather-squall .rain-visor { display: block; opacity: 0.42; }
+body.weather-storm .rain-visor { display: block; opacity: 0.85; }
+
+/* Hyper-Pulse & Interstellar Warp Tunnel Overlay */
+.warp-tunnel {
+  display: none;
+  position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(142, 244, 255, 0) 14%, rgba(122, 224, 255, 0.22) 52%, rgba(212, 134, 255, 0.46) 100%),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(180, 250, 255, 0.24) 0deg 1.2deg, transparent 1.2deg 9deg);
+}
+body.warping .warp-tunnel { display: block; opacity: 1; animation: warp-spin 0.9s linear infinite; }
+@keyframes warp-spin { from { transform: scale(1.06) rotate(0deg); } to { transform: scale(1.14) rotate(12deg); } }
+
+/* No Man's Sky Diegetic Cockpit Canopy HUD (visible in 1st-person flight!) */
+.cockpit-hud {
+  position: fixed; inset: 0; pointer-events: none; z-index: 3;
+}
+.cockpit-hud[hidden] { display: none; }
+.ck-canopy {
+  position: absolute; inset: 0;
+  border: 22px solid rgba(10, 12, 22, 0.52);
+  border-bottom-width: 58px;
+  box-shadow: inset 0 0 90px rgba(120, 235, 255, 0.12), inset 0 0 0 1px rgba(142, 244, 255, 0.24);
+}
+.ck-horizon {
+  position: absolute; left: 50%; top: 50%; width: 220px; height: 2px;
+  margin-left: -110px; margin-top: -1px;
+  display: flex; align-items: center; justify-content: space-between;
+  will-change: transform;
+}
+.ck-horizon i { width: 72px; height: 2px; background: rgba(142, 244, 255, 0.65); box-shadow: 0 0 8px rgba(142, 244, 255, 0.6); }
+.ck-horizon b { width: 12px; height: 12px; border: 1.5px solid rgba(255, 214, 102, 0.85); border-radius: 50%; }
+.ck-side {
+  position: absolute; top: 76px; display: flex; flex-direction: column; gap: 3px;
+  padding: 10px 14px; border-radius: 8px;
+  background: rgba(10, 14, 24, 0.64); border: 1px solid rgba(142, 244, 255, 0.34);
+  backdrop-filter: blur(6px); font-size: 11px; letter-spacing: 0.12em; color: var(--text);
+}
+.ck-left { left: 28px; }
+.ck-right { right: 28px; text-align: right; }
+.ck-kicker { font-size: 9px; color: var(--cyan); font-weight: 700; letter-spacing: 0.18em; }
+.ck-side strong { font-size: 14px; color: #fff; }
+.fg-weapon { color: #ffd266 !important; border-color: rgba(255, 210, 102, 0.45) !important; }
+body.photo-mode .cockpit-hud { opacity: 0 !important; }
+
+/* Interactive 3D Universe / Galaxy Map inside Command Hub */
+.galaxy-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: stretch; min-height: 490px; }
+.galaxy-stage {
+  position: relative; display: flex; flex-direction: column;
+  background: #080710; border: 1px solid rgba(142, 244, 255, 0.25); border-radius: 12px; overflow: hidden;
+  min-height: 490px;
+}
+.galaxy-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; background: rgba(12, 11, 22, 0.92); border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  z-index: 2;
+}
+.galaxy-view-group, .galaxy-filter-group { display: flex; gap: 6px; flex-wrap: wrap; }
+.galaxy-filter-group[hidden] { display: none; }
+.gal-chip {
+  background: rgba(255, 255, 255, 0.05); color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px;
+  padding: 6px 10px; font: inherit; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; cursor: pointer;
+}
+.gal-chip:hover { color: var(--text); border-color: rgba(142, 244, 255, 0.4); }
+.gal-chip.active { background: rgba(142, 244, 255, 0.16); color: var(--cyan); border-color: rgba(142, 244, 255, 0.55); }
+.galaxy-canvas { flex: 1; width: 100%; height: 100%; min-height: 410px; display: block; cursor: grab; touch-action: none; }
+.galaxy-canvas:active { cursor: grabbing; }
+.galaxy-canvas-hint {
+  padding: 7px 12px; font-size: 10px; letter-spacing: 0.08em; color: var(--muted);
+  background: rgba(10, 9, 18, 0.9); border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.galaxy-side { display: flex; flex-direction: column; gap: 12px; }
+.gal-title { font-size: 16px; font-weight: 700; font-family: system-ui, -apple-system, sans-serif; color: var(--text); margin: 2px 0 4px; }
+.gal-sub { font-size: 11px; color: var(--amber); letter-spacing: 0.1em; margin-bottom: 10px; }
+.gal-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.gal-kv { background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 6px; padding: 6px 8px; }
+.gal-kv small { display: block; font-size: 9px; color: var(--muted); letter-spacing: 0.12em; }
+.gal-kv b { font-size: 11px; color: var(--cyan); }
+.gal-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 10px; }
+.gal-tag { font-size: 10px; padding: 3px 7px; border-radius: 999px; background: rgba(142, 244, 255, 0.12); color: var(--cyan); border: 1px solid rgba(142, 244, 255, 0.28); }
+.gal-desc { font-family: system-ui, -apple-system, sans-serif; letter-spacing: 0; font-size: 12px; color: var(--muted); line-height: 1.48; margin: 0 0 12px; }
+.galaxy-quick-list { display: grid; gap: 5px; max-height: 195px; overflow-y: auto; }
+.gal-quick-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  background: rgba(255, 255, 255, 0.03); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px; padding: 7px 9px; font: inherit; font-size: 10px; letter-spacing: 0.08em; cursor: pointer; text-align: left;
+}
+.gal-quick-btn:hover { border-color: rgba(142, 244, 255, 0.4); }
+.gal-quick-btn.active { background: rgba(142, 244, 255, 0.14); border-color: var(--cyan); color: var(--cyan); }
 
 @media (max-width: 980px) {
   .panel.cmd-hub { padding: 10px; }
   .hub-head { flex-wrap: wrap; padding: 12px 14px; }
-  .hub-skills-layout, .hub-grid-3, .hub-grid-2, .skill-tree-grid, .hub-controls-grid { grid-template-columns: 1fr; }
+  .hub-skills-layout, .hub-grid-3, .hub-grid-2, .skill-tree-grid, .hub-controls-grid, .galaxy-layout { grid-template-columns: 1fr; }
 }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 12px; }
 .card h1 { font-size: 14px; margin: 0 0 8px; letter-spacing: 0.02em; font-weight: 600; font-family: system-ui, -apple-system, sans-serif; }

@@ -512,7 +512,14 @@ export class Shuttle {
     this.rollCool = 0;
     this._rollWas = false;
     this.fovKick = 0;
-    this._camDist = 26;
+    this._camDist = 23;
+    this._yawVel = 0;
+    this._pitchVel = 0;
+    this._bankOffset = 0;
+    this._camRoll = 0;
+    this._cockpitYawLag = 0;
+    this._cockpitPitchLag = 0;
+    this.warp = null; // { startPos, endPos, startYaw, endYaw, t, dur, label, onArrive }
     this.cam = {
       pos: new THREE.Vector3(),
       look: new THREE.Vector3(),
@@ -522,9 +529,12 @@ export class Shuttle {
     this.euler = new THREE.Euler();
     this.tmp = new THREE.Vector3();
     this._camUp = new THREE.Vector3();
+    this._camSide = new THREE.Vector3();
     this._desiredCam = new THREE.Vector3();
     this._desiredLook = new THREE.Vector3();
     this._alignVel = new THREE.Vector3();
+    this._qRoll = new THREE.Quaternion();
+    this._qLag = new THREE.Quaternion();
     this.space = 0;
     // Remember the boot position/orientation (the landing pad) so a fresh
     // expedition can put the shuttle back instead of leaving it mid-air.
@@ -550,7 +560,14 @@ export class Shuttle {
     this.rollCool = 0;
     this._rollWas = false;
     this.fovKick = 0;
-    this._camDist = 26;
+    this._camDist = 23;
+    this._yawVel = 0;
+    this._pitchVel = 0;
+    this._bankOffset = 0;
+    this._camRoll = 0;
+    this._cockpitYawLag = 0;
+    this._cockpitPitchLag = 0;
+    this.warp = null;
     this.space = 0;
     this.yaw = 0;
     this.pitch = 0;
@@ -585,6 +602,37 @@ export class Shuttle {
     if (this.boostFuel >= 0.16) this.boostLock = false;
     this.boostTimer = 1.4;
     this.vel.addScaledVector(this.forward, 48);
+  }
+
+  refillPulse(amount = 0.35) {
+    this.boostFuel = clamp(this.boostFuel + amount, 0, 1);
+    if (this.boostFuel >= 0.16) this.boostLock = false;
+  }
+
+  // Engage No Man's Sky style Hyper-Pulse Warp to an orbital or galactic destination.
+  startWarp(targetPos, targetYaw = null, { dur = 2.1, label = '', onArrive = null } = {}) {
+    if (!targetPos) return false;
+    this.landed = false;
+    this.docked = false;
+    this.autopilot = null;
+    const startPos = this.group.position.clone();
+    const endPos = targetPos.clone();
+    const to = endPos.clone().sub(startPos);
+    const travelYaw = to.lengthSq() > 1 ? Math.atan2(-to.z, to.x) : this.yaw;
+    this.warp = {
+      startPos,
+      endPos,
+      startYaw: this.yaw,
+      travelYaw,
+      endYaw: targetYaw ?? travelYaw,
+      t: 0,
+      dur,
+      label,
+      onArrive,
+    };
+    this.vel.set(0, 0, 0);
+    this.onEvent?.('warpStart', { label, dist: to.length() });
+    return true;
   }
 
   // Evasive 360-degree aileron barrel roll with lateral slip impulse.
@@ -664,7 +712,38 @@ export class Shuttle {
       if (this.rollCool > 0) this.rollCool = Math.max(0, this.rollCool - dt);
     }
 
-    if (this.autopilot) {
+    if (this.warp) {
+      const wp = this.warp;
+      wp.t += dt / wp.dur;
+      const u = clamp(wp.t, 0, 1);
+      // Smooth S-curve acceleration into hyper-pulse & clean deceleration out of warp
+      const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      const prev = this.tmp.copy(p);
+      p.lerpVectors(wp.startPos, wp.endPos, ease);
+      if (dt > 0.0001) this.vel.subVectors(p, prev).divideScalar(dt);
+      const midYaw = lerpAngle(wp.startYaw, wp.travelYaw, Math.min(1, u * 3.5));
+      this.yaw = u > 0.72 ? lerpAngle(midYaw, wp.endYaw, (u - 0.72) / 0.28) : midYaw;
+      this.pitch = damp(this.pitch, 0, 6, dt);
+      this.roll = damp(this.roll, Math.sin(u * Math.PI) * 0.22, 6, dt);
+      this.thrust = 1;
+      this.boosting = true;
+      const pulseCurve = Math.sin(u * Math.PI);
+      this.fovKick = damp(this.fovKick, 24 * pulseCurve, 8, dt);
+      this._camDist = damp(this._camDist, 23 + 11 * pulseCurve, 6, dt);
+      if (u >= 1) {
+        p.copy(wp.endPos);
+        this.yaw = wp.endYaw;
+        this.pitch = 0;
+        this.roll = 0;
+        this.vel.copy(this.forward).multiplyScalar(18);
+        this.boosting = false;
+        const doneCb = wp.onArrive;
+        const lbl = wp.label;
+        this.warp = null;
+        this.onEvent?.('warpComplete', { label: lbl });
+        doneCb?.();
+      }
+    } else if (this.autopilot) {
       this.boosting = false;
       this.rollTimer = 0;
       this._rollWas = false;
@@ -773,16 +852,22 @@ export class Shuttle {
         }
       }
 
-      // Direct, silky-smooth mouse + keyboard steering (no framerate-dependent yaw sluggishness)
-      const yawDelta = yawIn * 1.65 * dt - lookDX * 0.0024;
-      this.yaw += yawDelta;
-      this.pitch = clamp(this.pitch + pitchIn * 1.35 * dt - lookDY * 0.0022, -1.2, 1.2);
+      // Silky No Man's Sky arcade flight steering: smoothed angular inertia + coordinated banking!
+      const rawYaw = yawIn * 1.72 - clamp(lookDX * 0.14, -3.2, 3.2);
+      const rawPitch = pitchIn * 1.42 - clamp(lookDY * 0.13, -2.8, 2.8);
+      this._yawVel = damp(this._yawVel, rawYaw, 14, dt);
+      this._pitchVel = damp(this._pitchVel, rawPitch, 14, dt);
+      this.yaw += this._yawVel * dt;
+      this.pitch = clamp(this.pitch + this._pitchVel * dt, -1.25, 1.25);
       // Gently auto-level pitch only when descending close to landing or hovering slowly
       if (vIn < 0 && (p.y - floor) < 8 && Math.abs(lookDY) < 0.5 && !pitchIn) {
         this.pitch = damp(this.pitch, 0, 3.2, dt);
       }
-      const bankRate = yawIn * 1.4 - clamp(lookDX * 0.03, -1.6, 1.6);
-      this.roll = damp(this.roll, clamp(-bankRate * 0.42, -0.65, 0.65), 6, dt);
+      // Natural wing banking proportional to turn rate + subtle cockpit head-lag
+      this.roll = damp(this.roll, clamp(-this._yawVel * 0.36, -0.72, 0.72), 6.5, dt);
+      this._bankOffset = damp(this._bankOffset, clamp(-this._yawVel * 0.55, -1, 1), 4.5, dt);
+      this._cockpitYawLag = damp(this._cockpitYawLag, clamp(-this._yawVel * 0.045, -0.09, 0.09), 7, dt);
+      this._cockpitPitchLag = damp(this._cockpitPitchLag, clamp(-this._pitchVel * 0.035, -0.07, 0.07), 7, dt);
 
       const hotBoost = this.boosting || this.boostTimer > 0;
       const fwd = this.forward;
@@ -804,15 +889,16 @@ export class Shuttle {
       }
 
       if (braking) {
-        this.vel.multiplyScalar(Math.exp(-5.5 * dt));
+        // NMS precision hover-brake: cleanly arrests all momentum for orbital mining & docking
+        this.vel.multiplyScalar(Math.exp(-6.5 * dt));
       } else {
         // Auto-hover & smooth cruise drag (never fights pitched climbs!)
         const drag = Math.abs(driveThrottle) > 0.05
           ? lerp(0.55, 0.32, this.space)
-          : lerp(1.8, 0.95, this.space);
+          : lerp(1.9, 1.1, this.space);
         this.vel.multiplyScalar(Math.exp(-drag * dt));
         if (Math.abs(driveThrottle) < 0.05 && !vIn) {
-          this.vel.y = damp(this.vel.y, 0, lerp(3.4, 1.4, this.space), dt);
+          this.vel.y = damp(this.vel.y, 0, lerp(3.4, 1.6, this.space), dt);
         }
       }
 
@@ -859,10 +945,10 @@ export class Shuttle {
         }
       }
 
-      const wantDist = 26 + (hotBoost ? 5.2 : 0);
-      this._camDist = damp(this._camDist, wantDist, 5, dt);
-      const speedRatio = clamp((this.speed - 70) / 180, 0, 1);
-      const wantFov = hotBoost ? lerp(6.0, 9.5, this.space) : speedRatio * 3.5;
+      const speedRatio = clamp((this.speed - 40) / 180, 0, 1);
+      const wantDist = (hotBoost ? 30.5 : lerp(21.5, 26.5, speedRatio));
+      this._camDist = damp(this._camDist, wantDist, 4.8, dt);
+      const wantFov = hotBoost ? lerp(6.5, 11.5, this.space) : speedRatio * 4.2;
       this.fovKick = damp(this.fovKick, wantFov, 5.5, dt);
     }
 
@@ -885,25 +971,46 @@ export class Shuttle {
     this.group.updateMatrixWorld(true);
 
     if (this.cockpit) {
-      camera.position.copy(this.tmp.set(6.4, 3.3, 0)).applyMatrix4(this.group.matrixWorld);
-      camera.quaternion.copy(this.group.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2));
+      // No Man's Sky 1st-person Cockpit View with subtle G-force head-lag
+      camera.position.copy(this.tmp.set(6.5, 3.35, 0)).applyMatrix4(this.group.matrixWorld);
+      this._qLag.setFromEuler(this.euler.set(this._cockpitPitchLag, this._cockpitYawLag, 0, 'YXZ'));
+      camera.quaternion.copy(this.group.quaternion)
+        .multiply(new THREE.Quaternion().setFromAxisAngle(UP, -Math.PI / 2))
+        .multiply(this._qLag);
     } else {
-      // True 3D flight chase camera: follows 3D nose pitch smoothly, never fights mouse steering
+      // No Man's Sky 3rd-person Chase Cam:
+      // - Ship sits cleanly in the lower-third (never obscures the targeting reticle!)
+      // - Convergent far look-point (180m ahead) eliminates cannon/mining-beam parallax
+      // - Dynamic lateral bank lead lets the ship carve smoothly across the frame on turns
+      // - Subtle horizon roll follows wing banking for exhilarating flight presence!
       const fwd = this.forward;
-      this._camUp.set(0, 1, 0).applyQuaternion(this.group.quaternion).lerp(UP, 0.58).normalize();
-      this._desiredCam.copy(p).addScaledVector(fwd, -this._camDist).addScaledVector(this._camUp, 6.8);
-      this._desiredLook.copy(p).addScaledVector(fwd, 28).addScaledVector(this._camUp, 1.4);
+      this._camUp.set(0, 1, 0).applyQuaternion(this.group.quaternion).lerp(UP, 0.72).normalize();
+      this._camSide.crossVectors(fwd, this._camUp).normalize();
+      const leadX = this._bankOffset * 3.8;
+      this._desiredCam.copy(p)
+        .addScaledVector(fwd, -this._camDist)
+        .addScaledVector(this._camUp, 7.8)
+        .addScaledVector(this._camSide, leadX);
+      this._desiredLook.copy(p)
+        .addScaledVector(fwd, 180)
+        .addScaledVector(this._camUp, 2.2);
       if (this.cam.first) {
         this.cam.pos.copy(this._desiredCam);
         this.cam.look.copy(this._desiredLook);
+        this._camRoll = 0;
         this.cam.first = false;
       } else {
-        const k = 1 - Math.exp(-7.5 * dt);
+        const k = 1 - Math.exp(-8.5 * dt);
         this.cam.pos.lerp(this._desiredCam, k);
-        this.cam.look.lerp(this._desiredLook, k);
+        this.cam.look.lerp(this._desiredLook, 1 - Math.exp(-12 * dt));
       }
       camera.position.copy(this.cam.pos);
       camera.lookAt(this.cam.look);
+      this._camRoll = damp(this._camRoll, clamp(this.roll * 0.24, -0.18, 0.18), 6, dt);
+      if (Math.abs(this._camRoll) > 0.001) {
+        this._qRoll.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -this._camRoll);
+        camera.quaternion.multiply(this._qRoll);
+      }
     }
   }
 }

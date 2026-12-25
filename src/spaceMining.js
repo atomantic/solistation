@@ -44,8 +44,12 @@ export class SpaceMiner {
     this.onHarvest = onHarvest;
 
     this.target = null;
+    this.weapon = 'cannon'; // 'cannon' (Twin Pulse Cannons) | 'beam' (Phase Mining Laser)
+    this.beamHeat = 0;
+    this.beamOverheated = false;
     this.crackedCount = 0;
     this._cool = 0;
+    this._beamTick = 0;
     this._missileCool = 0;
     this._boltIdx = 0;
     this._missileIdx = 0;
@@ -102,6 +106,33 @@ export class SpaceMiner {
     });
     this.ringMesh = this._makeInstanced(ringGeo, ringMat, RING_MAX);
     for (let i = 0; i < RING_MAX; i++) this.ringMesh.setColorAt(i, ROCK_COLOR);
+
+    // Continuous No Man's Sky Phase Mining Beam (outer golden-cyan sheath + white-hot core + impact flare)
+    this.beamGroup = new THREE.Group();
+    this.beamGroup.visible = false;
+    const beamOuterGeo = new THREE.CylinderGeometry(0.55, 0.38, 1, 10, 1, true);
+    const beamInnerGeo = new THREE.CylinderGeometry(0.22, 0.16, 1, 8, 1, true);
+    this.beamOuter = new THREE.Mesh(
+      beamOuterGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffd266, transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+    this.beamInner = new THREE.Mesh(
+      beamInnerGeo,
+      new THREE.MeshBasicMaterial({ color: 0xd4fcff, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+    this.beamFlare = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(2.6, 1),
+      new THREE.MeshBasicMaterial({ color: 0xffe48f, transparent: true, opacity: 0.88, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+    );
+    for (const m of [this.beamOuter, this.beamInner, this.beamFlare]) {
+      m.layers.set(1);
+      m.frustumCulled = false;
+      this.beamGroup.add(m);
+    }
+    this.scene?.add(this.beamGroup);
+    this._beamOrigin = new THREE.Vector3();
+    this._beamEnd = new THREE.Vector3();
+    this._beamSpan = new THREE.Vector3();
 
     this._v = new THREE.Vector3();
     this._w = new THREE.Vector3();
@@ -266,9 +297,16 @@ export class SpaceMiner {
     if (this.ringMesh.instanceColor) this.ringMesh.instanceColor.needsUpdate = true;
   }
 
-  _crackAsteroid(a) {
+  toggleWeapon() {
+    this.weapon = this.weapon === 'cannon' ? 'beam' : 'cannon';
+    this.onEvent?.('weaponSwap', { weapon: this.weapon });
+    return this.weapon;
+  }
+
+  _crackAsteroid(a, { bonusYield = 1, shuttle = null } = {}) {
     a.userData.cracked = true;
     a.userData.hp = 0;
+    a.userData.respawnAt = 45;
     a.visible = false;
     this.crackedCount += 1;
 
@@ -279,14 +317,18 @@ export class SpaceMiner {
     this._spawnShards(a.position, 0xc3b6d6, 8, false, scale * 0.9);
     this._spawnRing(a.position, a.userData.r || 12, color);
 
+    // NMS Tritium / Pulse Engine recharge on every asteroid fracture!
+    shuttle?.refillPulse?.(ore ? 0.45 : 0.25);
+
     const rewards = ore ? ore.yield : DEFAULT_YIELD;
     const deposited = {};
     for (const [item, qty] of Object.entries(rewards)) {
-      const took = this.pack ? this.pack.add(item, qty) : qty;
+      const scaled = Math.max(1, Math.round(qty * bonusYield));
+      const took = this.pack ? this.pack.add(item, scaled) : scaled;
       if (took > 0) deposited[item] = took;
     }
     this.onHarvest?.(deposited, a);
-    this.onEvent?.('asteroidCrack', { asteroid: a, ore, deposited });
+    this.onEvent?.('asteroidCrack', { asteroid: a, ore, deposited, viaBeam: bonusYield > 1 });
   }
 
   update(dt, { active = false, firing = false, missile = false, shuttle = null, camera = null } = {}) {
@@ -294,15 +336,77 @@ export class SpaceMiner {
     if (this._cool > 0) this._cool = Math.max(0, this._cool - dt);
     if (this._missileCool > 0) this._missileCool = Math.max(0, this._missileCool - dt);
 
+    const asteroids = this.space?.asteroids || [];
+    // Natural deep-space asteroid belt replenishment after 45s
+    for (const a of asteroids) {
+      if (a.userData.cracked && a.userData.respawnAt > 0) {
+        a.userData.respawnAt -= dt;
+        if (a.userData.respawnAt <= 0) {
+          a.userData.cracked = false;
+          a.userData.hp = a.userData.maxHp ?? 2;
+          a.visible = true;
+        }
+      }
+    }
+
+    let beamOn = false;
     if (active && shuttle) {
       this.target = this.findTarget(shuttle.group.position, shuttle.forward);
-      if (firing) this.fire(shuttle);
+      if (firing && this.weapon === 'beam' && !this.beamOverheated) {
+        beamOn = true;
+        this.beamHeat = Math.min(1, this.beamHeat + dt * 0.28);
+        if (this.beamHeat >= 1) this.beamOverheated = true;
+        shuttle.group.updateMatrixWorld(true);
+        this._beamOrigin.set(10.2, 0.8, 0).applyMatrix4(shuttle.group.matrixWorld);
+        if (this.target) {
+          this._beamEnd.copy(this.target.pos);
+        } else {
+          this._beamEnd.copy(shuttle.group.position).addScaledVector(shuttle.forward, 240);
+        }
+        this._beamSpan.subVectors(this._beamEnd, this._beamOrigin);
+        const len = Math.max(2, this._beamSpan.length());
+        const mid = this._v.copy(this._beamOrigin).addScaledVector(this._beamSpan, 0.5);
+        this._q.setFromUnitVectors(UP, this._beamSpan.normalize());
+        const pulse = 0.85 + Math.sin((typeof performance !== 'undefined' ? performance.now() : 0) * 0.025) * 0.15;
+        this.beamOuter.position.copy(mid);
+        this.beamOuter.quaternion.copy(this._q);
+        this.beamOuter.scale.set(pulse, len, pulse);
+        this.beamInner.position.copy(mid);
+        this.beamInner.quaternion.copy(this._q);
+        this.beamInner.scale.set(1, len, 1);
+        this.beamFlare.visible = Boolean(this.target);
+        if (this.target) {
+          this.beamFlare.position.copy(this._beamEnd);
+          this.beamFlare.scale.setScalar(0.85 + pulse * 0.45);
+          this._beamTick += dt;
+          if (this._beamTick >= 0.16) {
+            this._beamTick = 0;
+            if (this.target.isRaider && this.target.raider?.alive) {
+              this.combat.hitRaider(this.target.raider, 1);
+              this._spawnShards(this._beamEnd, 0xffe48f, 6, false, 0.7);
+            } else if (this.target.asteroid && !this.target.asteroid.userData.cracked) {
+              const a = this.target.asteroid;
+              const col = a.userData.ore ? a.userData.ore.color : 0xffe48f;
+              this._spawnShards(this._beamEnd, col, 6, false, 0.75);
+              a.userData.hitFlash = 0.14;
+              a.userData.hp = (a.userData.hp ?? 2) - 0.65;
+              if (a.userData.hp <= 0) this._crackAsteroid(a, { bonusYield: 1.5, shuttle });
+              else this.onEvent?.('beamMine', { asteroid: a, hp: a.userData.hp, maxHp: a.userData.maxHp });
+            }
+          }
+        }
+      } else {
+        if (firing && this.weapon === 'cannon') this.fire(shuttle);
+        this.beamHeat = Math.max(0, this.beamHeat - dt * (this.beamOverheated ? 0.36 : 0.48));
+        if (this.beamOverheated && this.beamHeat <= 0.12) this.beamOverheated = false;
+      }
       if (missile) this.fireMissile(shuttle);
     } else {
       this.target = null;
+      this.beamHeat = Math.max(0, this.beamHeat - dt * 0.5);
+      if (this.beamHeat <= 0.1) this.beamOverheated = false;
     }
-
-    const asteroids = this.space?.asteroids || [];
+    this.beamGroup.visible = beamOn;
     // Decay asteroid hit-flash scale punch
     for (const a of asteroids) {
       if (a.userData.hitFlash > 0) {
@@ -354,7 +458,7 @@ export class SpaceMiner {
           hitA.userData.hitFlash = 0.18;
           hitA.userData.hp = (hitA.userData.hp ?? 2) - (b.dmg ?? 1);
           if (hitA.userData.hp <= 0) {
-            this._crackAsteroid(hitA);
+            this._crackAsteroid(hitA, { shuttle });
           } else {
             this.onEvent?.('asteroidHit', { asteroid: hitA, hp: hitA.userData.hp, maxHp: hitA.userData.maxHp });
           }
@@ -413,7 +517,7 @@ export class SpaceMiner {
           m.pos.addScaledVector(m.dir, hitDist);
           m.life = 0;
           hitA.userData.hp = (hitA.userData.hp ?? 2) - 3;
-          if (hitA.userData.hp <= 0) this._crackAsteroid(hitA);
+          if (hitA.userData.hp <= 0) this._crackAsteroid(hitA, { shuttle });
           else this._spawnRing(m.pos, 12, 0xff6bd6);
         } else {
           m.pos.addScaledVector(m.dir, mStep);
@@ -483,8 +587,13 @@ export class SpaceMiner {
 
   reset() {
     this.target = null;
+    this.weapon = 'cannon';
+    this.beamHeat = 0;
+    this.beamOverheated = false;
+    this.beamGroup.visible = false;
     this.crackedCount = 0;
     this._cool = 0;
+    this._beamTick = 0;
     this._missileCool = 0;
     for (const b of this._bolts) b.life = 0;
     for (const m of this._missiles) m.life = 0;

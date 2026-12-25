@@ -294,7 +294,14 @@ export class UI {
     this.flightSpeed = this.$('flightSpeed');
     this.flightAlt = this.$('flightAlt');
     this.flightRegime = this.$('flightRegime');
+    this.flightWeapon = this.$('flightWeapon');
     this.flightTarget = this.$('flightTarget');
+    this.cockpitHud = this.$('cockpitHud');
+    this.ckHorizon = this.$('ckHorizon');
+    this.ckSpeed = this.$('ckSpeed');
+    this.ckAlt = this.$('ckAlt');
+    this.ckWeapon = this.$('ckWeapon');
+    this.ckFuel = this.$('ckFuel');
     this.flightLock = this.$('flightLock');
     this.flightLockTag = this.$('flightLockTag');
     this.styleFeed = this.$('styleFeed');
@@ -488,6 +495,16 @@ export class UI {
       if (!this.panel.hidden && this.hubTab === 'skills') this.togglePanel(false);
       else this.openHub('skills');
     });
+    this.$('galaxyBtn')?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      if (!this.panel.hidden && this.hubTab === 'galaxy') this.togglePanel(false);
+      else this.openHub('galaxy');
+    });
+    this.$('galViewSystem')?.addEventListener('click', () => this.handlers.onGalaxyView?.('system'));
+    this.$('galViewGalaxy')?.addEventListener('click', () => this.handlers.onGalaxyView?.('galaxy'));
+    this.panel?.querySelectorAll('[data-gal-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => this.handlers.onGalaxyFilter?.(btn.dataset.galFilter));
+    });
     this.hubTab = 'skills';
     this.panel?.addEventListener('click', (e) => {
       if (e.target === this.panel) this.togglePanel(false);
@@ -659,9 +676,9 @@ export class UI {
         else this.openHub('skills');
         return;
       }
-      if (!this.panel.hidden && !e.repeat && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+      if (!this.panel.hidden && !e.repeat && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) {
         const idx = Number(e.code.slice(-1)) - 1;
-        const tabIds = ['skills', 'world', 'settings', 'controls'];
+        const tabIds = ['skills', 'galaxy', 'world', 'settings', 'controls'];
         if (tabIds[idx]) this.setHubTab(tabIds[idx]);
         return;
       }
@@ -931,6 +948,11 @@ export class UI {
     }
     if (this.flightSpeed) this.flightSpeed.textContent = `${Math.round(state.speed ?? 0)} m/s`;
     if (this.flightAlt) this.flightAlt.textContent = `ALT ${Math.max(0, Math.round(state.altitude ?? 0))} m`;
+    if (this.flightWeapon) {
+      this.flightWeapon.textContent = state.weapon === 'beam'
+        ? (state.beamOverheated ? 'PHASE BEAM · COOLING' : 'PHASE BEAM · +50% ORE')
+        : 'PULSE CANNON';
+    }
     if (this.flightRegime) {
       this.flightRegime.textContent = state.regime || 'ATMO';
       this.flightRegime.classList.toggle('orbit', Boolean(state.orbit && !state.dockReady));
@@ -954,7 +976,7 @@ export class UI {
       const show = Boolean(tgt);
       if (this.flightTarget.hidden === show) this.flightTarget.hidden = !show;
       if (show) {
-        this.flightTarget.textContent = `${tgt.name.toUpperCase()} · ${Math.round(tgt.dist)} m (${tgt.hp}/${tgt.maxHp})`;
+        this.flightTarget.textContent = `${tgt.name.toUpperCase()} · ${Math.round(tgt.dist)} m (${Math.max(0, Math.ceil(tgt.hp))}/${tgt.maxHp})`;
         this.flightTarget.classList.toggle('crystal', Boolean(tgt.isCrystal));
         this.flightTarget.classList.toggle('raider', Boolean(tgt.isRaider));
       }
@@ -971,7 +993,7 @@ export class UI {
     this.flightLock.style.top = `${lock.y.toFixed(1)}px`;
     this.flightLock.classList.toggle('raider', Boolean(lock.isRaider));
     if (this.flightLockTag) {
-      const label = `${lock.isRaider ? 'LOCK · ' : ''}${lock.name.toUpperCase()} · ${Math.round(lock.dist)}m (${lock.hp}/${lock.maxHp})`;
+      const label = `${lock.isRaider ? 'LOCK · ' : ''}${lock.name.toUpperCase()} · ${Math.round(lock.dist)}m (${Math.max(0, Math.ceil(lock.hp))}/${lock.maxHp})`;
       if (this.flightLockTag.textContent !== label) this.flightLockTag.textContent = label;
     }
   }
@@ -1787,7 +1809,7 @@ export class UI {
   }
 
   setHubTab(tab) {
-    const valid = ['skills', 'world', 'settings', 'controls'];
+    const valid = ['skills', 'galaxy', 'world', 'settings', 'controls'];
     if (!valid.includes(tab)) return;
     this.hubTab = tab;
     this.panel?.querySelectorAll('.hub-tab').forEach((btn) => {
@@ -1800,6 +1822,7 @@ export class UI {
     });
     const body = this.$('hubBody');
     if (body) body.scrollTop = 0;
+    if (tab === 'galaxy') this.handlers.onGalaxyOpen?.();
   }
 
   openHub(tab = 'skills') {
@@ -1808,9 +1831,88 @@ export class UI {
   }
 
   stepHubTab(dir) {
-    const tabs = ['skills', 'world', 'settings', 'controls'];
+    const tabs = ['skills', 'galaxy', 'world', 'settings', 'controls'];
     const i = tabs.indexOf(this.hubTab);
     this.setHubTab(tabs[(i + dir + tabs.length) % tabs.length]);
+  }
+
+  renderGalaxyInspector(gal) {
+    if (!gal) return;
+    const isSys = gal.view === 'system';
+    this.$('galViewSystem')?.classList.toggle('active', isSys);
+    this.$('galViewGalaxy')?.classList.toggle('active', !isSys);
+    const filtGrp = this.$('galFilterGroup');
+    if (filtGrp) filtGrp.hidden = isSys;
+    this.panel?.querySelectorAll('[data-gal-filter]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.galFilter === gal.filter);
+    });
+
+    const sel = gal.getSelected();
+    const it = sel.item;
+    const box = this.$('galaxyInspect');
+    if (box && it) {
+      const isHere = !isSys && it.id === gal.currentSystemId;
+      const meta = isSys
+        ? [
+          ['CLASS', it.kind],
+          ['THREAT', it.threat],
+        ]
+        : [
+          ['DISTANCE', it.ly === 0 ? 'HOME SYSTEM' : `${it.ly} LY`],
+          ['PLANETS', `${it.planets} WORLDS`],
+          ['ECONOMY', it.economy],
+          ['CONFLICT', it.conflict],
+        ];
+      const cta = isSys
+        ? `⚡ ENGAGE PULSE JUMP · ${it.name.toUpperCase()}`
+        : isHere
+          ? '★ CURRENT SYSTEM · ENTER ORBIT'
+          : `⚡ HYPER-WARP TO ${it.name.toUpperCase()}`;
+      box.innerHTML = `
+        <div class="hub-sec-kicker">${isSys ? 'ORBITAL TELEMETRY' : 'STELLAR TELEMETRY'}</div>
+        <div class="gal-title">${it.name}</div>
+        <div class="gal-sub">${isSys ? it.kind : it.spectral}</div>
+        <div class="gal-meta">${meta.map(([k, v]) => `<div class="gal-kv"><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+        <div class="gal-tags">${(it.resources || []).map((r) => `<span class="gal-tag">${r}</span>`).join('')}</div>
+        <p class="gal-desc">${it.desc}</p>
+        <button id="galWarpBtn" class="btn accent" type="button">${cta}</button>
+      `;
+      this.$('galWarpBtn')?.addEventListener('click', () => this.handlers.onGalaxyWarp?.(sel));
+    }
+
+    const qList = this.$('galaxyQuickList');
+    if (qList) {
+      const items = isSys ? gal._systemBodies : gal._starSystems.filter((s) => gal.matchesFilter(s));
+      qList.innerHTML = items.map((o) => {
+        const active = o.id === gal.selectedId;
+        const tag = !isSys && o.id === gal.currentSystemId ? 'HERE' : isSys ? o.kind.split('·')[0].trim() : `${o.ly} LY`;
+        return `<button type="button" class="gal-quick-btn ${active ? 'active' : ''}" data-gal-id="${o.id}">
+          <span>${o.name}</span><small>${tag}</small>
+        </button>`;
+      }).join('');
+      qList.querySelectorAll('[data-gal-id]').forEach((b) => {
+        b.addEventListener('click', () => {
+          gal.select(b.dataset.galId);
+          this.renderGalaxyInspector(gal);
+        });
+      });
+    }
+  }
+
+  setCockpitHud(data) {
+    if (!this.cockpitHud) return;
+    const show = Boolean(data);
+    this.cockpitHud.hidden = !show;
+    if (!show) return;
+    if (this.ckHorizon) {
+      const deg = ((data.roll || 0) * 180) / Math.PI;
+      const py = Math.max(-90, Math.min(90, (data.pitch || 0) * 120));
+      this.ckHorizon.style.transform = `translateY(${py.toFixed(1)}px) rotate(${(-deg).toFixed(1)}deg)`;
+    }
+    if (this.ckSpeed) this.ckSpeed.textContent = `${Math.round(data.speed || 0)} m/s`;
+    if (this.ckAlt) this.ckAlt.textContent = `ALT ${Math.round(data.alt || 0)} m`;
+    if (this.ckWeapon) this.ckWeapon.textContent = data.weapon === 'beam' ? 'PHASE MINING BEAM' : 'TWIN PULSE CANNON';
+    if (this.ckFuel) this.ckFuel.textContent = `PULSE ${Math.round((data.fuel ?? 1) * 100)}%`;
   }
 
   updatePadProfileUI(profile = 'xbox') {
@@ -1866,7 +1968,7 @@ export class UI {
         ['Exo-Dash / Slide & Slam', 'Z / C'],
         ['Toggle 1st / 3rd-Person View', 'V'],
         ['Interact / Radar / Tools', 'E / Q / 1–3'],
-        ['Skills & Exo-Suit Hub', 'U'],
+        ['Skills Hub / Galaxy Map', 'U / Y'],
         ['Settings Command Hub', 'I'],
         ['Field Pack / Codex / Map', 'B / K / N'],
         ['Pause Menu / Close Overlay', 'Esc'],
