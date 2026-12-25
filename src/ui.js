@@ -175,6 +175,7 @@ const KEY_CONTROLS = [
   ['F', 'Pilot / Dock / Disembark'],
   ['Space', 'Jump / Lift off / Climb'],
   ['Shift', 'Hurry / Boost / Descend'],
+  ['Z / C', 'Exo-Dash / Slide &amp; Ground Slam'],
   ['↑ ↓ / X', 'Flight Pitch / Hover-Brake'],
   ['R / Z', 'Shuttle Pulse Boost / Barrel Roll'],
   ['Q', 'Radar Pulse (ping crystals)'],
@@ -265,6 +266,11 @@ export class UI {
     this.mapModal = this.$('mapModal');
     this.packModal = this.$('packModal');
     this.jetGauge = this.$('jetGauge');
+    this.exoGauge = this.$('exoGauge');
+    this.exoDashWrap = this.exoGauge?.querySelector('.eg-dash') ?? null;
+    this.exoDashFill = this.$('exoDashFill');
+    this.exoDashLabel = this.$('exoDashLabel');
+    this.exoState = this.$('exoState');
     this.roverGauge = this.$('roverGauge');
     this.roverBoostWrap = this.roverGauge?.querySelector('.rg-boost') ?? null;
     this.roverBoostFill = this.$('roverBoostFill');
@@ -772,6 +778,34 @@ export class UI {
     if (hide) return;
     this.jetGauge.firstElementChild.style.transform = `scaleX(${fuel.toFixed(3)})`;
     this.jetGauge.classList.toggle('low', fuel < 0.25);
+  }
+
+  // Exo-suit tactical mobility gauge (dash charges & active maneuver pill); null hides it cleanly.
+  setExoGauge(state) {
+    if (!this.exoGauge) return;
+    const hide = !state;
+    if (this.exoGauge.hidden !== hide) this.exoGauge.hidden = hide;
+    if (hide) return;
+    const max = Math.max(1, state.max ?? 2);
+    const charges = Math.max(0, Math.min(max, state.charges ?? 0));
+    const ratio = charges / max;
+    if (this.exoDashFill) this.exoDashFill.style.transform = `scaleX(${ratio.toFixed(3)})`;
+    const ready = Math.floor(charges + 1e-4);
+    const label = `EXO DASH · ${ready}/${max}`;
+    if (this.exoDashLabel && this.exoDashLabel.textContent !== label) this.exoDashLabel.textContent = label;
+    if (this.exoDashWrap) {
+      this.exoDashWrap.classList.toggle('hot', Boolean(state.hot));
+      this.exoDashWrap.classList.toggle('low', ready < 1);
+    }
+    if (this.exoState) {
+      const tag = state.tag || '';
+      const show = Boolean(tag);
+      if (this.exoState.hidden === show) this.exoState.hidden = !show;
+      if (show && this.exoState.textContent !== tag) this.exoState.textContent = tag;
+      this.exoState.classList.toggle('dash', state.kind === 'dash');
+      this.exoState.classList.toggle('slide', state.kind === 'slide');
+      this.exoState.classList.toggle('slam', state.kind === 'slam');
+    }
   }
 
   // Rover turbo/drift bar while driving; null hides it cleanly.

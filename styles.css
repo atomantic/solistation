@@ -26,6 +26,7 @@ body.photo-mode .topbar,
 body.photo-mode .hint,
 body.photo-mode .keys,
 body.photo-mode .hud,
+body.photo-mode .exo-gauge,
 body.photo-mode .rover-gauge,
 body.photo-mode .flight-gauge,
 body.photo-mode .compass,
@@ -1102,6 +1103,16 @@ body.racing #titleScreen { display:none; }
 .fg-regime.dock { border-color: rgba(127, 255, 224, 0.8); color: #8fffe2; }
 .fg-target { border-color: rgba(255, 166, 230, 0.65); color: #ffd4f2; }
 .fg-target.crystal { border-color: rgba(255, 217, 122, 0.8); color: #ffe69c; }
+.exo-gauge { display: flex; gap: 6px; align-items: center; pointer-events: none; }
+.exo-gauge[hidden] { display: none; }
+.eg-dash { width: 124px; }
+.eg-dash.hot { border-color: rgba(255, 217, 122, 0.84); }
+.eg-dash.hot i { background: linear-gradient(90deg, #8ef4ff, #ffd97a); }
+.eg-dash.low { border-color: rgba(255, 122, 106, 0.65); }
+.eg-dash.low i { background: linear-gradient(90deg, #ff7a6a, #ffae70); }
+.eg-state.slam { border-color: rgba(255, 166, 230, 0.84); color: #ffd4f2; }
+.eg-state.slide { border-color: rgba(142, 244, 255, 0.78); color: #9df3ff; }
+.eg-state.dash { border-color: rgba(255, 217, 122, 0.86); color: #ffe69c; }
 @media (max-width: 760px) {
   .map-card { max-height: none; }
   .map-body { grid-template-columns: 1fr; padding: 12px; }

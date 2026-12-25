@@ -1,0 +1,290 @@
+// Pure-Node unit tests for Exo-Suit tactical mobility (src/controls.js),
+// 3D traversal VFX (src/exoFx.js), and kinetic ground slam world interactions (src/gear.js).
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function resolve(spec, ctx, next) {
+    const root = ${JSON.stringify(new URL('../vendor/three/', import.meta.url).href)};
+    if (spec === 'three') return { url: root + 'three.module.min.js', shortCircuit: true };
+    if (spec.startsWith('three/addons/')) return { url: root + 'addons/' + spec.slice(13), shortCircuit: true };
+    return next(spec, ctx);
+  }
+`));
+const THREE = await import('three');
+const { Controls } = await import('../src/controls.js');
+const { ExoFx } = await import('../src/exoFx.js');
+const { Gear } = await import('../src/gear.js');
+const { Pack } = await import('../src/inventory.js');
+const { Codex } = await import('../src/codex.js');
+
+const DT = 1 / 60;
+
+function makeControls({ floorFn = () => 0 } = {}) {
+  const ctl = Object.create(Controls.prototype);
+  const cam = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 200);
+  Object.assign(ctl, {
+    camera: cam,
+    mode: 'walk',
+    frozen: false,
+    allowed: [{ all: true, y: floorFn, zone: 'outdoors', surface: 'dust' }],
+    confined: null,
+    obstacles: [],
+    pos: new THREE.Vector3(0, floorFn(0, 0), 0),
+    vel: new THREE.Vector3(),
+    yaw: 0,
+    pitch: 0,
+    eye: 1.65,
+    pace: 3.4,
+    fov: 70,
+    vy: 0,
+    grounded: true,
+    jumpQueued: false,
+    keys: new Set(),
+    joy: null,
+    pad: null,
+    hurry: false,
+    touchClimb: false,
+    touchDescend: false,
+    headBob: true,
+    bobPhase: 0,
+    bobAmp: 0,
+    moving: false,
+    facing: null,
+    jetAllowed: true,
+    canDrop: true,
+    jetBurn: 3.6,
+    jetPower: 1,
+    jetFuel: 1,
+    jetting: false,
+    jetFlight: false,
+    jetArm: 0,
+    tether: null,
+    reelSpeed: 24,
+    mesaTop: null,
+    exoAllowed: true,
+    exoPower: 1,
+    dashMax: 2,
+    dashCharges: 2,
+    dashRecharge: 1.65,
+    dashTimer: 0,
+    dashDirX: 0,
+    dashDirZ: 0,
+    dashQueued: false,
+    _prevDashKey: false,
+    sliding: false,
+    slideTimer: 0,
+    slideDirX: 0,
+    slideDirZ: 0,
+    slideSpeed: 0,
+    slamming: false,
+    slamStartY: 0,
+    slamQueued: false,
+    _prevCrouchKey: false,
+    fovKick: 0,
+    eyeOffset: 0,
+    landKick: 0,
+    exoRoll: 0,
+    onStep() {},
+    onExo() {},
+  });
+  return { ctl, cam };
+}
+
+// 1. Exo-Dash (KeyZ): directional burst, FOV kick, charge consumption & recharge, indoors disabled
+{
+  const { ctl, cam } = makeControls();
+  const events = [];
+  ctl.onExo = (ev, data) => events.push({ ev, data });
+
+  // Indoors (exoAllowed = false): KeyZ does nothing.
+  ctl.exoAllowed = false;
+  ctl.keys.add('KeyZ');
+  ctl.update(DT);
+  ctl.keys.delete('KeyZ');
+  ctl.update(DT);
+  assert.equal(ctl.dashCharges, 2, 'indoors dash does not fire');
+  assert.equal(events.length, 0);
+
+  // Outdoors: KeyZ dashes forward (-z when yaw = 0).
+  ctl.exoAllowed = true;
+  const z0 = ctl.pos.z;
+  ctl.keys.add('KeyZ');
+  ctl.update(DT);
+  ctl.keys.delete('KeyZ');
+  assert.equal(events[0]?.ev, 'dash', 'fires dash event');
+  assert.ok(ctl.dashCharges < 1.1, `consumes one dash charge (${ctl.dashCharges.toFixed(2)})`);
+  assert.ok(ctl.dashTimer > 0.15, 'dash timer active');
+  assert.ok(ctl.fovKick > 5, `dash kicks camera FOV (${ctl.fovKick.toFixed(1)})`);
+  for (let i = 0; i < 16; i++) ctl.update(DT);
+  assert.ok(ctl.pos.z < z0 - 2.5, `dash propels player forward (${(z0 - ctl.pos.z).toFixed(2)} m)`);
+  assert.ok(cam.fov >= 70, 'camera FOV updated cleanly');
+
+  // Recharges back to 2 charges over time.
+  for (let i = 0; i < 130; i++) ctl.update(DT);
+  assert.ok(ctl.dashCharges > 1.95, `dash charges recharge (${ctl.dashCharges.toFixed(2)})`);
+}
+
+// 2. Power Slide (KeyC while moving) & Slide-Jump momentum carry
+{
+  const { ctl } = makeControls();
+  const events = [];
+  ctl.onExo = (ev, data) => events.push({ ev, data });
+
+  // Build walking speed first
+  ctl.keys.add('KeyW');
+  for (let i = 0; i < 20; i++) ctl.update(DT);
+  ctl.keys.add('KeyC');
+  for (let i = 0; i < 15; i++) ctl.update(DT);
+  assert.equal(ctl.sliding, true, 'enters Power Slide while moving');
+  assert.ok(events.some((e) => e.ev === 'slideStart'), 'fires slideStart event');
+  assert.ok(ctl.eyeOffset < -0.45, `camera drops during slide (${ctl.eyeOffset.toFixed(2)})`);
+  assert.ok(Math.hypot(ctl.vel.x, ctl.vel.z) > 8, 'slide boosts horizontal speed');
+
+  // Slide-Jump launches higher & faster than a normal jump
+  ctl.jumpQueued = true;
+  ctl.update(DT);
+  ctl.keys.delete('KeyC');
+  ctl.keys.delete('KeyW');
+  assert.equal(ctl.sliding, false, 'slide ends on slide-jump');
+  assert.equal(ctl.grounded, false, 'player is airborne');
+  assert.ok(ctl.vy > 5.5, `slide-jump grants boosted vertical impulse (${ctl.vy.toFixed(2)})`);
+  assert.ok(Math.hypot(ctl.vel.x, ctl.vel.z) > 10, 'slide-jump carries forward momentum');
+  assert.ok(events.some((e) => e.ev === 'slideJump'), 'fires slideJump event');
+}
+
+// 3. Downhill Power Slide accelerates along descending slope
+{
+  const { ctl } = makeControls({ floorFn: (_x, z) => z * 0.25 }); // sloping down toward -z
+  ctl.keys.add('KeyW');
+  for (let i = 0; i < 20; i++) ctl.update(DT);
+  ctl.keys.add('KeyC');
+  ctl.update(DT);
+  const vStart = ctl.slideSpeed;
+  for (let i = 0; i < 40; i++) ctl.update(DT);
+  assert.equal(ctl.sliding, true, 'sustains slide downhill');
+  assert.ok(ctl.slideSpeed > vStart + 0.8, `downhill slide accelerates (${vStart.toFixed(1)} -> ${ctl.slideSpeed.toFixed(1)})`);
+}
+
+// 4. Kinetic Ground Slam (KeyC while high in air)
+{
+  const { ctl } = makeControls();
+  const events = [];
+  ctl.onExo = (ev, data) => events.push({ ev, data });
+
+  // Too close to ground (< 2.2 m): should not slam
+  ctl.pos.y = 1.2;
+  ctl.grounded = false;
+  ctl.keys.add('KeyC');
+  ctl.update(DT);
+  ctl.keys.delete('KeyC');
+  ctl.update(DT);
+  assert.equal(ctl.slamming, false, 'ignores slam below 2.2 m');
+
+  // High in air: triggers Kinetic Ground Slam and lands with impact event
+  ctl.pos.y = 10;
+  ctl.vy = 0;
+  ctl.grounded = false;
+  ctl.keys.add('KeyC');
+  ctl.update(DT);
+  ctl.keys.delete('KeyC');
+  assert.equal(ctl.slamming, true, 'enters Kinetic Ground Slam');
+  assert.ok(events.some((e) => e.ev === 'slamStart'), 'fires slamStart');
+  for (let i = 0; i < 60 && !ctl.grounded; i++) ctl.update(DT);
+  assert.equal(ctl.grounded, true, 'slam lands quickly');
+  assert.equal(ctl.slamming, false, 'slamming clears on touchdown');
+  const land = events.find((e) => e.ev === 'slamLand');
+  assert.ok(land && land.data.power >= 0.9, `fires slamLand with scaled power (${land?.data?.power?.toFixed(2)})`);
+  assert.ok(ctl.landKick < -0.1, 'applies camera landing impact punch');
+}
+
+// 5. ExoFx 3D shockwave rings & pooled particles
+{
+  const scene = new THREE.Scene();
+  const fx = new ExoFx(scene);
+  assert.equal(fx.mesh.count, 0, 'starts idle with zero particles');
+
+  fx.triggerDash(new THREE.Vector3(0, 0, 0), 0, -1);
+  fx.update(DT, { visible: true });
+  assert.ok(fx.mesh.count > 0, 'dash spawns thruster particles');
+
+  fx.triggerSlam(new THREE.Vector3(4, 0, -6), 1.2);
+  assert.equal(fx.innerRing.visible, true, 'slam shows inner shockwave ring');
+  assert.equal(fx.outerRing.visible, true, 'slam shows outer shockwave ring');
+  fx.update(0.2, { visible: true });
+  assert.ok(fx.outerRing.scale.x > 3, `shockwave ring expands (${fx.outerRing.scale.x.toFixed(1)})`);
+  for (let i = 0; i < 40; i++) fx.update(0.05, { visible: true });
+  assert.equal(fx.innerRing.visible, false, 'shockwave retires cleanly after fade');
+
+  fx.update(0.1, { visible: true, pos: new THREE.Vector3(), vel: new THREE.Vector3(0, 0, -10), sliding: true, jetting: true });
+  assert.ok(fx.mesh.count > 0, 'slide & jetpack emit wake particles');
+
+  fx.reset();
+  assert.equal(fx.mesh.count, 0, 'reset clears particles');
+  assert.equal(fx.innerRing.visible, false, 'reset hides shockwave');
+}
+
+// 6. Gear.prototype.kineticSlam damages Wardens (with Capacitor shield restore) & fractures deposits
+{
+  const codex = new Codex({ persist: false });
+  const pack = new Pack(codex);
+  codex.upgrades.add('capacitor');
+  const damaged = [];
+  const provoked = [];
+  const gained = [];
+  const hits = [];
+  const cues = [];
+  const nearWarden = { pos: new THREE.Vector3(4, 2, 0), dead: false };
+  const farWarden = { pos: new THREE.Vector3(35, 2, 0), dead: false };
+  const depNear = { id: 'b1', item: 'ferrite', x: -3, y: 0, z: 2, lift: 0.8, size: 1, r: 1.5, left: 20, vault: 'vault-road' };
+  const depFar = { id: 'b2', item: 'quartz', x: 30, y: 0, z: 0, lift: 1, size: 1, r: 1.5, left: 20, vault: null };
+
+  const g = Object.create(Gear.prototype);
+  Object.assign(g, {
+    pack,
+    shield: 60,
+    shieldMax: 100,
+    _at: new THREE.Vector3(),
+    _v: new THREE.Vector3(),
+    _burst() {},
+    _gain(item, n) { const t = pack.add(item, n); gained.push({ item, t }); return t; },
+    on: { milestone() {} },
+    hud: { hitMark(c) { hits.push(c); }, gain() {} },
+    sound: { play(name) { cues.push(name); } },
+    wardens: {
+      members: [nearWarden, farWarden],
+      damage(w, n, opts) { damaged.push({ w, n, opts }); },
+      provoke(id) { provoked.push(id); },
+    },
+    deposits: {
+      list: [depNear, depFar],
+      take(d, n) { const got = Math.min(d.left, n); d.left -= got; return got; },
+    },
+  });
+
+  const res = g.kineticSlam(new THREE.Vector3(0, 0, 0), 1.2);
+  assert.equal(res.wardensHit, 1, 'hits only the nearby Warden');
+  assert.equal(damaged[0].w, nearWarden);
+  assert.equal(damaged[0].opts.crit, true, 'slam applies critical stagger');
+  assert.equal(g.shield, 75, 'Harmonic Capacitor restores +15 shield on Warden slam hit');
+  assert.equal(res.depositsHit, 1, 'fractures only the nearby deposit');
+  assert.equal(provoked[0], 'vault-road', 'fracturing vault deposit provokes vault Wardens');
+  assert.ok(pack.count('ferrite') >= 6, `deposits ferrite into pack (${pack.count('ferrite')})`);
+  assert.equal(hits[0], true, 'triggers crit hit marker');
+  assert.ok(cues.includes('exoSlamHit'), 'plays exoSlamHit cue');
+
+  // Pack upgrades enhance exo-suit mobility parameters on Gear.refresh()
+  const ctl = { jetBurn: 0, jetPower: 0, dashRecharge: 0, exoPower: 0 };
+  const g2 = Object.create(Gear.prototype);
+  Object.assign(g2, { pack, controls: ctl, caches: [], shield: 100, shieldMax: 100, hud: { refresh() {} } });
+  g2.refresh();
+  assert.equal(ctl.dashRecharge, 1.65);
+  assert.equal(ctl.exoPower, 1);
+  codex.upgrades.add('tanks');
+  codex.upgrades.add('nozzles');
+  g2.refresh();
+  assert.equal(ctl.dashRecharge, 1.15, 'Twin Tanks speeds up Exo-Dash recharge');
+  assert.equal(ctl.exoPower, 1.22, 'Sungold Nozzles boosts Exo-Suit maneuver power');
+}
+
+console.log('exo: ok');

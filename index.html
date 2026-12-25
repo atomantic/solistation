@@ -296,7 +296,7 @@
           <input id="fps" type="checkbox" /><span>Show frame rate</span>
         </label>
         <button id="resetAll" class="btn" type="button">Reset all saved data</button>
-        <p class="note keys-only">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>E</kbd> interact / board · <kbd>Q</kbd> radar · <kbd>G</kbd> starcatch · <kbd>B</kbd> field pack · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> tools · <kbd>H</kbd> crystal synth · <kbd>J</kbd> missions · <kbd>F</kbd> cockpit / dock · <kbd>?</kbd> help · <kbd>L</kbd> lights · <kbd>T</kbd> transit · <kbd>O</kbd> outside view · <kbd>K</kbd> codex · <kbd>P</kbd> photo · <kbd>I</kbd> panel · <kbd>M</kbd> mute.</p>
+        <p class="note keys-only">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> jump · <kbd>Shift</kbd> hurry · <kbd>Z</kbd> exo-dash / roll · <kbd>C</kbd> slide / ground slam · <kbd>E</kbd> interact / board · <kbd>Q</kbd> radar · <kbd>G</kbd> starcatch · <kbd>B</kbd> field pack · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> tools · <kbd>H</kbd> crystal synth · <kbd>J</kbd> missions · <kbd>F</kbd> cockpit / dock · <kbd>?</kbd> help · <kbd>L</kbd> lights · <kbd>T</kbd> transit · <kbd>O</kbd> outside view · <kbd>K</kbd> codex · <kbd>P</kbd> photo · <kbd>I</kbd> panel · <kbd>M</kbd> mute.</p>
       </details>
     </aside>
 
@@ -444,6 +444,10 @@
 
     <div id="fpsBox" class="fps" hidden>-- fps</div>
     <div class="bottom-left-hud">
+      <div id="exoGauge" class="exo-gauge" hidden aria-hidden="true">
+        <span class="rg-bar eg-dash"><i id="exoDashFill"></i><b id="exoDashLabel">EXO DASH · 2/2</b></span>
+        <span class="fg-pill eg-state" id="exoState" hidden></span>
+      </div>
       <div id="roverGauge" class="rover-gauge" hidden aria-hidden="true">
         <span class="rg-bar rg-boost"><i id="roverBoostFill"></i><b>TURBO</b></span>
         <span class="rg-bar rg-drift" id="roverDriftWrap" hidden><i id="roverDriftFill"></i><b>DRIFT</b></span>

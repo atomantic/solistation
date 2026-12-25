@@ -160,7 +160,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     controls, camera, starship, room, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, interactables, life, codex, ui,
     missions, orbs, circuit, finale, synth, echoShards, bell, eva, settings,
-    fauna, leviathan, leapOff, getSun, pack, deposits, wardens, gear,
+    fauna, leviathan, leapOff, getSun, pack, deposits, wardens, gear, exoFx,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
     vault, rideLift, intro, comms, crew,
@@ -2135,6 +2135,69 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     const tern = life.drones.find((x) => x.id === 'tern');
     for (let i = 0; tern && i < 800 && Math.hypot(tern.worldPos.x - controls.pos.x, tern.worldPos.z - controls.pos.z) > 4.5; i++) simStep(0.05);
     await greetDrone('tern');
+
+    // Exo-Suit Tactical Mobility: Exo-Dash (KeyZ), Power Slide + Slide-Jump (KeyC + Space),
+    // Kinetic Ground Slam (KeyC mid-air), 3D shockwave/dust VFX, and Exo Telemetry HUD
+    const exoAnchor = controls.pos.clone();
+    controls.yaw = 0;
+    controls.pitch = 0;
+    simStep(0.04);
+    const exoZ0 = controls.pos.z;
+    controls.keys.add('KeyZ');
+    simStep(0.04);
+    controls.keys.delete('KeyZ');
+    for (let i = 0; i < 6; i++) simStep(0.04);
+    const dashMoved = exoZ0 - controls.pos.z;
+    const exoHudShown = Boolean(ui.exoGauge && !ui.exoGauge.hidden);
+    const dashVfxShown = Boolean(exoFx && exoFx.mesh.count > 0);
+    record(
+      'Exo-Suit: Exo-Dash propels forward, spawns VFX & shows telemetry HUD',
+      dashMoved > 2.0 && controls.dashCharges < 1.5 && exoHudShown && dashVfxShown,
+      `moved=${dashMoved.toFixed(1)}m charges=${controls.dashCharges.toFixed(2)} hud=${exoHudShown}`,
+    );
+
+    controls.teleport(exoAnchor, 0, 0);
+    controls.keys.add('KeyW');
+    for (let i = 0; i < 10; i++) simStep(0.04);
+    controls.keys.add('KeyC');
+    let slid = false;
+    let slideDip = 0;
+    for (let i = 0; i < 8; i++) {
+      simStep(0.04);
+      if (controls.sliding) slid = true;
+      slideDip = Math.min(slideDip, controls.eyeOffset);
+    }
+    const slideTag = ui.exoState?.textContent || '';
+    controls.jumpQueued = true;
+    simStep(0.04);
+    const slideJumped = !controls.grounded && controls.vy > 4.5 && !controls.sliding;
+    controls.keys.delete('KeyC');
+    controls.keys.delete('KeyW');
+    record(
+      'Exo-Suit: Power Slide lowers stance & chains into Slide-Jump',
+      slid && slideDip < -0.3 && slideTag === 'SLIDE' && slideJumped,
+      `dip=${slideDip.toFixed(2)}m tag=${slideTag} vy=${controls.vy.toFixed(1)}`,
+    );
+
+    controls.teleport(exoAnchor, 0, 0);
+    controls.pos.y = exoAnchor.y + 8;
+    controls.grounded = false;
+    controls.vy = 0;
+    controls.keys.add('KeyC');
+    simStep(0.04);
+    controls.keys.delete('KeyC');
+    const slamEntered = controls.slamming && ui.exoState?.textContent === 'SLAM';
+    for (let i = 0; i < 30 && !controls.grounded; i++) simStep(0.04);
+    const slamShockwave = Boolean(exoFx && exoFx.innerRing.visible && exoFx.outerRing.visible);
+    record(
+      'Exo-Suit: Kinetic Ground Slam plunges & fires 3D shockwave rings',
+      slamEntered && controls.grounded && !controls.slamming && slamShockwave,
+      `entered=${slamEntered} shockwave=${slamShockwave}`,
+    );
+    controls.teleport(exoAnchor, 0, 0);
+    controls.dashCharges = controls.dashMax;
+    exoFx?.reset();
+    simStep(0.04);
 
     // Board Ibis-7 Shuttle on foot via its ramp!
     const rampBottomX = PAD.x + 1.3;

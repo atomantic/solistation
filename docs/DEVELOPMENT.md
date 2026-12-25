@@ -132,6 +132,7 @@ src/skySong.js    the music of a ride, scheduled note by note
 src/inventory.js  field pack items, gear, upgrades and the Pack (pure, saved by the codex)
 src/gearSites.js  where lockers, salvage pods and Warden vaults stand
 src/gear.js       lockers and the held tools: mining beam, blaster, grappling hook, suit shield
+src/exoFx.js      3D exo-suit mobility VFX: dash sparks, slide dust wake, jetpack plumes, ground-slam shockwave rings
 src/deposits.js   mineable crystals, boulders and lodes, shrunk inside the merged geometry
 src/wardens.js    the sentries that guard the vaults
 src/kitHud.js     toolbelt, shield, pickup ticker and the pack window
