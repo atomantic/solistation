@@ -95,17 +95,17 @@ export class Wardens {
   get fighting() { return this.sites.some((s) => s.hostile); }
 
   // The nearest Warden a ray meets within `range`; `slack` widens it by an angle.
-  // Returns `{ warden, t, crit }` where `t` is the ray-sphere entry distance
-  // along `dir` and `crit` is true on a front-hemisphere eye strike or while
-  // the Warden's eye is actively charging a shot. Each Warden's blocking
-  // distance `min(tEye, tBody)` is computed independently of `bestT`, so the
-  // winning Warden never depends on member iteration order.
+  // Returns `{ warden, t, crit }` where `t` is the earliest ray-sphere entry
+  // distance along `dir`. An eye critical requires striking the front eye
+  // surface before or at the body surface (`tEye <= tBody`) within `range`,
+  // while charging shots always count as critical interrupts. Every Warden's
+  // contact is computed independently of `bestT` and ties break stably by id.
   hit(origin, dir, range, slack = 0) {
-    let best = null, bestT = range, bestImpactT = range, bestCrit = false;
+    let best = null, bestT = range, bestCrit = false;
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
     for (const w of this.members) {
       if (w.dead) continue;
-      let tEye = Infinity, tBody = Infinity, eyeContact = Infinity, eyeOnRay = false;
+      let tEye = Infinity, tBody = Infinity;
       const yaw = w.yaw ?? 0;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       if (dir.x * fx + dir.z * fz < 0) {
@@ -117,9 +117,8 @@ export class Wardens {
         if (perp2 < eyeR * eyeR) {
           const half = Math.sqrt(eyeR * eyeR - perp2);
           if (eAlong + half >= 0) {
-            eyeOnRay = true;
-            eyeContact = Math.max(0, eAlong - half);
-            if (eyeContact < range) tEye = eyeContact;
+            const hit = Math.max(0, eAlong - half);
+            if (hit < range) tEye = hit;
           }
         }
       }
@@ -140,11 +139,10 @@ export class Wardens {
       if (earlier) {
         bestT = t;
         best = w;
-        bestCrit = eyeOnRay || (w.charge ?? 0) > 0.25;
-        bestImpactT = eyeOnRay ? Math.min(range, eyeContact) : t;
+        bestCrit = (tEye < range && tEye <= tBody) || (w.charge ?? 0) > 0.25;
       }
     }
-    return best ? { warden: best, t: bestT, impactT: bestImpactT, crit: bestCrit } : null;
+    return best ? { warden: best, t: bestT, crit: bestCrit } : null;
   }
 
   // Nearest living Warden within `maxDist` of `exclude` (for chain arcs).
