@@ -5063,14 +5063,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const cores = pack.count('core');
       wardens.provoke(site.id);
       const foes = wardens.members.filter((w) => w.site === site);
-      const targetFoe = [...foes].sort((a, b) => a.pos.distanceTo(controls.pos) - b.pos.distanceTo(controls.pos))[0];
-      for (let i = 0; i < 6; i++) {
-        aim(targetFoe.pos.x, targetFoe.pos.y, targetFoe.pos.z);
+      // The warden circles on the fight clock, so aim at the nearest live
+      // one every step rather than a stale position. The aim HUD refreshes on a
+      // 0.1 s cadence, so forcing its recompute on the closing frame makes the
+      // capture deterministic rather than a race inside that cadence.
+      let wardenAimVisible = false, wardenAimText = '';
+      for (let i = 0; i < 20; i++) {
+        const live = foes.filter((o) => !o.dead).sort((a, b) => a.pos.distanceTo(controls.pos) - b.pos.distanceTo(controls.pos))[0];
+        if (live) aim(live.pos.x, live.pos.y, live.pos.z);
+        gear._aimT = 0;
         simStep(1 / 30);
+        const el = document.getElementById('gearAim');
+        wardenAimVisible = Boolean(el && !el.hidden);
+        wardenAimText = el?.textContent || '';
+        if (wardenAimVisible && /WARDEN|CHARGING/.test(wardenAimText)) break;
       }
-      const wardenAimEl = document.getElementById('gearAim');
-      const wardenAimVisible = Boolean(wardenAimEl && !wardenAimEl.hidden);
-      const wardenAimText = wardenAimEl?.textContent || '';
       let spent = 0;
       for (; spent < 60 && !site.cleared; spent++) fire(0.5, () => { const w = foes.find((o) => !o.dead); if (w) aim(w.pos.x, w.pos.y, w.pos.z); controls.triggerTouch = !gear.jammed; });
       const lampColor = new THREE.Color();
