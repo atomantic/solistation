@@ -64,10 +64,23 @@ for (const u of Object.values(UPGRADES)) {
 }
 
 // --- Saves from before the field kit: whoever had been outside keeps the jetpack.
+// --- Saves with old seven-upgrade Tinkerer re-earn it once newer upgrades are built.
 {
   const save = (zones) => { store.clear(); const c = new Codex(); for (const z of zones) c.visitZone(z); const k = [...store.keys()][0], d = JSON.parse(store.get(k)); delete d.gear; store.set(k, JSON.stringify(d)); return new Codex(); };
   assert.ok(save(['bay', 'outdoors']).gear.has('jetpack'));
   assert.ok(!save(['bay']).gear.has('jetpack'));
+  store.clear();
+
+  const legacy = new Codex();
+  legacy.unlockMilestone('tinkerer');
+  const k = [...store.keys()][0], d = JSON.parse(store.get(k));
+  d.upgrades = Object.keys(UPGRADES).filter((id) => id !== 'capacitor');
+  store.set(k, JSON.stringify(d));
+  const reloaded = new Codex();
+  assert.ok(!reloaded.milestones.has('tinkerer'), 'seven-upgrade save clears Tinkerer until Harmonic Capacitor is built');
+  d.upgrades = Object.keys(UPGRADES);
+  store.set(k, JSON.stringify(d));
+  assert.ok(new Codex().milestones.has('tinkerer'), 'eight-upgrade save keeps Tinkerer');
   store.clear();
 }
 
@@ -248,6 +261,12 @@ const mat = () => new THREE.MeshBasicMaterial();
   assert.equal(w0.hp, WARDEN_HP - Math.round(20 * WARDEN_CRIT_MULT), 'consecutive-step front eye shot still crits');
   assert.equal(w1.hp, WARDEN_HP - Math.round(20 * 0.75), 'consecutive-step crit still triggers capacitor arc');
   near(arc.material.opacity, 0.9, 1e-6);
+
+  // Regression: two aligned eyes less than 0.42 m apart still select the nearer Warden.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(0, 4, -20.25); w1.yaw = 0; w1.dead = 0; w1.charge = 0;
+  const stackedHit = ward.hit(frontOrigin, new THREE.Vector3(0, 0, -1), 60);
+  assert.ok(stackedHit && stackedHit.warden === w0 && stackedHit.crit === true, 'nearer aligned eye wins over farther eye within 0.42 m');
 
   // Regression: HUD aim telemetry respects terrain occlusion so Wardens behind
   // a mesa are not revealed through rock.

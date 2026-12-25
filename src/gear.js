@@ -268,7 +268,7 @@ export class Gear {
   build(id) {
     if (!this.pack.build(id)) return false;
     this.sound.play('craft', { gain: 0.9 });
-    if (this.pack.codex.upgrades.size >= Object.keys(UPGRADES).length) this.on.milestone('tinkerer');
+    if (Object.keys(UPGRADES).every((u) => this.pack.built(u))) this.on.milestone('tinkerer');
     return true;
   }
 

@@ -97,8 +97,9 @@ export class Wardens {
   // The nearest Warden a ray meets within `range`; `slack` widens it by an angle.
   // Returns `{ warden, t, crit }`, where `crit` is true on a front-hemisphere
   // eye strike or while the Warden's eye is actively charging a shot.
-  // The swept segment is checked against the protruding eye before the body
-  // center so a fast bolt aimed at the eye never slips past it between steps.
+  // Each eye sphere's ray entry distance is tested against `bestT` before the
+  // body center so a fast bolt never slips past a front eye between steps and
+  // a farther Warden never overwrites a nearer hit.
   hit(origin, dir, range, slack = 0) {
     let best = null, bestT = range, bestCrit = false;
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
@@ -111,19 +112,23 @@ export class Wardens {
         eyePos(w, eye);
         this._v.subVectors(eye, origin);
         const eAlong = this._v.dot(dir);
-        const s = clamp(eAlong, 0, bestT);
-        const dx = this._v.x - dir.x * s, dy = this._v.y - dir.y * s, dz = this._v.z - dir.z * s;
-        const eyeR = 0.42 + s * slack * 0.45;
-        if (dx * dx + dy * dy + dz * dz < eyeR * eyeR) {
-          bestT = s;
-          best = w;
-          bestCrit = true;
-          continue;
+        const eyeR = 0.42 + Math.max(0, eAlong) * slack * 0.45;
+        const perp2 = Math.max(0, this._v.lengthSq() - eAlong * eAlong);
+        if (perp2 < eyeR * eyeR) {
+          const half = Math.sqrt(eyeR * eyeR - perp2);
+          const tExit = eAlong + half;
+          const tHit = Math.max(0, eAlong - half);
+          if (tExit >= 0 && tHit < bestT) {
+            bestT = tHit;
+            best = w;
+            bestCrit = true;
+            continue;
+          }
         }
       }
       this._v.subVectors(w.pos, origin);
       const along = this._v.dot(dir);
-      if (along < 0 || along > bestT) continue;
+      if (along < 0 || along >= bestT) continue;
       if (Math.sqrt(Math.max(0, this._v.lengthSq() - along * along)) < 0.95 + along * slack) {
         bestT = along;
         best = w;

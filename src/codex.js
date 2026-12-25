@@ -1,7 +1,7 @@
 // Field Survey Codex, original world lore, discovery persistence, and waypoint tracker.
 
 import { circuitMedal } from './circuitMedal.js';
-import { ITEMS } from './inventory.js';
+import { ITEMS, UPGRADES } from './inventory.js';
 
 const CODEX_KEY = 'solistation-codex-v1';
 
@@ -292,6 +292,11 @@ export class Codex {
       if (Array.isArray(d.resonance)) d.resonance.forEach((v) => this.resonance.add(v));
       if (Array.isArray(d.songs)) d.songs.forEach((v) => this.songs.add(v));
       if (Array.isArray(d.upgrades)) d.upgrades.forEach((v) => this.upgrades.add(v));
+      // Tinkerer tracks every workbench upgrade: saves from when there were seven
+      // re-earn it once any newer upgrade is built.
+      if (this.milestones.has('tinkerer') && Object.keys(UPGRADES).some((id) => !this.upgrades.has(id))) {
+        this.milestones.delete('tinkerer');
+      }
       if (Array.isArray(d.caches)) d.caches.forEach((v) => this.caches.add(v));
       if (d.pack && typeof d.pack === 'object') for (const id of Object.keys(ITEMS)) if (isCount(d.pack[id])) this.pack[id] = d.pack[id];
       if (Array.isArray(d.gear)) d.gear.forEach((v) => this.gear.add(v));
