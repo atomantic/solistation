@@ -53,14 +53,15 @@ const FIN_SPAN = 44;
 const DARK = new THREE.Color(0x2d2a66), BACK = new THREE.Color(0x4a3f95), FLANK = new THREE.Color(0x8a72c8), BELLY = new THREE.Color(0xf6dff0), GROOVE = new THREE.Color(0xc79fd0), PALE = new THREE.Color(0xb9d6ff);
 
 function bodyGeometry() {
-  const rings = 60, sides = 28, pos = [], idx = [];
+  const rings = 64, sides = 36, pos = [], idx = [];
   for (let i = 0; i <= rings; i++) {
     const u = Math.pow(i / rings, 1.25), w = girth(u), h = tall(u);
     for (let j = 0; j < sides; j++) {
       const a = (j / sides) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a);
-      // flatter above, with a full throat below the jaw
-      const throat = s < 0 ? 1 + 0.28 * Math.exp(-(((u - 0.17) / 0.12) ** 2)) : 1;
-      pos.push(c * w, s * h * throat, u * LENGTH);
+      // flatter sculpted cranium above, brow ridge near u=0.05, full grooved throat below
+      const throat = s < 0 ? 1 + 0.3 * Math.exp(-(((u - 0.17) / 0.12) ** 2)) : 1;
+      const brow = s > 0.35 ? 1 + 0.14 * Math.exp(-(((u - 0.06) / 0.035) ** 2)) : 1;
+      pos.push(c * w, s * h * throat * brow, u * LENGTH);
     }
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
@@ -75,7 +76,10 @@ function bodyGeometry() {
   return paint(g, (c, x, y, z) => {
     const u = z / LENGTH, v = y / Math.max(tall(u), 0.5);
     c.copy(BELLY).lerp(FLANK, clamp((v + 0.42) * 3.2, 0, 1)).lerp(BACK, clamp((v - 0.15) * 2.2, 0, 1)).lerp(DARK, clamp((v - 0.72) * 2, 0, 0.8));
-    if (v < -0.3 && u < 0.52 && Math.sin(Math.atan2(y, x) * 26) > 0.25) c.lerp(GROOVE, 0.75);
+    // Clean Nyquist-safe anatomical baleen throat pleats (12 pleats across 36 radial vertices)
+    if (v < -0.28 && u < 0.52 && Math.sin(Math.atan2(y, x) * 12) > 0.32) c.lerp(GROOVE, 0.72);
+    // Subtle mandible crease along forward jaw
+    if (u < 0.16 && Math.abs(v + 0.14) < 0.08) c.lerp(DARK, 0.55);
     if (v > -0.15) {
       const n = noise2(x * 0.34 + 40, z * 0.2 + y * 0.3);
       if (n > 0.7) c.lerp(PALE, (n - 0.7) * 1.9);
@@ -160,7 +164,7 @@ function buildParts() {
 }
 
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _t = new THREE.Vector3(), _up = new THREE.Vector3(), _rt = new THREE.Vector3();
-const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _look = new THREE.Vector3();
+const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _baseMat = new THREE.Matrix4(), _look = new THREE.Vector3();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
 export class Leviathan {
@@ -195,12 +199,25 @@ export class Leviathan {
     add(parts.moss, toon.make({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }), { layer: 1 });
     add(parts.gems, this.gem);
     add(parts.lights, this.glow);
-    // the rider, seen only from the chase camera
+    // the rider, seen only from the chase camera (sculpted leaning surveyor gripping the dorsal crest)
     this.rider = new THREE.Group();
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.7, 4, 10), mats.suitWhite); torso.position.y = 0.85;
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.33, 12, 10), mats.suitWhite); helmet.position.y = 1.75;
-    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mats.suitVisor); visor.position.set(0, 1.78, -0.14);
-    this.rider.add(torso, helmet, visor);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.68, 5, 10), mats.suitWhite);
+    torso.position.set(0, 0.85, 0.08);
+    torso.rotation.x = -0.22;
+    const packMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 0.24), mats.suitWhite);
+    packMesh.position.set(0, 0.92, 0.4);
+    packMesh.rotation.x = -0.22;
+    const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.33, 12, 10), mats.suitWhite);
+    helmet.position.set(0, 1.66, -0.06);
+    const visor = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mats.suitVisor);
+    visor.position.set(0, 1.68, -0.2);
+    for (const sx of [-0.34, 0.34]) {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.52, 4, 6), mats.suitWhite);
+      arm.position.set(sx, 0.96, -0.28);
+      arm.rotation.x = -0.95;
+      this.rider.add(arm);
+    }
+    this.rider.add(torso, packMesh, helmet, visor);
     this.rider.visible = false;
     scene.add(this.meshes, this.rider);
 
@@ -368,8 +385,10 @@ export class Leviathan {
 
     if ((this.songIn -= dt) <= 0) {
       this.songIn = this.near ? 15 : 34 + Math.sin(this.time) * 10;
+      this.songPulse = 1;
       this.on.song?.(this.pos, this.near);
     }
+    if (this.songPulse > 0) this.songPulse = Math.max(0, this.songPulse - dt * 0.28);
     if (this.near && (this.rippleIn -= dt) <= 0) {
       this.rippleIn = 5.5;
       this.on.ripple?.(this.pos);
@@ -412,15 +431,16 @@ export class Leviathan {
   _pose(dt) {
     const { bones } = this;
     for (let i = 0; i < SPINE; i++) this._frame(i * GAP, bones[i].matrixWorld);
+    const speedK = clamp((this.speed || 22) / 30, 0.75, 1.55);
     const hang = (at, root, first, count, seg, amp, lag) => {
       this._frame(at * LENGTH, _m);
       for (const [k, sd] of [[0, 1], [1, -1]]) {
-        const base = new THREE.Matrix4().copy(_m).multiply(_r.makeTranslation(sd * root[0], root[1], 0));
+        _baseMat.copy(_m).multiply(_r.makeTranslation(sd * root[0], root[1], 0));
         for (let j = 0; j < count; j++) {
-          const beat = Math.sin(this.time * 1.25 - lag - j * 0.75);
-          base.multiply(_r.makeRotationZ(sd * (beat * amp * (j ? 0.8 : 1) + (j ? 0 : 0.06))));
-          bones[first + k * count + j].matrixWorld.copy(base);
-          base.multiply(_r.makeTranslation(sd * seg, 0, 0));
+          const beat = Math.sin(this.time * 1.25 * speedK - lag - j * 0.75);
+          _baseMat.multiply(_r.makeRotationZ(sd * (beat * amp * (j ? 0.8 : 1) + (j ? 0 : 0.06))));
+          bones[first + k * count + j].matrixWorld.copy(_baseMat);
+          _baseMat.multiply(_r.makeTranslation(sd * seg, 0, 0));
         }
       }
     };
@@ -459,12 +479,13 @@ export class Leviathan {
     }
   }
 
-  // Colour and glow, every frame.
+  // Colour and glow, every frame (pulses brighter when singing!).
   shine(t, night) {
-    const breath = 0.8 + 0.2 * Math.sin(t * 1.1);
-    this.glow.color.setHex(0x9ffcf0).multiplyScalar(lerp(0.7, 1.2 * breath, night));
-    this.gem.color.setHex(0xffa6e6).multiplyScalar(lerp(0.75, 1.05, night));
-    this.skinMat.emissiveIntensity = lerp(0.15, 0.5, night);
+    const songBoost = 1 + (this.songPulse || 0) * 0.55;
+    const breath = (0.8 + 0.2 * Math.sin(t * 1.1)) * songBoost;
+    this.glow.color.setHex(0x9ffcf0).multiplyScalar(lerp(0.75, 1.25 * breath, night));
+    this.gem.color.setHex(0xffa6e6).multiplyScalar(lerp(0.75, 1.15 * songBoost, night));
+    this.skinMat.emissiveIntensity = lerp(0.15, 0.52, night) * songBoost;
   }
 }
 

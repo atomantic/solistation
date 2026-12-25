@@ -80,7 +80,8 @@ export function crewFigure(mats, toon, who, { pose = who.pose, asleep = false } 
     h.box(0.045, 0.009, 0.012, hair, s * 0.043, 0.195, 0.105, { ink: false });
     ball(h, skin, 0.026, s * 0.108, 0.145, 0, 0.6, 1, 1);
   }
-  h.box(0.045, 0.006, 0.01, accent, 0, 0.092, 0.107, { ink: false });
+  const lip = toon.make({ color: new THREE.Color(who.skin).multiplyScalar(0.72).getHex() });
+  h.box(0.038, 0.006, 0.008, lip, 0, 0.092, 0.107, { ink: false });
   const cap = new THREE.SphereGeometry(0.126, 14, 8, 0, Math.PI * 2, 0, Math.PI * (who.style === 'beanie' ? 0.44 : 0.5));
   cap.scale(0.97, 1.12, 1.03);
   cap.rotateX(who.style === 'beanie' ? -0.12 : -0.42);
@@ -92,9 +93,17 @@ export function crewFigure(mats, toon, who, { pose = who.pose, asleep = false } 
   const head = h.finish(new THREE.Group());
   head.position.y = 1.5;
   if (asleep) head.rotation.x = 0.16;
+  // Subtle blinking eyelid bar (hidden except during periodic 120ms blinks)
+  let blinkMesh = null;
+  if (!asleep) {
+    blinkMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.012), skin);
+    blinkMesh.position.set(0, 0.16, 0.112);
+    blinkMesh.visible = false;
+    head.add(blinkMesh);
+  }
   group.add(head);
   group.scale.setScalar(who.tall);
-  group.userData = { who, head, yaw: 0 };
+  group.userData = { who, head, blinkMesh, yaw: 0, talkNod: 0 };
   return group;
 }
 
@@ -127,6 +136,7 @@ export class Crew {
   talk(id, lines) {
     const m = this.members.find((c) => c.who.id === id);
     m.turn = 9;
+    m.figure.userData.talkNod = 1;
     return { who: m.who, face: m.face, line: lines[m.said++ % lines.length] };
   }
 
@@ -144,16 +154,21 @@ export class Crew {
 }
 
 const _p = new THREE.Vector3();
-// Breathing, and a head that follows whoever is close by.
+// Natural head tracking, periodic eye blinks, and subtle torso breathing (without stretching boots!).
 export function poseCrew(figure, t, dt, target) {
-  const { head } = figure.userData;
+  const { head, blinkMesh } = figure.userData;
   figure.updateWorldMatrix(true, false);
   _p.copy(target);
   figure.worldToLocal(_p);
   const near = Math.hypot(_p.x, _p.z) < 5;
   const want = near ? Math.max(-1.15, Math.min(1.15, Math.atan2(_p.x, _p.z))) : Math.sin(t * 0.23 + figure.id) * 0.3;
   figure.userData.yaw += (want - figure.userData.yaw) * (1 - Math.exp(-4 * dt));
+  figure.userData.talkNod = Math.max(0, (figure.userData.talkNod || 0) - dt * 1.8);
   head.rotation.y = figure.userData.yaw;
-  head.rotation.x = Math.sin(t * 0.9 + figure.id) * 0.025;
-  figure.scale.y = figure.userData.who.tall * (1 + Math.sin(t * 1.5 + figure.id) * 0.003);
+  head.rotation.x = Math.sin(t * 0.9 + figure.id) * 0.025 + Math.sin(figure.userData.talkNod * Math.PI * 2) * 0.06;
+  head.position.y = 1.5 + Math.sin(t * 1.5 + figure.id) * 0.008;
+  if (blinkMesh) {
+    const cycle = (t + (figure.id * 1.37) % 4.2) % 4.4;
+    blinkMesh.visible = cycle > 4.26;
+  }
 }
