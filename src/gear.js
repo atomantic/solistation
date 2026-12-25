@@ -83,17 +83,17 @@ function buildHook(mats) {
 
 export class Gear {
   // on: { recall(), progress(), milestone(key), opened(cache, isNewGear) }
-  constructor(scene, { mats, camera, controls, pack, deposits, wardens, outside, solids, ground, sound, hud, flash, on }) {
-    Object.assign(this, { scene, camera, controls, pack, deposits, wardens, outside, solids, ground, sound, hud, flash, on });
+  constructor(scene, { mats, camera, controls, pack, deposits, wardens, worldEvents = null, outside, solids, ground, sound, hud, flash, on }) {
+    Object.assign(this, { scene, camera, controls, pack, deposits, wardens, worldEvents, outside, solids, ground, sound, hud, flash, on });
     this.tool = null; // what the player chose to hold
     this.allowed = this.paused = false;
     this.heat = 0;
     this.jammed = false;
     this.shield = this.shieldMax = 100;
     this.sinceHit = 99;
-    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0; this._arcT = 0; this._lanceT = 0; this._lanceCool = 0; this._wasAds = false;
+    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0; this._arcT = 0; this._lanceT = 0; this._lanceCool = 0; this._wasAds = false; this._overclockT = 0;
     this.aim = null; // { deposit | warden | reach }
-    this.hook = { state: 'idle', at: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(), out: 0, miss: false };
+    this.hook = { state: 'idle', at: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(), out: 0, miss: false, warden: null };
 
     this.models = buildTools(mats);
     this.hand = new THREE.Group();
@@ -317,6 +317,49 @@ export class Gear {
     else if (this.tool) this.select(this.tool);
   }
 
+  // Active Thermal Vent (R while hot or jammed): dumps heat immediately and
+  // triggers a 3.5s Overclock Surge (+40% damage & mining rate).
+  thermalVent() {
+    if (!this.ready || (this.tool !== 'blaster' && this.tool !== 'multitool')) return false;
+    if (this.heat < 0.42 && !this.jammed) return false;
+    const wasJammed = this.jammed;
+    this.heat = 0;
+    this.jammed = false;
+    this._overclockT = 3.5;
+    this._kick = 0.55;
+    this._burst(this._tip, COLORS.beryl, 12);
+    this.sound.play('exoDash', { gain: 0.72, pitch: wasJammed ? 1.15 : 1.32 });
+    this.on?.haptic?.(0.35, 0.55, 110);
+    this.on?.style?.('THERMAL VENT', 'OVERCLOCK 3.5s · +40% PWR', 'cyan');
+    return true;
+  }
+
+  // Harmonic Shatter AoE detonation when a Resonant-Primed Warden is struck by
+  // a Plasma Lance or Blaster Eye Crit.
+  _shatter(warden) {
+    if (!warden || (warden.primed ?? 0) <= 0) return false;
+    warden.primed = 0;
+    const radius = 14.5;
+    let hits = 0;
+    if (this.wardens?.members) {
+      for (const other of this.wardens.members) {
+        if (other.dead) continue;
+        const d = other.pos.distanceTo(warden.pos);
+        if (d > radius) continue;
+        const dmg = Math.round((other === warden ? 42 : 34) * (this._overclockT > 0 ? 1.4 : 1));
+        this.wardens.damage(other, dmg, { crit: true });
+        this.hud?.damagePop?.(dmg, { arc: true });
+        hits++;
+      }
+    }
+    this._burst(warden.pos, COLORS.beryl, 20);
+    this._burst(warden.pos, COLORS.sungold, 12);
+    this.sound.play('arcChain', { at: warden.pos, ref: 24, gain: 0.95, pitch: 1.18 });
+    this.on?.haptic?.(0.65, 0.85, 170);
+    this.on?.style?.('HARMONIC SHATTER', hits > 1 ? `${hits} WARDENS DETONATED` : '+42 RESONANT BLAST', 'cyan');
+    return true;
+  }
+
   // --- every frame. `allowed`: on foot and in the open; `assist`: thumbs, not a mouse.
   update(dt, t, { allowed, visible, paused, assist }) {
     const { controls, camera } = this;
@@ -342,6 +385,12 @@ export class Gear {
     if (adsOn && !this._wasAds) this.sound.play('visorZoom', { gain: 0.45 });
     this._wasAds = adsOn;
     this._cool -= dt; this._lanceCool -= dt; this._fullT -= dt;
+    if (this._overclockT > 0) this._overclockT = Math.max(0, this._overclockT - dt);
+    if (this.wardens?.members) {
+      for (const w of this.wardens.members) {
+        if (w.primed > 0) w.primed = Math.max(0, w.primed - dt);
+      }
+    }
     this.beam.visible = this.halo.visible = this.spot.visible = false;
     let working = false;
     if (this.ready && this._draw > 0.6) {
@@ -497,14 +546,32 @@ export class Gear {
     this._hum -= dt;
     if (this._hum <= 0) { this._hum = 0.16; this.sound.play('mineBeam', { gain: 0.5, pitch: 0.9 + this.heat * 0.5 }); }
     if (lit && Math.random() < dt * (30 + hot * 20)) this._burst(this._at, dep ? COLORS[dep.item] : hot > 0 ? COLORS.sungold : COLORS.beryl, 1);
-    if (foe) this.wardens.damage(foe.warden, 9 * beamHeatBonus(this.heat) * dt);
+    if (foe) {
+      const oc = this._overclockT > 0 ? 1.4 : 1;
+      this.wardens.damage(foe.warden, 11 * beamHeatBonus(this.heat) * oc * dt);
+      const wasPrimed = (foe.warden.primed ?? 0) > 0;
+      foe.warden.primed = 6.0;
+      if (!wasPrimed) {
+        this._burst(foe.warden.pos, COLORS.beryl, 8);
+        this.on?.style?.('RESONANT PRIME', 'HIT WITH LANCE / CRIT TO SHATTER', 'cyan');
+      }
+    }
+    if (!dep && this.worldEvents?.hitGeodeRay) {
+      const geoHit = this.worldEvents.hitGeodeRay(eye, this._dir, Math.min(BEAM_RANGE, wall));
+      if (geoHit) {
+        this._at.copy(geoHit.pos);
+        if (Math.random() < dt * 16) this._burst(this._at, COLORS.sungold, 2);
+        this.worldEvents.damageGeode(geoHit.geode, 28 * beamHeatBonus(this.heat) * (this._overclockT > 0 ? 1.4 : 1) * dt, this.pack, (it, q) => this.hud.gain(it, q));
+        return true;
+      }
+    }
     if (!dep) return true;
     if (dep.vault) this.wardens.provoke(dep.vault);
     if (this.pack.room(dep.item) < CHUNK) {
       if (this._fullT <= 0) { this._fullT = 4; this.flash('Pack full. Open it to drop or build something.'); }
       return true;
     }
-    this._owed += this.beamRate * (this.stormMiningMul || 1) * beamHeatBonus(this.heat) * dt;
+    this._owed += this.beamRate * (this.stormMiningMul || 1) * (this._overclockT > 0 ? 1.4 : 1) * beamHeatBonus(this.heat) * dt;
     if (this._owed >= CHUNK) {
       this._owed -= CHUNK;
       this._chip(dep, CHUNK, hot > 0);
@@ -554,8 +621,12 @@ export class Gear {
       this._lanceT = 0.24;
     }
 
-    const mult = upgraded ? 2.8 : 2.0;
-    if (dep) {
+    const mult = (upgraded ? 2.8 : 2.0) * (this._overclockT > 0 ? 1.4 : 1);
+    const geoHit = !dep && !foe ? this.worldEvents?.hitGeodeRay?.(eye, this._dir, wall) : null;
+    if (geoHit) {
+      this._burst(geoHit.pos, COLORS.sungold, 16);
+      this.worldEvents.damageGeode(geoHit.geode, 75, this.pack, (it, q) => this.hud.gain(it, q));
+    } else if (dep) {
       if (dep.vault) this.wardens.provoke(dep.vault);
       const take = Math.min(upgraded ? 12 : 8, this.pack.room(dep.item));
       if (take > 0) this._chip(dep, take, true);
@@ -568,6 +639,7 @@ export class Gear {
       this.hud?.hitMark?.(true);
       this.hud?.damagePop?.(dmg, { crit: true });
       this.on?.style?.(crit ? 'LANCE EYE CRIT' : 'PLASMA LANCE', `${dmg} DMG`, crit ? 'amber' : 'cyan');
+      this._shatter(foe.warden);
       if (upgraded || this.pack?.built?.('capacitor')) {
         this.shield = Math.min(this.shieldMax, this.shield + 20);
         const next = this.wardens.nearestLiving?.(foe.warden, 22);
@@ -625,20 +697,29 @@ export class Gear {
       const travel = Math.min(step, groundHit);
       const foe = this.wardens.hit(b.pos, b.dir, travel);
       const dep = this.deposits.hit(b.pos, b.dir, foe ? foe.t : travel, this._at);
-      if (dep) {
+      const geoHit = !dep && !foe ? this.worldEvents?.hitGeodeRay?.(b.pos, b.dir, travel) : null;
+      if (geoHit) {
+        this._burst(geoHit.pos, COLORS.sungold, 8);
+        this.sound.play('boltHit', { at: geoHit.pos, ref: 16, gain: 0.7 });
+        this.worldEvents.damageGeode(geoHit.geode, this.boltDamage * (this._overclockT > 0 ? 1.4 : 1), this.pack, (it, q) => this.hud.gain(it, q));
+      } else if (dep) {
         if (dep.vault) this.wardens.provoke(dep.vault);
         if (this.pack.room(dep.item) >= 2) this._chip(dep, 2); // rough work: a pick, not a drill
       } else if (foe) {
         this._at.copy(b.dir).multiplyScalar(foe.t).add(b.pos);
         const crit = Boolean(foe.crit);
-        const dmg = crit ? Math.round(this.boltDamage * WARDEN_CRIT_MULT) : this.boltDamage;
+        const oc = this._overclockT > 0 ? 1.4 : 1;
+        const dmg = Math.round((crit ? this.boltDamage * WARDEN_CRIT_MULT : this.boltDamage) * oc);
         this.wardens.damage(foe.warden, dmg, { crit });
         this._burst(this._at, crit ? COLORS.sungold : COLORS.core, crit ? 10 : 6);
         this.sound.play(crit ? 'boltCrit' : 'boltHit', { gain: crit ? 0.9 : 0.8, pitch: crit ? 1 : 1.3 });
         this.on?.haptic?.(crit ? 0.55 : 0.2, crit ? 0.75 : 0.35, crit ? 120 : 65);
         this.hud.hitMark(crit);
         this.hud?.damagePop?.(dmg, { crit });
-        if (crit) this.on?.style?.('EYE CRIT!', `×${WARDEN_CRIT_MULT} DMG`, 'amber');
+        if (crit) {
+          this.on?.style?.('EYE CRIT!', `×${WARDEN_CRIT_MULT} DMG`, 'amber');
+          this._shatter(foe.warden);
+        }
         if (crit && this.pack?.built('capacitor')) {
           this.shield = Math.min(this.shieldMax, this.shield + 18);
           const next = this.wardens.nearestLiving?.(foe.warden, 18);
@@ -671,11 +752,25 @@ export class Gear {
     this.boltMesh.instanceMatrix.needsUpdate = true;
   }
 
-  // --- grappling hook
+  // --- grappling hook (terrain traversal + Grapple-Combat Warden yank / Overlord reel)
   _throwHook() {
     const h = this.hook;
     if (h.state !== 'idle') return;
     const eye = this.camera.position;
+    h.warden = null;
+    // Check living Wardens first so Grapple-Combat feels crisp and responsive!
+    const foe = this.wardens?.hit?.(eye, this._dir, this.hookRange, 0.14);
+    if (foe && !foe.warden.dead) {
+      h.warden = foe.warden;
+      h.miss = false;
+      h.to.copy(foe.warden.pos);
+      h.dir.copy(this._dir);
+      h.state = 'out';
+      h.out = 0;
+      this._kick = 1;
+      this.sound.play('hookFire', { gain: 0.85, pitch: 1.12 });
+      return;
+    }
     this._ray.set(eye, this._dir);
     this._ray.near = 0.8;
     this._ray.far = this.hookRange;
@@ -721,7 +816,44 @@ export class Gear {
   }
 
   _latch() {
-    const h = this.hook, { x, y, z } = h.to, flat = Math.hypot(h.dir.x, h.dir.z) || 1;
+    const h = this.hook;
+    // Grapple-Combat latch onto a Warden or the Warden Overlord
+    if (h.warden && !h.warden.dead) {
+      const w = h.warden;
+      h.warden = null;
+      if (w.boss) {
+        // Reel the player up toward the Overlord for an aerial Kinetic Slam / Plasma Lance!
+        this.controls.tether = { x: w.pos.x, y: w.pos.y + 1.5, z: w.pos.z, climbTo: w.pos.y + 4.0 };
+        h.state = 'reel';
+        w.primed = 6.0;
+        this._burst(w.pos, COLORS.beryl, 12);
+        this.sound.play('hookLatch', { gain: 0.95, pitch: 1.15 });
+        this.on?.style?.('OVERLORD REEL', 'AERIAL SLAM + PRIMED', 'amber');
+        return;
+      }
+      // Normal Warden: yank it toward the player, deal 18 impact dmg, and Resonant-Prime it!
+      const pullDir = this._v.subVectors(this.controls.pos, w.pos).setY(0);
+      const dist = pullDir.length();
+      if (dist > 4.5) {
+        pullDir.normalize();
+        const pull = Math.min(dist - 4.2, 11);
+        w.pos.x += pullDir.x * pull;
+        w.pos.z += pullDir.z * pull;
+        w.vel.addScaledVector(pullDir, 12);
+      }
+      w.primed = 6.0;
+      this.wardens.damage(w, 18, { crit: false });
+      this.hud?.hitMark?.(false);
+      this.hud?.damagePop?.(18, { crit: false });
+      this._burst(w.pos, COLORS.beryl, 12);
+      this.sound.play('hookLatch', { gain: 0.95, pitch: 1.25 });
+      this.on?.haptic?.(0.5, 0.7, 130);
+      this.on?.style?.('GRAPPLE YANK', 'WARDEN PRIMED · SHATTER READY', 'cyan');
+      h.state = 'back';
+      h.out = this._tip.distanceTo(w.pos);
+      return;
+    }
+    const { x, y, z } = h.to, flat = Math.hypot(h.dir.x, h.dir.z) || 1;
     // Aim a step inside the rock, so the reel ends on the summit and not on its rim.
     const inX = x + (h.dir.x / flat) * 1.6, inZ = z + (h.dir.z / flat) * 1.6;
     const top = Math.max(this.outside.mesaTop(x, z) ?? -Infinity, this.outside.mesaTop(inX, inZ) ?? -Infinity);
@@ -735,6 +867,7 @@ export class Gear {
   _letGo() {
     this.controls.tether = null;
     this.hook.state = 'idle';
+    this.hook.warden = null;
     this.rope.visible = false;
   }
 
@@ -757,6 +890,7 @@ export class Gear {
         const falloff = 1 - 0.35 * (hd / wardenRadius);
         const slamDmg = Math.max(12, Math.round(dmg * falloff));
         this.wardens.damage(w, slamDmg, { crit: true });
+        w.primed = 6.0;
         this.hud?.damagePop?.(slamDmg, { crit: true });
         this._burst(w.pos, COLORS.sungold, 10);
         wardensHit++;
@@ -764,6 +898,11 @@ export class Gear {
       if (wardensHit > 0 && this.pack?.built('capacitor')) {
         this.shield = Math.min(this.shieldMax, this.shield + 15);
       }
+    }
+
+    if (this.worldEvents?.shatterNear) {
+      const geoCount = this.worldEvents.shatterNear(pos, wardenRadius, dmg * 1.5, this.pack, (it, q) => this.hud.gain(it, q));
+      if (geoCount > 0) depositsHit += geoCount;
     }
 
     if (this.deposits?.list) {
@@ -845,6 +984,7 @@ export class Gear {
     this._arcT = 0;
     this._lanceT = 0;
     this._lanceCool = 0;
+    this._overclockT = 0;
     this._wasAds = false;
     if (this.arc) this.arc.visible = false;
     if (this.lanceBeam) this.lanceBeam.visible = false;

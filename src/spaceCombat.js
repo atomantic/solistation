@@ -5,14 +5,17 @@
 import * as THREE from 'three';
 
 export const RAIDER_HP = 4;
+export const ACE_HP = 10;
 export const SHIELD_MAX = 100;
-const ENEMY_BOLT_MAX = 24;
+export const HULL_MAX = 60;
+const ENEMY_BOLT_MAX = 28;
 const ENEMY_BOLT_SPEED = 270;
 const ENEMY_BOLT_LIFE = 1.65;
 const ENGAGE_RANGE = 250;
 const SHUTTLE_HIT_RADIUS = 11.5;
 const RAIDER_HIT_RADIUS = 11.0;
 const REWARD = { sungold: 12, core: 1 };
+const ACE_REWARD = { sungold: 25, core: 2 };
 const UP = new THREE.Vector3(0, 1, 0);
 const FLARE_COLOR = new THREE.Color(0xff5e78);
 
@@ -30,43 +33,57 @@ function segSphereHit(p0, dir, len, center, radius) {
   return t >= 0 && t <= len ? t : -1;
 }
 
-function buildRaiderMesh(mats) {
+function buildRaiderMesh(mats, isAce = false) {
   const g = new THREE.Group();
   const hullMat = mats?.hullDark || new THREE.MeshBasicMaterial({ color: 0x2a2338 });
-  const trimMat = mats?.rust || new THREE.MeshBasicMaterial({ color: 0xc94f5d });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff4c6b, fog: false });
-  const thrustMat = new THREE.MeshBasicMaterial({ color: 0xffb259, fog: false });
+  const trimMat = isAce
+    ? (mats?.gold || new THREE.MeshBasicMaterial({ color: 0xffc857 }))
+    : (mats?.rust || new THREE.MeshBasicMaterial({ color: 0xc94f5d }));
+  const eyeMat = new THREE.MeshBasicMaterial({ color: isAce ? 0xffc94d : 0xff4c6b, fog: false });
+  const thrustMat = new THREE.MeshBasicMaterial({ color: isAce ? 0xff4c6b : 0xffb259, fog: false });
 
   // Angular stealth fuselage (nose along +z for easy lookAt alignment)
-  const bodyGeo = new THREE.ConeGeometry(2.8, 9.5, 4);
+  const bodyGeo = new THREE.ConeGeometry(isAce ? 3.8 : 2.8, isAce ? 13.0 : 9.5, 4);
   bodyGeo.rotateX(Math.PI / 2);
   bodyGeo.rotateZ(Math.PI / 4);
   const body = new THREE.Mesh(bodyGeo, hullMat);
   g.add(body);
 
-  // Swept crimson-accented interceptor wings
-  const wingGeo = new THREE.BoxGeometry(11.6, 0.42, 3.2);
+  // Swept interceptor wings (twin chevron delta for Ace Commander)
+  const wingGeo = new THREE.BoxGeometry(isAce ? 17.5 : 11.6, 0.48, isAce ? 4.4 : 3.2);
   const wing = new THREE.Mesh(wingGeo, trimMat);
   wing.position.set(0, -0.1, -1.2);
   g.add(wing);
 
+  if (isAce) {
+    const canard = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.36, 2.2), hullMat);
+    canard.position.set(0, 0.3, 2.8);
+    g.add(canard);
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.26, 6, 16), eyeMat);
+    crown.position.set(0, 0.9, 0.6);
+    crown.rotation.x = Math.PI / 2;
+    crown.layers.set(1);
+    g.add(crown);
+  }
+
   // Wingtip energy fins
-  const finGeo = new THREE.BoxGeometry(0.42, 2.2, 3.6);
-  for (const sx of [-5.8, 5.8]) {
+  const finGeo = new THREE.BoxGeometry(0.46, isAce ? 3.2 : 2.2, isAce ? 4.8 : 3.6);
+  const finX = isAce ? 8.8 : 5.8;
+  for (const sx of [-finX, finX]) {
     const fin = new THREE.Mesh(finGeo, hullMat);
-    fin.position.set(sx, 0.35, -1.4);
-    fin.rotation.z = sx > 0 ? -0.22 : 0.22;
+    fin.position.set(sx, 0.45, -1.4);
+    fin.rotation.z = sx > 0 ? -0.24 : 0.24;
     g.add(fin);
   }
 
-  // Glowing crimson optic core + rear thruster ring (layer 1 for bloom)
-  const eye = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), eyeMat);
-  eye.position.set(0, 0.55, 2.4);
+  // Glowing optic core + rear thruster ring (layer 1 for bloom)
+  const eye = new THREE.Mesh(new THREE.OctahedronGeometry(isAce ? 1.55 : 1.15, 0), eyeMat);
+  eye.position.set(0, 0.65, isAce ? 3.4 : 2.4);
   eye.layers.set(1);
   g.add(eye);
 
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.22, 6, 16), thrustMat);
-  ring.position.set(0, 0, -4.6);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(isAce ? 2.25 : 1.65, 0.25, 6, 16), thrustMat);
+  ring.position.set(0, 0, isAce ? -6.2 : -4.6);
   ring.layers.set(1);
   g.add(ring);
 
@@ -86,6 +103,8 @@ export class SpaceCombat {
 
     this.shield = SHIELD_MAX;
     this.maxShield = SHIELD_MAX;
+    this.hull = HULL_MAX;
+    this.maxHull = HULL_MAX;
     this.shieldDelay = 0;
     this.kills = 0;
     this.engaged = false;
@@ -97,6 +116,7 @@ export class SpaceCombat {
         { name: 'Vespera Raider Alpha', anchor: space.vespera.pos, radius: 132, speed: 0.42, phase: 0.2, yAmp: 22 },
         { name: 'Vespera Raider Beta', anchor: space.vespera.pos, radius: 148, speed: 0.37, phase: 2.3, yAmp: 28 },
         { name: 'Vespera Raider Gamma', anchor: space.vespera.pos, radius: 122, speed: 0.46, phase: 4.4, yAmp: 18 },
+        { name: 'Vespera Sovereign Ace', anchor: space.vespera.pos, radius: 162, speed: 0.48, phase: 5.5, yAmp: 34, isAce: true },
       );
     }
     if (space?.halcyon?.pos) {
@@ -108,7 +128,8 @@ export class SpaceCombat {
 
     for (let i = 0; i < anchors.length; i++) {
       const cfg = anchors[i];
-      const mesh = buildRaiderMesh(mats);
+      const isAce = Boolean(cfg.isAce);
+      const mesh = buildRaiderMesh(mats, isAce);
       this.group.add(mesh);
       const pos = new THREE.Vector3(
         cfg.anchor.x + Math.cos(cfg.phase) * cfg.radius,
@@ -116,9 +137,11 @@ export class SpaceCombat {
         cfg.anchor.z + Math.sin(cfg.phase) * cfg.radius,
       );
       mesh.position.copy(pos);
+      const maxHp = isAce ? ACE_HP : RAIDER_HP;
       this.raiders.push({
         id: `raider-${i + 1}`,
         name: cfg.name,
+        isAce,
         mesh,
         anchor: cfg.anchor.clone(),
         radius: cfg.radius,
@@ -127,9 +150,9 @@ export class SpaceCombat {
         yAmp: cfg.yAmp,
         pos,
         vel: new THREE.Vector3(),
-        hp: RAIDER_HP,
-        maxHp: RAIDER_HP,
-        hitRadius: RAIDER_HIT_RADIUS,
+        hp: maxHp,
+        maxHp,
+        hitRadius: isAce ? RAIDER_HIT_RADIUS * 1.35 : RAIDER_HIT_RADIUS,
         alive: true,
         hitFlash: 0,
         fireCool: 1.2 + (i % 3) * 0.45,
@@ -200,37 +223,46 @@ export class SpaceCombat {
     this._spawnRing(raider.pos);
 
     const deposited = {};
-    for (const [item, qty] of Object.entries(REWARD)) {
+    const table = raider.isAce ? ACE_REWARD : REWARD;
+    for (const [item, qty] of Object.entries(table)) {
       const took = this.pack ? this.pack.add(item, qty) : qty;
       if (took > 0) deposited[item] = took;
     }
     this.onHarvest?.(deposited, raider);
-    this.onEvent?.('raiderDown', { raider, kills: this.kills, deposited });
+    this.onEvent?.('raiderDown', { raider, isAce: Boolean(raider.isAce), kills: this.kills, deposited });
     return true;
   }
 
   _fireBolt(raider, targetPos, targetVel) {
-    const b = this._bolts[this._boltIdx++ % ENEMY_BOLT_MAX];
-    b.pos.copy(raider.pos);
-    // Light predictive lead so players can dodge with turns or barrel rolls
     const dist = raider.pos.distanceTo(targetPos);
     const leadT = Math.min(0.45, dist / ENEMY_BOLT_SPEED) * 0.55;
     this._w.copy(targetPos);
     if (targetVel) this._w.addScaledVector(targetVel, leadT);
-    b.dir.subVectors(this._w, b.pos).normalize();
-    b.life = ENEMY_BOLT_LIFE;
-    b.raider = raider;
+    const offsets = raider.isAce ? [-4.2, 4.2] : [0];
+    for (const off of offsets) {
+      const b = this._bolts[this._boltIdx++ % ENEMY_BOLT_MAX];
+      b.pos.copy(raider.pos);
+      if (off !== 0) {
+        this._v.subVectors(this._w, b.pos).cross(UP).normalize();
+        b.pos.addScaledVector(this._v, off);
+      }
+      b.dir.subVectors(this._w, b.pos).normalize();
+      b.life = ENEMY_BOLT_LIFE;
+      b.raider = raider;
+    }
     this.onEvent?.('raiderFire', { raider, pos: raider.pos });
   }
 
   update(dt, { active = false, shuttle = null, camera = null } = {}) {
     if (dt <= 0) return;
 
-    // Recharge shuttle deflector shield smoothly out of fire
+    // Recharge shuttle deflector shield smoothly out of fire, then nanorepair hull
     if (this.shieldDelay > 0) {
       this.shieldDelay = Math.max(0, this.shieldDelay - dt);
     } else if (this.shield < this.maxShield) {
       this.shield = Math.min(this.maxShield, this.shield + dt * 14);
+    } else if (this.hull < this.maxHull) {
+      this.hull = Math.min(this.maxHull, this.hull + dt * 5);
     }
 
     const shipPos = active && shuttle ? shuttle.group.position : null;
@@ -310,15 +342,29 @@ export class SpaceCombat {
               shuttle.boostFuel = Math.min(1, (shuttle.boostFuel ?? 0) + 0.25);
               this.onEvent?.('rollEvade', { raider: b.raider, pos: shipPos });
             } else {
-              this.shield = Math.max(0, this.shield - 16);
+              const dmg = b.raider?.isAce ? 20 : 16;
               this.shieldDelay = 3.6;
-              if (this.shield <= 0) {
-                this.shield = 60;
-                this._spawnRing(shipPos);
-                for (const ob of this._bolts) ob.life = 0;
-                this.onEvent?.('shieldBreak', { shield: this.shield, maxShield: this.maxShield });
+              if (this.shield > 0) {
+                const overflow = Math.max(0, dmg - this.shield);
+                this.shield = Math.max(0, this.shield - dmg);
+                if (overflow > 0) this.hull = Math.max(0, this.hull - overflow);
+                if (this.shield <= 0) {
+                  this._spawnRing(shipPos);
+                  this.onEvent?.('shieldBreak', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull });
+                } else {
+                  this.onEvent?.('shieldHit', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull, damage: dmg });
+                }
               } else {
-                this.onEvent?.('shieldHit', { shield: this.shield, maxShield: this.maxShield, damage: 16 });
+                this.hull = Math.max(0, this.hull - dmg);
+                if (this.hull <= 0) {
+                  this.hull = Math.round(HULL_MAX * 0.75);
+                  this.shield = 60;
+                  this._spawnRing(shipPos);
+                  for (const ob of this._bolts) ob.life = 0;
+                  this.onEvent?.('hullBreach', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull });
+                } else {
+                  this.onEvent?.('hullHit', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull, damage: dmg });
+                }
               }
             }
           }
@@ -362,6 +408,7 @@ export class SpaceCombat {
 
   reset() {
     this.shield = SHIELD_MAX;
+    this.hull = HULL_MAX;
     this.shieldDelay = 0;
     this.kills = 0;
     this.engaged = false;

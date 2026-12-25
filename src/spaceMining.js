@@ -7,6 +7,10 @@ const BOLT_MAX = 24;
 const BOLT_SPEED = 520;
 const BOLT_LIFE = 0.9;
 const FIRE_CADENCE = 0.19;
+const MISSILE_MAX = 8;
+const MISSILE_SPEED = 330;
+const MISSILE_LIFE = 2.6;
+const MISSILE_COOLDOWN = 4.5;
 const TARGET_RANGE = 360;
 const SHARD_MAX = 96;
 const RING_MAX = 6;
@@ -42,7 +46,9 @@ export class SpaceMiner {
     this.target = null;
     this.crackedCount = 0;
     this._cool = 0;
+    this._missileCool = 0;
     this._boltIdx = 0;
+    this._missileIdx = 0;
     this._shardIdx = 0;
     this._ringIdx = 0;
 
@@ -50,6 +56,12 @@ export class SpaceMiner {
       life: 0,
       pos: new THREE.Vector3(),
       dir: new THREE.Vector3(),
+    }));
+    this._missiles = Array.from({ length: MISSILE_MAX }, () => ({
+      life: 0,
+      pos: new THREE.Vector3(),
+      dir: new THREE.Vector3(),
+      target: null,
     }));
     this._shards = Array.from({ length: SHARD_MAX }, () => ({
       life: 0,
@@ -69,6 +81,10 @@ export class SpaceMiner {
     const boltGeo = new THREE.CylinderGeometry(0.24, 0.24, 5.2, 6);
     const boltMat = new THREE.MeshBasicMaterial({ color: 0x8ef4ff, fog: false });
     this.boltMesh = this._makeInstanced(boltGeo, boltMat, BOLT_MAX);
+
+    const missileGeo = new THREE.ConeGeometry(0.68, 4.4, 6);
+    const missileMat = new THREE.MeshBasicMaterial({ color: 0xff6bd6, fog: false });
+    this.missileMesh = this._makeInstanced(missileGeo, missileMat, MISSILE_MAX);
 
     const shardGeo = new THREE.OctahedronGeometry(1, 0);
     const shardMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
@@ -198,6 +214,28 @@ export class SpaceMiner {
     return true;
   }
 
+  get missileReady() { return this._missileCool <= 0; }
+
+  // Launches twin homing micro-missiles from the Ibis-7 underwing pods (RMB in flight).
+  fireMissile(shuttle) {
+    if (!shuttle || this._missileCool > 0) return false;
+    const origin = shuttle.group.position;
+    const fwd = shuttle.forward;
+    const locked = this.findTarget(origin, fwd);
+    this.target = locked;
+    this._missileCool = MISSILE_COOLDOWN;
+    shuttle.group.updateMatrixWorld(true);
+    for (const side of [-4.6, 4.6]) {
+      const m = this._missiles[this._missileIdx++ % MISSILE_MAX];
+      m.pos.set(7.5, -0.4, side).applyMatrix4(shuttle.group.matrixWorld);
+      m.dir.copy(fwd).normalize();
+      m.life = MISSILE_LIFE;
+      m.target = locked ? (locked.raider || locked.asteroid) : null;
+    }
+    this.onEvent?.('missile', { target: locked });
+    return true;
+  }
+
   _spawnShards(pos, colorHex, count, home, scale) {
     this._c.setHex(colorHex);
     for (let i = 0; i < count; i++) {
@@ -251,13 +289,15 @@ export class SpaceMiner {
     this.onEvent?.('asteroidCrack', { asteroid: a, ore, deposited });
   }
 
-  update(dt, { active = false, firing = false, shuttle = null, camera = null } = {}) {
+  update(dt, { active = false, firing = false, missile = false, shuttle = null, camera = null } = {}) {
     if (dt <= 0) return;
     if (this._cool > 0) this._cool = Math.max(0, this._cool - dt);
+    if (this._missileCool > 0) this._missileCool = Math.max(0, this._missileCool - dt);
 
     if (active && shuttle) {
       this.target = this.findTarget(shuttle.group.position, shuttle.forward);
       if (firing) this.fire(shuttle);
+      if (missile) this.fireMissile(shuttle);
     } else {
       this.target = null;
     }
@@ -335,6 +375,63 @@ export class SpaceMiner {
     this.boltMesh.count = anyBolt ? BOLT_MAX : 0;
     if (anyBolt) this.boltMesh.instanceMatrix.needsUpdate = true;
 
+    // Advance homing micro-missiles (3 dmg + fracture ring + magenta trail sparks)
+    let anyMissile = false;
+    const mStep = MISSILE_SPEED * dt;
+    for (let i = 0; i < MISSILE_MAX; i++) {
+      const m = this._missiles[i];
+      if (m.life > 0) {
+        // Steer smoothly toward locked target if still alive
+        let goal = null;
+        if (m.target) {
+          if (m.target.alive && m.target.pos) goal = m.target.pos;
+          else if (m.target.position && !m.target.userData?.cracked && m.target.visible !== false) goal = m.target.position;
+        }
+        if (goal) {
+          this._v.subVectors(goal, m.pos).normalize();
+          m.dir.lerp(this._v, 1 - Math.exp(-16 * dt)).normalize();
+        }
+        let hitR = null, hitA = null, hitDist = mStep + 1;
+        for (const r of raiders) {
+          if (!r.alive) continue;
+          const tHit = segSphereHit(m.pos, m.dir, mStep, r.pos, r.hitRadius * 1.95);
+          if (tHit >= 0 && tHit < hitDist) { hitDist = tHit; hitR = r; }
+        }
+        for (const a of asteroids) {
+          if (a.userData.isRelay || a.userData.cracked || a.visible === false) continue;
+          const tHit = segSphereHit(m.pos, m.dir, mStep, a.position, (a.userData.r || 10) * 1.35);
+          if (tHit >= 0 && tHit < hitDist) { hitDist = tHit; hitA = a; hitR = null; }
+        }
+        if (hitR) {
+          m.pos.addScaledVector(m.dir, hitDist);
+          m.life = 0;
+          const aliveBefore = hitR.alive;
+          this.combat.hitRaider(hitR, 3);
+          this._spawnShards(m.pos, 0xff6bd6, 18, !hitR.alive && aliveBefore, 1.35);
+          this._spawnRing(m.pos, 16, 0xff6bd6);
+        } else if (hitA) {
+          m.pos.addScaledVector(m.dir, hitDist);
+          m.life = 0;
+          hitA.userData.hp = (hitA.userData.hp ?? 2) - 3;
+          if (hitA.userData.hp <= 0) this._crackAsteroid(hitA);
+          else this._spawnRing(m.pos, 12, 0xff6bd6);
+        } else {
+          m.pos.addScaledVector(m.dir, mStep);
+          m.life = Math.max(0, m.life - dt);
+        }
+      }
+      if (m.life > 0) {
+        anyMissile = true;
+        this._q.setFromUnitVectors(UP, m.dir);
+        this._m.compose(m.pos, this._q, this._s.set(1, 1, 1));
+      } else {
+        this._m.makeScale(0, 0, 0);
+      }
+      this.missileMesh.setMatrixAt(i, this._m);
+    }
+    this.missileMesh.count = anyMissile ? MISSILE_MAX : 0;
+    if (anyMissile) this.missileMesh.instanceMatrix.needsUpdate = true;
+
     // Update ore shards (burst outward, then tractor-pull toward the shuttle)
     let anyShard = false;
     const pullPos = active && shuttle ? shuttle.group.position : null;
@@ -388,10 +485,13 @@ export class SpaceMiner {
     this.target = null;
     this.crackedCount = 0;
     this._cool = 0;
+    this._missileCool = 0;
     for (const b of this._bolts) b.life = 0;
+    for (const m of this._missiles) m.life = 0;
     for (const sh of this._shards) sh.life = 0;
     for (const rg of this._rings) rg.life = 0;
     this.boltMesh.count = 0;
+    this.missileMesh.count = 0;
     this.shardMesh.count = 0;
     this.ringMesh.count = 0;
     this.space?.resetAsteroids?.();

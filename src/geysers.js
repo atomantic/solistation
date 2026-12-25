@@ -254,7 +254,7 @@ export class FrontierWonders {
     this.astroGoldMat.opacity = 0.82;
   }
 
-  update(dt, t, { visible = true, controls = null, onLaunch = null } = {}) {
+  update(dt, t, { visible = true, controls = null, rover = null, onLaunch = null, onRoverLaunch = null } = {}) {
     this.group.visible = visible;
     if (!visible) return;
     if (this._launchCooldown > 0) this._launchCooldown = Math.max(0, this._launchCooldown - dt);
@@ -299,6 +299,20 @@ export class FrontierWonders {
           controls.dashCharges = controls.dashMax;
           controls.fovKick = Math.max(controls.fovKick || 0, 9.5);
           onLaunch?.(g);
+        }
+      }
+
+      // Check Exocraft Rover thermal updraft launch!
+      if (controls && controls.mode === 'drive' && rover && this._launchCooldown <= 0) {
+        const dx = rover.x - g.x;
+        const dz = rover.z - g.z;
+        if (dx * dx + dz * dz <= 3.6 * 3.6 && rover.airY <= 2.2) {
+          this._launchCooldown = 1.1;
+          rover.airborne = true;
+          rover.vy = Math.max(rover.vy, 14.2);
+          rover.jumpFlare = 0.5;
+          rover.surge(0.65, 8.0, 1.0);
+          onRoverLaunch?.(g);
         }
       }
     }

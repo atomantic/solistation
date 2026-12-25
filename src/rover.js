@@ -143,12 +143,37 @@ export function buildRover(scene, mats, at) {
   if (dustMesh.instanceColor) dustMesh.instanceColor.needsUpdate = true;
   scene.add(dustMesh);
 
+  // Pivoting Roof-Mounted Pulse/Mining Turret (tracks driver aim & blasts boulders/Wardens!)
+  const turretYaw = new THREE.Group();
+  turretYaw.position.set(0.95, 2.34, 0);
+  const tBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.18, 10), mats.hullDark);
+  tBase.position.y = 0.09;
+  turretYaw.add(tBase);
+  const turretPitch = new THREE.Group();
+  turretPitch.position.set(0, 0.24, 0);
+  const tPod = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.56), mats.rust);
+  const tEye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0x8ef4ff }));
+  tEye.position.set(0.34, 0.04, 0);
+  tEye.layers.set(1);
+  turretPitch.add(tPod, tEye);
+  const barrelGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.86, 8);
+  barrelGeo.rotateZ(Math.PI / 2);
+  for (const sz of [-0.18, 0.18]) {
+    const brl = new THREE.Mesh(barrelGeo, mats.hullDark);
+    brl.position.set(0.56, 0, sz);
+    turretPitch.add(brl);
+  }
+  turretYaw.add(turretPitch);
+  group.add(turretYaw);
+
   group.position.copy(at);
   const obstacle = { x0: -2.1, x1: 2.1, z0: -1.5, z1: 1.5, y0: -0.8, y1: 3.0, frame: group };
   return {
     group,
     wheels,
     steerPivots,
+    turretYaw,
+    turretPitch,
     obstacle,
     headlights,
     boostPlumes,
