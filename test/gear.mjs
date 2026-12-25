@@ -17,8 +17,8 @@ const THREE = await import('three');
 const { Codex } = await import('../src/codex.js');
 const { Pack, UPGRADES, STACK, ITEMS, GEAR } = await import('../src/inventory.js');
 const { Deposits } = await import('../src/deposits.js');
-const { Wardens, WARDEN_HP } = await import('../src/wardens.js');
-const { Gear } = await import('../src/gear.js');
+const { Wardens, WARDEN_HP, WARDEN_CRIT_MULT, eyePos } = await import('../src/wardens.js');
+const { Gear, BEAM_SWEET, beamHeatBonus } = await import('../src/gear.js');
 const { Controls } = await import('../src/controls.js');
 const { Builder } = await import('../src/builder.js');
 const { CACHES, LOCKERS, VAULTS } = await import('../src/gearSites.js');
@@ -155,6 +155,80 @@ const mat = () => new THREE.MeshBasicMaterial();
     for (let i = 0; i < 30; i++) { foe.pos.addScaledVector(foe.vel, 1 / 60); gun._stepBolts(1 / 60); }
   }
   assert.equal(hits, fast.length);
+}
+
+// --- Mining beam thermal sweet spot: cool is 1x, hot scales up to 1.5x.
+{
+  near(beamHeatBonus(0), 1);
+  near(beamHeatBonus(BEAM_SWEET - 0.01), 1);
+  near(beamHeatBonus(BEAM_SWEET), 1);
+  assert.ok(beamHeatBonus(0.8) > 1.2 && beamHeatBonus(0.8) < 1.4);
+  near(beamHeatBonus(1), 1.5);
+  near(beamHeatBonus(1.5), 1.5);
+}
+
+// --- Warden eye weakpoint, charge interrupt, stagger and Harmonic Capacitor chain arc.
+{
+  const mats = { shipHullDark: mat(), rust: mat() };
+  const ward = new Wardens(new THREE.Scene(), { mats, surfaceAt: ground, on: {} });
+  const [w0, w1] = ward.members.filter((w) => w.site === ward.sites[0]);
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.charge = 0; w0.wait = 0.2;
+  w1.pos.set(6, 4, -20); w1.yaw = 0; w1.charge = 0;
+  const eye = eyePos(w0);
+  near(eye.x, 0); near(eye.y, 4.02); near(eye.z, -19.38);
+
+  // Shooting the glowing eye from the front is a critical hit.
+  const frontOrigin = new THREE.Vector3(0, 4.02, -5);
+  const frontDir = eye.clone().sub(frontOrigin).normalize();
+  const frontHit = ward.hit(frontOrigin, frontDir, 60);
+  assert.ok(frontHit && frontHit.warden === w0 && frontHit.crit === true, 'front eye shot crits');
+
+  // Shooting from behind (not charging) is a body hit, not a crit.
+  const backOrigin = new THREE.Vector3(0, 4, -35);
+  const backDir = w0.pos.clone().sub(backOrigin).normalize();
+  const backHit = ward.hit(backOrigin, backDir, 60);
+  assert.ok(backHit && backHit.warden === w0 && backHit.crit === false, 'rear body shot does not crit');
+
+  // Shooting while the Warden is charging is a critical interrupt even from behind.
+  w0.charge = 0.6;
+  const chargeHit = ward.hit(backOrigin, backDir, 60);
+  assert.ok(chargeHit && chargeHit.crit === true, 'charging shot counts as critical interrupt');
+  ward.damage(w0, 20, { crit: true });
+  assert.equal(w0.charge, 0, 'critical hit interrupts charge');
+  assert.ok(w0.wait >= 1.35 && w0.stagger > 0, 'critical hit delays shot and staggers');
+
+  // nearestLiving finds the neighboring Warden within range.
+  assert.equal(ward.nearestLiving(w0, 18), w1);
+  assert.equal(ward.nearestLiving(w0, 4), null);
+
+  // Blaster crit with Harmonic Capacitor deals crit damage, siphons shield, and arcs to neighbor.
+  const pack = new Pack(new Codex({ persist: false }));
+  pack.grant('blaster');
+  pack.add('sungold', UPGRADES.capacitor.cost.sungold);
+  pack.add('core', UPGRADES.capacitor.cost.core);
+  assert.equal(pack.build('capacitor'), true);
+
+  w0.hp = WARDEN_HP; w1.hp = WARDEN_HP; w0.charge = 0; w0.yaw = 0;
+  const cues = [], marks = [];
+  const v = () => new THREE.Vector3(), gun = Object.create(Gear.prototype);
+  Object.assign(gun, {
+    wardens: ward, pack, shield: 60, shieldMax: 100, boltDamage: 20, _arcT: 0,
+    camera: { position: frontOrigin.clone() }, _tip: frontOrigin.clone(), _dir: frontDir.clone(),
+    _at: v(), _w: v(), _m: new THREE.Matrix4(), _q: new THREE.Quaternion(), _s: v(),
+    bolts: Array.from({ length: 16 }, () => ({ life: 0, pos: v(), dir: v() })),
+    boltMesh: { setMatrixAt() {}, instanceMatrix: {} },
+    deposits: { hit: () => null }, surfaceAt: () => -1e3,
+    sound: { play(name) { cues.push(name); } },
+    hud: { hitMark(crit) { marks.push(crit); } },
+    _burst() {}, heat: 0, _cool: 0,
+  });
+  gun._shoot();
+  for (let i = 0; i < 30; i++) gun._stepBolts(1 / 60);
+  assert.equal(w0.hp, WARDEN_HP - Math.round(20 * WARDEN_CRIT_MULT), 'primary Warden takes crit damage');
+  assert.equal(w1.hp, WARDEN_HP - Math.round(20 * 0.75), 'neighboring Warden takes chain arc damage');
+  assert.equal(gun.shield, 78, 'Harmonic Capacitor restores 18 suit shield on crit');
+  assert.ok(marks.includes(true), 'HUD receives critical hit marker');
+  assert.ok(cues.includes('boltCrit') && cues.includes('arcChain'), `expected crit + arc cues, got ${cues.join(', ')}`);
 }
 
 // --- The grappling hook pulls a walker over open ground, up a wall and lets go.

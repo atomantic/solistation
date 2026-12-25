@@ -19,6 +19,12 @@ export class KitHud {
     this.hurtEl = $('hurt');
     this.fire = $('fireBtn');
     this.body = $('packBody');
+    this.aimText = document.createElement('span');
+    this.aimBar = document.createElement('span');
+    this.aimBar.className = 'aim-bar';
+    this.aimBar.innerHTML = '<i></i>';
+    this.aimBar.hidden = true;
+    this.aimEl.replaceChildren(this.aimText, this.aimBar);
     this.belt.innerHTML = TOOLS.map((id) => `<button type="button" class="tool-slot" data-tool="${id}" tabindex="-1" title="${GEAR[id].name} (${GEAR[id].tool})"><kbd>${GEAR[id].tool}</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg></button>`).join('')
       + `<button type="button" class="tool-slot bag" data-tool="bag" tabindex="-1" title="Field pack (B)"><kbd>B</kbd><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.bag}</svg><b id="bagFill"></b></button>`;
     this.belt.addEventListener('pointerdown', (e) => {
@@ -61,13 +67,35 @@ export class KitHud {
     const heat = s.ready && s.tool !== 'grapple' && s.heat > 0.01 ? Math.round(s.heat * 50) / 50 : 0;
     set('heat', heat, (v) => { this.heat.hidden = !v; this.heat.firstElementChild.style.transform = `scaleX(${v})`; });
     set('jam', s.jammed, (v) => this.heat.classList.toggle('jammed', v));
+    set('sweet', Boolean(s.sweet), (v) => this.heat.classList.toggle('sweet', v));
     const shield = s.shield < 0.995 ? Math.max(0, Math.round(s.shield * 100)) : null;
     set('shield', shield, (v) => {
       this.shieldEl.hidden = v === null;
       if (v !== null) { this.shieldEl.firstElementChild.style.transform = `scaleX(${v / 100})`; this.shieldEl.classList.toggle('low', v < 35); }
     });
-    const a = s.aim, text = a?.deposit ? `${ITEMS[a.item].name} · ${a.deposit.left}` : '';
-    set('aim', text, (v) => { this.aimEl.hidden = !v; this.aimEl.textContent = v; if (v) this.aimEl.style.color = ITEMS[a.item].color; });
+    const a = s.aim;
+    let text = '', color = '', bar = null;
+    if (a?.warden) {
+      text = `${a.charging ? 'CHARGING' : 'WARDEN'} · ${a.hp}/${a.maxHp}`;
+      color = a.charging ? '#ffe07a' : a.state === 'hostile' ? '#ff6a5a' : a.state === 'wary' ? '#ffc864' : '#8ef4ff';
+      bar = Math.max(0, Math.min(1, a.hp / a.maxHp));
+    } else if (a?.deposit) {
+      text = `${ITEMS[a.item].name} · ${a.deposit.left}${a.hot ? ' · HOT' : ''}`;
+      color = a.hot ? '#ffd466' : ITEMS[a.item].color;
+      bar = Math.max(0, Math.min(1, a.share ?? 1));
+    } else if (a?.reach && a.dist != null) {
+      text = `GRAPPLE · ${a.dist} m`;
+      color = '#f5d27a';
+    }
+    const aimKey = `${text}|${color}|${bar === null ? '' : Math.round(bar * 50)}`;
+    set('aim', aimKey, () => {
+      this.aimEl.hidden = !text;
+      if (!text) return;
+      this.aimText.textContent = text;
+      this.aimEl.style.color = color;
+      this.aimBar.hidden = bar === null;
+      if (bar !== null) this.aimBar.firstElementChild.style.transform = `scaleX(${bar})`;
+    });
     set('reach', a?.reach ?? null, (v) => { $('reticle').classList.toggle('in-reach', v === true); $('reticle').classList.toggle('no-reach', v === false); });
   }
 
@@ -87,7 +115,12 @@ export class KitHud {
     row.timer = setTimeout(() => row.remove(), 2600);
   }
 
-  hitMark() { this._pulse($('reticle'), 'hit'); }
+  hitMark(crit = false) {
+    const el = $('reticle');
+    el.classList.remove('hit', 'crit');
+    void el.offsetWidth;
+    el.classList.add(crit ? 'crit' : 'hit');
+  }
   hurt() { this._pulse(this.hurtEl, 'on'); }
   _pulse(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 

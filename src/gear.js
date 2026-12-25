@@ -4,18 +4,30 @@
 import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { clamp, damp } from './util.js';
-import { GEAR, ITEMS } from './inventory.js';
+import { GEAR, ITEMS, UPGRADES } from './inventory.js';
 import { CACHES, LOCKERS, VAULTS } from './gearSites.js';
+import { WARDEN_CRIT_MULT, WARDEN_HP } from './wardens.js';
 
 const BEAM_RANGE = 15;
 const BEAM_RATE = 9; // units a second
+export const BEAM_SWEET = 0.55; // heat threshold where the mining beam runs hot
 const CHUNK = 5; // units that break off at once
 const BOLT_SPEED = 120;
 const BOLT_GAP = 0.18;
 const HOOK_SPEED = 120;
 const UP = new THREE.Vector3(0, 1, 0);
 const COLORS = Object.fromEntries(Object.entries(ITEMS).map(([id, i]) => [id, new THREE.Color(i.color)]));
+const BEAM_COOL = new THREE.Color(0xeaffff), BEAM_HOT = new THREE.Color(0xfff3b0);
+const HALO_COOL = new THREE.Color(0x7ff0ff), HALO_HOT = new THREE.Color(0xffaa44);
+const VAULT_CALM = new THREE.Color(0xd96858), VAULT_WARY = new THREE.Color(0xffc864);
+const VAULT_HOSTILE = new THREE.Color(0xff3d4a), VAULT_CLEARED = new THREE.Color(0x7fffe0);
 const glow = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, fog: false, ...extra });
+
+// Mining speed bonus when feathering the beam in its thermal sweet spot.
+export function beamHeatBonus(heat) {
+  if (heat < BEAM_SWEET) return 1;
+  return 1 + 0.5 * clamp((heat - BEAM_SWEET) / (1 - BEAM_SWEET), 0, 1);
+}
 
 // First-person tools, built pointing down -z with the grip at the origin.
 function buildTools(mats) {
@@ -79,8 +91,8 @@ export class Gear {
     this.jammed = false;
     this.shield = this.shieldMax = 100;
     this.sinceHit = 99;
-    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0;
-    this.aim = null; // { deposit | reach }
+    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0; this._arcT = 0;
+    this.aim = null; // { deposit | warden | reach }
     this.hook = { state: 'idle', at: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(), out: 0, miss: false };
 
     this.models = buildTools(mats);
@@ -92,6 +104,7 @@ export class Gear {
     const strand = (mat) => { const m = new THREE.Mesh(line, mat); m.layers.set(1); m.frustumCulled = m.visible = false; return m; };
     this.beam = strand(glow(0xeaffff));
     this.halo = strand(glow(0x7ff0ff, { transparent: true, opacity: 0.35, depthWrite: false }));
+    this.arc = strand(glow(0x8ef4ff, { transparent: true, opacity: 0.9, depthWrite: false }));
     this.rope = strand(glow(0x241c2e));
     this.spot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), glow(0xeaffff));
     this.spot.layers.set(1); this.spot.visible = false;
@@ -102,11 +115,11 @@ export class Gear {
     this.bitMesh = this._instances(new THREE.OctahedronGeometry(1, 0), glow(0xffffff), this.bits.length);
     this.bits.forEach((_, i) => this.bitMesh.setColorAt(i, COLORS.ferrite));
     this._bit = 0;
-    scene.add(this.hand, this.claw, this.beam, this.halo, this.rope, this.spot, this.boltMesh, this.bitMesh);
+    scene.add(this.hand, this.claw, this.beam, this.halo, this.arc, this.rope, this.spot, this.boltMesh, this.bitMesh);
 
     this._ray = new THREE.Raycaster();
     this._dir = new THREE.Vector3(); this._tip = new THREE.Vector3(); this._at = new THREE.Vector3(); this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
-    this._q = new THREE.Quaternion(); this._m = new THREE.Matrix4(); this._s = new THREE.Vector3();
+    this._q = new THREE.Quaternion(); this._m = new THREE.Matrix4(); this._s = new THREE.Vector3(); this._c = new THREE.Color();
 
     this._buildCaches(mats);
     pack.onChange = () => this.refresh();
@@ -143,13 +156,14 @@ export class Gear {
       this.obstacles.push({ x: c.x, z: c.z, r: w * 0.55, y0: y - 1, y1: y + h + 0.5 });
       return { ...c, y, w, h, d, open: 0, isOpen: false };
     });
+    const vaultLampMatrices = [];
     for (const v of VAULTS) {
       const y = this.ground(v.x, v.z);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2 + 0.4, x = v.x + Math.cos(a) * 5, z = v.z + Math.sin(a) * 5, gy = this.ground(x, z);
         b.box(0.9, 3.8, 0.7, mats.shipHullDark, x, gy + 1.7, z, { rotY: -a, rotZ: 0.12 });
         b.box(1.3, 0.5, 1.1, mats.dark, x, gy + 0.1, z, { rotY: -a });
-        b.box(0.12, 2.3, 0.1, mats.redLamp, x - Math.cos(a) * 0.5, gy + 1.9, z - Math.sin(a) * 0.5, { rotY: -a, ink: false });
+        vaultLampMatrices.push(new THREE.Matrix4().makeRotationY(-a).setPosition(x - Math.cos(a) * 0.5, gy + 1.9, z - Math.sin(a) * 0.5));
         this.obstacles.push({ x, z, r: 0.75, y0: gy - 1, y1: gy + 3.8 });
       }
       const ring = new THREE.TorusGeometry(5, 0.12, 5, 40).rotateX(Math.PI / 2).translate(v.x, y + 0.12, v.z);
@@ -161,10 +175,15 @@ export class Gear {
     this.lids.frustumCulled = false;
     this.lamps = this._instances(new THREE.BoxGeometry(0.34, 0.09, 0.06), glow(0xffffff), n);
     this.pillars = this._instances(new THREE.CylinderGeometry(0.07, 0.34, 1, 8, 1, true).translate(0, 0.5, 0), glow(0x8ef4ff, { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }), n);
+    this.vaultLamps = this._instances(new THREE.BoxGeometry(0.12, 2.3, 0.1), glow(0xffffff), vaultLampMatrices.length);
     this.lamps.count = this.pillars.count = n;
+    this.vaultLamps.count = vaultLampMatrices.length;
+    vaultLampMatrices.forEach((m, i) => { this.vaultLamps.setMatrixAt(i, m); this.vaultLamps.setColorAt(i, VAULT_CALM); });
+    this.vaultLamps.instanceMatrix.needsUpdate = true;
     this.caches.forEach((_, i) => this.lamps.setColorAt(i, COLORS.beryl));
-    this.sites.add(this.lids, this.lamps, this.pillars);
+    this.sites.add(this.lids, this.lamps, this.pillars, this.vaultLamps);
     this._drawCaches(0, true);
+    this._drawVaultLamps(0);
   }
 
   _drawCaches(dt, force = false) {
@@ -233,10 +252,23 @@ export class Gear {
     this.hud.refresh();
   }
 
+  _drawVaultLamps(t) {
+    if (!this.vaultLamps || !this.wardens?.sites) return;
+    const pulse = 0.85 + 0.35 * Math.sin(t * 10);
+    this.wardens.sites.forEach((site, vi) => {
+      if (site.cleared) this._c.copy(VAULT_CLEARED);
+      else if (site.hostile) this._c.copy(VAULT_HOSTILE).multiplyScalar(pulse);
+      else if (site.warned) this._c.copy(VAULT_WARY);
+      else this._c.copy(VAULT_CALM);
+      for (let k = 0; k < 3; k++) this.vaultLamps.setColorAt(vi * 3 + k, this._c);
+    });
+    this.vaultLamps.instanceColor.needsUpdate = true;
+  }
+
   build(id) {
     if (!this.pack.build(id)) return false;
     this.sound.play('craft', { gain: 0.9 });
-    if (this.pack.codex.upgrades.size >= 7) this.on.milestone('tinkerer');
+    if (this.pack.codex.upgrades.size >= Object.keys(UPGRADES).length) this.on.milestone('tinkerer');
     return true;
   }
 
@@ -295,14 +327,21 @@ export class Gear {
     this._stepHook(dt, pull);
     if (!working) this.heat = Math.max(0, this.heat - dt / 2.4);
     if (this.jammed && this.heat < 0.3) this.jammed = false;
+    if (this._arcT > 0) {
+      this._arcT = Math.max(0, this._arcT - dt);
+      this.arc.visible = this._arcT > 0;
+      this.arc.material.opacity = (this._arcT / 0.22) * 0.9;
+    }
     this._stepBolts(dt);
+    if (visible) this._drawVaultLamps(t);
     this._stepBits(dt);
     this.deposits.update(dt, controls.pos);
     this._findAim(dt);
 
     this.sinceHit += dt;
     if (this.sinceHit > 5) this.shield = Math.min(this.shieldMax, this.shield + dt * 24);
-    this.hud.update({ tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null });
+    const sweet = this.ready && this.tool === 'multitool' && !this.jammed && this.heat >= BEAM_SWEET;
+    this.hud.update({ tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet, shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null });
   }
 
   _placeHand(t, show) {
@@ -348,10 +387,25 @@ export class Gear {
     this._aimT = 0.1;
     this.aim = null;
     if (!this.ready) return;
-    if (this.tool === 'grapple') this.aim = { reach: this._reach(this.hookRange, 1.5) < Infinity };
-    else if (this.tool === 'multitool') {
-      const d = this.deposits.hit(this.camera.position, this._dir, BEAM_RANGE, this._at);
-      if (d) this.aim = { deposit: d, item: d.item, share: this.deposits.share(d) };
+    if (this.tool === 'grapple') {
+      const dist = this._reach(this.hookRange, 1.5);
+      this.aim = { reach: dist < Infinity, dist: dist < Infinity ? Math.round(dist) : null };
+    } else if (this.tool === 'blaster' || this.tool === 'multitool') {
+      const range = this.tool === 'blaster' ? 75 : BEAM_RANGE;
+      const foe = this.wardens.hit(this.camera.position, this._dir, range, 0.03);
+      if (foe) {
+        const w = foe.warden;
+        this.aim = {
+          warden: w,
+          hp: Math.max(1, Math.ceil(w.hp)),
+          maxHp: WARDEN_HP,
+          charging: (w.charge ?? 0) > 0.25,
+          state: w.site.hostile ? 'hostile' : w.site.warned ? 'wary' : 'calm',
+        };
+      } else if (this.tool === 'multitool') {
+        const d = this.deposits.hit(this.camera.position, this._dir, BEAM_RANGE, this._at);
+        if (d) this.aim = { deposit: d, item: d.item, share: this.deposits.share(d), hot: this.heat >= BEAM_SWEET && !this.jammed };
+      }
     }
   }
 
@@ -365,34 +419,38 @@ export class Gear {
     const dep = foe ? null : this.deposits.hit(eye, this._dir, wall + 1, this._at);
     if (!dep) this._at.copy(this._dir).multiplyScalar(foe ? foe.t : wall).add(eye);
     const lit = foe || dep || wall < BEAM_RANGE;
-    this._strand(this.beam, this._tip, this._at, 0.018 + Math.sin(t * 60) * 0.005);
-    this._strand(this.halo, this._tip, this._at, 0.055 + Math.sin(t * 43) * 0.014);
+    const hot = clamp((this.heat - BEAM_SWEET) / (1 - BEAM_SWEET), 0, 1);
+    this.beam.material.color.lerpColors(BEAM_COOL, BEAM_HOT, hot);
+    this.halo.material.color.lerpColors(HALO_COOL, HALO_HOT, hot);
+    this.spot.material.color.lerpColors(BEAM_COOL, BEAM_HOT, hot);
+    this._strand(this.beam, this._tip, this._at, 0.018 + hot * 0.006 + Math.sin(t * 60) * 0.005);
+    this._strand(this.halo, this._tip, this._at, 0.055 + hot * 0.018 + Math.sin(t * 43) * 0.014);
     this.spot.visible = Boolean(lit);
     this.spot.position.copy(this._at);
     this.spot.rotation.set(t * 9, t * 7, 0);
-    this.spot.scale.setScalar(0.7 + Math.sin(t * 50) * 0.25);
-    this._kick = Math.max(this._kick, 0.14 + Math.sin(t * 70) * 0.05);
+    this.spot.scale.setScalar(0.7 + hot * 0.3 + Math.sin(t * 50) * 0.25);
+    this._kick = Math.max(this._kick, 0.14 + hot * 0.06 + Math.sin(t * 70) * 0.05);
     this._hum -= dt;
     if (this._hum <= 0) { this._hum = 0.16; this.sound.play('mineBeam', { gain: 0.5, pitch: 0.9 + this.heat * 0.5 }); }
-    if (lit && Math.random() < dt * 30) this._burst(this._at, dep ? COLORS[dep.item] : COLORS.beryl, 1);
-    if (foe) this.wardens.damage(foe.warden, 9 * dt);
+    if (lit && Math.random() < dt * (30 + hot * 20)) this._burst(this._at, dep ? COLORS[dep.item] : hot > 0 ? COLORS.sungold : COLORS.beryl, 1);
+    if (foe) this.wardens.damage(foe.warden, 9 * beamHeatBonus(this.heat) * dt);
     if (!dep) return true;
     if (dep.vault) this.wardens.provoke(dep.vault);
     if (this.pack.room(dep.item) < CHUNK) {
       if (this._fullT <= 0) { this._fullT = 4; this.flash('Pack full. Open it to drop or build something.'); }
       return true;
     }
-    this._owed += this.beamRate * dt;
-    if (this._owed >= CHUNK) { this._owed -= CHUNK; this._chip(dep, CHUNK); }
+    this._owed += this.beamRate * beamHeatBonus(this.heat) * dt;
+    if (this._owed >= CHUNK) { this._owed -= CHUNK; this._chip(dep, CHUNK, hot > 0); }
     return true;
   }
 
-  _chip(dep, n) {
+  _chip(dep, n, hot = false) {
     const got = this.deposits.take(dep, n);
     if (got <= 0) return;
     this._gain(dep.item, got);
     this._burst(this._at, COLORS[dep.item], 3, true);
-    this.sound.play('mineChip', { gain: 0.6, pitch: 0.85 + Math.random() * 0.4 });
+    this.sound.play('mineChip', { gain: 0.6, pitch: (hot ? 1.02 : 0.85) + Math.random() * 0.4 });
     this.on.milestone('prospector');
     if (dep.left <= 0) { this._burst(this._v.set(dep.x, dep.y + dep.lift * 0.5, dep.z), COLORS[dep.item], 14); this.sound.play('mineBreak', { gain: 0.8 }); }
   }
@@ -433,10 +491,25 @@ export class Gear {
       const dep = foe ? null : this.deposits.hit(b.pos, b.dir, step, this._at);
       if (foe) {
         this._at.copy(b.dir).multiplyScalar(foe.t - 0.6).add(b.pos);
-        this.wardens.damage(foe.warden, this.boltDamage);
-        this._burst(this._at, COLORS.core, 6);
-        this.sound.play('boltHit', { gain: 0.8, pitch: 1.3 });
-        this.hud.hitMark();
+        const crit = Boolean(foe.crit);
+        const dmg = crit ? Math.round(this.boltDamage * WARDEN_CRIT_MULT) : this.boltDamage;
+        this.wardens.damage(foe.warden, dmg, { crit });
+        this._burst(this._at, crit ? COLORS.sungold : COLORS.core, crit ? 10 : 6);
+        this.sound.play(crit ? 'boltCrit' : 'boltHit', { gain: crit ? 0.9 : 0.8, pitch: crit ? 1 : 1.3 });
+        this.hud.hitMark(crit);
+        if (crit && this.pack?.built('capacitor')) {
+          this.shield = Math.min(this.shieldMax, this.shield + 18);
+          const next = this.wardens.nearestLiving?.(foe.warden, 18);
+          if (next) {
+            this.wardens.damage(next, Math.round(this.boltDamage * 0.75));
+            if (this.arc && this._w) {
+              this._strand(this.arc, foe.warden.pos, next.pos, 0.045);
+              this._arcT = 0.22;
+            }
+            this._burst(next.pos, COLORS.beryl, 8);
+            this.sound.play('arcChain', { at: next.pos, ref: 18, gain: 0.8 });
+          }
+        }
       } else if (dep) {
         if (dep.vault) this.wardens.provoke(dep.vault);
         if (this.pack.room(dep.item) >= 2) this._chip(dep, 2); // rough work: a pick, not a drill
@@ -576,11 +649,14 @@ export class Gear {
     this.tool = null;
     this.heat = 0;
     this.jammed = false;
+    this._arcT = 0;
+    if (this.arc) this.arc.visible = false;
     this.shield = this.shieldMax;
     this.deposits.reset();
     this.wardens.reset();
     for (const b of [...this.bolts, ...this.bits]) b.life = 0;
     this.refresh();
     this._drawCaches(0, true);
+    this._drawVaultLamps(0);
   }
 }

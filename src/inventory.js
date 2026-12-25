@@ -24,6 +24,7 @@ export const UPGRADES = {
   tanks: { name: 'Twin Tanks', needs: 'jetpack', cost: { ferrite: 50, beryl: 50 }, desc: 'Fly for much longer on one fill.' },
   cable: { name: 'Long Cable', needs: 'grapple', cost: { ferrite: 60, beryl: 30 }, desc: 'Hook range from 45 m to 80 m.' },
   coil: { name: 'Overcharge Coil', needs: 'blaster', cost: { beryl: 40, core: 2 }, desc: 'Bolts hit far harder.' },
+  capacitor: { name: 'Harmonic Capacitor', needs: 'blaster', cost: { sungold: 35, core: 2 }, desc: 'Critical hits arc to nearby Wardens and restore suit shield.' },
   weave: { name: 'Shield Weave', cost: { quartz: 60, core: 2 }, desc: 'Suit shield from 100 to 175.' },
   nozzles: { name: 'Sungold Nozzles', needs: 'jetpack', cost: { sungold: 50, core: 3 }, desc: 'Fly faster and higher.' },
 };

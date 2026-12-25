@@ -163,6 +163,10 @@ async function main() {
     '--autoplay-policy=no-user-gesture-required',
     ...(AUDIO ? [] : ['--mute-audio']),
     '--no-first-run',
+    // Prevent macOS/headless occlusion from marking the page hidden and pausing rAF.
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    '--disable-background-timer-throttling',
     // Keep the throwaway profile tiny: no component/model downloads or telemetry.
     '--disable-background-networking',
     '--disable-component-update',
@@ -279,6 +283,8 @@ async function main() {
       }
     });
     await cdp.send('Page.enable');
+    await cdp.send('Page.bringToFront');
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await cdp.send('Runtime.enable');
     await cdp.send('Log.enable');
 

@@ -4965,11 +4965,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const had = pack.count('quartz');
       fire(3);
       const mined = pack.count('quartz') - had;
+      const aimText = document.getElementById('gearAim')?.textContent || '';
       record('Mining beam: a crystal breaks into quartz', mined >= 20 && vein.left === vein.full - mined && vein.size < 1 && codex.milestones.has('prospector'), `+${mined} quartz · heat ${gear.heat.toFixed(2)}`);
-      fire(5);
-      const jammed = gear.jammed;
+      let jammed = false, sweetSeen = false;
+      fire(5, () => {
+        if (gear.heat >= 0.55 && !gear.jammed) sweetSeen ||= document.getElementById('toolHeat')?.classList.contains('sweet');
+        jammed ||= gear.jammed;
+      });
       for (let i = 0; i < 90; i++) simStep(1 / 30);
-      record('Mining beam: overheats, then cools', jammed && !gear.jammed, `jammed=${jammed}`);
+      record('Mining beam: overheats, then cools', jammed && !gear.jammed && sweetSeen && aimText.includes('Quartz'), `jammed=${jammed} · sweet=${sweetSeen} · aim=${aimText}`);
 
       ui.togglePack(true);
       const slots = pack.capacity;
@@ -4984,9 +4988,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       const cores = pack.count('core');
       wardens.provoke(site.id);
       const foes = wardens.members.filter((w) => w.site === site);
+      aim(foes[0].pos.x, foes[0].pos.y, foes[0].pos.z);
+      for (let i = 0; i < 6; i++) simStep(1 / 30);
+      const wardenAimText = document.getElementById('gearAim')?.textContent || '';
       let spent = 0;
       for (; spent < 60 && !site.cleared; spent++) fire(0.5, () => { const w = foes.find((o) => !o.dead); if (w) aim(w.pos.x, w.pos.y, w.pos.z); controls.triggerTouch = !gear.jammed; });
-      record('Blaster: clears a Warden vault for its cores', site.cleared && pack.count('core') === cores + 3 && codex.milestones.has('vaultbreaker'), `${(spent * 0.5).toFixed(0)}s · shield ${Math.round(gear.shield)}`);
+      const lampColor = new THREE.Color();
+      gear.vaultLamps.getColorAt(0, lampColor);
+      const lampCleared = lampColor.getHex() === 0x7fffe0;
+      record('Blaster: clears a Warden vault for its cores', site.cleared && pack.count('core') === cores + 3 && codex.milestones.has('vaultbreaker') && /WARDEN|CHARGING/.test(wardenAimText) && lampCleared, `${(spent * 0.5).toFixed(0)}s · shield ${Math.round(gear.shield)} · aim=${wardenAimText} · lamp=#${lampColor.getHexString()}`);
 
       gear.select('grapple');
       const wall = outside.blockers.filter((b) => b.mesa && Math.hypot(b.x, b.z) < 260)
