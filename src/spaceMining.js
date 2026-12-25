@@ -44,6 +44,7 @@ export class SpaceMiner {
     this.onHarvest = onHarvest;
 
     this.target = null;
+    this.shipSpec = null;
     this.weapon = 'cannon'; // 'cannon' (Twin Pulse Cannons) | 'beam' (Phase Mining Laser)
     this.beamHeat = 0;
     this.beamOverheated = false;
@@ -218,12 +219,19 @@ export class SpaceMiner {
     return best;
   }
 
-  // Fires twin plasma bolts from the Ibis-7 wing pods along the nose (with
+  setShipSpec(spec) {
+    this.shipSpec = spec || null;
+  }
+
+  // Fires twin plasma bolts from the starship's wing pods along the nose (with
   // predictive lead convergence onto locked Raiders or asteroids).
   fire(shuttle) {
     if (!shuttle || this._cool > 0) return false;
     const overclock = Boolean(this.pack?.built?.('lance'));
-    this._cool = overclock ? FIRE_CADENCE * 0.65 : FIRE_CADENCE;
+    const sm = this.shipSpec?.mods || {};
+    const fireRateMul = sm.fireRateMul ?? 1;
+    const dmgMul = sm.dmgMul ?? 1;
+    this._cool = (overclock ? FIRE_CADENCE * 0.65 : FIRE_CADENCE) / fireRateMul;
     const origin = shuttle.group.position;
     const fwd = shuttle.forward;
     const locked = this.findTarget(origin, fwd);
@@ -234,12 +242,13 @@ export class SpaceMiner {
       : this._w.copy(origin).addScaledVector(fwd, 260);
 
     shuttle.group.updateMatrixWorld(true);
-    for (const side of [-3.8, 3.8]) {
+    const mounts = this.shipSpec?.cannons || [[9.5, 1.5, -3.8], [9.5, 1.5, 3.8]];
+    for (const [mx, my, mz] of mounts) {
       const b = this._bolts[this._boltIdx++ % BOLT_MAX];
-      b.pos.set(9.5, 1.5, side).applyMatrix4(shuttle.group.matrixWorld);
+      b.pos.set(mx, my, mz).applyMatrix4(shuttle.group.matrixWorld);
       b.dir.subVectors(aimPoint, b.pos).normalize();
       b.life = BOLT_LIFE;
-      b.dmg = overclock ? 2 : 1;
+      b.dmg = (overclock ? 2 : 1) * dmgMul;
     }
     this.onEvent?.('cannon', { target: locked, overclock });
     return true;
@@ -247,7 +256,7 @@ export class SpaceMiner {
 
   get missileReady() { return this._missileCool <= 0; }
 
-  // Launches twin homing micro-missiles from the Ibis-7 underwing pods (RMB in flight).
+  // Launches twin homing micro-missiles from the starship's underwing pods (RMB in flight).
   fireMissile(shuttle) {
     if (!shuttle || this._missileCool > 0) return false;
     const origin = shuttle.group.position;
@@ -255,12 +264,15 @@ export class SpaceMiner {
     const locked = this.findTarget(origin, fwd);
     this.target = locked;
     this._missileCool = MISSILE_COOLDOWN;
+    const dmgMul = this.shipSpec?.mods?.dmgMul ?? 1;
     shuttle.group.updateMatrixWorld(true);
-    for (const side of [-4.6, 4.6]) {
+    const mounts = this.shipSpec?.missiles || [[7.5, -0.4, -4.6], [7.5, -0.4, 4.6]];
+    for (const [mx, my, mz] of mounts) {
       const m = this._missiles[this._missileIdx++ % MISSILE_MAX];
-      m.pos.set(7.5, -0.4, side).applyMatrix4(shuttle.group.matrixWorld);
+      m.pos.set(mx, my, mz).applyMatrix4(shuttle.group.matrixWorld);
       m.dir.copy(fwd).normalize();
       m.life = MISSILE_LIFE;
+      m.dmg = 3 * dmgMul;
       m.target = locked ? (locked.raider || locked.asteroid) : null;
     }
     this.onEvent?.('missile', { target: locked });
@@ -321,9 +333,10 @@ export class SpaceMiner {
     shuttle?.refillPulse?.(ore ? 0.45 : 0.25);
 
     const rewards = ore ? ore.yield : DEFAULT_YIELD;
+    const yieldMul = this.shipSpec?.mods?.yieldMul ?? 1;
     const deposited = {};
     for (const [item, qty] of Object.entries(rewards)) {
-      const scaled = Math.max(1, Math.round(qty * bonusYield));
+      const scaled = Math.max(1, Math.round(qty * bonusYield * yieldMul));
       const took = this.pack ? this.pack.add(item, scaled) : scaled;
       if (took > 0) deposited[item] = took;
     }
@@ -354,10 +367,14 @@ export class SpaceMiner {
       this.target = this.findTarget(shuttle.group.position, shuttle.forward);
       if (firing && this.weapon === 'beam' && !this.beamOverheated) {
         beamOn = true;
-        this.beamHeat = Math.min(1, this.beamHeat + dt * 0.28);
+        const sm = this.shipSpec?.mods || {};
+        const beamHeatMul = sm.beamHeatMul ?? 1;
+        const dmgMul = sm.dmgMul ?? 1;
+        this.beamHeat = Math.min(1, this.beamHeat + dt * 0.28 * beamHeatMul);
         if (this.beamHeat >= 1) this.beamOverheated = true;
         shuttle.group.updateMatrixWorld(true);
-        this._beamOrigin.set(10.2, 0.8, 0).applyMatrix4(shuttle.group.matrixWorld);
+        const bo = this.shipSpec?.beamOrigin || [10.2, 0.8, 0];
+        this._beamOrigin.set(bo[0], bo[1], bo[2]).applyMatrix4(shuttle.group.matrixWorld);
         if (this.target) {
           this._beamEnd.copy(this.target.pos);
         } else {
@@ -382,14 +399,14 @@ export class SpaceMiner {
           if (this._beamTick >= 0.16) {
             this._beamTick = 0;
             if (this.target.isRaider && this.target.raider?.alive) {
-              this.combat.hitRaider(this.target.raider, 1);
+              this.combat.hitRaider(this.target.raider, Math.max(1, dmgMul));
               this._spawnShards(this._beamEnd, 0xffe48f, 6, false, 0.7);
             } else if (this.target.asteroid && !this.target.asteroid.userData.cracked) {
               const a = this.target.asteroid;
               const col = a.userData.ore ? a.userData.ore.color : 0xffe48f;
               this._spawnShards(this._beamEnd, col, 6, false, 0.75);
               a.userData.hitFlash = 0.14;
-              a.userData.hp = (a.userData.hp ?? 2) - 0.65;
+              a.userData.hp = (a.userData.hp ?? 2) - 0.65 * dmgMul;
               if (a.userData.hp <= 0) this._crackAsteroid(a, { bonusYield: 1.5, shuttle });
               else this.onEvent?.('beamMine', { asteroid: a, hp: a.userData.hp, maxHp: a.userData.maxHp });
             }
@@ -510,13 +527,13 @@ export class SpaceMiner {
           m.pos.addScaledVector(m.dir, hitDist);
           m.life = 0;
           const aliveBefore = hitR.alive;
-          this.combat.hitRaider(hitR, 3);
+          this.combat.hitRaider(hitR, m.dmg ?? 3);
           this._spawnShards(m.pos, 0xff6bd6, 18, !hitR.alive && aliveBefore, 1.35);
           this._spawnRing(m.pos, 16, 0xff6bd6);
         } else if (hitA) {
           m.pos.addScaledVector(m.dir, hitDist);
           m.life = 0;
-          hitA.userData.hp = (hitA.userData.hp ?? 2) - 3;
+          hitA.userData.hp = (hitA.userData.hp ?? 2) - (m.dmg ?? 3);
           if (hitA.userData.hp <= 0) this._crackAsteroid(hitA, { shuttle });
           else this._spawnRing(m.pos, 12, 0xff6bd6);
         } else {

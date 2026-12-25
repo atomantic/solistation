@@ -38,13 +38,21 @@ const FRAME_SLOTS = 6;
 export class Pack {
   constructor(codex) {
     this.codex = codex;
+    this.shipCargoBonus = 0;
     this.onChange = () => {};
+  }
+
+  setShipCargoBonus(slots) {
+    const next = Math.max(0, Math.floor(Number(slots) || 0));
+    if (next === this.shipCargoBonus) return;
+    this.shipCargoBonus = next;
+    this.onChange();
   }
 
   has(gear) { return this.codex.gear.has(gear); }
   built(upgrade) { return this.codex.upgrades.has(upgrade); }
   count(item) { return this.codex.pack[item] ?? 0; }
-  get capacity() { return SLOTS + (this.built('frame') ? FRAME_SLOTS : 0); }
+  get capacity() { return SLOTS + (this.built('frame') ? FRAME_SLOTS : 0) + this.shipCargoBonus; }
   get tools() { return TOOLS.filter((id) => this.has(id)); }
 
   // One entry per occupied slot; a full stack spills into the next slot.

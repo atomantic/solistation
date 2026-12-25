@@ -1,156 +1,142 @@
 import * as THREE from 'three';
 import { wallFrame, decorateWall, screen } from './greebles.js';
+import { noGlow } from './builder.js';
+import { loadGLB, parseGLB } from './glbLoader.js';
+import { getShipClass, getShipTheme } from './ships.js';
 
-// A squat industrial lander parked on the pad: off-white hull, rust-red canopy
-// frame, cargo pods, twin masts, and a walkable cabin and cockpit inside.
-// Built in local space with the nose along +x and starboard along +z, then the
-// whole group is translated to `at`.
+// Playable starship on the landing pad & in orbital flight.
+// Exterior hull is a sculpted Blender 5.x GLB swapped live between three
+// No Man's Sky-inspired classes (Fighter, Explorer, Hauler) with 5 live livery
+// paint themes, wrapping seamlessly around a walkable interior cabin & cockpit
+// with 3 live telemetry screens, telescoping boarding ramp, and retractable gear.
+// Local space: +X nose forward, +Y up, +Z starboard.
 
-function taperBox(w, h, d, t) {
-  const g = new THREE.BoxGeometry(w, h, d);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    if (p.getX(i) > 0) { p.setY(i, p.getY(i) * t); p.setZ(i, p.getZ(i) * t); }
-  }
-  g.computeVertexNormals();
-  return g;
+function createShipMaterialBank(toon, themeId) {
+  const theme = getShipTheme(themeId);
+  const makeToon = (color) => (toon
+    ? toon.make({ color })
+    : new THREE.MeshToonMaterial({ color }));
+  return {
+    hull: makeToon(theme.hull),
+    dark: makeToon(theme.dark),
+    accent: makeToon(theme.accent),
+    metal: makeToon(theme.metal),
+    canopy: noGlow(new THREE.MeshBasicMaterial({
+      color: theme.canopy,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })),
+    glow: new THREE.MeshBasicMaterial({ color: theme.glow, fog: false }),
+    ink: new THREE.LineBasicMaterial({ color: 0x241c2e }),
+  };
 }
 
-export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, at) {
+function applyThemeToBank(bank, themeId) {
+  const theme = getShipTheme(themeId);
+  bank.hull.color.setHex(theme.hull);
+  bank.dark.color.setHex(theme.dark);
+  bank.accent.color.setHex(theme.accent);
+  bank.metal.color.setHex(theme.metal);
+  bank.canopy.color.setHex(theme.canopy);
+  bank.glow.color.setHex(theme.glow);
+}
+
+function makeMaterialMapper(bank) {
+  return (matName) => {
+    const n = (matName || '').toLowerCase();
+    if (n.includes('glow')) return { material: bank.glow, layer: 1, ink: false };
+    if (n.includes('canopy')) return { material: bank.canopy, layer: 0, ink: false };
+    if (n.includes('accent')) return { material: bank.accent, layer: 0, ink: true };
+    if (n.includes('dark')) return { material: bank.dark, layer: 0, ink: true };
+    if (n.includes('metal')) return { material: bank.metal, layer: 0, ink: true };
+    return { material: bank.hull, layer: 0, ink: true };
+  };
+}
+
+export function buildShip(scene, {
+  builder: b,
+  mats,
+  toon = null,
+  rng: r,
+  screens = null,
+  shipClass = 'fighter',
+  shipTheme = 'kestrel',
+  autoLoad = true,
+}, at) {
   const obstacles = [];
   const allowed = [];
   const sMat = (key, fallback) => (screens?.[key]?.material) || fallback;
 
-  // --- hull shell (hollow)
-  b.box(11.6, 0.4, 5.2, mats.hullDark, -2.8, 0.2, 0);
-  b.box(11.6, 0.4, 5.2, mats.hull, -2.8, 3.4, 0);
-  b.box(1.6, 0.4, 0.5, mats.hullDark, 1.3, 0.2, 2.8); // hatch threshold
-  b.box(12, 3.6, 0.4, mats.hull, -3, 1.8, -2.8);
-  // starboard side has the hatch opening at x 0.5..2.1
-  b.box(9.5, 3.6, 0.4, mats.hull, -4.25, 1.8, 2.8);
-  b.box(0.9, 3.6, 0.4, mats.hull, 2.55, 1.8, 2.8);
-  b.box(1.6, 1.1, 0.4, mats.hull, 1.3, 3.05, 2.8);
-  b.box(0.4, 3.6, 6, mats.hull, -8.8, 1.8, 0);
-  // cockpit section: low walls and no roof, the canopy sits on top
-  b.box(5.6, 0.4, 5.2, mats.hullDark, 5.8, 0.2, 0);
-  b.box(6, 2.2, 0.4, mats.hull, 6, 1.1, -2.8);
-  b.box(6, 2.2, 0.4, mats.hull, 6, 1.1, 2.8);
-  b.box(0.4, 2.2, 6, mats.hull, 8.8, 1.1, 0);
-  b.box(0.4, 1.2, 6, mats.hull, 3.0, 4.0, 0); // rear canopy wall above the hull roof line
-  // nose
-  b.add(taperBox(5, 2.6, 6, 0.42).translate(11.5, 1.3, 0), mats.hull);
-  b.box(2.2, 0.3, 3.2, mats.rust, 10.2, 2.75, 0);
-  b.box(0.5, 0.2, 2.2, mats.redLamp, 13.6, 1.5, 0, { ink: false });
+  // --- Walkable interior cabin & cockpit shell (tucked cleanly inside Blender GLB exterior)
+  // Floor & cabin ceiling (cockpit ceiling is open under the sculpted curved glass canopy)
+  b.box(11.6, 0.28, 5.2, mats.hullDark, -2.8, 0.26, 0);
+  b.box(11.6, 0.18, 5.2, mats.hull, -2.8, 3.36, 0);
+  b.box(1.6, 0.28, 0.5, mats.hullDark, 1.3, 0.26, 2.8); // hatch threshold
+  // Inner cabin wall liners (z = +-2.72, completely inside GLB outer cladding at |z| >= 2.82)
+  b.box(11.8, 3.2, 0.22, mats.hull, -2.9, 1.85, -2.72);
+  // Starboard side has the hatch doorway opening at x 0.5..2.1
+  b.box(9.2, 3.2, 0.22, mats.hull, -4.2, 1.85, 2.72);
+  b.box(0.85, 3.2, 0.22, mats.hull, 2.55, 1.85, 2.72);
+  b.box(1.6, 0.85, 0.22, mats.hull, 1.3, 2.98, 2.72);
+  b.box(0.24, 3.2, 5.6, mats.hull, -8.72, 1.85, 0);
+  // Cockpit floor & low coaming walls (canopy arches cleanly over the top)
+  b.box(5.6, 0.28, 5.2, mats.hullDark, 5.8, 0.26, 0);
+  b.box(5.8, 1.9, 0.22, mats.hull, 5.9, 1.15, -2.72);
+  b.box(5.8, 1.9, 0.22, mats.hull, 5.9, 1.15, 2.72);
+  b.box(0.24, 1.9, 5.6, mats.hull, 8.72, 1.15, 0);
 
-  // --- canopy (rust frame, tinted panes)
-  const cy0 = 2.2, cy1 = 4.4;
-  for (const x of [3.1, 5.9, 8.9]) for (const z of [-2.9, 2.9]) b.box(0.22, cy1 - cy0, 0.22, mats.rust, x, (cy0 + cy1) / 2, z);
-  for (const z of [-2.9, 2.9]) {
-    b.box(6.2, 0.2, 0.26, mats.rust, 6, cy0 + 0.1, z);
-    b.box(6.2, 0.22, 0.26, mats.rust, 6, cy1 - 0.1, z);
-    b.plane(5.8, cy1 - cy0 - 0.4, mats.canopy, 6, (cy0 + cy1) / 2, z, { rotY: z > 0 ? 0 : Math.PI });
-  }
-  b.box(0.22, 0.2, 6, mats.rust, 8.9, cy0 + 0.1, 0);
-  b.box(0.22, 0.22, 6, mats.rust, 8.9, cy1 - 0.1, 0);
-  b.box(0.22, cy1 - cy0, 0.22, mats.rust, 8.9, (cy0 + cy1) / 2, 0);
-  b.plane(5.6, cy1 - cy0 - 0.4, mats.canopy, 8.9, (cy0 + cy1) / 2, 0, { rotY: Math.PI / 2 });
-  b.box(6.4, 0.3, 6.4, mats.rust, 6, cy1 + 0.15, 0);
-  b.box(4.6, 0.12, 4.6, mats.hullDark, 6, cy1 + 0.36, 0);
+  // --- Hatch doorway frame (starboard, facing the outpost pad)
+  b.box(0.26, 2.85, 0.44, mats.frame, 0.5, 1.5, 2.86);
+  b.box(0.26, 2.85, 0.44, mats.frame, 2.1, 1.5, 2.86);
+  b.box(2.1, 0.26, 0.44, mats.frame, 1.3, 2.55, 2.86);
+  b.box(0.6, 0.06, 0.06, mats.lightWarm, 1.3, 2.4, 3.04, { ink: false });
 
-  // --- engines, pods, masts, roof gear
-  for (const z of [-1.7, 1.7]) {
-    b.cyl(1.15, 1.0, 1.8, 14, mats.hullDark, -9.9, 1.8, z, { rotZ: Math.PI / 2 });
-    b.cyl(0.8, 0.8, 0.1, 14, mats.engineGlow, -10.85, 1.8, z, { rotZ: Math.PI / 2, ink: false });
-    b.box(0.6, 0.5, 2.4, mats.rust, -9.2, 3.3, z);
-  }
-  for (const x of [-7, -4, -1]) {
-    b.box(2.4, 2.4, 1.2, mats.hull, x, 1.7, 3.5);
-    b.box(2.0, 0.12, 0.08, mats.rust, x, 2.6, 4.12, { ink: false });
-    b.box(0.5, 0.3, 0.04, mats.rust, x - 0.6, 1.2, 4.12, { ink: false });
-    b.box(0.2, 0.2, 0.05, mats.redLamp, x + 0.8, 1.2, 4.13, { ink: false });
-  }
-  for (const [x, z] of [[-6.5, -1.6], [-1.5, 1.6]]) {
-    b.cyl(0.16, 0.2, 6, 10, mats.hull, x, 6.6, z);
-    b.box(0.5, 0.6, 0.5, mats.hullDark, x, 9.7, z);
-    b.box(0.08, 1.2, 0.08, mats.frame, x, 10.6, z, { ink: false });
-    b.cyl(0.3, 0.3, 0.3, 10, mats.rust, x, 3.75, z);
-  }
-  b.box(2.2, 1.0, 1.6, mats.hullDark, 0.8, 4.1, -1.2);
-  b.box(1.6, 0.4, 1.0, mats.rust, -4.5, 3.8, 0.4);
-  b.box(3.2, 0.3, 0.5, mats.hull, -3, 3.75, -2.2);
-  for (let i = 0; i < 5; i++) b.box(0.5, 0.25, 0.9, mats.panelDark, -6.5 + i * 0.7, 3.72, 1.6);
-  const dish = new THREE.SphereGeometry(0.8, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2.6);
-  dish.rotateX(-Math.PI / 2 + 0.5); dish.translate(2.2, 4.0, 1.9);
-  b.add(dish, mats.hullDark, { angle: 60 });
-
-  // --- hull dressing
-  const starboard = { matrix: wallFrame(new THREE.Vector3(0, 0, 3.0), 0), uMin: -8.6, uMax: 2.6, vMin: 0.4, vMax: 3.3, exclude: [[-8.6, 0.4, 0.4, 3.0], [0.3, 2.3, 0.4, 3.0]] };
-  const port = { matrix: wallFrame(new THREE.Vector3(0, 0, -3.0), Math.PI), uMin: -2.6, uMax: 8.6, vMin: 0.4, vMax: 3.3, exclude: [] };
-  decorateWall(b, mats, r, starboard, { density: 0.7, cell: 0.9 });
-  decorateWall(b, mats, r, port, { density: 0.7, cell: 0.9 });
-  b.box(9.0, 0.22, 0.06, mats.rust, -4.3, 0.75, 3.03, { ink: false });
-  b.box(0.5, 0.22, 0.06, mats.rust, 2.5, 0.75, 3.03, { ink: false });
-  b.box(11.5, 0.22, 0.06, mats.rust, -3, 0.75, -3.03, { ink: false });
-
-  // --- hatch frame (starboard, facing the station); ramp & rails are articulated below
-  b.box(0.3, 3.0, 0.5, mats.frame, 0.5, 1.5, 2.9);
-  b.box(0.3, 3.0, 0.5, mats.frame, 2.1, 1.5, 2.9);
-  b.box(2.2, 0.3, 0.5, mats.frame, 1.3, 2.55, 2.9);
-  b.box(0.6, 0.06, 0.06, mats.lightWarm, 1.3, 2.4, 3.1, { ink: false });
-  // walkable: the hatch threshold and the ramp down to the pad
+  // Walkable hatch threshold & boarding ramp down to pad
   allowed.push({ x0: 0.5, x1: 2.1, z0: 2.2, z1: 3.0, y: 0.4, zone: 'cabin', surface: 'hull' });
-  allowed.push({ x0: 0.5, x1: 2.1, z0: 3.0, z1: 6.9, y: (x, z) => 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4)), zone: 'outdoors', surface: 'grate' });
-  // hull exterior as thin strips so the inside stays free
+  allowed.push({
+    x0: 0.5, x1: 2.1, z0: 3.0, z1: 6.9,
+    y: (x, z) => 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4)),
+    zone: 'outdoors', surface: 'grate',
+  });
+  // Hull exterior collision strips (leave walkable cabin & starboard hatch clear)
   obstacles.push({ x0: -11.5, x1: 14.8, z0: -3.7, z1: -2.55, y0: -2.0, y1: 4.6 });
   obstacles.push({ x0: -11.5, x1: 0.3, z0: 2.55, z1: 4.5, y0: -2.0, y1: 4.6 });
   obstacles.push({ x0: 2.3, x1: 14.8, z0: 2.55, z1: 3.7, y0: -2.0, y1: 4.6 });
   obstacles.push({ x0: -11.5, x1: -8.6, z0: -3.7, z1: 3.7, y0: -2.0, y1: 4.6 });
   obstacles.push({ x0: 8.9, x1: 14.8, z0: -3.7, z1: 3.7, y0: -2.0, y1: 4.6 });
 
-  // --- wings with thruster pods, tail fin, nav lights
-  for (const side of [-1, 1]) {
-    const wing = taperBox(5.2, 0.32, 4.2, 0.45);
-    wing.rotateY(side > 0 ? -Math.PI / 2 : Math.PI / 2);
-    wing.translate(6.3, 1.9, side * 5.1);
-    b.add(wing, mats.hull);
-    b.box(2.6, 0.12, 0.5, mats.rust, 6.3, 2.08, side * 4.2, { ink: false });
-    b.cyl(0.75, 0.6, 1.5, 12, mats.hullDark, 6.3, 1.2, side * 6.4);
-    b.cyl(0.5, 0.5, 0.08, 12, mats.engineGlow, 6.3, 0.42, side * 6.4, { ink: false });
-    b.box(0.2, 0.2, 0.2, side > 0 ? mats.greenLamp : mats.redLamp, 6.3, 1.9, side * 7.5, { ink: false });
-  }
-  const fin = taperBox(3.0, 0.25, 2.6, 0.35);
-  fin.rotateZ(Math.PI / 2); fin.translate(-7.2, 4.9, 0);
-  b.add(fin, mats.rust);
-  b.box(0.3, 0.3, 0.3, mats.light, -6.4, 6.2, 0, { ink: false });
-  b.box(6.0, 0.22, 0.9, mats.hullDark, -3.5, 3.72, 0);
-
-  // --- landing legs are articulated below so they retract cleanly in flight
-
-  // --- interior
-  const inPort = { matrix: wallFrame(new THREE.Vector3(0, 0, -2.6), 0), uMin: -8.4, uMax: 2.6, vMin: 0.7, vMax: 3.1, exclude: [[-7.5, -4.5, 0.4, 2.4]] };
-  const inStar = { matrix: wallFrame(new THREE.Vector3(0, 0, 2.6), Math.PI), uMin: -2.6, uMax: 8.4, vMin: 0.7, vMax: 3.1, exclude: [[-2.4, -0.2, 0.4, 2.9]] };
+  // --- Interior cabin & cockpit dressing (unchanged layout & screen clearance!)
+  const inPort = { matrix: wallFrame(new THREE.Vector3(0, 0, -2.58), 0), uMin: -8.4, uMax: 2.6, vMin: 0.7, vMax: 3.1, exclude: [[-7.5, -4.5, 0.4, 2.4]] };
+  const inStar = { matrix: wallFrame(new THREE.Vector3(0, 0, 2.58), Math.PI), uMin: -2.6, uMax: 8.4, vMin: 0.7, vMax: 3.1, exclude: [[-2.4, -0.2, 0.4, 2.9]] };
   screen(b, mats, r, inPort, 0.5, 2.1, 1.1, 0.8, 1);
   inPort.exclude.push([-0.2, 1.2, 1.6, 2.6]);
   decorateWall(b, mats, r, inPort, { density: 0.55, cell: 0.9 });
   decorateWall(b, mats, r, inStar, { density: 0.55, cell: 0.9 });
-  // floor strips and kick plates
+
+  // Floor guide strips & kick plates
   for (const z of [-2.45, 2.45]) b.box(17, 0.02, 0.07, mats.light, 0, 0.41, z, { ink: false });
   b.box(11.6, 0.3, 0.08, mats.dark, -3, 0.55, -2.56);
-  // bunks on the port wall
+
+  // Bunks on the port wall
   for (const y of [0.95, 1.95]) {
     b.box(2.6, 0.22, 0.9, mats.ledge, -6, y, -2.1);
     b.box(2.6, 0.08, 0.9, mats.panelDark, -6, y + 0.15, -2.1);
   }
   b.box(0.1, 2.2, 0.9, mats.frame, -7.35, 1.5, -2.1);
   obstacles.push({ x0: -7.4, x1: -4.6, z0: -2.6, z1: -1.6, y0: 0.2, y1: 3.2 });
-  // lockers at the rear
+
+  // Lockers at the rear bulkhead
   for (let i = 0; i < 4; i++) b.box(0.5, 2.2, 1.0, mats.panelDark, -8.3, 1.5, -1.8 + i * 1.2);
   obstacles.push({ x0: -8.6, x1: -8.0, z0: -2.6, z1: 2.6, y0: 0.2, y1: 3.2 });
-  // galley table
+
+  // Galley table
   b.box(1.4, 0.08, 0.9, mats.ledge, -2.5, 1.2, 1.9);
   b.box(0.12, 0.8, 0.12, mats.frame, -2.5, 0.8, 1.9);
   obstacles.push({ x0: -3.2, x1: -1.8, z0: 1.4, z1: 2.6, y0: 0.2, y1: 3.2 });
-  // cockpit console and seats
+
+  // Cockpit console, 3 live telemetry screens, and pilot seats
   b.box(1.1, 0.9, 5.0, mats.panelDark, 8.1, 0.85, 0);
   b.box(1.3, 0.08, 5.2, mats.ledge, 8.1, 1.32, 0);
   const cockpitScreens = [
@@ -178,8 +164,20 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   group.position.copy(at);
   group.updateMatrixWorld(true);
 
-  // --- articulated telescoping boarding ramp & folding handrails (retracts flush to seal hatch in flight!)
-  const inkMat = new THREE.LineBasicMaterial({ color: 0x241c2e });
+  // --- Sculpted Blender Starship Exterior Hull Mount (live-swappable Fighter / Explorer / Hauler)
+  const bank = createShipMaterialBank(toon, shipTheme);
+  const materialMap = makeMaterialMapper(bank);
+  const hullRoot = new THREE.Group();
+  hullRoot.name = 'StarshipHullRoot';
+  group.add(hullRoot);
+
+  const modelCache = new Map();
+  const pendingLoads = new Map();
+  let activeClassId = getShipClass(shipClass).id;
+  let activeThemeId = getShipTheme(shipTheme).id;
+
+  // --- Articulated telescoping boarding ramp & folding handrails
+  const inkMat = bank.ink;
   const addInked = (parent, geo, mat, x, y, z, angle = 40) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -192,37 +190,31 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
 
   const rampPivot = new THREE.Group();
   rampPivot.position.set(1.3, 0.4, 2.8);
-  // Inner section (matches the 2.15m hatch opening height when swung up to -PI/2)
-  addInked(rampPivot, new THREE.BoxGeometry(1.7, 0.18, 2.15), mats.hullDark, 0, -0.09, 1.075);
-  // Outer telescoping extension slides neatly inside inner section before hinge closes
+  addInked(rampPivot, new THREE.BoxGeometry(1.7, 0.18, 2.15), bank.dark, 0, -0.09, 1.075);
   const rampOuter = new THREE.Group();
-  addInked(rampOuter, new THREE.BoxGeometry(1.54, 0.14, 2.25), mats.hullDark, 0, -0.1, 1.125);
+  addInked(rampOuter, new THREE.BoxGeometry(1.54, 0.14, 2.25), bank.dark, 0, -0.1, 1.125);
   rampOuter.position.set(0, 0, 2.1);
   rampPivot.add(rampOuter);
-  // Folding handrails
   const rails = new THREE.Group();
   for (const sx of [-0.86, 0.86]) {
-    addInked(rails, new THREE.BoxGeometry(0.06, 0.85, 4.25), mats.frame, sx, 0.42, 2.15);
+    addInked(rails, new THREE.BoxGeometry(0.06, 0.85, 4.25), bank.metal, sx, 0.42, 2.15);
   }
   rampPivot.add(rails);
   group.add(rampPivot);
 
-  // --- retractable landing gear struts
+  // --- Retractable heavy hydraulic landing gear struts
   const gearGroup = new THREE.Group();
-  const legGeo = new THREE.CylinderGeometry(0.18, 0.22, 1.3, 8);
-  const footGeo = new THREE.CylinderGeometry(0.6, 0.7, 0.16, 10);
-  for (const [x, z] of [[-7, -2.4], [-7, 2.4], [7, -2.4], [7, 2.4]]) {
-    addInked(gearGroup, legGeo, mats.hullDark, x, -0.65, z, 55);
-    addInked(gearGroup, footGeo, mats.hullDark, x, -1.3, z, 60);
+  const legGeo = new THREE.CylinderGeometry(0.18, 0.24, 1.35, 10);
+  const footGeo = new THREE.CylinderGeometry(0.62, 0.78, 0.18, 12);
+  for (const [x, z] of [[-6.8, -2.5], [-6.8, 2.5], [6.8, -2.5], [6.8, 2.5]]) {
+    addInked(gearGroup, legGeo, bank.dark, x, -0.65, z, 55);
+    addInked(gearGroup, footGeo, bank.metal, x, -1.3, z, 60);
   }
   group.add(gearGroup);
 
   let deployed = 1;
   const setDeployed = (v) => {
     deployed = Math.max(0, Math.min(1, v));
-    // Two-phase mechanical sequence:
-    // 1.0 -> 0.5: retract outer ramp extension + fold handrails
-    // 0.5 -> 0.0: swing inner ramp up flush into the starboard hatch doorway
     const ext = Math.max(0, Math.min(1, (deployed - 0.45) / 0.55));
     const swing = Math.max(0, Math.min(1, deployed / 0.55));
     const smoothSwing = swing * swing * (3 - 2 * swing);
@@ -233,14 +225,13 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
     rails.visible = smoothExt > 0.05;
     rampPivot.rotation.x = -Math.PI / 2 + smoothSwing * (Math.PI / 2 + 0.4);
 
-    // Retract landing legs smoothly into the lower hull
     const gearSmooth = deployed * deployed * (3 - 2 * deployed);
     gearGroup.position.y = (1 - gearSmooth) * 1.35;
     gearGroup.visible = gearSmooth > 0.06;
   };
   setDeployed(1);
 
-  // interior lights ride with the ship
+  // Interior cabin lights ride with the ship
   for (const x of [-4, 6]) {
     const l = new THREE.PointLight(0xffe9d2, 10, 11, 2);
     l.position.set(x, 3.0, 0);
@@ -253,39 +244,126 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
   sBeamGeo.rotateZ(Math.PI / 2);
   sBeamGeo.translate(21, 0, 0);
   const sBeam = new THREE.Mesh(sBeamGeo, mats.beam);
-  sBeam.position.set(13.8, 1.3, 0);
+  sBeam.position.set(14.6, 1.25, 0);
   sBeam.layers.set(1);
   spotlight.add(sBeam);
   spotlight.visible = false;
   group.add(spotlight);
 
-  // Dual-core rear ion thruster plumes (amber cruise -> cyan pulse boost -> gold gate surge)
-  const plumeOuterGeo = new THREE.ConeGeometry(0.76, 4.4, 12);
+  // Multi-nozzle dynamic rear ion thruster plumes (up to 4 nozzles, positioned per ship class!)
+  const MAX_PLUMES = 4;
+  const plumeOuterGeo = new THREE.ConeGeometry(0.78, 4.8, 12);
   plumeOuterGeo.rotateZ(Math.PI / 2);
-  plumeOuterGeo.translate(-2.2, 0, 0);
-  const plumeCoreGeo = new THREE.ConeGeometry(0.36, 3.0, 10);
+  plumeOuterGeo.translate(-2.4, 0, 0);
+  const plumeCoreGeo = new THREE.ConeGeometry(0.38, 3.2, 10);
   plumeCoreGeo.rotateZ(Math.PI / 2);
-  plumeCoreGeo.translate(-1.5, 0, 0);
+  plumeCoreGeo.translate(-1.6, 0, 0);
   const plumeOuterMat = new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.78, fog: false, depthWrite: false });
   const plumeCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff4d8, transparent: true, opacity: 0.92, fog: false, depthWrite: false });
   const PLUME_CRUISE = new THREE.Color(0xffb070);
   const PLUME_BOOST = new THREE.Color(0x7ef6ff);
   const PLUME_SURGE = new THREE.Color(0xffd27a);
   const exhaustPlumes = [];
-  for (const z of [-1.7, 1.7]) {
+  for (let i = 0; i < MAX_PLUMES; i++) {
     const pGroup = new THREE.Group();
-    pGroup.position.set(-10.85, 1.8, z);
     const outer = new THREE.Mesh(plumeOuterGeo, plumeOuterMat);
     const core = new THREE.Mesh(plumeCoreGeo, plumeCoreMat);
     outer.layers.set(1);
     core.layers.set(1);
     pGroup.add(outer, core);
     pGroup.visible = false;
+    pGroup.userData.baseScale = 1;
+    pGroup.userData.active = false;
     group.add(pGroup);
     exhaustPlumes.push(pGroup);
   }
 
-  // High-speed slipstream / warp streaks in ship-local space (works in both chase & cockpit views)
+  function syncHardpoints(classId) {
+    const spec = getShipClass(classId);
+    const pts = spec.plumes || [];
+    for (let i = 0; i < MAX_PLUMES; i++) {
+      const p = exhaustPlumes[i];
+      if (i < pts.length) {
+        const [px, py, pz, sc = 1] = pts[i];
+        p.position.set(px, py, pz);
+        p.userData.baseScale = sc;
+        p.userData.active = true;
+      } else {
+        p.userData.active = false;
+        p.visible = false;
+      }
+    }
+    if (spec.spotlight) sBeam.position.set(spec.spotlight[0], spec.spotlight[1], spec.spotlight[2]);
+  }
+
+  function mountClassModel(classId, parsed) {
+    const root = parsed.root;
+    root.name = `starship_${classId}`;
+    root.traverse((obj) => {
+      if (obj.isMesh && obj.layers.mask === 1) {
+        obj.receiveShadow = true;
+      }
+    });
+    modelCache.set(classId, root);
+    if (classId === activeClassId) {
+      hullRoot.clear();
+      hullRoot.add(root);
+      group.updateMatrixWorld(true);
+    }
+    return root;
+  }
+
+  function loadFromBuffer(classId, buffer) {
+    const id = getShipClass(classId).id;
+    const parsed = parseGLB(buffer, { materialMap, inkMaterial: bank.ink, inkAngle: 38 });
+    return mountClassModel(id, parsed);
+  }
+
+  function ensureClassLoaded(classId) {
+    const spec = getShipClass(classId);
+    const id = spec.id;
+    if (modelCache.has(id)) return Promise.resolve(modelCache.get(id));
+    if (pendingLoads.has(id)) return pendingLoads.get(id);
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    const promise = loadGLB(spec.glbUrl, { materialMap, inkMaterial: bank.ink, inkAngle: 38 })
+      .then((parsed) => mountClassModel(id, parsed))
+      .catch((err) => {
+        console.warn(`Starship GLB load failed for ${id}:`, err);
+        return null;
+      })
+      .finally(() => pendingLoads.delete(id));
+    pendingLoads.set(id, promise);
+    return promise;
+  }
+
+  function setClass(classId) {
+    const spec = getShipClass(classId);
+    activeClassId = spec.id;
+    syncHardpoints(activeClassId);
+    if (modelCache.has(activeClassId)) {
+      hullRoot.clear();
+      hullRoot.add(modelCache.get(activeClassId));
+      group.updateMatrixWorld(true);
+    } else if (autoLoad) {
+      ensureClassLoaded(activeClassId);
+    }
+    return spec;
+  }
+
+  function setTheme(themeId) {
+    const theme = getShipTheme(themeId);
+    activeThemeId = theme.id;
+    applyThemeToBank(bank, activeThemeId);
+    return theme;
+  }
+
+  // Initialize active class hardpoints & preload active GLB (plus idle-preload sibling classes)
+  syncHardpoints(activeClassId);
+  if (autoLoad && typeof fetch === 'function') {
+    ensureClassLoaded(activeClassId);
+  }
+
+  // High-speed slipstream / warp streaks in ship-local space
   const STREAK_COUNT = 32;
   const streakGeo = new THREE.BoxGeometry(1, 0.055, 0.055);
   const streakMat = new THREE.MeshBasicMaterial({ color: 0xbff6ff, transparent: true, opacity: 0.22, fog: false, depthWrite: false });
@@ -320,9 +398,11 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
     _sc.copy(surge ? PLUME_SURGE : boosting ? PLUME_BOOST : PLUME_CRUISE);
     plumeOuterMat.color.copy(_sc);
     for (const p of exhaustPlumes) {
-      const flicker = 0.82 + 0.24 * Math.sin(t * 42 + p.position.z);
-      const len = thrust * (hot ? 1.55 : 1.0) * flicker;
-      const rad = thrust * (hot ? 1.05 : 0.82) * flicker;
+      if (!p.userData.active) { p.visible = false; continue; }
+      const bs = p.userData.baseScale || 1;
+      const flicker = 0.82 + 0.24 * Math.sin(t * 42 + p.position.z * 1.3 + p.position.y);
+      const len = thrust * (hot ? 1.62 : 1.04) * flicker * bs;
+      const rad = thrust * (hot ? 1.05 : 0.82) * flicker * bs;
       p.scale.set(Math.max(0.01, len), Math.max(0.01, rad), Math.max(0.01, rad));
       p.visible = !landed && thrust > 0.05;
     }
@@ -348,10 +428,12 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
     speedLines.instanceMatrix.needsUpdate = true;
   };
 
-  // regions stay in ship-local coordinates and are resolved through the group's frame
-  const framed = (r) => ({ ...r, frame: group });
+  // Regions stay in ship-local coordinates and are resolved through the group's frame
+  const framed = (reg) => ({ ...reg, frame: group });
   return {
     group,
+    hullRoot,
+    materials: bank,
     spotlight,
     rampPivot,
     gearGroup,
@@ -360,6 +442,13 @@ export function buildShip(scene, { builder: b, mats, rng: r, screens = null }, a
     speedLines,
     updateFlightFx,
     resetFlightFx,
+    setClass,
+    setTheme,
+    ensureClassLoaded,
+    loadFromBuffer,
+    get shipClass() { return activeClassId; },
+    get shipTheme() { return activeThemeId; },
+    get spec() { return getShipClass(activeClassId); },
     get deployed() { return deployed; },
     setDeployed,
     allowed: allowed.map(framed),

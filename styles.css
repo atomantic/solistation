@@ -1924,3 +1924,232 @@ body.photo-mode .flight-lock, body.title-open .flight-lock { opacity: 0; pointer
   body.cinema .title-card h2 { font-size: 40px; }
   .coach { bottom: 16%; }
 }
+
+/* --- Starship Fleet Hangar & Stats Inspector (Command Hub) --- */
+.ship-hangar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ship-hangar-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ship-hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+.ship-hero-name {
+  margin: 4px 0 2px;
+  font-size: 24px;
+  letter-spacing: 0.04em;
+  color: #fffaf4;
+}
+.ship-hero-role {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.ship-hero-desc {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(235, 228, 248, 0.82);
+}
+.ship-rank-badge {
+  flex: none;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font: 800 11px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.14em;
+  color: #16111f;
+  background: linear-gradient(135deg, #ffd166, #ff9f43);
+  box-shadow: 0 0 18px rgba(255, 209, 102, 0.35);
+}
+.ship-rank-badge.rank-a {
+  background: linear-gradient(135deg, #7ef6ff, #6c9eff);
+  box-shadow: 0 0 18px rgba(126, 246, 255, 0.35);
+}
+.ship-class-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.ship-class-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(18, 15, 32, 0.72);
+  color: #f3effa;
+  cursor: pointer;
+  transition: border-color 140ms ease, transform 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.ship-class-card:hover {
+  border-color: rgba(142, 244, 255, 0.55);
+  transform: translateY(-2px);
+}
+.ship-class-card.active {
+  border-color: var(--cyan);
+  background: linear-gradient(160deg, rgba(28, 44, 62, 0.88), rgba(18, 15, 34, 0.92));
+  box-shadow: 0 0 24px rgba(126, 246, 255, 0.2);
+}
+.scc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.scc-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font: 800 13px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  color: #16111f;
+  background: linear-gradient(135deg, #ffd166, #ff9f43);
+}
+.scc-badge.rank-a {
+  background: linear-gradient(135deg, #7ef6ff, #6c9eff);
+}
+.scc-tag {
+  font: 700 10px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.12em;
+  color: rgba(215, 206, 236, 0.75);
+}
+.ship-class-card.active .scc-tag {
+  color: var(--cyan);
+}
+.scc-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fffaf4;
+}
+.scc-role {
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(220, 212, 238, 0.72);
+}
+.scc-mini-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 4px;
+}
+.scc-mini-row {
+  display: grid;
+  grid-template-columns: 38px 1fr 24px;
+  align-items: center;
+  gap: 6px;
+  font: 600 10px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  color: rgba(215, 206, 236, 0.8);
+}
+.scc-mini-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.scc-mini-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+.ship-stats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ship-stat-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+}
+.ship-stat-lbl {
+  font: 600 11px/1.2 ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(224, 218, 240, 0.82);
+}
+.ship-stat-val {
+  font: 700 12px/1 ui-monospace, "SF Mono", Menlo, monospace;
+  color: #fffaf4;
+}
+.ship-stat-track {
+  grid-column: 1 / -1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.ship-stat-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ship-perks {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ship-perks li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(232, 228, 246, 0.88);
+}
+.ship-perks li::before {
+  content: '◆';
+  position: absolute;
+  left: 0;
+  color: var(--cyan);
+  font-size: 9px;
+  top: 2px;
+}
+.ship-hangar-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ship-livery-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.ship-livery-right {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ship-livery-right .row.compact {
+  margin: 0;
+}
+.ship-launch-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+@media (max-width: 960px) {
+  .ship-hangar-layout { grid-template-columns: 1fr; }
+  .ship-class-grid { grid-template-columns: 1fr; }
+  .ship-livery-bar { grid-template-columns: 1fr; }
+}

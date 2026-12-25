@@ -201,6 +201,19 @@ export class SpaceCombat {
     this._s = new THREE.Vector3();
   }
 
+  setShipSpec(spec) {
+    const prevS = this.maxShield || SHIELD_MAX;
+    const prevH = this.maxHull || HULL_MAX;
+    const nextS = spec?.mods?.shieldMax ?? SHIELD_MAX;
+    const nextH = spec?.mods?.hullMax ?? HULL_MAX;
+    const ratioS = prevS > 0 ? this.shield / prevS : 1;
+    const ratioH = prevH > 0 ? this.hull / prevH : 1;
+    this.maxShield = nextS;
+    this.maxHull = nextH;
+    this.shield = Math.min(nextS, Math.round(nextS * ratioS));
+    this.hull = Math.min(nextH, Math.round(nextH * ratioH));
+  }
+
   _spawnRing(pos) {
     const rg = this._rings[this._ringIdx++ % this._rings.length];
     rg.pos.copy(pos);
@@ -357,8 +370,8 @@ export class SpaceCombat {
               } else {
                 this.hull = Math.max(0, this.hull - dmg);
                 if (this.hull <= 0) {
-                  this.hull = Math.round(HULL_MAX * 0.75);
-                  this.shield = 60;
+                  this.hull = Math.round(this.maxHull * 0.75);
+                  this.shield = Math.round(this.maxShield * 0.6);
                   this._spawnRing(shipPos);
                   for (const ob of this._bolts) ob.life = 0;
                   this.onEvent?.('hullBreach', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull });
@@ -407,8 +420,8 @@ export class SpaceCombat {
   }
 
   reset() {
-    this.shield = SHIELD_MAX;
-    this.hull = HULL_MAX;
+    this.shield = this.maxShield;
+    this.hull = this.maxHull;
     this.shieldDelay = 0;
     this.kills = 0;
     this.engaged = false;

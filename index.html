@@ -172,6 +172,7 @@
           <nav class="hub-tabs" role="tablist" aria-label="Command Hub sections">
             <span class="hub-bumper pad-only" id="hubBumperL">L1</span>
             <button class="hub-tab active" role="tab" aria-selected="true" data-hub-tab="skills" type="button">SKILLS &amp; SUIT</button>
+            <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="starship" type="button">STARSHIP</button>
             <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="galaxy" type="button">GALAXY MAP</button>
             <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="world" type="button">WORLD &amp; TRAVEL</button>
             <button class="hub-tab" role="tab" aria-selected="false" data-hub-tab="settings" type="button">SETTINGS</button>
@@ -234,7 +235,67 @@
             </div>
           </section>
 
-          <!-- TAB 2: INTERACTIVE 3D UNIVERSE & GALAXY MAP -->
+          <!-- TAB 2: STARSHIP FLEET HANGAR, STATS & LIVERY -->
+          <section class="hub-pane" data-hub-pane="starship" hidden>
+            <div class="ship-hangar-layout">
+              <div class="ship-hangar-main">
+                <div class="hub-card ship-hero-card">
+                  <div class="ship-hero-head">
+                    <div>
+                      <div class="hub-sec-kicker">STARSHIP FLEET BAY // LIVE HULL SWAP</div>
+                      <h2 id="shipHeroName" class="ship-hero-name">Ibis-7 Interceptor</h2>
+                      <p id="shipHeroRole" class="ship-hero-role">Dogfight &amp; High-Speed Intercept</p>
+                    </div>
+                    <div id="shipHeroRank" class="ship-rank-badge">S-CLASS FIGHTER</div>
+                  </div>
+                  <p id="shipHeroDesc" class="ship-hero-desc"></p>
+                  <div id="shipClassGrid" class="ship-class-grid"></div>
+                </div>
+
+                <div class="hub-card ship-livery-bar">
+                  <div class="ship-livery-left">
+                    <div class="hub-sec-kicker">HULL LIVERY FINISH</div>
+                    <div id="shipSwatches" class="suit-swatches"></div>
+                  </div>
+                  <div class="ship-livery-right">
+                    <label class="row compact">
+                      <span>Class</span>
+                      <select id="shipClass">
+                        <option value="fighter">Ibis-7 Interceptor (S-Fighter)</option>
+                        <option value="explorer">Kestrel-9 Surveyor (A-Explorer)</option>
+                        <option value="hauler">Albatross-IV Hauler (S-Hauler)</option>
+                      </select>
+                    </label>
+                    <label class="row compact">
+                      <span>Livery</span>
+                      <select id="shipTheme">
+                        <option value="kestrel">Kestrel Pearl</option>
+                        <option value="crimson">Crimson Vector</option>
+                        <option value="solar">Solar Vanguard</option>
+                        <option value="cobalt">Cobalt Stealth</option>
+                        <option value="emerald">Emerald Frontier</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ship-hangar-side">
+                <div class="hub-card">
+                  <div class="hub-sec-kicker">STARSHIP CORE TELEMETRY</div>
+                  <div id="shipStatsGrid" class="ship-stats-grid"></div>
+                  <div class="hub-sec-kicker" style="margin-top:14px">CHASSIS ENGINEERING PERKS</div>
+                  <ul id="shipPerksList" class="ship-perks"></ul>
+                  <div class="ship-launch-row">
+                    <button id="hangarFlyBtn" class="btn accent" type="button">Launch &amp; Pilot</button>
+                    <button id="hangarBoardBtn" class="btn" type="button">Board Cabin</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: INTERACTIVE 3D UNIVERSE & GALAXY MAP -->
           <section class="hub-pane" data-hub-pane="galaxy" hidden>
             <div class="galaxy-layout">
               <div class="galaxy-stage">
@@ -460,7 +521,7 @@
         </div>
 
         <footer class="hub-foot">
-          <span class="keys-only">Click tabs or press <kbd>1</kbd>–<kbd>5</kbd> · <kbd>Esc</kbd> or <kbd>I</kbd> to resume expedition</span>
+          <span class="keys-only">Click tabs or press <kbd>1</kbd>–<kbd>6</kbd> · <kbd>Esc</kbd> or <kbd>I</kbd> to resume expedition</span>
           <span class="pad-only" id="hubFootPad">L1 / R1 Switch Tabs · × Select / Unlock · ○ / Options / Create Resume</span>
           <button id="hubPauseMenuBtn" class="hub-foot-btn" type="button">PAUSE &amp; TITLE MENU</button>
         </footer>
@@ -603,7 +664,7 @@
       <div class="ck-canopy"></div>
       <div id="ckHorizon" class="ck-horizon"><i></i><b></b><i></i></div>
       <div class="ck-side ck-left">
-        <span class="ck-kicker">IBIS-7 // COCKPIT HUD</span>
+        <span id="ckShipName" class="ck-kicker">IBIS-7 // COCKPIT HUD</span>
         <strong id="ckSpeed">0 m/s</strong>
         <span id="ckAlt">ALT 0 m</span>
       </div>

@@ -9,11 +9,13 @@ import { UPGRADES } from './inventory.js';
 import { CACHES } from './gearSites.js';
 import { PAD_GLYPHS, padPromptKey } from './gamepad.js';
 import { SUIT_PRESETS, SUIT_PRESET_IDS } from './player.js';
+import { SHIP_CLASSES, SHIP_CLASS_IDS, SHIP_THEMES, SHIP_THEME_IDS, SHIP_STAT_META, getShipClass } from './ships.js';
 import { SKILL_BRANCHES, SKILLS, computePilotProgress, skillState, computeSkillMods } from './skills.js';
 
 export const DEFAULTS = {
   mode: 'walk', stationMood: 'standard', weather: 'auto', dayCycle: false,
   thirdPerson: false, suitTheme: 'kestrel',
+  shipClass: 'fighter', shipTheme: 'kestrel',
   pace: 3.4, exposure: 0, sun: 0.3,
   outline: 0.85, lineWeight: 1.2, steps: 3, halftone: 0.3, grain: 0.02, glow: 0.7, vignette: 0.22,
   volume: 0.6, ...MIX_LEVELS, music: true, muted: false,
@@ -71,6 +73,8 @@ const ENUMS = {
   stationMood: ['standard', 'amber', 'night'],
   weather: ['auto', 'clear', 'squall', 'storm'],
   suitTheme: ['kestrel', 'vanguard', 'solar', 'aurora', 'nomad'],
+  shipClass: ['fighter', 'explorer', 'hauler'],
+  shipTheme: ['kestrel', 'crimson', 'solar', 'cobalt', 'emerald'],
 };
 const RANGES = {
   pace: [1, 6], exposure: [-2, 2], sun: [0, 1], outline: [0, 1], lineWeight: [0.5, 3],
@@ -359,6 +363,8 @@ export class UI {
     bindTravel('driveRover', 'rover');
     bindTravel('transitShip', 'starship');
     bindTravel('flyShip', 'fly');
+    bindTravel('hangarFlyBtn', 'fly');
+    bindTravel('hangarBoardBtn', 'ship');
     bindTravel('goCamp', 'camp');
     bindTravel('goBridge', 'bridge');
     bindTravel('goEngineering', 'engineering');
@@ -676,9 +682,9 @@ export class UI {
         else this.openHub('skills');
         return;
       }
-      if (!this.panel.hidden && !e.repeat && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'].includes(e.code)) {
+      if (!this.panel.hidden && !e.repeat && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].includes(e.code)) {
         const idx = Number(e.code.slice(-1)) - 1;
-        const tabIds = ['skills', 'galaxy', 'world', 'settings', 'controls'];
+        const tabIds = ['skills', 'starship', 'galaxy', 'world', 'settings', 'controls'];
         if (tabIds[idx]) this.setHubTab(tabIds[idx]);
         return;
       }
@@ -1809,7 +1815,7 @@ export class UI {
   }
 
   setHubTab(tab) {
-    const valid = ['skills', 'galaxy', 'world', 'settings', 'controls'];
+    const valid = ['skills', 'starship', 'galaxy', 'world', 'settings', 'controls'];
     if (!valid.includes(tab)) return;
     this.hubTab = tab;
     this.panel?.querySelectorAll('.hub-tab').forEach((btn) => {
@@ -1822,6 +1828,7 @@ export class UI {
     });
     const body = this.$('hubBody');
     if (body) body.scrollTop = 0;
+    if (tab === 'starship') this.renderStarshipHangar();
     if (tab === 'galaxy') this.handlers.onGalaxyOpen?.();
   }
 
@@ -1831,9 +1838,103 @@ export class UI {
   }
 
   stepHubTab(dir) {
-    const tabs = ['skills', 'galaxy', 'world', 'settings', 'controls'];
+    const tabs = ['skills', 'starship', 'galaxy', 'world', 'settings', 'controls'];
     const i = tabs.indexOf(this.hubTab);
     this.setHubTab(tabs[(i + dir + tabs.length) % tabs.length]);
+  }
+
+  renderStarshipHangar() {
+    const curClass = this.settings.shipClass || 'fighter';
+    const curTheme = this.settings.shipTheme || 'kestrel';
+    const spec = getShipClass(curClass);
+    const nameEl = this.$('shipHeroName');
+    const roleEl = this.$('shipHeroRole');
+    const descEl = this.$('shipHeroDesc');
+    const rankEl = this.$('shipHeroRank');
+    if (nameEl) nameEl.textContent = spec.name;
+    if (roleEl) roleEl.textContent = spec.role;
+    if (descEl) descEl.textContent = spec.summary;
+    if (rankEl) {
+      rankEl.textContent = spec.classLabel;
+      rankEl.classList.toggle('rank-a', spec.classCode === 'A');
+    }
+
+    const grid = this.$('shipClassGrid');
+    if (grid) {
+      grid.innerHTML = SHIP_CLASS_IDS.map((id) => {
+        const sc = SHIP_CLASSES[id];
+        const active = id === curClass;
+        const mini = [
+          ['DMG', sc.stats.damage, '#ff6f80'],
+          ['SHD', sc.stats.shield, '#6ee7ff'],
+          ['WRP', sc.stats.hyperdrive, '#c08dff'],
+          ['AGI', sc.stats.maneuver, '#6ff0b4'],
+          ['CRG', sc.stats.cargo, '#ffd166'],
+        ].map(([lbl, val, col]) => `
+          <div class="scc-mini-row">
+            <span>${lbl}</span>
+            <span class="scc-mini-track"><i style="width:${val}%;background:${col}"></i></span>
+            <span>${val}</span>
+          </div>
+        `).join('');
+        return `<button type="button" class="ship-class-card ${active ? 'active' : ''}" data-ship-class="${id}">
+          <div class="scc-top">
+            <span class="scc-badge ${sc.classCode === 'A' ? 'rank-a' : ''}">${sc.classCode}</span>
+            <span class="scc-tag">${active ? 'ACTIVE SHIP' : sc.classLabel}</span>
+          </div>
+          <div class="scc-name">${sc.name}</div>
+          <div class="scc-role">${sc.role}</div>
+          <div class="scc-mini-bars">${mini}</div>
+        </button>`;
+      }).join('');
+      grid.querySelectorAll('.ship-class-card').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.shipClass;
+          this.settings.shipClass = id;
+          this.sync();
+          this.handlers.onChange?.('shipClass', id);
+          this.renderStarshipHangar();
+        });
+      });
+    }
+
+    const statsEl = this.$('shipStatsGrid');
+    if (statsEl) {
+      statsEl.innerHTML = SHIP_STAT_META.map((m) => {
+        const val = spec.stats[m.key] ?? 0;
+        return `<div class="ship-stat-row">
+          <span class="ship-stat-lbl">${m.label}</span>
+          <span class="ship-stat-val">${val} / 100</span>
+          <span class="ship-stat-track"><i style="width:${val}%;background:${m.color}"></i></span>
+        </div>`;
+      }).join('');
+    }
+
+    const perksEl = this.$('shipPerksList');
+    if (perksEl) {
+      perksEl.innerHTML = spec.perks.map((p) => `<li>${p}</li>`).join('');
+    }
+
+    const sw = this.$('shipSwatches');
+    if (sw) {
+      sw.innerHTML = SHIP_THEME_IDS.map((id) => {
+        const t = SHIP_THEMES[id];
+        return `<button type="button" class="suit-swatch ${id === curTheme ? 'active' : ''}" data-ship-theme="${id}" title="${t.name}" aria-label="${t.name}">
+          <i style="background:${t.swatch[0]}"></i>
+          <i style="background:${t.swatch[1]}"></i>
+          <i style="background:${t.swatch[2]}"></i>
+        </button>`;
+      }).join('');
+      sw.querySelectorAll('.suit-swatch').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.shipTheme;
+          this.settings.shipTheme = id;
+          this.sync();
+          this.handlers.onChange?.('shipTheme', id);
+          this.renderStarshipHangar();
+        });
+      });
+    }
   }
 
   renderGalaxyInspector(gal) {
@@ -2074,6 +2175,7 @@ export class UI {
         </div>
       `).join('');
     }
+    this.renderStarshipHangar();
     this._renderHubControls(this.padProfile);
   }
 

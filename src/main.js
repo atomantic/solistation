@@ -13,6 +13,7 @@ import { WAKING, CREW_TALK, CREW_REACTS, LOG_EXCERPTS, DRONE_HELLO, PIP_WRENCH, 
 import { buildHallway, HALL } from './hallway.js';
 import { buildPod, POD } from './annex.js';
 import { buildShip } from './ship.js';
+import { getShipClass, SHIP_CLASS_IDS } from './ships.js';
 import { buildRover } from './rover.js';
 import { buildOutside, groundHeight, PAD } from './outside.js';
 import { buildSpace, buildStars, buildOrbitBackdrop } from './space.js';
@@ -388,6 +389,14 @@ function apply(key, value, { persist = true } = {}) {
     case 'weather': if (weather) weather.setMode(value); break;
     case 'thirdPerson': if (controls) controls.thirdPerson = Boolean(value); break;
     case 'suitTheme': if (playerRig) playerRig.setPreset(value); break;
+    case 'shipClass':
+      applyShipClass(value, { notify: persist });
+      ui?.renderStarshipHangar?.();
+      break;
+    case 'shipTheme':
+      if (ship) ship.setTheme(value);
+      ui?.renderStarshipHangar?.();
+      break;
     case 'dayCycle': case 'guide': break;
     case 'pace': controls.pace = value; break;
     case 'exposure': post.uniforms.uExposure.value = value; break;
@@ -442,6 +451,25 @@ function resize() {
 
 // --- vehicles
 const yawFacing = (f) => Math.atan2(-f.x, -f.z);
+
+function applyShipClass(classId, { notify = false } = {}) {
+  const spec = getShipClass(classId);
+  if (ship) ship.setClass(spec.id);
+  if (shuttle) shuttle.setShipSpec(spec);
+  if (spaceMiner) spaceMiner.setShipSpec(spec);
+  if (spaceCombat) spaceCombat.setShipSpec(spec);
+  if (pack) pack.setShipCargoBonus(spec.mods.extraSlots);
+  const flyBtn = document.getElementById('flyShip');
+  if (flyBtn) flyBtn.textContent = `Fly ${spec.shortName}`;
+  const boardBtn = document.getElementById('boardShip');
+  if (boardBtn) boardBtn.textContent = `Board ${spec.shortName}`;
+  const ckShip = document.getElementById('ckShipName');
+  if (ckShip) ckShip.textContent = `${spec.shortName.toUpperCase()} // COCKPIT HUD`;
+  if (notify && ui) {
+    sound?.play('craft', { gain: 0.72, pitch: 1.05 });
+    ui.showToast('STARSHIP COMMISSIONED', `${spec.name} · ${spec.classLabel}`, 'cyan');
+  }
+}
 
 function boardShip() {
   const p = ship.group.localToWorld(ship.boardLocal.clone());
@@ -2561,10 +2589,18 @@ async function build() {
   pod = buildPod(scene, { builder: hb, mats, rng: rng(777), lights: stationLights, screens });
   hallGroup = hb.finish(scene);
 
-  progress(0.46, 'Fuelling the Ibis-7 shuttle and rover…');
+  progress(0.46, 'Fuelling the starship and rover…');
   await nextFrame();
   if (faulted) return;
-  ship = buildShip(scene, { builder: new Builder(), mats, rng: rng(2024), screens }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
+  ship = buildShip(scene, {
+    builder: new Builder(),
+    mats,
+    toon,
+    rng: rng(2024),
+    screens,
+    shipClass: settings.shipClass,
+    shipTheme: settings.shipTheme,
+  }, new THREE.Vector3(PAD.x, PAD.top + 1.3, PAD.z));
   roverParts = buildRover(scene, mats, new THREE.Vector3(8, -2.25, -22));
 
   progress(0.58, 'Raising the mesas and crystal fields…');
@@ -3031,6 +3067,11 @@ async function build() {
       refreshProgress();
     },
   });
+  applyShipClass(settings.shipClass, { notify: false });
+  // Preload sibling starship GLBs in background so Hangar swaps are instant
+  for (const cid of SHIP_CLASS_IDS) {
+    if (cid !== settings.shipClass) ship.ensureClassLoaded(cid);
+  }
   worldEvents = new WorldEvents(scene, {
     mats,
     ground: groundHeight,

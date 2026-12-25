@@ -536,6 +536,8 @@ export class Shuttle {
     this._qRoll = new THREE.Quaternion();
     this._qLag = new THREE.Quaternion();
     this.space = 0;
+    this.shipSpec = null;
+    this._shipMods = null;
     // Remember the boot position/orientation (the landing pad) so a fresh
     // expedition can put the shuttle back instead of leaving it mid-air.
     this.homePos = this.group.position.clone();
@@ -609,6 +611,11 @@ export class Shuttle {
     if (this.boostFuel >= 0.16) this.boostLock = false;
   }
 
+  setShipSpec(spec) {
+    this.shipSpec = spec || null;
+    this._shipMods = spec?.mods || null;
+  }
+
   // Engage No Man's Sky style Hyper-Pulse Warp to an orbital or galactic destination.
   startWarp(targetPos, targetYaw = null, { dur = 2.1, label = '', onArrive = null } = {}) {
     if (!targetPos) return false;
@@ -619,6 +626,7 @@ export class Shuttle {
     const endPos = targetPos.clone();
     const to = endPos.clone().sub(startPos);
     const travelYaw = to.lengthSq() > 1 ? Math.atan2(-to.z, to.x) : this.yaw;
+    const warpMul = this._shipMods?.warpDurMul ?? 1;
     this.warp = {
       startPos,
       endPos,
@@ -626,7 +634,7 @@ export class Shuttle {
       travelYaw,
       endYaw: targetYaw ?? travelYaw,
       t: 0,
-      dur,
+      dur: Math.max(0.8, dur * warpMul),
       label,
       onArrive,
     };
@@ -640,7 +648,7 @@ export class Shuttle {
     if (this.landed || this.autopilot || this.rollTimer > 0 || this.rollCool > 0) return false;
     this.rollDir = dir >= 0 ? 1 : -1;
     this.rollTimer = 0.62;
-    this.rollCool = 1.15;
+    this.rollCool = 1.15 * (this._shipMods?.rollCdMul ?? 1);
     const side = this.tmp.crossVectors(this.forward, UP);
     if (side.lengthSq() > 1e-4) {
       side.normalize();
@@ -815,13 +823,17 @@ export class Shuttle {
       const braking = key(keys, 'KeyX');
 
       // --- Pulse Boost / Afterburner (KeyR or touch outer ring)
+      const sm = this._shipMods || {};
+      const pulseMul = sm.pulseMul ?? 1;
+      const turnMul = sm.turnMul ?? 1;
+      const speedMul = sm.speedMul ?? 1;
       const wantBoost = (key(keys, 'KeyR') || Boolean(input.boost)) && !braking;
       if (this.boostLock && this.boostFuel >= 0.16) this.boostLock = false;
       const wasBoosting = this.boosting;
       this.boosting = !this.boostLock && wantBoost && this.boostFuel > 0.005;
       if (this.boosting) {
         if (!wasBoosting) this.onEvent?.('boostStart', { fuel: this.boostFuel, space: this.space });
-        this.boostFuel = Math.max(0, this.boostFuel - dt * 0.28);
+        this.boostFuel = Math.max(0, this.boostFuel - (dt * 0.28) / pulseMul);
         this.boostRegenDelay = 0.5;
         if (this.boostFuel <= 0.001) {
           this.boostFuel = 0;
@@ -831,7 +843,7 @@ export class Shuttle {
       } else if (this.boostRegenDelay > 0) {
         this.boostRegenDelay = Math.max(0, this.boostRegenDelay - dt);
       } else {
-        this.boostFuel = Math.min(1, this.boostFuel + dt * 0.22);
+        this.boostFuel = Math.min(1, this.boostFuel + dt * 0.22 * pulseMul);
       }
 
       // --- Aileron Barrel Roll (KeyZ)
@@ -853,8 +865,8 @@ export class Shuttle {
       }
 
       // Silky No Man's Sky arcade flight steering: smoothed angular inertia + coordinated banking!
-      const rawYaw = yawIn * 1.72 - clamp(lookDX * 0.14, -3.2, 3.2);
-      const rawPitch = pitchIn * 1.42 - clamp(lookDY * 0.13, -2.8, 2.8);
+      const rawYaw = (yawIn * 1.72 - clamp(lookDX * 0.14, -3.2, 3.2)) * turnMul;
+      const rawPitch = (pitchIn * 1.42 - clamp(lookDY * 0.13, -2.8, 2.8)) * turnMul;
       this._yawVel = damp(this._yawVel, rawYaw, 14, dt);
       this._pitchVel = damp(this._pitchVel, rawPitch, 14, dt);
       this.yaw += this._yawVel * dt;
@@ -874,7 +886,7 @@ export class Shuttle {
       const driveThrottle = this.boosting ? Math.max(throttle, 0.92) : throttle;
       const pace = driveThrottle > 0 ? this._pace(fwd) : Infinity;
       const boostMul = this.boosting ? 1.75 : 1;
-      const accel = driveThrottle * lerp(46, 120, this.space) * boostMul * clamp((pace - this.speed) / 15, 0, 1);
+      const accel = driveThrottle * lerp(46, 120, this.space) * boostMul * speedMul * clamp((pace - this.speed) / 15, 0, 1);
       this.vel.addScaledVector(fwd, accel * dt);
       this.vel.y += vIn * lerp(34, 72, this.space) * dt;
 
@@ -902,9 +914,9 @@ export class Shuttle {
         }
       }
 
-      const maxSpeed = lerp(95, 240, this.space)
+      const maxSpeed = (lerp(95, 240, this.space)
         + (this.boosting ? lerp(70, 140, this.space) : 0)
-        + (this.boostTimer > 0 ? 60 : 0);
+        + (this.boostTimer > 0 ? 60 : 0)) * speedMul;
       if (this.vel.length() > maxSpeed) this.vel.setLength(maxSpeed);
       if (this.speed > pace) this.vel.setLength(damp(this.speed, pace, 3, dt));
       this.thrust = damp(this.thrust, clamp(Math.abs(driveThrottle) + Math.abs(vIn) * 0.6 + (hotBoost ? 0.65 : 0), 0, 1), 7, dt);
@@ -946,7 +958,8 @@ export class Shuttle {
       }
 
       const speedRatio = clamp((this.speed - 40) / 180, 0, 1);
-      const wantDist = (hotBoost ? 30.5 : lerp(21.5, 26.5, speedRatio));
+      const baseDist = this.shipSpec?.chaseDist ?? 23;
+      const wantDist = hotBoost ? baseDist + 7.5 : lerp(baseDist - 1.5, baseDist + 3.5, speedRatio);
       this._camDist = damp(this._camDist, wantDist, 4.8, dt);
       const wantFov = hotBoost ? lerp(6.5, 11.5, this.space) : speedRatio * 4.2;
       this.fovKick = damp(this.fovKick, wantFov, 5.5, dt);
