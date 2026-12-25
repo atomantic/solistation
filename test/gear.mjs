@@ -343,6 +343,25 @@ const mat = () => new THREE.MeshBasicMaterial();
   gun._stepBolts(1 / 60);
   near(burstAt.z, -5 - bodyEntry, 1e-3);
 
+  // Regression: bolt step does not overshoot past `step` into a Warden, and a
+  // nearer deposit along the same step absorbs the bolt before a Warden behind it.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.hp = WARDEN_HP; w0.dead = 0; w0.charge = 0;
+  let chipped = 0;
+  gun.deposits = { hit: (o, d, range) => (range > 0.8 ? { item: 'ferrite', vault: null } : null) };
+  gun._chip = () => { chipped++; };
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -17.45); // eye entry at 1.51 m, deposit at 0.8 m
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(chipped, 1, 'nearer deposit absorbs the bolt before the Warden behind it');
+  assert.equal(w0.hp, WARDEN_HP, 'Warden behind the nearer deposit takes no damage');
+  gun.deposits = { hit: () => null };
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -16.8); // eye entry at 2.16 m > 2.0 m step
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.equal(w0.hp, WARDEN_HP, 'bolt does not hit a Warden beyond its current travel step');
+
   // Regression: HUD aim telemetry respects terrain occlusion so Wardens behind
   // a mesa are not revealed through rock.
   Object.assign(gun, { allowed: true, paused: false, tool: 'blaster', _aimT: 0, aim: null });

@@ -488,9 +488,12 @@ export class Gear {
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       const step = BOLT_SPEED * dt;
-      const foe = this.wardens.hit(b.pos, b.dir, step + 0.5);
-      const dep = foe ? null : this.deposits.hit(b.pos, b.dir, step, this._at);
-      if (foe) {
+      const foe = this.wardens.hit(b.pos, b.dir, step);
+      const dep = this.deposits.hit(b.pos, b.dir, foe ? foe.t : step, this._at);
+      if (dep) {
+        if (dep.vault) this.wardens.provoke(dep.vault);
+        if (this.pack.room(dep.item) >= 2) this._chip(dep, 2); // rough work: a pick, not a drill
+      } else if (foe) {
         this._at.copy(b.dir).multiplyScalar(foe.t).add(b.pos);
         const crit = Boolean(foe.crit);
         const dmg = crit ? Math.round(this.boltDamage * WARDEN_CRIT_MULT) : this.boltDamage;
@@ -512,9 +515,6 @@ export class Gear {
             this.sound.play('arcChain', { at: next.pos, ref: 18, gain: 0.8 });
           }
         }
-      } else if (dep) {
-        if (dep.vault) this.wardens.provoke(dep.vault);
-        if (this.pack.room(dep.item) >= 2) this._chip(dep, 2); // rough work: a pick, not a drill
       } else {
         b.pos.addScaledVector(b.dir, step);
         b.life -= dt;
