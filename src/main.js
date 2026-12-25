@@ -9,7 +9,7 @@ import { Dawn } from './dawn.js';
 import { Comms } from './comms.js';
 import { Companion } from './companion.js';
 import { Crew } from './crew.js';
-import { WAKING, CREW_TALK, DAWN } from './story.js';
+import { WAKING, CREW_TALK, CREW_REACTS, LOG_EXCERPTS, DAWN } from './story.js';
 import { buildHallway, HALL } from './hallway.js';
 import { buildPod, POD } from './annex.js';
 import { buildShip } from './ship.js';
@@ -509,7 +509,14 @@ function wakeCrew() {
 }
 
 function talkTo(id) {
-  const { who, face, line } = crew.talk(id, CREW_TALK[id]);
+  const extra = [];
+  const reacts = CREW_REACTS[id];
+  if (reacts) {
+    for (const [key, text] of Object.entries(reacts)) {
+      if (key === 'trophies' ? (trophies?.unlockedCount ?? 0) >= 3 : codex.milestones.has(key)) extra.push(text);
+    }
+  }
+  const { who, face, line } = crew.talk(id, [...extra, ...CREW_TALK[id]]);
   comms.say(line, { who: who.name, kind: 'crew', now: true, pitch: who.voice, at: face });
   if (!crew.strangers.length && codex.markFlag('crewMet')) pip.allMet();
 }
@@ -539,8 +546,9 @@ const resumeExpedition = () => pip.resume(nextTask, codex.finaleCompleted && !co
 
 // PIP-1 chirps as it talks: from where it is, or over the suit radio.
 function speak({ kind, pitch, at }) {
-  const from = at ?? life.drones[0].worldPos, near = kind === 'crew' || from.distanceTo(camera.position) < 14;
-  sound.play(kind === 'crew' ? 'crewTalk' : 'pipTalk', { gain: near ? 0.5 : 0.28, pitch: pitch * (0.92 + Math.random() * 0.18), ...(near && { at: from }) });
+  const isVoice = kind === 'crew' || kind === 'archive';
+  const from = at ?? life.drones[0].worldPos, near = kind === 'crew' || (kind === 'pip' && from.distanceTo(camera.position) < 14);
+  sound.play(isVoice ? 'crewTalk' : 'pipTalk', { gain: near ? 0.5 : 0.3, pitch: pitch * (0.92 + Math.random() * 0.18), ...(near && { at: from }) });
 }
 
 // --- the Leviathan
@@ -550,7 +558,9 @@ function rideLeviathan() {
   leviathan.mount();
   controls.setMode('ride', leviathan);
   sound.play('leviathanSong', { gain: 0.6 });
+  codex.unlockLog('leviathan');
   if (!codex.unlockMilestone('leviathan')) ui.flash('She remembers you');
+  pip?.react('leviathanRide');
   ui.setHint(hintText());
 }
 
@@ -582,7 +592,8 @@ function recordSong(id) {
   ui.showToast(`${song.name.toUpperCase()} SONG RECORDED`, all
     ? 'The song is whole. Play it at the Choir Spire and watch the sky.'
     : `${song.part} · ${count}/${SONGS.length} parts of a far larger song`, 'cyan');
-  if (all) codex.pinnedWaypoint = 'lm:spire';
+  if (all) { codex.pinnedWaypoint = 'lm:spire'; pip?.react('songbookFull'); }
+  else pip?.react('songFirst');
   refreshProgress();
 }
 
@@ -600,6 +611,7 @@ function callLeviathan() {
   leviathan.summon(controls.pos);
   if (codex.pinnedWaypoint === 'lm:spire') codex.pinnedWaypoint = null;
   ui.showToast('THE SONG GOES OUT', 'The light is changing. Something answers from beyond the mesas.', 'cyan');
+  pip?.react('leviathanCall');
   refreshProgress();
   return true;
 }
@@ -1028,6 +1040,7 @@ function openArcadeCabinet(locationName, camTarget = null) {
   sound.play('arcadeStart', { gain: 0.85 });
   gamepad?.rumble(0.25, 0.45, 110);
   codex.unlockMilestone('arcade');
+  pip?.react('arcadeFirst');
   let earnedGold = false;
   let completedRuns = 0;
   sr.openFromStation({
@@ -1164,6 +1177,7 @@ function beginEva() {
     controls.setMode('eva');
     controls.teleport(eva.startPos, Math.PI, 0);
     codex.unlockMilestone('eva');
+    pip?.react('evaFirst');
     ui.setHint(hintText());
   });
 }
@@ -1411,7 +1425,8 @@ function refreshProgress() {
   goalText = task ? task.short + (task.progress ? ` (${task.progress})` : '') : codex.crewMet ? '' : 'Come home and meet the crew';
   if (nextTask !== was && stage === 'running') taskChanged(was);
   ui.setSongs(codex.songs.size, SONGS.length);
-  trophies?.sync(codex);
+  const lit = trophies?.sync(codex) ?? 0;
+  if (lit >= 3) pip?.react('trophiesThree');
   ui.renderMission(st);
   ui.renderCodex(codex, controls ? getWaypoints() : [], (wpId) => {
     codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
@@ -1718,6 +1733,7 @@ function registerWorldInteractables() {
         }
         screenMgr.markAllDirty();
         refreshProgress();
+        pip?.react('vespera');
         ui.showToast('VESPERA SHARD SYNCED', fresh ? 'Moonlet monolith locked · +25 Sungold & +20 Cyan Beryl beamed to Field Pack!' : 'Vespera Shard harmonic arch resonates cleanly with Serath.');
       },
     });
@@ -1745,6 +1761,7 @@ function registerWorldInteractables() {
         }
         screenMgr.markAllDirty();
         refreshProgress();
+        pip?.react('halcyon');
         ui.showToast('COMET HALCYON SCANNED', fresh ? 'Volatile cryo-core ignited · +25 Cyan Beryl & +15 Sungold collected!' : 'Comet Halcyon’s cyan-gold aurora tail streams across the belt.');
       },
     });
@@ -1776,6 +1793,7 @@ function registerWorldInteractables() {
         if (nearCache) codex.pinnedWaypoint = `gear:${nearCache.id}`;
         triggerRadarPulse();
         refreshProgress();
+        pip?.react('monolith');
         ui.showToast(
           'OBSIDIAN MONOLITH AWAKENED',
           first
@@ -1807,6 +1825,7 @@ function registerWorldInteractables() {
           if (g2) kitHud?.gain?.('sungold', g2);
         }
         refreshProgress();
+        pip?.react('observatory');
         ui.showToast(
           'STAR-CHART ASTROLABE SYNCED',
           first
@@ -1959,7 +1978,11 @@ function registerWorldInteractables() {
       onInteract: () => {
         sound.play('chime', { gain: 0.8, pitch: 1.0 + i * 0.08 });
         const { entry } = codex.unlockLog(cid);
-        ui.showToast(entry.title, `${entry.author}: "${entry.body.slice(0, 118)}…" (Full log in Codex, K)`);
+        const excerpt = LOG_EXCERPTS[cid];
+        const voicePitch = [0.86, 1.22, 0.95, 1.1][i] ?? 1;
+        if (excerpt) comms.say(excerpt, { who: entry.author.toUpperCase(), kind: 'archive', pitch: voicePitch, now: true });
+        if (codex.logs.size >= 2) pip?.react('midpoint', { wait: 1.4 });
+        ui.showToast(entry.title, `${entry.author} · Full archive saved in Field Survey Codex`);
       },
     });
   });
@@ -2444,6 +2467,7 @@ async function build() {
       warn: () => ui.flash('Wardens are watching. Leave the Sungold alone and they will leave you alone.'),
       alert: (v) => {
         sound.play('wardenAlert', { at: v.home, ref: 30, gain: 0.9 });
+        if (v.boss) pip?.react('overlordEngage', { now: true });
         ui.showToast('WARDENS AWAKE', pack.has('blaster') ? 'Draw your blaster and keep moving' : 'Run, or come back with a blaster', 'amber');
       },
       shot: (at) => sound.play('wardenShot', { at, ref: 14, gain: 0.7 }),
@@ -2485,6 +2509,7 @@ async function build() {
         sound.play('leviathanSong', { at: p, ref: near ? 60 : 150, gain: (near ? 0.85 : 0.4) * (inOpen() ? 1 : 0.4) });
         if (!near && !songHinted && inOpen() && !codex.milestones.has('leviathan')) {
           songHinted = true;
+          pip?.react('leviathanDistant');
           ui.showToast('A SONG BEYOND THE MESAS', `Something vast is singing out there. ${isTouch ? 'Open the MAP' : 'Press N for the survey map'} to follow it.`, 'cyan');
         }
       },
@@ -2546,7 +2571,7 @@ async function build() {
     outsideCenter: starship.center,
   });
   comms = new Comms({ voice: speak, instant: matchMedia('(prefers-reduced-motion: reduce)').matches });
-  pip = new Companion({ life, comms, met: () => codex.milestones.has('drone') });
+  pip = new Companion({ life, comms, met: () => codex.milestones.has('drone'), codex });
   intro = new Intro({
     controls, camera, vault, life, comms, pip, wake: post.uniforms.uWake.value,
     on: {
@@ -2677,6 +2702,8 @@ async function build() {
         screenFlash = Math.max(screenFlash, 0.5);
         kitHud?.hitMark?.(true);
         ui.showStyle('RAIDER DOWN', '+12 SUNGOLD · +1 CORE', 'crimson');
+        codex.unlockLog('raider');
+        pip?.react('acePilot');
         if (codex.unlockMilestone('acePilot')) refreshProgress();
       } else if (ev === 'rollEvade') {
         sound?.play('shieldDeflect', { gain: 0.85 });
@@ -2735,9 +2762,15 @@ async function build() {
         ui.showStyle(title, bonus, tone);
         sound.play('styleCombo', { gain: 0.32, pitch: tone === 'crimson' ? 1.18 : tone === 'amber' ? 1.08 : 1 });
         if (title === 'PLASMA LANCE' || title === 'LANCE EYE CRIT') screenFlash = Math.max(screenFlash, 0.34);
-        if (title === 'OVERLORD FELLED') { shake = Math.max(shake, 0.28); screenFlash = Math.max(screenFlash, 0.6); }
+        if (title === 'OVERLORD FELLED') {
+          shake = Math.max(shake, 0.28);
+          screenFlash = Math.max(screenFlash, 0.6);
+          codex.unlockLog('overlord');
+          pip?.react('overlordDown');
+        }
       },
       recall: () => {
+        pip?.react('shieldRecall');
         ui.showToast('SUIT SHIELD DOWN', 'Emergency recall to Kestrel. Your pack is safe.', 'amber');
         goTo('bay');
       },
@@ -3376,6 +3409,7 @@ function updateSurface(dt, t) {
       gamepad?.rumble(0.5, 0.75, 190);
       const isNew = codex.unlockMilestone('geyser');
       if (isNew) refreshProgress();
+      pip?.react('geyserFirst');
       ui.showStyle('THERMAL LAUNCH', 'JET & DASH FULL', 'cyan');
       ui.flash(`${g.name} updraft! Jetpack & Exo-Dash recharged`);
     },
@@ -3389,6 +3423,7 @@ function updateSurface(dt, t) {
       onEvent: (ev, data) => {
         if (ev === 'state') {
           sound.play('stormWarn', { gain: 0.75 });
+          if (data.state === 'storm') { codex.unlockLog('storm'); pip?.react('stormFirst'); }
           ui.showToast(
             data.state === 'storm' ? '⚡ CRYSTAL STORM ACTIVE' : '⚡ ION SQUALL INCOMING',
             data.state === 'storm'
@@ -3498,7 +3533,10 @@ function stepSimulation(dt, fadeDt, t) {
   // Flight milestones
   if (controls.mode === 'fly' && !shuttle.landed) {
     codex.unlockMilestone('liftoff');
-    if (shuttle.group.position.y > SPACE_AT + 120) codex.unlockMilestone('orbit');
+    if (shuttle.group.position.y > SPACE_AT + 120) {
+      codex.unlockMilestone('orbit');
+      pip?.react('orbitFirst');
+    }
   }
 
   // Animated lamps, strobes, nozzles
@@ -3543,6 +3581,7 @@ function stepSimulation(dt, fadeDt, t) {
     shuttle,
     camera,
   });
+  if (spaceCombat.engaged) pip?.react('raiderAlert');
   spaceMiner.update(live, {
     active: shuttleAirborne && !aboard,
     firing: shuttleFiring,

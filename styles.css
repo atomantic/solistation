@@ -273,6 +273,10 @@ body:has(.title-card.show) .nav-markers { opacity: 0; }
 .caption.show { opacity: 1; transform: none; }
 .caption b { display: block; font-size: 10px; letter-spacing: 0.18em; color: var(--cyan); margin-bottom: 3px; }
 .caption[data-kind="crew"] b { color: var(--amber); }
+.caption[data-kind="gull"] b { color: #7fffe0; }
+.caption[data-kind="archive"] b { color: #ffa6e6; }
+.caption[data-kind="gull"] { border-color: rgba(127, 255, 224, 0.36); }
+.caption[data-kind="archive"] { border-color: rgba(255, 166, 230, 0.36); }
 .caption p { margin: 0; font: 500 17px/1.42 system-ui, -apple-system, sans-serif; color: #fffaf2; text-wrap: pretty; }
 .caption .rest { opacity: 0; }
 

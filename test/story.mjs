@@ -119,6 +119,15 @@ assert.ok(sent.at(-1).x < early, 'keeping ahead');
 pip.update({ x: 0, y: 0, z: -40 }, 'outdoors');
 assert.ok(!pip.busy && sent.at(-1) === null, 'and goes home once the surveyor is outside');
 
+// Reactive suit-radio transmissions fire once and queue 2-beat PIP-1 + GULL-3 exchanges.
+comms.clear();
+assert.equal(pip.react('vespera'), true, 'first vespera reaction queues beats');
+assert.equal(pip.react('vespera'), false, 'second vespera reaction is deduplicated');
+assert.equal(comms.queue.length, 2, 'vespera queues both GULL-3 and PIP-1 beats');
+assert.equal(comms.queue[0].kind, 'gull');
+assert.equal(comms.queue[1].kind, 'pip');
+comms.clear();
+
 // --- the finale from outside -------------------------------------------------------
 globalThis.document.body = new El();
 const { Dawn } = await import('../src/dawn.js');

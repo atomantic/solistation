@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { AIRLOCK } from './room.js';
-import { STRANGER, NEXT, AGAIN, KIT, BACK, DONE, HOME, ALL_MET, EARLY, ASLEEP } from './story.js';
+import { STRANGER, NEXT, AGAIN, KIT, BACK, DONE, HOME, ALL_MET, EARLY, ASLEEP, RADIO } from './story.js';
 
 const LEAD = 4.6; // metres it keeps ahead of the surveyor
 const FLY = 2.3; // metres above the floor: over the surveyor's line of sight
@@ -46,11 +46,12 @@ export function pointAt(path, s, out = new THREE.Vector3()) {
 
 export class Companion {
   // `met()` is whether the surveyor has said hello to it yet.
-  constructor({ life, comms, met }) {
-    Object.assign(this, { life, comms, met });
+  constructor({ life, comms, met, codex = null }) {
+    Object.assign(this, { life, comms, met, codex });
     this.task = null;
     this.leading = false;
     this.goal = new THREE.Vector3();
+    this._heardLocal = new Set();
   }
 
   get name() { return this.met() ? 'PIP-1' : STRANGER; }
@@ -59,6 +60,28 @@ export class Companion {
   get busy() { return this.leading && this.met(); }
 
   say(text, opts) { this.comms.say(text, { who: this.name, ...opts }); }
+
+  // Fires a one-shot reactive suit-radio transmission (supporting 2-beat PIP-1 + GULL-3 banter!).
+  react(id, { wait = 0.35, now = false } = {}) {
+    const beats = RADIO[id];
+    if (!beats) return false;
+    const bag = this.codex?.heard ?? this._heardLocal;
+    if (bag.has(id)) return false;
+    bag.add(id);
+    if (this.codex?.heard) this.codex._save?.();
+    beats.forEach(([whoKey, line], idx) => {
+      const isGull = whoKey === 'gull';
+      this.comms.say(line, {
+        who: isGull ? 'GULL-3' : this.name,
+        kind: isGull ? 'gull' : 'pip',
+        pitch: isGull ? 1.28 : 1.0,
+        wait: idx === 0 ? wait : 0.25,
+        now: now && idx === 0,
+        topic: `react:${id}:${idx}`,
+      });
+    });
+    return true;
+  }
 
   kit(still) { this.say(KIT, { wait: 0.4, still }); }
 
