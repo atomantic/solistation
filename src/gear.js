@@ -374,15 +374,38 @@ export class Gear {
     mesh.visible = true;
   }
 
-  // How far a ray runs before it meets the ground or a mesa.
+  // How far a ray runs before it crosses the ground or a mesa.
   _raySurface(o, d, range, step = 0.75) {
-    for (let s = step; s < range; s += step) if (this.surfaceAt(o.x + d.x * s, o.z + d.z * s) > o.y + d.y * s) return s;
-    if (this.surfaceAt(o.x + d.x * range, o.z + d.z * range) > o.y + d.y * range) return range;
+    const hit = (s) => this.surfaceAt(o.x + d.x * s, o.z + d.z * s) > o.y + d.y * s;
+    if (hit(0)) return 0;
+    let lo = 0;
+    while (lo < range) {
+      const hi = Math.min(range, lo + step);
+      if (hit(hi)) {
+        let a = lo, b = hi;
+        for (let i = 0; i < 8; i++) {
+          const mid = (a + b) * 0.5;
+          if (hit(mid)) b = mid; else a = mid;
+        }
+        return b;
+      }
+      lo = hi;
+    }
     return Infinity;
   }
 
   // How far the view ray runs before it meets the ground or a mesa.
   _reach(range, step = 0.75) { return this._raySurface(this.camera.position, this._dir, range, step); }
+
+  // Shared unobstructed target selection for aim telemetry and the mining beam.
+  _targetOnRay(tool) {
+    const maxRange = tool === 'blaster' ? 75 : BEAM_RANGE;
+    const wall = Math.min(maxRange, this._reach(maxRange, tool === 'blaster' ? 1.5 : 0.75));
+    const foe = this.wardens.hit(this.camera.position, this._dir, wall);
+    const depRange = foe ? foe.t : (tool === 'multitool' ? wall + 1 : wall);
+    const dep = this.deposits.hit(this.camera.position, this._dir, depRange, this._at);
+    return { wall, foe: dep ? null : foe, dep };
+  }
 
   _findAim(dt) {
     this._aimT -= dt;
@@ -394,10 +417,7 @@ export class Gear {
       const dist = this._reach(this.hookRange, 1.5);
       this.aim = { reach: dist < Infinity, dist: dist < Infinity ? Math.round(dist) : null };
     } else if (this.tool === 'blaster' || this.tool === 'multitool') {
-      const maxRange = this.tool === 'blaster' ? 75 : BEAM_RANGE;
-      const wall = Math.min(maxRange, this._reach(maxRange, this.tool === 'blaster' ? 1.5 : 0.75));
-      const foe = this.wardens.hit(this.camera.position, this._dir, wall);
-      const dep = this.deposits.hit(this.camera.position, this._dir, foe ? foe.t : (this.tool === 'multitool' ? wall + 1 : wall), this._at);
+      const { foe, dep } = this._targetOnRay(this.tool);
       if (dep) {
         if (this.tool === 'multitool') this.aim = { deposit: dep, item: dep.item, share: this.deposits.share(dep), hot: this.heat >= BEAM_SWEET && !this.jammed };
       } else if (foe) {
@@ -418,9 +438,8 @@ export class Gear {
     if (this.jammed) return false;
     this.heat += dt / 6.5;
     if (this.heat >= 1) { this.jammed = true; this.sound.play('overheat', { gain: 0.8 }); this.flash('Overheated. Let it cool.'); return true; }
-    const eye = this.camera.position, wall = Math.min(BEAM_RANGE, this._reach(BEAM_RANGE));
-    const foe = this.wardens.hit(eye, this._dir, wall);
-    const dep = foe ? null : this.deposits.hit(eye, this._dir, wall + 1, this._at);
+    const eye = this.camera.position;
+    const { wall, foe, dep } = this._targetOnRay('multitool');
     if (!dep) this._at.copy(this._dir).multiplyScalar(foe ? foe.t : wall).add(eye);
     const lit = foe || dep || wall < BEAM_RANGE;
     const hot = clamp((this.heat - BEAM_SWEET) / (1 - BEAM_SWEET), 0, 1);

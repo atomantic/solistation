@@ -362,17 +362,19 @@ const mat = () => new THREE.MeshBasicMaterial();
   gun._stepBolts(1 / 60);
   assert.equal(w0.hp, WARDEN_HP, 'bolt does not hit a Warden beyond its current travel step');
 
-  // Regression: terrain within the same bolt step blocks a Warden behind it.
-  gun.surfaceAt = (x, z) => (z <= -18.2 ? 20 : -10);
+  // Regression: terrain within the same bolt step blocks a Warden behind it,
+  // even when terrain crossing (0.75 m) and Warden contact (0.78 m) fall
+  // between the same two 0.4 m terrain samples (0.4 m and 0.8 m).
+  gun.surfaceAt = (x, z) => (z <= -18.93 ? 20 : -10);
   gun.bolts[0].life = 1;
-  gun.bolts[0].pos.set(0, 4.02, -17.45); // terrain at 0.75 m, eye entry at 1.51 m
+  gun.bolts[0].pos.set(0, 4.02, -18.18); // terrain at 0.75 m (z=-18.93), eye entry at 0.78 m (z=-18.96)
   gun.bolts[0].dir.set(0, 0, -1);
   gun._stepBolts(1 / 60);
-  assert.equal(w0.hp, WARDEN_HP, 'terrain inside the same step blocks the Warden behind it');
+  assert.equal(w0.hp, WARDEN_HP, 'sub-sample terrain crossing blocks Warden behind it');
   gun.surfaceAt = () => -10;
 
-  // Regression: HUD aim telemetry respects terrain and nearer deposit occlusion
-  // so Wardens behind rock or a crystal deposit are not revealed.
+  // Regression: HUD aim telemetry and mining beam share target selection, so a
+  // nearer deposit blocks both the HUD and the beam from hitting a Warden behind it.
   Object.assign(gun, { allowed: true, paused: false, tool: 'blaster', _aimT: 0, aim: null });
   gun.camera.position.set(0, 4, -5);
   gun._dir.set(0, 0, -1);
@@ -380,10 +382,19 @@ const mat = () => new THREE.MeshBasicMaterial();
   gun._findAim(0.1);
   assert.equal(gun.aim, null, 'Warden behind terrain does not appear on aim HUD');
   gun.surfaceAt = () => -10;
-  gun.deposits = { hit: (o, d, range) => (range > 5 ? { item: 'quartz', left: 30 } : null), share: () => 0.75 };
+  const frontDep = { item: 'quartz', left: 30 };
+  gun.deposits = { hit: (o, d, range) => (range > 5 ? frontDep : null), share: () => 0.75 };
   gun._aimT = 0;
   gun._findAim(0.1);
   assert.equal(gun.aim, null, 'Warden behind a nearer deposit does not appear on blaster aim HUD');
+  gun.tool = 'multitool';
+  gun._aimT = 0;
+  gun._findAim(0.1);
+  const mineTarget = gun._targetOnRay('multitool');
+  assert.equal(gun.aim?.deposit, frontDep, 'multitool aim HUD selects nearer deposit');
+  assert.equal(mineTarget.dep, frontDep, 'multitool beam selects the same nearer deposit');
+  assert.equal(mineTarget.foe, null, 'multitool beam does not hit Warden behind nearer deposit');
+  gun.tool = 'blaster';
   gun.deposits = { hit: () => null };
   gun._aimT = 0;
   gun._findAim(0.1);
