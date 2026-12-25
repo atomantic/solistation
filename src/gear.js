@@ -491,7 +491,7 @@ export class Gear {
       const foe = this.wardens.hit(b.pos, b.dir, step + 0.5);
       const dep = foe ? null : this.deposits.hit(b.pos, b.dir, step, this._at);
       if (foe) {
-        this._at.copy(b.dir).multiplyScalar(foe.t - 0.6).add(b.pos);
+        this._at.copy(b.dir).multiplyScalar(foe.t).add(b.pos);
         const crit = Boolean(foe.crit);
         const dmg = crit ? Math.round(this.boltDamage * WARDEN_CRIT_MULT) : this.boltDamage;
         this.wardens.damage(foe.warden, dmg, { crit });

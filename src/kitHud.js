@@ -90,7 +90,7 @@ export class KitHud {
     const aimKey = `${text}|${color}|${bar === null ? '' : Math.round(bar * 50)}`;
     set('aim', aimKey, () => {
       this.aimEl.hidden = !text;
-      if (!text) return;
+      if (!text) { this.aimText.textContent = ''; this.aimBar.hidden = true; return; }
       this.aimText.textContent = text;
       this.aimEl.style.color = color;
       this.aimBar.hidden = bar === null;

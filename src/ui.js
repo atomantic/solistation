@@ -1433,7 +1433,7 @@ export class UI {
           <div class="codex-item found">
             <div class="codex-item-title">FIELD KIT</div>
             <div class="codex-item-sub">GEAR: ${codex.gear.size}/4 · UPGRADES: ${codex.upgrades.size}/${Object.keys(UPGRADES).length} · CACHES: ${codex.caches.size}/14</div>
-            <p>Four lockers on the surface hold a mining beam, a jetpack, a blaster and a grappling hook; each one marks the next on your compass. Feather the mining beam hot for faster cuts, and aim for a Warden's glowing eye to land critical interrupts. Mine crystals, boulders and Sungold for the workbench in your pack (B).</p>
+            <p>Four lockers on the surface hold a mining beam, a jetpack, a blaster and a grappling hook; each one marks the next on your compass. Feather the mining beam hot for faster cuts, and aim the blaster at a Warden's glowing eye to land critical interrupts. Mine crystals, boulders and Sungold for the workbench in your pack (B).</p>
           </div>
           <div class="codex-item found">
             <div class="codex-item-title">SERATH ROVER CIRCUIT</div>

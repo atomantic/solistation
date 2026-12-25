@@ -95,11 +95,11 @@ export class Wardens {
   get fighting() { return this.sites.some((s) => s.hostile); }
 
   // The nearest Warden a ray meets within `range`; `slack` widens it by an angle.
-  // Returns `{ warden, t, crit }`, where `crit` is true on a front-hemisphere
-  // eye strike or while the Warden's eye is actively charging a shot.
-  // Each eye sphere's ray entry distance is tested against `bestT` before the
-  // body center so a fast bolt never slips past a front eye between steps and
-  // a farther Warden never overwrites a nearer hit.
+  // Returns `{ warden, t, crit }` where `t` is the ray-sphere entry distance
+  // along `dir` and `crit` is true on a front-hemisphere eye strike or while
+  // the Warden's eye is actively charging a shot. Ordering every hit by entry
+  // distance ensures a nearer Warden's body blocks a farther Warden's eye, and
+  // a fast bolt never slips past a protruding eye between steps.
   hit(origin, dir, range, slack = 0) {
     let best = null, bestT = range, bestCrit = false;
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
@@ -128,11 +128,17 @@ export class Wardens {
       }
       this._v.subVectors(w.pos, origin);
       const along = this._v.dot(dir);
-      if (along < 0 || along >= bestT) continue;
-      if (Math.sqrt(Math.max(0, this._v.lengthSq() - along * along)) < 0.95 + along * slack) {
-        bestT = along;
-        best = w;
-        bestCrit = (w.charge ?? 0) > 0.25;
+      const bodyR = 0.95 + Math.max(0, along) * slack;
+      const perp2 = Math.max(0, this._v.lengthSq() - along * along);
+      if (perp2 < bodyR * bodyR) {
+        const half = Math.sqrt(bodyR * bodyR - perp2);
+        const tExit = along + half;
+        const tHit = Math.max(0, along - half);
+        if (tExit >= 0 && tHit < bestT) {
+          bestT = tHit;
+          best = w;
+          bestCrit = (w.charge ?? 0) > 0.25;
+        }
       }
     }
     return best ? { warden: best, t: bestT, crit: bestCrit } : null;

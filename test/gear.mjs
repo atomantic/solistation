@@ -268,6 +268,30 @@ const mat = () => new THREE.MeshBasicMaterial();
   const stackedHit = ward.hit(frontOrigin, new THREE.Vector3(0, 0, -1), 60);
   assert.ok(stackedHit && stackedHit.warden === w0 && stackedHit.crit === true, 'nearer aligned eye wins over farther eye within 0.42 m');
 
+  // Regression: a nearer Warden's body blocks a farther Warden's eye regardless
+  // of member iteration order (body entry distance vs eye entry distance).
+  const dirZ = new THREE.Vector3(0, 0, -1);
+  w0.pos.set(0, 4, -20); w0.yaw = Math.PI; w0.dead = 0; w0.charge = 0; // body entry at z = -19.05
+  w1.pos.set(0, 4, -20.5); w1.yaw = 0; w1.dead = 0; w1.charge = 0; // eye entry at z = -19.46
+  const bodyBlocksEye = ward.hit(frontOrigin, dirZ, 60);
+  assert.ok(bodyBlocksEye && bodyBlocksEye.warden === w0 && bodyBlocksEye.crit === false, 'nearer body blocks farther eye');
+  w0.pos.set(0, 4, -20.5); w0.yaw = 0;
+  w1.pos.set(0, 4, -20); w1.yaw = Math.PI;
+  const reversedBodyBlocksEye = ward.hit(frontOrigin, dirZ, 60);
+  assert.ok(reversedBodyBlocksEye && reversedBodyBlocksEye.warden === w1 && reversedBodyBlocksEye.crit === false, 'nearer body blocks farther eye even when visited second');
+
+  // Regression: close-range eye impact bursts spawn at the eye contact point,
+  // never behind the bolt's origin.
+  w0.pos.set(0, 4, -20); w0.yaw = 0; w0.hp = WARDEN_HP; w0.dead = 0; w0.charge = 0;
+  w1.pos.set(20, 4, -20); w1.dead = 0;
+  let burstAt = null;
+  gun._burst = (at) => { if (!burstAt) burstAt = at.clone(); };
+  gun.bolts[0].life = 1;
+  gun.bolts[0].pos.set(0, 4.02, -18.7);
+  gun.bolts[0].dir.set(0, 0, -1);
+  gun._stepBolts(1 / 60);
+  assert.ok(burstAt && burstAt.z <= -18.7, `impact sparks stay in front of bolt origin (z=${burstAt?.z})`);
+
   // Regression: HUD aim telemetry respects terrain occlusion so Wardens behind
   // a mesa are not revealed through rock.
   Object.assign(gun, { allowed: true, paused: false, tool: 'blaster', _aimT: 0, aim: null });
