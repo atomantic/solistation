@@ -31,9 +31,10 @@ function segSphereHit(p0, dir, len, center, radius) {
 }
 
 export class SpaceMiner {
-  constructor(scene, { space, pack = null, onEvent = null, onHarvest = null } = {}) {
+  constructor(scene, { space, combat = null, pack = null, onEvent = null, onHarvest = null } = {}) {
     this.scene = scene;
     this.space = space;
+    this.combat = combat;
     this.pack = pack;
     this.onEvent = onEvent;
     this.onHarvest = onHarvest;
@@ -103,13 +104,43 @@ export class SpaceMiner {
     return m;
   }
 
-  // Finds the best uncracked asteroid within the nose reticle cone (preferring
-  // crystalline ore asteroids when angles are comparable).
+  // Finds the best target within the nose reticle cone (prioritizing hostile
+  // Orbital Raiders, then crystalline ore asteroids, then plain ferrite rocks).
   findTarget(origin, forward) {
-    const list = this.space?.asteroids;
-    if (!list) return null;
     let best = null;
     let bestScore = Infinity;
+
+    const raiders = this.combat?.raiders;
+    if (raiders) {
+      for (const r of raiders) {
+        if (!r.alive) continue;
+        this._v.subVectors(r.pos, origin);
+        const dist = this._v.length();
+        if (dist < 10 || dist > TARGET_RANGE + 60) continue;
+        const dot = this._v.dot(forward) / dist;
+        if (dot < 0.945) continue; // generous ~19 deg dogfight lock-on cone
+        const angleCost = (1 - dot) * 1100;
+        const score = angleCost + dist * 0.18 - 45;
+        if (score < bestScore) {
+          bestScore = score;
+          const leadT = Math.min(0.65, dist / BOLT_SPEED);
+          best = {
+            raider: r,
+            isRaider: true,
+            isCrystal: false,
+            pos: r.pos,
+            leadPos: new THREE.Vector3().copy(r.pos).addScaledVector(r.vel, leadT),
+            dist,
+            name: r.name,
+            hp: r.hp,
+            maxHp: r.maxHp,
+          };
+        }
+      }
+    }
+
+    const list = this.space?.asteroids;
+    if (!list) return best;
     for (const a of list) {
       if (a.userData.isRelay || a.userData.cracked || a.visible === false) continue;
       this._v.subVectors(a.position, origin);
@@ -125,6 +156,9 @@ export class SpaceMiner {
         bestScore = score;
         best = {
           asteroid: a,
+          isRaider: false,
+          pos: a.position,
+          leadPos: a.position,
           dist,
           isCrystal,
           name: a.userData.ore ? a.userData.ore.name : 'Ferrite Asteroid',
@@ -138,7 +172,7 @@ export class SpaceMiner {
   }
 
   // Fires twin plasma bolts from the Ibis-7 wing pods along the nose (with
-  // soft reticle convergence onto the currently locked asteroid).
+  // predictive lead convergence onto locked Raiders or asteroids).
   fire(shuttle) {
     if (!shuttle || this._cool > 0) return false;
     const overclock = Boolean(this.pack?.built?.('lance'));
@@ -149,7 +183,7 @@ export class SpaceMiner {
     this.target = locked;
 
     const aimPoint = locked
-      ? locked.asteroid.position
+      ? (locked.leadPos || locked.pos)
       : this._w.copy(origin).addScaledVector(fwd, 260);
 
     shuttle.group.updateMatrixWorld(true);
@@ -238,23 +272,41 @@ export class SpaceMiner {
       }
     }
 
-    // Advance bolts & sweep asteroid hits
+    // Advance bolts & sweep Raider + asteroid hits
     let anyBolt = false;
     const step = BOLT_SPEED * dt;
+    const raiders = this.combat?.raiders || [];
     for (let i = 0; i < BOLT_MAX; i++) {
       const b = this._bolts[i];
       if (b.life > 0) {
         let hitA = null;
+        let hitR = null;
         let hitDist = step + 1;
+        for (const r of raiders) {
+          if (!r.alive) continue;
+          const tHit = segSphereHit(b.pos, b.dir, step, r.pos, r.hitRadius * 1.25);
+          if (tHit >= 0 && tHit < hitDist) {
+            hitDist = tHit;
+            hitR = r;
+          }
+        }
         for (const a of asteroids) {
           if (a.userData.isRelay || a.userData.cracked || a.visible === false) continue;
           const tHit = segSphereHit(b.pos, b.dir, step, a.position, (a.userData.r || 10) * 1.15);
           if (tHit >= 0 && tHit < hitDist) {
             hitDist = tHit;
             hitA = a;
+            hitR = null;
           }
         }
-        if (hitA) {
+        if (hitR) {
+          b.pos.addScaledVector(b.dir, hitDist);
+          b.life = 0;
+          const aliveBefore = hitR.alive;
+          this.combat.hitRaider(hitR, b.dmg ?? 1);
+          this._spawnShards(b.pos, 0xff5e78, hitR.alive ? 10 : 22, !hitR.alive && aliveBefore, hitR.alive ? 0.85 : 1.4);
+          if (!hitR.alive && aliveBefore) this._spawnRing(hitR.pos, 14, 0xffc94d);
+        } else if (hitA) {
           b.pos.addScaledVector(b.dir, hitDist);
           b.life = 0;
           const color = hitA.userData.ore ? hitA.userData.ore.color : 0xc3b6d6;

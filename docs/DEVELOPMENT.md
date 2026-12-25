@@ -141,9 +141,11 @@ src/kitHud.js     toolbelt, shield, pickup ticker and the pack window
 src/worldMap.js   the survey map and its song tracker
 src/landmarks.js  one table per surface landmark: milestone, prompt, cue, flashes, shimmer, update args and hum (main.js wires them all from it)
 src/space.js      asteroid belt (with crystalline ore asteroids), interactive derelict relay, visitable Vespera Shard moonlet & Cryo-Comet Halcyon, stars, Serath orbit
-src/spaceMining.js Ibis-7 twin pulse cannon, asteroid target lock, fracture shards & Field Pack harvesting
+src/spaceMining.js Ibis-7 twin pulse cannon, asteroid & Raider target lock, fracture shards & Field Pack harvesting
+src/spaceCombat.js Rogue Sentinel Raider squadrons, Ibis-7 Deflector Shield, barrel-roll evade & orbital salvage
+src/trophies.js   evolving 3D Expedition Trophy & Relic Pedestal in Kestrel Observation Bay
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
-src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain
+src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain, speed-lines, visor optics, flash, damage fringe & Photo Mode filters
 src/controls.js   walking, seated view, vehicle modes, storey-aware collision
 src/ui.js         panel, reticle, compass, zone banner, codex modal, touch HUD
 src/audio.js      Web Audio mixer, room reverb, generated beds, footsteps, synth pad and cue routing

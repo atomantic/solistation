@@ -153,6 +153,7 @@ export const MILESTONES = {
   relay: { title: 'Signal Recovered', desc: 'Downloaded the black-box telemetry from derelict relay KSO-R4.' },
   vespera: { title: 'Moonlet Cartographer', desc: 'Flew to the orbital moonlet Vespera Shard and synced its harmonic monolith.' },
   halcyon: { title: 'Comet Chaser', desc: 'Flew to Cryo-Comet Halcyon in the eastern high belt and scanned its icy core.' },
+  acePilot: { title: 'Belt Ace', desc: 'Shot down a rogue orbital Raider interceptor while dogfighting in the Ibis-7.' },
   geyser: { title: 'Thermal Rider', desc: 'Rode a Serath Prism Geyser updraft skyward in your exo-suit.' },
   stormrider: { title: 'Stormrider', desc: 'Harnessed a Serath Ion Storm for supercharged jetpack flight or crystal mining.' },
   monolith: { title: 'Atlas Awakening', desc: 'Awakened the floating Obsidian Monolith on the northern frontier.' },

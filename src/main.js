@@ -17,6 +17,7 @@ import { buildRover } from './rover.js';
 import { buildOutside, groundHeight, PAD } from './outside.js';
 import { buildSpace, buildStars, buildOrbitBackdrop } from './space.js';
 import { SpaceMiner } from './spaceMining.js';
+import { SpaceCombat } from './spaceCombat.js';
 import { buildStarship, ORBIT, DECK, ZONES } from './starship.js';
 import { Rover, Shuttle } from './vehicles.js';
 import { ToonPost } from './post.js';
@@ -49,6 +50,7 @@ import { Gear } from './gear.js';
 import { ExoFx } from './exoFx.js';
 import { FrontierWonders, GEYSER_SITES, MONOLITH_SITE, OBSERVATORY_SITE } from './geysers.js';
 import { SerathWeather } from './weather.js';
+import { TrophyPedestal, TROPHY_POS } from './trophies.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -86,9 +88,12 @@ let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, s
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
-let pack, deposits, wardens, gear, exoFx, frontier, weather, kitHud;
+let pack, deposits, wardens, gear, exoFx, frontier, weather, trophies, kitHud;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
-let shake = 0, kitHinted = false, toolHinted = null, songHinted = false;
+let shake = 0, screenFlash = 0, damagePulse = 0, speedFx = 0, visorFx = 0;
+let photoOverrides = null; // { sun, fov } saved while Photo Mode scrubs them
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let kitHinted = false, toolHinted = null, songHinted = false;
 let arrowHinted = false; // whether the player knows that a tap on an arrow turns to it
 let summaryIn = 0; // seconds until the summary of a finished campaign comes up
 let litFor = null; // the daylight the rover's headlights were last set for
@@ -99,7 +104,7 @@ let saveAcc = 0;
 let saveClearedExternally = false; // another tab erased the expedition: see codex.onReload and build()'s storage listener
 const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
-let rover, shuttle, spaceMiner;
+let rover, shuttle, spaceMiner, spaceCombat;
 let fade = null, lastPad = null, lastDockReady = false;
 let photoCount = 0;
 let lastZoneId = null;
@@ -222,6 +227,7 @@ function setRealm(camY) {
   const bayVis = surfaceVis && deep !== 1;
   const outVis = bayVis && deep !== 2;
   roomGroup.visible = bayVis;
+  if (trophies) trophies.group.visible = bayVis;
   crew.group.visible = bayVis && crew.up;
   hallGroup.visible = bayVis;
   propsGroup.visible = bayVis;
@@ -241,6 +247,7 @@ function setRealm(camY) {
     spaceMiner.shardMesh.visible = !aboard;
     spaceMiner.ringMesh.visible = !aboard;
   }
+  if (spaceCombat) spaceCombat.group.visible = !aboard;
 
   const shuttleHigh = ship.group.position.y > ABOARD_AT;
   ship.group.visible = controls?.mode === 'fly' || (aboard ? shuttleHigh : !shuttleHigh && (!surfaceVis || outVis));
@@ -791,6 +798,34 @@ function triggerRadarPulse() {
     .sort((a, b) => a.dist - b.dist)
     .slice(0, 6);
 
+  // Rover Exocraft Geoscan Radar reaches 360 m for Vaults, Salvage Pods & Frontier Wonders!
+  if (controls.mode === 'drive') {
+    const geoTargets = [];
+    const cache = gear.nearestCache(origin, 360);
+    if (cache) geoTargets.push(cache);
+    const nearestVault = VAULTS
+      .map((v) => ({ x: v.x, y: groundHeight(v.x, v.z), z: v.z, name: v.name, dist: Math.hypot(v.x - origin.x, v.z - origin.z) }))
+      .filter((v) => v.dist <= 360)
+      .sort((a, b) => a.dist - b.dist)[0];
+    if (nearestVault) geoTargets.push(nearestVault);
+    const wonders = [
+      { x: MONOLITH_SITE.x, y: groundHeight(MONOLITH_SITE.x, MONOLITH_SITE.z), z: MONOLITH_SITE.z, name: 'Obsidian Monolith' },
+      { x: OBSERVATORY_SITE.x, y: groundHeight(OBSERVATORY_SITE.x, OBSERVATORY_SITE.z), z: OBSERVATORY_SITE.z, name: 'Sunken Observatory' },
+      ...GEYSER_SITES.map((g) => ({ x: g.x, y: groundHeight(g.x, g.z), z: g.z, name: g.name })),
+    ].map((w) => ({ ...w, dist: Math.hypot(w.x - origin.x, w.z - origin.z) })).filter((w) => w.dist <= 360).sort((a, b) => a.dist - b.dist);
+    if (wonders[0]) geoTargets.push(wonders[0]);
+    const pillars = [...geoTargets, ...unscanned].slice(0, 6);
+    interactables.triggerPulse(origin, { space: false, pingTargets: pillars });
+    meadow.ripple(origin.x, origin.z);
+    const tags = [];
+    if (cache) tags.push(`Cache ${Math.round(Math.hypot(cache.x - origin.x, cache.z - origin.z))} m`);
+    if (nearestVault) tags.push(`${nearestVault.name} ${Math.round(nearestVault.dist)} m`);
+    if (wonders[0]) tags.push(`${wonders[0].name} ${Math.round(wonders[0].dist)} m`);
+    if (unscanned[0]) tags.push(`Crystal ${Math.round(unscanned[0].dist)} m`);
+    ui.flash(tags.length ? `Exocraft Geoscan · ${tags.join(' · ')}` : 'Exocraft Geoscan · sector clear within 360 m');
+    return;
+  }
+
   // The nearest unopened locker or salvage pod always gets one of the pillars.
   const cache = gear.nearestCache(origin, 90);
   interactables.triggerPulse(origin, { space: false, pingTargets: cache ? [cache, ...unscanned.slice(0, 5)] : unscanned });
@@ -1075,6 +1110,8 @@ function resetExpedition() {
   ui?.setWeather?.(null);
   ui?.setExoGauge?.(null);
   spaceMiner?.reset();
+  spaceCombat?.reset();
+  ui?.setFlightLock?.(null);
   kitHinted = false;
   litFor = null;
   summaryIn = 0;
@@ -1362,6 +1399,7 @@ function refreshProgress() {
   goalText = task ? task.short + (task.progress ? ` (${task.progress})` : '') : codex.crewMet ? '' : 'Come home and meet the crew';
   if (nextTask !== was && stage === 'running') taskChanged(was);
   ui.setSongs(codex.songs.size, SONGS.length);
+  trophies?.sync(codex);
   ui.renderMission(st);
   ui.renderCodex(codex, controls ? getWaypoints() : [], (wpId) => {
     codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
@@ -1480,6 +1518,21 @@ function registerWorldInteractables() {
       radius: 1.0, maxDist: 3.4, realm: 'surface',
       label: 'PLAY SKY RUN ARCADE', action: 'ARCADE',
       onInteract: () => openArcadeCabinet('Kestrel Bay Arcade'),
+    });
+  }
+
+  // 2c. Kestrel Bay Expedition Trophy & Relic Pedestal
+  if (trophies) {
+    interactables.add({
+      id: 'bayTrophies',
+      pos: new THREE.Vector3(TROPHY_POS.x, 1.25, TROPHY_POS.z),
+      radius: 1.2, maxDist: 3.6, realm: 'surface',
+      label: 'INSPECT EXPEDITION RELICS', action: 'RELICS',
+      onInteract: () => {
+        trophies.sync(codex);
+        sound.play('holo', { gain: 0.72 });
+        ui.showToast('EXPEDITION RELIC PEDESTAL', trophies.summary(), trophies.unlockedCount > 0 ? 'amber' : 'cyan');
+      },
     });
   }
 
@@ -2112,6 +2165,29 @@ async function build() {
     onDescend: (on) => { if (controls) controls.touchDescend = on; },
     onResetPos: () => goTo('bay'),
     onCapture: () => capturePhoto(),
+    onPhotoStudio: (action, value) => {
+      if (!post || !controls) return;
+      if (action === 'reset') {
+        post.uniforms.uFilter.value = 0;
+        if (photoOverrides) {
+          settings.sun = photoOverrides.sun;
+          controls.fov = photoOverrides.fov;
+          applySky();
+          photoOverrides = null;
+        }
+        return;
+      }
+      if (!photoOverrides) photoOverrides = { sun: settings.sun, fov: controls.fov };
+      if (action === 'filter') post.uniforms.uFilter.value = value;
+      else if (action === 'sun') {
+        settings.sun = clamp(value, 0, 1);
+        const horizon = applySky();
+        scene.fog.color.copy(horizon);
+        post.clearScene.copy(horizon);
+      } else if (action === 'fov') {
+        controls.fov = clamp(value, 32, 95);
+      }
+    },
     onResetAll: () => {
       if (fade) return;
       Object.assign(settings, DEFAULTS);
@@ -2197,6 +2273,9 @@ async function build() {
   const rb = new Builder();
   room = buildRoom(scene, { builder: rb, mats, rng: rng(1337), lights: stationLights, screens });
   roomGroup = rb.finish(scene);
+  trophies = new TrophyPedestal(scene, { mats, lights: stationLights });
+  room.obstacles.push(trophies.obstacle);
+  trophies.sync(codex);
   vault = new Vault(scene, {
     mats, toon, lamps: room.bayLights,
     on: { cue: (name, opts) => sound?.play(name, opts) },
@@ -2350,7 +2429,11 @@ async function build() {
         ui.showToast('WARDENS AWAKE', pack.has('blaster') ? 'Draw your blaster and keep moving' : 'Run, or come back with a blaster', 'amber');
       },
       shot: (at) => sound.play('wardenShot', { at, ref: 14, gain: 0.7 }),
-      hit: (n) => { gear.hurt(n); shake = Math.min(0.12, shake + 0.08); },
+      hit: (n) => {
+        gear.hurt(n);
+        shake = Math.min(0.18, shake + 0.11);
+        damagePulse = Math.min(1, damagePulse + 0.72);
+      },
       down: (w) => gear.wardenDown(w),
       cleared: (v) => {
         sound.play('vaultCleared', { at: v.home, ref: 45, gain: 0.9 });
@@ -2511,7 +2594,11 @@ async function build() {
         sound?.play('roverLand', { gain: g });
         gamepad?.rumble(g * 0.6, g * 0.4, 100);
       } else if (ev === 'boostStart') { sound?.play('roverBoost', { gain: 0.78 }); gamepad?.rumble(0.3, 0.55, 130); }
-      else if (ev === 'driftBoost') { sound?.play('roverDriftBoost', { gain: 0.88, pitch: 0.95 + (data?.power ?? 0.5) * 0.2 }); gamepad?.rumble(0.55, 0.7, 160); }
+      else if (ev === 'driftBoost') {
+        sound?.play('roverDriftBoost', { gain: 0.88, pitch: 0.95 + (data?.power ?? 0.5) * 0.2 });
+        gamepad?.rumble(0.55, 0.7, 160);
+        ui.showStyle('DRIFT BOOST', '+TURBO SURGE', 'amber');
+      }
     },
   });
   shuttle = new Shuttle(ship.group, world, {
@@ -2554,8 +2641,50 @@ async function build() {
     build: (id) => gear.build(id),
     drop: (item, n) => { pack.drop(item, n); sound.play('mineChip', { gain: 0.4, pitch: 0.6 }); },
   });
+  spaceCombat = new SpaceCombat(scene, {
+    space,
+    mats,
+    pack,
+    onEvent: (ev, data) => {
+      if (ev === 'raiderFire') {
+        sound?.play('raiderFire', { at: data.pos, ref: 65, gain: 0.55 });
+      } else if (ev === 'raiderHit') {
+        sound?.play('asteroidHit', { gain: 0.72, pitch: 1.25 });
+        gamepad?.rumble(0.3, 0.5, 80);
+        kitHud?.hitMark?.(true);
+      } else if (ev === 'raiderDown') {
+        sound?.play('raiderDown', { gain: 0.95 });
+        gamepad?.rumble(0.8, 0.9, 260);
+        shake = Math.max(shake, 0.22);
+        screenFlash = Math.max(screenFlash, 0.5);
+        kitHud?.hitMark?.(true);
+        ui.showStyle('RAIDER DOWN', '+12 SUNGOLD · +1 CORE', 'crimson');
+        if (codex.unlockMilestone('acePilot')) refreshProgress();
+      } else if (ev === 'rollEvade') {
+        sound?.play('shieldDeflect', { gain: 0.85 });
+        gamepad?.rumble(0.25, 0.65, 110);
+        ui.showStyle('BARREL ROLL EVADE', '+25% PULSE', 'cyan');
+      } else if (ev === 'shieldHit') {
+        sound?.play('shieldHit', { gain: 0.82 });
+        gamepad?.rumble(0.55, 0.45, 150);
+        shake = Math.min(0.2, shake + 0.12);
+        damagePulse = Math.min(1, damagePulse + 0.78);
+      } else if (ev === 'shieldBreak') {
+        sound?.play('overheat', { gain: 0.95 });
+        gamepad?.rumble(0.9, 0.8, 280);
+        shake = Math.max(shake, 0.26);
+        screenFlash = Math.max(screenFlash, 0.55);
+        ui.flash('Deflector surge · emergency shield stabilizer engaged!');
+      }
+    },
+    onHarvest: (deposited) => {
+      for (const [item, qty] of Object.entries(deposited)) kitHud?.gain?.(item, qty);
+      refreshProgress();
+    },
+  });
   spaceMiner = new SpaceMiner(scene, {
     space,
+    combat: spaceCombat,
     pack,
     onEvent: (ev, data) => {
       if (ev === 'cannon') { sound?.play('shuttleCannon', { gain: 0.72 }); gamepad?.rumble(0.18, 0.32, 60); }
@@ -2567,6 +2696,8 @@ async function build() {
         sound?.play('asteroidCrack', { gain: 0.95 });
         gamepad?.rumble(0.7, 0.85, 220);
         kitHud?.hitMark?.(Boolean(data?.ore));
+        shake = Math.max(shake, 0.14);
+        screenFlash = Math.max(screenFlash, 0.35);
       }
     },
     onHarvest: (deposited) => {
@@ -2582,6 +2713,12 @@ async function build() {
     on: {
       milestone: (key) => codex.unlockMilestone(key),
       haptic: (s, w, d) => gamepad?.rumble(s, w, d),
+      style: (title, bonus, tone) => {
+        ui.showStyle(title, bonus, tone);
+        sound.play('styleCombo', { gain: 0.32, pitch: tone === 'crimson' ? 1.18 : tone === 'amber' ? 1.08 : 1 });
+        if (title === 'PLASMA LANCE' || title === 'LANCE EYE CRIT') screenFlash = Math.max(screenFlash, 0.34);
+        if (title === 'OVERLORD FELLED') { shake = Math.max(shake, 0.28); screenFlash = Math.max(screenFlash, 0.6); }
+      },
       recall: () => {
         ui.showToast('SUIT SHIELD DOWN', 'Emergency recall to Kestrel. Your pack is safe.', 'amber');
         goTo('bay');
@@ -2610,16 +2747,22 @@ async function build() {
       exoFx.triggerDash(data.pos, controls.slideDirX, controls.slideDirZ);
       sound.play('exoSlideJump', { gain: 0.75 });
       gamepad?.rumble(0.32, 0.5, 100);
+      ui.showStyle('SLIDE JUMP', '+MOMENTUM', 'cyan');
     } else if (ev === 'slamStart') {
       sound.play('exoSlamStart', { gain: 0.7 });
       gamepad?.rumble(0.3, 0.25, 80);
     } else if (ev === 'slamLand') {
       exoFx.triggerSlam(data.pos, data.power);
       shake = Math.max(shake, 0.24 * Math.min(1.5, data.power));
+      screenFlash = Math.max(screenFlash, 0.45 * Math.min(1.2, data.power));
       sound.play('exoSlam', { gain: 0.92 });
       gamepad?.rumble(Math.min(1, 0.65 * data.power), Math.min(1, 0.85 * data.power), 220);
       const res = gear.kineticSlam(data.pos, data.power);
-      if (res.wardensHit > 0 || res.depositsHit > 0) refreshProgress();
+      if (res.wardensHit > 0 || res.depositsHit > 0) {
+        if (res.wardensHit > 0) gear.shield = Math.min(gear.shieldMax, gear.shield + 12 * res.wardensHit);
+        ui.showStyle('KINETIC SLAM', res.wardensHit > 0 ? `${res.wardensHit} HIT · +SHIELD` : `${res.depositsHit} SHATTERED`, 'amber');
+        refreshProgress();
+      }
     }
   };
   controls.onWheel = (dir) => gear.cycle(dir);
@@ -2788,9 +2931,9 @@ async function build() {
   speedrunCtx = () => ({
     scene, mats, screens,
     get skyRun() { return skyRun; },
-    controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, sound,
+    controls, camera, starship, room, vault, rideLift, intro, dawn, comms, pip, crew, pod, ship, rover, shuttle, spaceMiner, spaceCombat, sound,
     outside, space, orbitBackdrop, interactables, life, codex, ui, settings, groundHeight,
-    missions, pack, deposits, wardens, gear, exoFx, frontier, weather, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+    missions, pack, deposits, wardens, gear, exoFx, frontier, weather, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
     orbs, circuit, finale, synth, echoShards, bell, eva, beginEva, endEva, triggerHarmonicDawn,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount: () => photoCount,
@@ -2810,8 +2953,8 @@ async function build() {
       get tickWorld() { return speedrunCtx().tickWorld; },
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
-      rover, shuttle, spaceMiner, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
-      missions, pack, deposits, wardens, gear, exoFx, frontier, weather, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      rover, shuttle, spaceMiner, spaceCombat, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
+      missions, pack, deposits, wardens, gear, exoFx, frontier, weather, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       updateGoal, get way() { return way; }, get pinned() { return pinned; },
@@ -3150,8 +3293,12 @@ function updateSurface(dt, t) {
   }
   skySong.update(dt, inAir && settings.music && !controls.frozen ? (riding ? 1 : leviathan.state === 'circle' ? 0.45 : 0) : 0);
   if (shake > 0.001) {
-    shake *= Math.exp(-7 * dt);
-    if (controls.mode === 'walk') camera.position.y -= Math.abs(Math.sin(t * 34)) * shake;
+    shake *= Math.exp(-7.5 * dt);
+    if (!reducedMotion && (controls.mode === 'walk' || controls.mode === 'drive' || controls.mode === 'fly')) {
+      const k = shake * (controls.mode === 'walk' ? 1 : 0.75);
+      camera.position.y -= Math.abs(Math.sin(t * 36)) * k;
+      camera.rotation.z += Math.sin(t * 53) * k * 0.085;
+    }
   }
 
   // The jetpack, and the ground it opens up.
@@ -3208,6 +3355,7 @@ function updateSurface(dt, t) {
       gamepad?.rumble(0.5, 0.75, 190);
       const isNew = codex.unlockMilestone('geyser');
       if (isNew) refreshProgress();
+      ui.showStyle('THERMAL LAUNCH', 'JET & DASH FULL', 'cyan');
       ui.flash(`${g.name} updraft! Jetpack & Exo-Dash recharged`);
     },
   });
@@ -3365,10 +3513,15 @@ function stepSimulation(dt, fadeDt, t) {
     landed: shuttle.landed,
   });
 
-  // Orbital pulse cannon & crystalline asteroid harvesting
+  // Orbital pulse cannon, Raider dogfighting & crystalline asteroid harvesting
   const shuttleAirborne = controls.mode === 'fly' && !shuttle.landed && !shuttle.autopilot;
   const shuttleFiring = shuttleAirborne && !controls.frozen && !fade && !ui.photoMode
     && (controls.triggerMouse || controls.triggerTouch || controls.keys.has('Digit1'));
+  spaceCombat.update(live, {
+    active: shuttleAirborne && !aboard && shuttle.space > 0.35,
+    shuttle,
+    camera,
+  });
   spaceMiner.update(live, {
     active: shuttleAirborne && !aboard,
     firing: shuttleFiring,
@@ -3376,8 +3529,32 @@ function stepSimulation(dt, fadeDt, t) {
     camera,
   });
 
+  // Project 3D target lock-on HUD bracket for Raiders & crystalline asteroids
+  if (shuttleAirborne && !aboard && spaceMiner.target && !ui.photoMode) {
+    const tgt = spaceMiner.target;
+    const p3 = _navV.copy(tgt.leadPos || tgt.pos).applyMatrix4(camera.matrixWorldInverse);
+    if (p3.z < -2) {
+      p3.applyMatrix4(camera.projectionMatrix);
+      if (Math.abs(p3.x) < 0.92 && Math.abs(p3.y) < 0.92) {
+        ui.setFlightLock({
+          x: (p3.x * 0.5 + 0.5) * window.innerWidth,
+          y: (-p3.y * 0.5 + 0.5) * window.innerHeight,
+          isRaider: tgt.isRaider,
+          name: tgt.name,
+          dist: tgt.dist,
+          hp: tgt.hp,
+          maxHp: tgt.maxHp,
+        });
+      } else ui.setFlightLock(null);
+    } else ui.setFlightLock(null);
+  } else {
+    ui.setFlightLock(null);
+  }
+
   ui.setFlightGauge(controls.mode === 'fly' ? {
     fuel: shuttle.boostFuel,
+    shield: spaceCombat.shield / spaceCombat.maxShield,
+    engaged: spaceCombat.engaged,
     hot: shuttle.boosting || shuttle.boostTimer > 0,
     low: shuttle.boostLock || shuttle.boostFuel < 0.22,
     speed: shuttle.speed,
@@ -3388,7 +3565,8 @@ function stepSimulation(dt, fadeDt, t) {
       : shuttle.docked ? 'DOCKED'
         : shuttle.landed ? 'LANDED'
           : shuttle.inDockCorridor() ? 'DOCK READY'
-            : shuttle.space > 0.35 ? 'ORBIT' : 'ATMO',
+            : spaceCombat.engaged ? 'COMBAT'
+              : shuttle.space > 0.35 ? 'ORBIT' : 'ATMO',
     target: spaceMiner.target,
   } : null);
 
@@ -3512,8 +3690,30 @@ function stepSimulation(dt, fadeDt, t) {
       lm.obj.update?.(dt, frame[a], frame[b]);
     }
   }
+  if (trophies) trophies.update(dt, t, roomGroup.visible);
   finale.update(dt, t);
   updateSurface(dt, t);
+
+  // AAA screen-space post juice (zero extra render passes): speed lines &
+  // chromatic punch, tactical Analysis Visor scanlines, lightning/impact flash,
+  // and shield damage crimson fringe.
+  const wantSpeedFx = reducedMotion || ui.photoMode ? 0
+    : controls.mode === 'walk'
+      ? Math.max(controls.dashTimer > 0 ? 0.92 : 0, controls.sliding ? 0.48 : 0, controls.slamming ? 0.75 : 0, controls.vel.y > 14 ? 0.65 : 0)
+      : controls.mode === 'drive'
+        ? Math.max(rover.boosting || rover.surgeTimer > 0 ? 0.72 : 0, clamp((Math.abs(rover.speed) - 18) / 14, 0, 0.45))
+        : controls.mode === 'fly' && !shuttle.landed
+          ? Math.max(shuttle.boosting || shuttle.boostTimer > 0 ? 0.95 : 0, clamp((shuttle.speed - 95) / 160, 0, 0.55))
+          : 0;
+  speedFx = damp(speedFx, wantSpeedFx, 9, dt);
+  const wantVisor = !ui.photoMode && controls.mode === 'walk' && gear?.ready ? clamp(controls.adsZoom || 0, 0, 1) : 0;
+  visorFx = damp(visorFx, wantVisor, 12, dt);
+  screenFlash = Math.max(0, screenFlash - dt * 2.8);
+  damagePulse = Math.max(0, damagePulse - dt * 2.4);
+  post.uniforms.uSpeedFx.value = speedFx;
+  post.uniforms.uVisor.value = visorFx;
+  post.uniforms.uFlash.value = Math.min(1, Math.max(screenFlash, (weather?.flash ?? 0) * (outside.group.visible && inOpen() ? 0.85 : 0)));
+  post.uniforms.uDamage.value = damagePulse;
 
   // Gaze interactables & center reticle prompt
   camera.updateMatrixWorld();

@@ -285,10 +285,15 @@ export class UI {
     this.flightGauge = this.$('flightGauge');
     this.flightBoostWrap = this.flightGauge?.querySelector('.fg-boost') ?? null;
     this.flightBoostFill = this.$('flightBoostFill');
+    this.flightShieldWrap = this.$('flightShieldWrap');
+    this.flightShieldFill = this.$('flightShieldFill');
     this.flightSpeed = this.$('flightSpeed');
     this.flightAlt = this.$('flightAlt');
     this.flightRegime = this.$('flightRegime');
     this.flightTarget = this.$('flightTarget');
+    this.flightLock = this.$('flightLock');
+    this.flightLockTag = this.$('flightLockTag');
+    this.styleFeed = this.$('styleFeed');
     this.helpBody = this.$('helpBody');
     this._helpTaskId = null;
     this._lastMissionState = null;
@@ -297,13 +302,17 @@ export class UI {
     this.padProfile = 'xbox';
     this.isCoarse = matchMedia('(pointer: coarse)').matches;
     this.photoMode = false;
+    this.photoFilter = 0;
     this.photoCount = this.$('photoCount');
     this.photoCaptureStrip = this.$('photoCapture');
+    this.photoFilterBtn = this.$('photoFilterBtn');
+    this.photoSunInput = this.$('photoSun');
+    this.photoFovInput = this.$('photoFov');
     if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', 'true');
-    const captureBtnInit = this.$('photoCaptureBtn');
-    if (captureBtnInit) captureBtnInit.tabIndex = -1;
-    const exitBtnInit = this.$('photoExitBtn');
-    if (exitBtnInit) exitBtnInit.tabIndex = -1;
+    for (const id of ['photoCaptureBtn', 'photoExitBtn', 'photoFilterBtn', 'photoSun', 'photoFov']) {
+      const el = this.$(id);
+      if (el) el.tabIndex = -1;
+    }
     this._toastQueue = [];
     this._toastActive = false;
     this._synthRef = null;
@@ -386,6 +395,19 @@ export class UI {
     bindClick('photoBtn', () => this.togglePhotoMode());
     const photoCaptureBtn = this.$('photoCaptureBtn');
     this.$('photoExitBtn')?.addEventListener('click', () => this.togglePhotoMode(false));
+    this.photoFilterBtn?.addEventListener('click', () => {
+      this.photoFilter = (this.photoFilter + 1) % 4;
+      const names = ['STANDARD', 'NOIR INK', 'VIOLET DREAM', 'AMBER DUSK'];
+      this.photoFilterBtn.textContent = `FILTER: ${names[this.photoFilter]}`;
+      this.handlers.onPhotoStudio?.('filter', this.photoFilter);
+      this.photoFilterBtn.blur();
+    });
+    this.photoSunInput?.addEventListener('input', () => {
+      this.handlers.onPhotoStudio?.('sun', parseFloat(this.photoSunInput.value));
+    });
+    this.photoFovInput?.addEventListener('input', () => {
+      this.handlers.onPhotoStudio?.('fov', parseFloat(this.photoFovInput.value));
+    });
     photoCaptureBtn?.addEventListener('click', () => {
       this.handlers.onCapture?.();
       photoCaptureBtn.blur();
@@ -868,6 +890,15 @@ export class UI {
       this.flightRegime.classList.toggle('orbit', Boolean(state.orbit && !state.dockReady));
       this.flightRegime.classList.toggle('dock', Boolean(state.dockReady));
     }
+    if (this.flightShieldWrap) {
+      const showShield = state.shield !== undefined && state.shield !== null && (state.engaged || state.shield < 0.995);
+      if (this.flightShieldWrap.hidden === showShield) this.flightShieldWrap.hidden = !showShield;
+      if (showShield) {
+        const sh = Math.max(0, Math.min(1, state.shield));
+        if (this.flightShieldFill) this.flightShieldFill.style.transform = `scaleX(${sh.toFixed(3)})`;
+        this.flightShieldWrap.classList.toggle('low', sh < 0.35);
+      }
+    }
     if (this.flightTarget) {
       const tgt = state.target;
       const show = Boolean(tgt);
@@ -875,8 +906,35 @@ export class UI {
       if (show) {
         this.flightTarget.textContent = `${tgt.name.toUpperCase()} · ${Math.round(tgt.dist)} m (${tgt.hp}/${tgt.maxHp})`;
         this.flightTarget.classList.toggle('crystal', Boolean(tgt.isCrystal));
+        this.flightTarget.classList.toggle('raider', Boolean(tgt.isRaider));
       }
     }
+  }
+
+  // Screen-projected 3D lock-on bracket for orbital targets (Raiders / crystal veins).
+  setFlightLock(lock) {
+    if (!this.flightLock) return;
+    const hide = !lock;
+    if (this.flightLock.hidden !== hide) this.flightLock.hidden = hide;
+    if (hide) return;
+    this.flightLock.style.left = `${lock.x.toFixed(1)}px`;
+    this.flightLock.style.top = `${lock.y.toFixed(1)}px`;
+    this.flightLock.classList.toggle('raider', Boolean(lock.isRaider));
+    if (this.flightLockTag) {
+      const label = `${lock.isRaider ? 'LOCK · ' : ''}${lock.name.toUpperCase()} · ${Math.round(lock.dist)}m (${lock.hp}/${lock.maxHp})`;
+      if (this.flightLockTag.textContent !== label) this.flightLockTag.textContent = label;
+    }
+  }
+
+  // Borderlands-style micro action/style combo ticker (auto-fades, max 3 visible).
+  showStyle(title, bonus = '', tone = 'cyan') {
+    if (!this.styleFeed || this.photoMode) return;
+    const el = document.createElement('div');
+    el.className = `style-pop${tone === 'amber' ? ' amber' : tone === 'crimson' ? ' crimson' : ''}`;
+    el.innerHTML = `<span>${title}</span>${bonus ? `<small>${bonus}</small>` : ''}`;
+    this.styleFeed.appendChild(el);
+    while (this.styleFeed.children.length > 3) this.styleFeed.firstElementChild.remove();
+    setTimeout(() => el.remove(), 2150);
   }
 
   toggleHelp(force, taskId = null) {
@@ -1613,11 +1671,19 @@ export class UI {
     this.photoMode = force ?? !this.photoMode;
     document.body.classList.toggle('photo-mode', this.photoMode);
     if (this.photoCaptureStrip) this.photoCaptureStrip.setAttribute('aria-hidden', String(!this.photoMode));
-    const captureBtn = this.$('photoCaptureBtn');
-    if (captureBtn) captureBtn.tabIndex = this.photoMode ? 0 : -1;
-    const exitBtn = this.$('photoExitBtn');
-    if (exitBtn) exitBtn.tabIndex = this.photoMode ? 0 : -1;
-    if (this.photoMode) this.showToast('PHOTO MODE', this.isTouch ? 'HUD hidden · CAPTURE takes a photo · EXIT restores the interface' : 'HUD hidden · Enter captures · press P to restore interface', 'cyan');
+    for (const id of ['photoCaptureBtn', 'photoExitBtn', 'photoFilterBtn', 'photoSun', 'photoFov']) {
+      const el = this.$(id);
+      if (el) el.tabIndex = this.photoMode ? 0 : -1;
+    }
+    if (this.photoMode) {
+      if (this.photoSunInput) this.photoSunInput.value = String(this.settings.sun);
+      if (this.photoFovInput) this.photoFovInput.value = String(this.settings.fov);
+      this.showToast('PHOTO MODE', this.isTouch ? 'HUD hidden · adjust Filter, Sun or Lens · CAPTURE takes a photo' : 'HUD hidden · adjust Filter, Sun or Lens · Enter captures · P exits', 'cyan');
+    } else {
+      this.photoFilter = 0;
+      if (this.photoFilterBtn) this.photoFilterBtn.textContent = 'FILTER: STANDARD';
+      this.handlers.onPhotoStudio?.('reset', 0);
+    }
   }
 
   setPhotoCount(n) {

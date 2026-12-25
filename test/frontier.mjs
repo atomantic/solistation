@@ -14,6 +14,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 const THREE = await import('three');
 const { FrontierWonders, GEYSER_SITES, MONOLITH_SITE, FRONTIER_EXCLUSIONS } = await import('../src/geysers.js');
 const { buildSpace } = await import('../src/space.js');
+const { TrophyPedestal, TROPHY_SPECS } = await import('../src/trophies.js');
 const { rng } = await import('../src/util.js');
 
 const mat = () => new THREE.MeshBasicMaterial();
@@ -93,4 +94,19 @@ const mats = {
   assert.equal(space.halcyon.synced, false, 'resetAsteroids resets Halcyon sync state');
 }
 
-console.log('frontier: geysers, obsidian monolith & Vespera Shard tests passed');
+// 3. Kestrel Bay Expedition Trophy & Relic Pedestal
+{
+  const scene = new THREE.Scene();
+  const pedestal = new TrophyPedestal(scene, { mats });
+  assert.equal(pedestal.slots.length, TROPHY_SPECS.length, 'pedestal builds a socket for every relic spec');
+  const mockCodex = { milestones: new Set(), finaleCompleted: false };
+  assert.equal(pedestal.sync(mockCodex), 0, 'fresh codex has 0 relics lit');
+  mockCodex.milestones.add('vespera');
+  mockCodex.milestones.add('acePilot');
+  mockCodex.finaleCompleted = true;
+  assert.equal(pedestal.sync(mockCodex), 3, 'sync illuminates matching relics');
+  pedestal.update(0.05, 4.0, true);
+  assert.ok(pedestal.summary().includes('3/6 Relics lit'), 'summary lists lit relic count');
+}
+
+console.log('frontier: geysers, obsidian monolith, Vespera Shard & Trophy Pedestal tests passed');

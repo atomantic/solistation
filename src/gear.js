@@ -240,6 +240,7 @@ export class Gear {
       this._gain('core', 3);
       this._gain('sungold', 45);
       this._gain('beryl', 25);
+      this.on?.style?.('OVERLORD FELLED', '+3 CORE · +45 GOLD', 'crimson');
       this.on.milestone('overlord');
       return;
     }
@@ -566,6 +567,7 @@ export class Gear {
       this._burst(endPt, COLORS.sungold, 14);
       this.hud?.hitMark?.(true);
       this.hud?.damagePop?.(dmg, { crit: true });
+      this.on?.style?.(crit ? 'LANCE EYE CRIT' : 'PLASMA LANCE', `${dmg} DMG`, crit ? 'amber' : 'cyan');
       if (upgraded || this.pack?.built?.('capacitor')) {
         this.shield = Math.min(this.shieldMax, this.shield + 20);
         const next = this.wardens.nearestLiving?.(foe.warden, 22);
@@ -636,6 +638,7 @@ export class Gear {
         this.on?.haptic?.(crit ? 0.55 : 0.2, crit ? 0.75 : 0.35, crit ? 120 : 65);
         this.hud.hitMark(crit);
         this.hud?.damagePop?.(dmg, { crit });
+        if (crit) this.on?.style?.('EYE CRIT!', `×${WARDEN_CRIT_MULT} DMG`, 'amber');
         if (crit && this.pack?.built('capacitor')) {
           this.shield = Math.min(this.shieldMax, this.shield + 18);
           const next = this.wardens.nearestLiving?.(foe.warden, 18);

@@ -849,6 +849,20 @@ body.photo-mode .photo-capture { opacity: 1; pointer-events: auto; }
   font-size: 10px; letter-spacing: 0.18em; color: var(--muted);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.photo-studio-btn {
+  font: inherit; font-size: 10px; letter-spacing: 0.14em; color: var(--amber);
+  background: rgba(245, 210, 122, 0.12); border: 1px solid rgba(245, 210, 122, 0.42);
+  border-radius: 999px; padding: 6px 11px; cursor: pointer; white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+.photo-studio-btn:hover { background: rgba(245, 210, 122, 0.24); color: #fff8dc; }
+.photo-slider {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 9px; letter-spacing: 0.14em; color: var(--muted);
+}
+.photo-slider input { width: 64px; accent-color: var(--cyan); cursor: pointer; }
+@media (max-width: 720px) {
+  .photo-slider { display: none; }
+}
 .photo-capture-btn {
   display: inline-flex; align-items: center; gap: 8px; font: inherit;
   font-size: 11px; letter-spacing: 0.18em; color: var(--ink);
@@ -1379,6 +1393,61 @@ body.cinema :is(.brand, .top-actions > :not(#pauseBtn), .mission-card, .goal-bar
 @media (prefers-reduced-motion: reduce) {
   .wake p::after { animation: none; }
   .caption, .title-card { transition-duration: 1ms; }
+}
+
+.flight-lock {
+  position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none;
+  transform: translate(-50%, -50%); display: grid; place-items: center;
+}
+.flight-lock[hidden] { display: none; }
+.fl-bracket {
+  width: 44px; height: 44px; border: 2px solid var(--cyan); border-radius: 6px;
+  transform: rotate(45deg); box-shadow: 0 0 18px rgba(142, 244, 255, 0.45);
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+.flight-lock.raider .fl-bracket {
+  width: 52px; height: 52px; border-color: #ff5470;
+  box-shadow: 0 0 22px rgba(255, 84, 112, 0.65);
+}
+.fl-tag {
+  margin-top: 8px; padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+  background: rgba(11, 10, 14, 0.82); border: 1px solid rgba(142, 244, 255, 0.45);
+  font-size: 9px; letter-spacing: 0.14em; color: var(--cyan); font-weight: 700;
+}
+.flight-lock.raider .fl-tag {
+  border-color: rgba(255, 84, 112, 0.72); color: #ff8ea1;
+}
+.fg-shield i { background: linear-gradient(90deg, #52b7ff, #8ef4ff); }
+.fg-shield.low i { background: linear-gradient(90deg, #ff4568, #ff9966); }
+.fg-target.raider { border-color: rgba(255, 84, 112, 0.75); color: #ff8ea1; background: rgba(46, 12, 22, 0.85); }
+
+.style-feed {
+  position: fixed; right: max(18px, calc(var(--sr) + 12px)); bottom: calc(112px + var(--sb));
+  z-index: 7; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+}
+body.photo-mode .style-feed, body.title-open .style-feed, body.cinema .style-feed,
+body.photo-mode .flight-lock, body.title-open .flight-lock { opacity: 0; pointer-events: none; }
+.style-pop {
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 6px;
+  background: rgba(14, 16, 28, 0.88); border: 1px solid rgba(142, 244, 255, 0.55);
+  border-right: 3px solid var(--cyan); color: #fffaf2;
+  font: 700 10px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.14em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  animation: style-pop-in 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.style-pop.amber { border-color: rgba(245, 210, 122, 0.65); border-right-color: var(--amber); color: #fff0c2; }
+.style-pop.crimson { border-color: rgba(255, 84, 112, 0.72); border-right-color: #ff5470; color: #ffd4dc; }
+.style-pop small { color: var(--cyan); font-weight: 600; opacity: 0.9; }
+.style-pop.amber small { color: var(--amber); }
+.style-pop.crimson small { color: #ff8ea1; }
+@keyframes style-pop-in {
+  0% { opacity: 0; transform: translateX(22px) scale(0.92); }
+  12% { opacity: 1; transform: translateX(0) scale(1); }
+  78% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-10px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .style-pop { animation-duration: 1.6s; }
 }
 
 /* The next goal, always in sight on a touch screen */

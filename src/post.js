@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 
+export const PHOTO_FILTERS = ['Standard', 'Noir Ink', 'Violet Dream', 'Amber Dusk'];
+
 // Two passes: a normal+depth pass of layer 0 (room, hallway, terrain), then
 // the lit scene. A composite pass inks silhouettes and creases, applies
-// exposure and a little paper grain.
+// exposure and a little paper grain, plus zero-cost AAA screen-space juice
+// (speed lines & chromatic punch, tactical visor optics, lightning/impact flash,
+// damage chromatic pulse, and Photo Mode color-grade presets).
 //
 // Layer 2 holds veils: frosted glass that hides the ink of whatever is behind
 // it. A veil's material only thins the alpha of the normal target (see veil()).
@@ -37,6 +41,11 @@ export class ToonPost {
       uBloom: { value: 0.7 },
       uVignette: { value: 0.22 },
       uWake: { value: new THREE.Vector3() }, // eyes: how far shut, how unfocused, how cold (0..1)
+      uSpeedFx: { value: 0 }, // radial chromatic punch + stylized speed-lines (0..1)
+      uVisor: { value: 0 }, // tactical analysis visor tint & scanlines (0..1)
+      uFlash: { value: 0 }, // lightning / slam / lance screen flash (0..1)
+      uDamage: { value: 0 }, // shield impact crimson chromatic edge pulse (0..1)
+      uFilter: { value: 0 }, // Photo Mode preset index (0..3)
     };
     this._initBloom();
 
@@ -55,6 +64,7 @@ export class ToonPost {
         uniform sampler2D tBloom;
         uniform float uBloom, uVignette;
         uniform float uNear, uFar, uOutline, uThickness, uExposure, uGrain, uTime, uFade;
+        uniform float uSpeedFx, uVisor, uFlash, uDamage, uFilter;
         uniform vec3 uInk, uFadeColor, uWake;
         varying vec2 vUv;
         float linDepth(vec2 uv) {
@@ -75,7 +85,19 @@ export class ToonPost {
         }
         vec3 nrm(vec2 uv) { return texture2D(tNormal, uv).xyz * 2.0 - 1.0; }
         void main() {
-          vec3 col = texture2D(tScene, vUv).rgb;
+          vec2 center = vUv - 0.5;
+          float rad = length(center);
+          float chromaAmt = (uSpeedFx * 0.0042 + uDamage * 0.0085) * smoothstep(0.16, 0.72, rad);
+          vec3 col;
+          if (chromaAmt > 0.0001) {
+            vec2 dir = rad > 1e-4 ? center / rad : vec2(0.0);
+            vec2 ca = dir * chromaAmt;
+            col.r = texture2D(tScene, clamp(vUv + ca, vec2(0.0), vec2(1.0))).r;
+            col.g = texture2D(tScene, vUv).g;
+            col.b = texture2D(tScene, clamp(vUv - ca, vec2(0.0), vec2(1.0))).b;
+          } else {
+            col = texture2D(tScene, vUv).rgb;
+          }
           if (uWake.y > 0.0) {
             // eyes that will not focus yet: a wide, grainy disc of samples
             float spin = hash21(gl_FragCoord.xy) * 6.2832;
@@ -114,9 +136,49 @@ export class ToonPost {
             vec3 glow = 1.0 - exp(-texture2D(tBloom, vUv).rgb * (uBloom * 0.42));
             col = 1.0 - (1.0 - min(col, vec3(1.0))) * (1.0 - glow);
           }
-          vec2 vq = (vUv - 0.5) * vec2(1.0, 0.82);
+          if (uSpeedFx > 0.01) {
+            // Crisp comic/Borderlands peripheral speed-lines radiating from center
+            float ang = atan(center.y, center.x);
+            float rayId = floor(ang * 22.0);
+            float streak = hash21(vec2(rayId, floor(uTime * 18.0)));
+            float fine = sin(ang * 44.0 + rayId * 1.7) * 0.5 + 0.5;
+            float rim = smoothstep(0.30, 0.68, rad) * smoothstep(0.58, 0.96, streak * fine);
+            col = mix(col, vec3(0.74, 0.97, 1.0), rim * uSpeedFx * 0.36);
+          }
+          if (uVisor > 0.01) {
+            // Tactical Analysis Visor optical scanlines & cyan-teal edge tint
+            float scan = 0.5 + 0.5 * sin(gl_FragCoord.y * 1.35 + uTime * 7.0);
+            float edgeRing = smoothstep(0.26, 0.74, rad);
+            vec3 visorTint = vec3(0.45, 0.94, 1.0);
+            col = mix(col, col * vec3(0.86, 0.98, 1.05) + visorTint * 0.07, edgeRing * uVisor * 0.65);
+            col *= 1.0 - scan * 0.032 * uVisor;
+          }
+          if (uDamage > 0.01) {
+            float dmgRim = smoothstep(0.24, 0.76, rad);
+            col = mix(col, vec3(1.0, 0.18, 0.30), dmgRim * uDamage * 0.52);
+          }
+          vec2 vq = center * vec2(1.0, 0.82);
           col *= 1.0 - uVignette * smoothstep(0.32, 0.86, length(vq));
-          col *= exp2(uExposure);
+          col *= exp2(uExposure + uFlash * 0.38);
+          if (uFlash > 0.01) {
+            col = mix(col, col + vec3(0.28, 0.34, 0.48), uFlash * 0.35);
+          }
+          if (uFilter > 0.5) {
+            float lum = dot(col, vec3(0.299, 0.587, 0.114));
+            if (uFilter < 1.5) {
+              // 1: Noir Ink — crisp graphic novel monochrome with deep violet ink shadows
+              float c = smoothstep(0.06, 0.94, lum);
+              col = mix(vec3(0.09, 0.07, 0.14), vec3(0.95, 0.97, 1.0), c);
+            } else if (uFilter < 2.5) {
+              // 2: Violet Dream — vivid twilight synthwave lift
+              col = mix(vec3(lum), col, 1.35);
+              col = col * vec3(1.06, 0.90, 1.18) + vec3(0.04, 0.0, 0.07);
+            } else {
+              // 3: Amber Dusk — warm cinematic desert sci-fi grade
+              col = mix(vec3(lum), col, 1.15);
+              col = col * vec3(1.14, 0.98, 0.82) + vec3(0.04, 0.015, 0.0);
+            }
+          }
           float g = hash21(floor(gl_FragCoord.xy * 0.5) + fract(uTime) * 17.0);
           col += (g - 0.5) * uGrain;
           if (uWake.z > 0.0) {

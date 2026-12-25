@@ -4018,6 +4018,10 @@ const SHUTTLE_CUES = {
   shuttleCannon: { tones: [[0, 0.14, 0.26, 620, 170, 'sawtooth'], [0, 0.12, 0.18, 1240, 340, 'triangle']], hiss: [[0, 0.12, 0.28, 2200, 700, 'bandpass', 1.6]] },
   asteroidHit: { tones: [[0, 0.14, 0.22, 190, 95, 'triangle'], [0.02, 0.18, 0.14, 680, 920]], hiss: [[0, 0.16, 0.34, 1400, 480, 'bandpass', 1.2]] },
   asteroidCrack: { tones: [[0, 0.34, 0.34, 120, 38, 'triangle'], [0.04, 0.32, 0.18, 523.25, 659.25], [0.1, 0.36, 0.16, 659.25, 880], [0.16, 0.42, 0.14, 880, 1174.66]], hiss: [[0, 0.42, 0.55, 1600, 320, 'lowpass', 0.9]] },
+  raiderFire: { tones: [[0, 0.14, 0.2, 920, 260, 'sawtooth'], [0, 0.11, 0.14, 460, 150, 'square']], hiss: [[0, 0.1, 0.22, 2600, 900, 'bandpass', 1.8]] },
+  raiderDown: { tones: [[0, 0.52, 0.36, 150, 32, 'sawtooth'], [0.03, 0.44, 0.28, 92, 26, 'triangle'], [0.12, 0.34, 0.18, 587.33, 880], [0.22, 0.46, 0.16, 880, 1174.66]], hiss: [[0, 0.62, 0.72, 2200, 180, 'lowpass', 0.8]] },
+  shieldDeflect: { tones: [[0, 0.18, 0.22, 740, 1480, 'triangle'], [0.04, 0.24, 0.18, 1108.73, 1760, 'sine']], hiss: [[0, 0.22, 0.34, 1800, 4400, 'bandpass', 2.0]] },
+  styleCombo: { tones: [[0, 0.1, 0.14, 659.25, 880, 'triangle'], [0.06, 0.16, 0.12, 987.77, 1318.5, 'sine']] },
 };
 
 // Exo-suit tactical mobility: thruster dash, low-G power slide, slide-jump & kinetic ground slam.

@@ -71,6 +71,11 @@
     </header>
 
     <div id="navMarkers" class="nav-markers" aria-hidden="true"></div>
+    <div id="flightLock" class="flight-lock" hidden aria-hidden="true">
+      <div class="fl-bracket"></div>
+      <div class="fl-tag" id="flightLockTag"></div>
+    </div>
+    <div id="styleFeed" class="style-feed" aria-hidden="true"></div>
 
     <div id="compass" class="compass" hidden aria-hidden="true">
       <div class="compass-track" id="compassTrack"></div>
@@ -123,6 +128,15 @@
 
     <div id="photoCapture" class="photo-capture" aria-label="Photo capture controls">
       <span class="photo-count" id="photoCount" aria-live="polite">0 PHOTOS</span>
+      <button id="photoFilterBtn" class="photo-studio-btn" type="button" title="Cycle photo color grade">FILTER: STANDARD</button>
+      <label class="photo-slider" title="Adjust Serath sun elevation">
+        <span>SUN</span>
+        <input id="photoSun" type="range" min="0" max="1" step="0.01" value="0.3" aria-label="Photo mode sun angle" />
+      </label>
+      <label class="photo-slider" title="Adjust camera lens FOV">
+        <span>LENS</span>
+        <input id="photoFov" type="range" min="32" max="95" step="1" value="70" aria-label="Photo mode lens FOV" />
+      </label>
       <button id="photoCaptureBtn" class="photo-capture-btn" type="button" title="Capture the current view (Enter)">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <circle cx="12" cy="12" r="5.2" /><path d="M12 4.5v2M12 17.5v2M4.5 12h2M17.5 12h2" stroke-linecap="round" />
@@ -476,6 +490,7 @@
       </div>
       <div id="flightGauge" class="flight-gauge" hidden aria-hidden="true">
         <span class="rg-bar fg-boost"><i id="flightBoostFill"></i><b>PULSE</b></span>
+        <span class="rg-bar fg-shield" id="flightShieldWrap" hidden><i id="flightShieldFill"></i><b>SHIELD</b></span>
         <span class="fg-pill" id="flightSpeed">0 m/s</span>
         <span class="fg-pill" id="flightAlt">ALT 0 m</span>
         <span class="fg-pill fg-regime" id="flightRegime">LANDED</span>

@@ -2088,6 +2088,12 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     ctx.skyRun?.closeFromStation?.();
     record('Arcade: Kestrel Bay cabinet steps back into bay cleanly', !ctx.skyRun?.inStation && ctx.skyRun?.mode === 'title' && !controls.frozen);
 
+    await walkRoute('Walk: Bay -> Expedition Relic Pedestal', [[2.5, 2.5], [-5.0, hd - 1.9]], { expectZone: 'bay' });
+    await interactWith('bayTrophies', {
+      expectCue: 'holo',
+      verify: () => (ctx.trophies?.unlockedCount ?? 0) >= 1 || 'arcade trophy did not illuminate on pedestal',
+    });
+
     await walkRoute('Walk: Bay -> Command Console', [[hw - 2.4, -5.0]], { expectZone: 'bay' });
     const moodBefore = ctx.settings.stationMood;
     await interactWith('bayConsole', { verify: () => ctx.settings.stationMood !== moodBefore || 'lighting mood did not cycle' });
