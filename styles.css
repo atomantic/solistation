@@ -26,6 +26,7 @@ body.photo-mode .topbar,
 body.photo-mode .hint,
 body.photo-mode .keys,
 body.photo-mode .hud,
+body.photo-mode .rover-gauge,
 body.photo-mode .compass,
 body.photo-mode .nav-markers,
 body.photo-mode .reticle,
@@ -1058,6 +1059,31 @@ body.racing #titleScreen { display:none; }
 .jet-gauge { position: absolute; left: 50%; top: 34px; width: 76px; height: 5px; margin-left: -38px; border-radius: 3px; overflow: hidden; background: rgba(14, 11, 26, 0.65); }
 .jet-gauge i { display: block; height: 100%; background: #8ef4ff; transform-origin: left; }
 .jet-gauge.low i { background: #ff8a6a; }
+.rover-gauge { display: flex; gap: 8px; align-items: center; pointer-events: none; }
+.rover-gauge[hidden] { display: none; }
+.rg-bar {
+  position: relative; width: 112px; height: 15px; border-radius: 5px; overflow: hidden;
+  background: rgba(11, 10, 14, 0.78); border: 1px solid rgba(142, 244, 255, 0.35);
+  backdrop-filter: blur(6px);
+}
+.rg-bar[hidden] { display: none; }
+.rg-bar i {
+  display: block; width: 100%; height: 100%; transform-origin: left;
+  background: linear-gradient(90deg, #5fd4cc, #8ef4ff);
+}
+.rg-bar b {
+  position: absolute; inset: 0; display: flex; align-items: center; padding: 0 7px;
+  font-size: 9px; letter-spacing: 0.14em; font-weight: 700; color: #f4f1ff;
+  text-shadow: 0 1px 3px rgba(10, 8, 16, 0.9);
+}
+.rg-boost.hot { border-color: rgba(255, 217, 122, 0.78); }
+.rg-boost.hot i { background: linear-gradient(90deg, #8ef4ff, #ffd97a); }
+.rg-boost.low { border-color: rgba(255, 122, 106, 0.65); }
+.rg-boost.low i { background: linear-gradient(90deg, #ff7a6a, #ffae70); }
+.rg-drift { width: 88px; border-color: rgba(240, 178, 230, 0.55); }
+.rg-drift i { background: linear-gradient(90deg, #d896ff, #ffa6e6); }
+.rg-drift.ready { border-color: rgba(255, 217, 122, 0.88); }
+.rg-drift.ready i { background: linear-gradient(90deg, #ffa6e6, #ffe07a); }
 @media (max-width: 760px) {
   .map-card { max-height: none; }
   .map-body { grid-template-columns: 1fr; padding: 12px; }

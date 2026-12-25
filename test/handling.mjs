@@ -93,6 +93,81 @@ const camera = () => new THREE.PerspectiveCamera(70, 1, 0.1, 100);
   assert.ok(stuck.x < 20, 'nothing drives through a wall');
 }
 
+{ // Exocraft Rover dynamics: turbo boost cell, 0.72G jump jets, powerslide drift & reset.
+  const open = { floorAt: () => 0, free: () => true };
+  const events = [];
+  const pivots = [new THREE.Group(), new THREE.Group()];
+  const boostPlumes = new THREE.Group();
+  const jumpPlumes = new THREE.Group();
+  const brakeLamps = new THREE.Group();
+  const dustMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 40);
+  const rover = new Rover(new THREE.Group(), [], open, {
+    steerPivots: pivots, boostPlumes, jumpPlumes, brakeLamps, dustMesh,
+    onEvent: (ev, data) => events.push({ ev, data }),
+  });
+  const cam = camera();
+
+  // Turbo boost burns fuel, exceeds 14 m/s cruise, flares plumes, and kicks FOV.
+  const boostKeys = new Set(['KeyW', 'ShiftLeft']);
+  for (let i = 0; i < 90; i++) rover.update(DT, input({ keys: boostKeys }), cam);
+  assert.ok(rover.speed > 18, `turbo exceeds cruise (${rover.speed.toFixed(1)} m/s)`);
+  assert.ok(rover.boostFuel < 0.7, `turbo consumes fuel (${rover.boostFuel.toFixed(2)})`);
+  assert.equal(boostPlumes.visible, true, 'turbo flares rear plumes');
+  assert.ok(rover.fovKick > 2, `turbo kicks camera FOV (${rover.fovKick.toFixed(1)})`);
+  assert.ok(events.some((e) => e.ev === 'boostStart'), 'boostStart event fired');
+  assert.ok(dustMesh.count > 0, 'fast driving kicks up Serath dust');
+
+  // Releasing boost lets the cell recharge after a short delay.
+  const fuelAfterBurn = rover.boostFuel;
+  for (let i = 0; i < 90; i++) rover.update(DT, input({ keys: new Set(['KeyW']) }), cam);
+  assert.ok(rover.boostFuel > fuelAfterBurn + 0.1, 'boost cell recharges cleanly');
+
+  // Powerslide drift (KeyX + steer) charges and releases a drift mini-turbo.
+  const driftKeys = new Set(['KeyW', 'KeyA', 'KeyX']);
+  let peakCharge = 0;
+  for (let i = 0; i < 55; i++) {
+    rover.update(DT, input({ keys: driftKeys }), cam);
+    peakCharge = Math.max(peakCharge, rover.driftCharge);
+  }
+  assert.equal(rover.drifting, true, 'enters powerslide drift');
+  assert.ok(peakCharge >= 0.5, `drift charges while turning (${peakCharge.toFixed(2)})`);
+  assert.ok(pivots[0].rotation.y > 0.2, 'front wheels articulate into the turn');
+  assert.equal(brakeLamps.visible, true, 'brake/drift lamps illuminate');
+  rover.update(DT, input({ keys: new Set(['KeyW']) }), cam);
+  assert.equal(rover.drifting, false, 'releasing X ends drift');
+  assert.ok(rover.surgeTimer > 0.3, 'charged drift release triggers mini-turbo surge');
+  assert.ok(events.some((e) => e.ev === 'driftBoost'), 'driftBoost event fired');
+
+  // Jump thrusters launch the rover under 0.72G gravity and land with suspension squash.
+  rover.update(DT, input({ keys: new Set(['KeyW']), jump: true }), cam);
+  assert.equal(rover.airborne, true, 'jump jets launch airborne');
+  assert.equal(jumpPlumes.visible, true, 'ventral jump plumes flare');
+  let apex = 0;
+  for (let i = 0; i < 110; i++) {
+    rover.update(DT, input({ keys: new Set(['KeyW']) }), cam);
+    apex = Math.max(apex, rover.airY);
+  }
+  assert.ok(apex > 1.5, `jump reaches meaningful low-G apex (${apex.toFixed(2)} m)`);
+  assert.equal(rover.airborne, false, 'lands back on terrain');
+  assert.ok(events.some((e) => e.ev === 'jump') && events.some((e) => e.ev === 'land'), 'jump and land events fire');
+
+  // Circuit gate surge refills fuel cleanly.
+  rover.boostFuel = 0.2;
+  rover.surge(0.35, 5.5, 0.65);
+  assert.ok(Math.abs(rover.boostFuel - 0.55) < 1e-6, 'surge refills boost cell');
+
+  // Reset returns every exocraft state and FX to pristine parked defaults.
+  rover.reset();
+  assert.equal(rover.boostFuel, 1);
+  assert.equal(rover.airborne, false);
+  assert.equal(rover.drifting, false);
+  assert.equal(rover.surgeTimer, 0);
+  assert.equal(boostPlumes.visible, false);
+  assert.equal(jumpPlumes.visible, false);
+  assert.equal(dustMesh.count, 0);
+  assert.equal(pivots[0].rotation.y, 0);
+}
+
 { // Rings on a thumb: turn to the marker, push the stick, and go through.
   const sky = { floorAt: () => 0 };
   const rings = [[10, 560, -110], [120, 740, -210], [210, 960, -280], [130, 1280, -170]].map((p) => new THREE.Vector3(...p));

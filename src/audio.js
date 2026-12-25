@@ -827,7 +827,7 @@ export class Sound {
       windBus, windFilter,
       cabinBus,
       suitBus, suitFilter,
-      roverBus, roverFilter, roverOsc1, roverOsc2, roverNoiseFilter,
+      roverBus, roverFilter, roverOsc1, roverOsc2, roverNoiseFilter, roverNoiseGain,
       thrusterBus, thrusterLP, thrusterHP,
       evaBus, evaFilter, evaHissFilter, evaRumble,
       musicBus, musicFilter, padVoices,
@@ -1054,16 +1054,20 @@ export class Sound {
       }
     }
 
-    // --- Rover motor
+    // --- Rover motor (reacts to turbo boost, powerslide drift & airtime)
     const speed = rover ? Math.abs(rover.speed) : 0;
     const throttle = rover ? Math.abs(rover.throttle || 0) : 0;
-    const parked = speed < 0.08 && throttle < 0.01;
-    const rFreq = 44 + speed * 4.2;
+    const boosting = Boolean(rover && (rover.boosting || (rover.surgeTimer ?? 0) > 0));
+    const drifting = Boolean(rover?.drifting);
+    const airborne = Boolean(rover?.airborne);
+    const parked = speed < 0.08 && throttle < 0.01 && !boosting && !airborne;
+    const rFreq = 44 + speed * 4.2 + (boosting ? 26 : 0) + (airborne ? 10 : 0);
     n.roverOsc1.frequency.setTargetAtTime(rFreq, now, 0.04);
-    n.roverOsc2.frequency.setTargetAtTime(rFreq, now, 0.04);
-    n.roverFilter.frequency.setTargetAtTime(220 + speed * 45 + throttle * 140, now, 0.05);
-    n.roverNoiseFilter.frequency.setTargetAtTime(280 + speed * 28, now, 0.05);
-    const rGain = parked ? 0 : clamp(0.12 + speed * 0.016 + throttle * 0.18, 0, 0.55);
+    n.roverOsc2.frequency.setTargetAtTime(rFreq * (boosting ? 1.03 : 1), now, 0.04);
+    n.roverFilter.frequency.setTargetAtTime(220 + speed * 45 + throttle * 140 + (boosting ? 420 : 0), now, 0.05);
+    n.roverNoiseFilter.frequency.setTargetAtTime(280 + speed * 28 + (drifting ? 620 : 0) + (boosting ? 240 : 0), now, 0.05);
+    n.roverNoiseGain.gain.setTargetAtTime(airborne ? 0.03 : drifting ? 0.34 : boosting ? 0.2 : 0.12, now, 0.05);
+    const rGain = parked ? 0 : clamp(0.12 + speed * 0.016 + throttle * 0.18 + (boosting ? 0.12 : 0) + (drifting ? 0.06 : 0), 0, 0.62);
     n.roverBus.gain.setTargetAtTime(rGain, now, 0.05);
 
     // --- Shuttle thruster + lift-off / landing cues

@@ -408,8 +408,9 @@ export class RoverCircuit {
     const dist = Math.hypot(rover.x - target.pos.x, rover.z - target.pos.z);
     if (dist < target.radius) {
       this.cooldown = 0.5;
-      // Playful speed burst on gate pass
-      rover.speed = Math.min(26, Math.max(rover.speed + 4.5, 12));
+      // Playful speed burst + turbo boost cell refill on gate pass
+      if (typeof rover.surge === 'function') rover.surge(0.35, 5.5, 0.65);
+      else rover.speed = Math.min(26, Math.max(rover.speed + 4.5, 12));
 
       if (!this.active) {
         // Crossed Start Gate 0 -> begin lap!

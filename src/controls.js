@@ -605,7 +605,7 @@ export class Controls {
       this.pos.copy(this.vehicle.group.position);
       this.moving = true;
       this.zone = this.mode !== 'fly' ? 'outdoors' : (this.pos.y > this.spaceAt ? 'space' : 'cockpit');
-      cam.fov = this.view;
+      cam.fov = this.view + (this.vehicle.fovKick || 0);
       cam.updateProjectionMatrix();
       return;
     }

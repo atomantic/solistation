@@ -443,3 +443,16 @@ console.log('gamepad tests passed');
   frame(1);
   assert.deepEqual(sent, ['keydown ShiftLeft', 'keyup ShiftLeft', 'keydown KeyX', 'keyup KeyX', 'keydown KeyR']);
 }
+
+// Drive mode: A jumps (Space), LT drifts (KeyX), RT boosts (ShiftLeft)
+{
+  const r = rig({ mode: 'drive' });
+  r.hold(0, 6, 7);
+  r.step();
+  assert.ok(r.log.keys.includes('keydown:Space'), 'A jumps in drive mode');
+  assert.ok(r.log.keys.includes('keydown:KeyX'), 'LT drifts in drive mode');
+  assert.ok(r.log.keys.includes('keydown:ShiftLeft'), 'RT boosts in drive mode');
+  r.hold();
+  r.step();
+  assert.ok(r.log.keys.includes('keyup:KeyX'), 'releasing LT ends drift');
+}

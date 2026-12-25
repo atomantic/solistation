@@ -264,6 +264,11 @@ export class UI {
     this.mapModal = this.$('mapModal');
     this.packModal = this.$('packModal');
     this.jetGauge = this.$('jetGauge');
+    this.roverGauge = this.$('roverGauge');
+    this.roverBoostWrap = this.roverGauge?.querySelector('.rg-boost') ?? null;
+    this.roverBoostFill = this.$('roverBoostFill');
+    this.roverDriftWrap = this.$('roverDriftWrap');
+    this.roverDriftFill = this.$('roverDriftFill');
     this.helpBody = this.$('helpBody');
     this._helpTaskId = null;
     this._lastMissionState = null;
@@ -759,6 +764,28 @@ export class UI {
     if (hide) return;
     this.jetGauge.firstElementChild.style.transform = `scaleX(${fuel.toFixed(3)})`;
     this.jetGauge.classList.toggle('low', fuel < 0.25);
+  }
+
+  // Rover turbo/drift bar while driving; null hides it cleanly.
+  setRoverGauge(state) {
+    if (!this.roverGauge) return;
+    const hide = !state;
+    if (this.roverGauge.hidden !== hide) this.roverGauge.hidden = hide;
+    if (hide) return;
+    const fuel = Math.max(0, Math.min(1, state.fuel ?? 0));
+    if (this.roverBoostFill) this.roverBoostFill.style.transform = `scaleX(${fuel.toFixed(3)})`;
+    if (this.roverBoostWrap) {
+      this.roverBoostWrap.classList.toggle('hot', Boolean(state.hot));
+      this.roverBoostWrap.classList.toggle('low', Boolean(state.low));
+    }
+    const showDrift = (state.drift ?? 0) > 0.01;
+    if (this.roverDriftWrap) {
+      if (this.roverDriftWrap.hidden === showDrift) this.roverDriftWrap.hidden = !showDrift;
+      this.roverDriftWrap.classList.toggle('ready', Boolean(state.driftReady));
+    }
+    if (showDrift && this.roverDriftFill) {
+      this.roverDriftFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.drift)).toFixed(3)})`;
+    }
   }
 
   toggleHelp(force, taskId = null) {

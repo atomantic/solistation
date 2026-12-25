@@ -444,6 +444,10 @@
 
     <div id="fpsBox" class="fps" hidden>-- fps</div>
     <div class="bottom-left-hud">
+      <div id="roverGauge" class="rover-gauge" hidden aria-hidden="true">
+        <span class="rg-bar rg-boost"><i id="roverBoostFill"></i><b>TURBO</b></span>
+        <span class="rg-bar rg-drift" id="roverDriftWrap" hidden><i id="roverDriftFill"></i><b>DRIFT</b></span>
+      </div>
       <div id="hud" class="hud" hidden></div>
       <div id="status" class="sr-only" role="status" aria-live="polite"></div>
       <div id="hint" class="hint">Click to explore · WASD + mouse · E interact · Q radar · ? help · K codex</div>
