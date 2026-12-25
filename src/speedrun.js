@@ -866,6 +866,47 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
           fade: 'Audio: Halomere ring shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
           error: 'Audio: Halomere ring shimmer never throws' },
       },
+      // The Armillary is the one body in the sky that is an orbit set rather
+      // than a single shape — three perpendicular rings sweeping around a
+      // small amber heart, an echo of the frontier's Orrery carried into the
+      // sky itself. A regression here would only be caught by a human staring
+      // at the sky — assert the wiring, the live drift, the shader clock and
+      // that the rings actually sweep.
+      {
+        body: 'armillary',
+        name: 'World: Armillary hangs in the high sky',
+        missing: 'armillary missing',
+        check: (armillary) => {
+          const driftA = armillary.group.position.y;
+          const u0 = armillary.uniforms?.uTime?.value ?? 0;
+          const ringA = armillary.rings?.[0]?.rotation?.x ?? 0;
+          const ringC = armillary.rings?.[2]?.rotation?.z ?? 0;
+          simStep(0.5); // live frame advances the drift, the shader clock and the rings
+          const driftB = armillary.group.position.y;
+          const u1 = armillary.uniforms?.uTime?.value ?? 0;
+          const ringB = armillary.rings?.[0]?.rotation?.x ?? 0;
+          const ringD = armillary.rings?.[2]?.rotation?.z ?? 0;
+          record(
+            'World: Armillary hangs in the high sky',
+            Boolean(armillary.group?.visible)
+              && armillary.group.parent === outside.skyRig
+              && Boolean(armillary.mesh && armillary.mesh.visible && armillary.mesh.parent === armillary.group)
+              && Array.isArray(armillary.rings) && armillary.rings.length === 3
+              && armillary.rings.every((ring) => ring.visible && ring.parent === armillary.group)
+              && Boolean(armillary.halo && armillary.halo.visible && armillary.halo.parent === armillary.group)
+              && u1 > u0
+              && armillary.radius > 28 && armillary.radius < 42
+              && driftB !== driftA
+              && ringB !== ringA
+              && ringD !== ringC,
+            `group@(${armillary.group.position.x.toFixed(0)}, ${armillary.group.position.y.toFixed(1)}, ${armillary.group.position.z.toFixed(0)}) r=${armillary.radius.toFixed(0)} Δ=${(driftB - driftA).toFixed(3)} ringsΔ=${(ringB - ringA).toFixed(3)}`,
+          );
+        },
+        hum: { key: 'armillary', hum: 'armillaryHum', max: 0.03,
+          engage: 'Audio: Armillary chime shimmer engages at dusk', missing: 'shimmer did not engage',
+          fade: 'Audio: Armillary chime shimmer fades as the sun climbs', stayed: 'shimmer stayed engaged',
+          error: 'Audio: Armillary chime shimmer never throws' },
+      },
       // The Ringmere hangs in the same camera-following sky rig — a small,
       // bright ringed pearl world hanging low in the far western sky beyond the
       // Lantern Dwarf, the one body in the sky with a broad flat ring band.

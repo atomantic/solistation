@@ -128,6 +128,13 @@ export const SKY_SHIMMER_DEFS = [
     osc(SINE, 1174.66, 0.10, { detune: 5, sweep: [1174.66, 30] }),
     osc(TRI, 392.0, 0.085),
   ], [0.093, 150]),
+  // Armillary: a wide, slow-building chime of the three rings — gold-tinged
+  // and gently modal, rising with the dusk like the Vigil's pulse.
+  sky('armillary', 0.024, lowpass(1700, 0.9, [1700, 400]), [
+    osc(SINE, 659.25, 0.17, { sweep: [659.25, 12] }),
+    osc(SINE, 987.77, 0.10, { detune: 5, sweep: [987.77, 18] }),
+    osc(TRI, 329.63, 0.09),
+  ], [0.085, 150], { mod: (_, now) => 0.64 + 0.36 * Math.sin(now * 0.44) }),
 ];
 
 // --- Spatial surface-landmark hums: HRTF-panned at the landmark, engaged
