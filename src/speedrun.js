@@ -301,14 +301,15 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     tickWorld(dt);
   }
 
-  // In fast mode the fade is stepped by hand, so it is bounded by step count and
-  // not by the clock: a software-rendered CI frame can take over a second.
+  // In fast mode the simulation drives the fade. Waiting for a render on
+  // every step also advances it on the live clock, and on software rendering
+  // a single intermediate frame can take over a second. Paint the arrival.
   async function waitFadeClear(maxMs = 6000) {
     const t0 = performance.now();
     let steps = 0;
     while (isFading()) {
       if (fast) simStep(0.05);
-      await nextFrame();
+      else await nextFrame();
       steps++;
       if (fast ? steps > 200 : performance.now() - t0 > maxMs) throw new Error('Fade did not clear in time');
     }
