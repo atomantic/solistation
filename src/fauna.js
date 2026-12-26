@@ -201,7 +201,12 @@ const HERD = [ // scale, place behind the leader, place to its side, calf flag
   { s: 0.56, back: 12, side: -3.5, calf: true },
   { s: 0.48, back: 23, side: 4, calf: true },
 ];
-const ROUND = [[-34, -112], [-96, -78], [-166, -88], [-206, -152], [-150, -214], [-78, -246], [-4, -222], [34, -168]];
+// Graze on the open flats visible from Kestrel, then round the lagoon.
+// The followers fan out 13 m either side and need room to clear the grove.
+const ROUND = [
+  [-34, -112], [-30, -43], [-83, 0], [-141, -8], [-198, -78],
+  [-206, -152], [-150, -214], [-78, -246], [-4, -222], [34, -168],
+];
 const DUST_MAX = 24;
 
 function striderGeometry(far = false) {

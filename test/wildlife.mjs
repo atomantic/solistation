@@ -145,6 +145,25 @@ function checkDisplacement(o, previous) {
   biomes.reset();
   biomes.update(0, 1, true, 0.05);
   assert.equal(biomes.moths.visible, false);
+
+  // Follow the entire formation through its first grazing stop and turn.
+  // A clear path for the lead animal alone can still strand a rider.
+  const caps = biomes.obstacles.filter((o) => o.fungal === 'cap');
+  const herd = fauna.obstacles.filter((o) => o.species === 'strider');
+  fauna.reset();
+  for (let i = 0; i < 1400; i++) {
+    fauna.update(0.05, i * 0.05, ctx);
+    if (i % 5) continue;
+    for (const o of herd) {
+      for (const cap of caps) {
+        if (o.y0 > cap.y1 + 1.8 || o.y1 < cap.y0) continue;
+        if ((o.x - cap.x) ** 2 + (o.z - cap.z) ** 2 > (o.r + cap.r) ** 2) continue;
+        const span = o.span(cap.x, cap.z, cap.r);
+        assert.ok(!span || span.y0 > cap.y1 + 1.8 || span.y1 < cap.y0,
+          `Strider ${o.part} must leave room on cap ${cap.mushroom}`);
+      }
+    }
+  }
 }
 
 // --- Collision follows the rig while leaving room under the belly and
