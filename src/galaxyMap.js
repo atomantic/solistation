@@ -94,6 +94,14 @@ export const SYSTEM_BODIES = [
     desc: 'Two-deck flagship stationed in high orbit. Enter the luminous Flight Deck docking corridor to land and walk all 21 interior zones.',
     warpOffset: [-70, 2380, -320],
   },
+  {
+    id: 'bellwether', name: 'The Bellwether', kind: 'Raider Flagship',
+    color: '#ff7666', darkColor: '#681d4d', orbitR: 0.68, angle: -2.48, radius: 10,
+    resources: ['Last Light', 'Missile upgrade'],
+    threat: 'Severe · Three relay shields',
+    desc: 'Break the three glowing relays, then hit the exposed heart. Roll through the charged shot. Its hold is full of light.',
+    warpOffset: [0, 1480, -575],
+  },
 ];
 
 export const STAR_SYSTEMS = [
@@ -870,7 +878,7 @@ export class GalaxyMap {
     const sz = Math.sin(0.45) * altNorm * 1.72;
     const sp = this._project(sx, 0.12, sz, w, h, scale);
     const targetEntry = bodyMap.get(this.selectedId);
-    if (targetEntry) {
+    if (targetEntry && this.currentSystemId === 'solis-iv') {
       ctx.save();
       ctx.strokeStyle = 'rgba(126, 246, 255, 0.65)';
       ctx.lineWidth = 1.6;
@@ -986,7 +994,8 @@ export class GalaxyMap {
       });
     }
 
-    // Live player ship chevron marker
+    // The local orrery is always a chart of Serath.
+    if (this.currentSystemId !== 'solis-iv') return;
     ctx.save();
     ctx.fillStyle = '#ffe082';
     ctx.strokeStyle = '#181226';
@@ -1168,14 +1177,13 @@ export class GalaxyMap {
   }
 
   _renderCanvasOverlay(ctx, w, h) {
-    const curSys = SYSTEM_BY_ID[this.currentSystemId] || STAR_SYSTEMS[0];
     ctx.save();
     // Top-left tactical sector telemetry pill
     ctx.font = '700 10px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(142, 244, 255, 0.85)';
     ctx.textAlign = 'left';
     const head = this.view === 'system'
-      ? `ORRERY // ${curSys.name.toUpperCase()}`
+      ? 'ORRERY // SOLIS-IV (SERATH)'
       : `FIRST CHOIR CLUSTER // CHARTED ${this.visitedSystems.size}/${STAR_SYSTEMS.length}`;
     ctx.fillText(head, 14, 22);
 

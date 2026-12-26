@@ -968,7 +968,10 @@ export class UI {
       this.flightBoostWrap.classList.toggle('low', Boolean(state.low));
     }
     if (this.flightSpeed) this.flightSpeed.textContent = `${Math.round(state.speed ?? 0)} m/s`;
-    if (this.flightAlt) this.flightAlt.textContent = `ALT ${Math.max(0, Math.round(state.altitude ?? 0))} m`;
+    if (this.flightAlt) {
+      this.flightAlt.hidden = Boolean(state.offworld);
+      this.flightAlt.textContent = `ALT ${Math.max(0, Math.round(state.altitude ?? 0))} m`;
+    }
     if (this.flightWeapon) {
       this.flightWeapon.textContent = state.weapon === 'beam'
         ? (state.beamOverheated ? 'PHASE BEAM · COOLING' : 'PHASE BEAM · +50% ORE')
@@ -1976,6 +1979,9 @@ export class UI {
       const isHere = !isSys && it.id === gal.currentSystemId;
       const visited = !isSys && gal.visitedSystems?.has(it.id);
       const route = sel.route;
+      const relic = !isSys && gal.surveys?.[it.id];
+      const resolved = relic && gal.fieldSurveys.has(it.id);
+      const surveyHtml = relic ? `<div class="gal-route-box"><b>${resolved ? '✓ ' : ''}${relic.name}</b><br/>${resolved ? relic.observation : 'Mine a crystal vein and approach the relic within 85 m.'}</div>` : '';
       const meta = isSys
         ? [
           ['CLASS', it.kind],
@@ -1992,7 +1998,7 @@ export class UI {
         ? `<div class="gal-route-box">HYPERLANE ROUTE: <b>${route.jumps} ${route.jumps === 1 ? 'JUMP' : 'JUMPS'} · ${route.totalLy} LY</b><br/>${route.ids.map((id) => gal._starSystems.find((s) => s.id === id)?.name || id).join(' → ')}<br/>ACTIVE DRIVE: ${shipSpec.shortName.toUpperCase()} (${shipSpec.stats.hyperdrive}/100 HYPERDRIVE)</div>`
         : '';
       const cta = isSys
-        ? `⚡ ENGAGE PULSE JUMP · ${it.name.toUpperCase()}`
+        ? `${gal.currentSystemId === 'solis-iv' ? 'PULSE JUMP' : 'RETURN TO SERATH'} · ${it.name.toUpperCase()}`
         : isHere
           ? '★ CURRENT SYSTEM · ENTER ORBIT'
           : `⚡ HYPER-WARP TO ${it.name.toUpperCase()}`;
@@ -2001,6 +2007,7 @@ export class UI {
         <div class="gal-title">${it.name}${visited ? '<span class="gal-visited-pill">CHARTED</span>' : ''}</div>
         <div class="gal-sub">${isSys ? it.kind : it.spectral}</div>
         <div class="gal-meta">${meta.map(([k, v]) => `<div class="gal-kv"><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+        ${surveyHtml}
         ${routeHtml}
         <div class="gal-tags">${(it.resources || []).map((r) => `<span class="gal-tag">${r}</span>`).join('')}</div>
         <p class="gal-desc">${it.desc}</p>

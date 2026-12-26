@@ -125,7 +125,8 @@ export class Interactables {
     return out.copy(item.pos);
   }
 
-  _usable(item, { mode, aboard, visibleZones }) {
+  _usable(item, { mode, aboard, visibleZones, offworld }) {
+    if (offworld) return false;
     if (item.enabled && !item.enabled()) return false;
     if (item.modes ? !item.modes.includes(mode) : mode !== 'walk') return false;
     if (item.realm === 'surface' && aboard) return false;

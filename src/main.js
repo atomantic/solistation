@@ -57,8 +57,12 @@ import { VisorScanner } from './visorScan.js';
 import { SerathBiomes, BIOME_SITES } from './biomes.js';
 import { BaseBuilder } from './baseBuild.js';
 import { unlockSkill, respecSkills, computeSkillMods, SKILL_BY_ID } from './skills.js';
-import { GalaxyMap } from './galaxyMap.js';
+import { GalaxyMap, BODY_BY_ID } from './galaxyMap.js';
+import { DeepSpace, SURVEYS } from './deepSpace.js';
+import { FieldSurvey } from './fieldSurvey.js';
 import { TrophyPedestal, TROPHY_POS } from './trophies.js';
+import { CHANNELS, DIALS, SIGNALS, dispatch, operation, turnDial } from './lastLight.js';
+import { FRAMES } from './armory.js';
 import { KitHud } from './kitHud.js';
 import { isTouch, keyText } from './touchText.js';
 import { EvaSystem, HULL_NODE_IDS, TETHER_MAX } from './eva.js';
@@ -114,7 +118,9 @@ let saveAcc = 0;
 let saveClearedExternally = false; // another tab erased the expedition: see codex.onReload and build()'s storage listener
 const SAVE_KEY = 'solistation-save-v1';
 let roomGroup, hallGroup, propsGroup, stationLights;
-let rover, shuttle, spaceMiner, spaceCombat;
+let rover, shuttle, spaceMiner, spaceCombat, deepSpace, fieldSurvey;
+const FIELD_START = new THREE.Vector3(0, 1100, 0);
+const FIELD_RADIUS = 455;
 let fade = null, lastPad = null, lastDockReady = false;
 let photoCount = 0;
 let lastZoneId = null;
@@ -232,7 +238,8 @@ function activePad() {
 
 function setRealm(camY) {
   const aboard = camY > ABOARD_AT;
-  const surfaceVis = camY < 540;
+  const home = !deepSpace?.active;
+  const surfaceVis = home && camY < 540;
   const deep = controls ? vault.level(controls.pos) : 0; // see Vault.level(): 1 is sealed in, 2 can see up the shaft
   const bayVis = surfaceVis && deep !== 1;
   const outVis = bayVis && deep !== 2;
@@ -245,7 +252,7 @@ function setRealm(camY) {
   for (const dr of room.doors) dr.mesh.visible = bayVis;
   pod.holo.visible = bayVis;
   outside.group.visible = outVis;
-  outside.skyRig.visible = !surfaceVis || outVis;
+  outside.skyRig.visible = home && (!surfaceVis || outVis);
   roverParts.group.visible = outVis;
   if (roverParts.dustMesh) roverParts.dustMesh.visible = outVis;
   if (exoFx) exoFx.group.visible = outVis;
@@ -255,20 +262,20 @@ function setRealm(camY) {
   if (biomes) biomes.group.visible = outVis;
   if (baseBuild) baseBuild.group.visible = outVis;
   if (roverBeam && !outVis) roverBeam.visible = false;
-  space.group.visible = !aboard;
+  space.group.visible = home && (!aboard);
   if (spaceMiner) {
     spaceMiner.boltMesh.visible = !aboard;
     spaceMiner.shardMesh.visible = !aboard;
     spaceMiner.ringMesh.visible = !aboard;
     if (aboard && spaceMiner.beamGroup) spaceMiner.beamGroup.visible = false;
   }
-  if (spaceCombat) spaceCombat.group.visible = !aboard;
+  if (spaceCombat) spaceCombat.group.visible = home && (!aboard);
 
   const shuttleHigh = ship.group.position.y > ABOARD_AT;
   ship.group.visible = controls?.mode === 'fly' || (aboard ? shuttleHigh : !shuttleHigh && (!surfaceVis || outVis));
 
-  orbitBackdrop.visible = camY > 180;
-  starship.group.visible = camY > SPACE_AT;
+  orbitBackdrop.visible = home && (camY > 180);
+  starship.group.visible = home && (camY > SPACE_AT);
   starship.interior.visible = aboard && controls?.mode !== 'outside' && controls?.mode !== 'fly' && controls?.mode !== 'eva';
 }
 
@@ -858,7 +865,7 @@ function triggerRadarPulse() {
     const from = shuttle.group.position;
     const lines = orbitalTargets().map((t) => `${t.name} ${Math.round(from.distanceTo(t.pos))} m, ${vertCue(t.pos.y - from.y)}`);
     ui.flash(isTouch ? 'Orbital pulse · everything near is marked · tap a marker to turn to it' : `Orbital pulse · ${lines.join(' · ')} · follow the on-screen ◆ markers`);
-    if (!codex.milestones.has('relay')) {
+    if (!deepSpace.active && !codex.milestones.has('relay')) {
       ui.showToast('ORBITAL PULSE', `Relay KSO-R4 ${Math.round(from.distanceTo(space.relay.position))} m away — follow the pink ◆ marker, slow down within 100 m, then press E`, 'cyan');
     }
     return;
@@ -999,6 +1006,7 @@ function tap(x, y) {
 // What interactables need to know to tell what is within reach (compensating for 3rd-person pullback!).
 const reach = () => ({
   mode: controls.mode,
+  offworld: deepSpace?.active || Boolean(shuttle?.warp),
   aboard: camera.position.y > ABOARD_AT,
   visibleZones: starship.visibleZones,
   extraDist: controls.thirdPerson ? (controls._tpDist || 0) : 0,
@@ -1208,6 +1216,7 @@ function resetExpedition() {
   roverRamCool = 0;
   ui?.setWeather?.(null);
   ui?.setExoGauge?.(null);
+  if (deepSpace?.active) switchField(null);
   spaceMiner?.reset();
   spaceCombat?.reset();
   ui?.setFlightLock?.(null);
@@ -1280,6 +1289,7 @@ function startExpedition(kind) {
     dawn.stop();
     summaryIn = 0;
     if (controls.mode === 'ride') leviathan.dismount();
+    if (deepSpace.active) switchField(null);
     parkVehicles();
   }
   if (left) intro.stop();
@@ -1320,12 +1330,58 @@ function startExpedition(kind) {
 const TRANSIT_DESTS = new Set(['starship', 'podPad']);
 const FAST_TRAVEL_DESTS = new Set(['bay', 'hall', 'pod', 'camp', 'bridge', 'engineering', 'hydroponics', 'flightDeck']);
 
+// One active field owns the ship's collision and weapon targets. Keep the
+// home belt intact when jumping, including partially mined veins and loot.
+function switchField(system) {
+  spaceMiner.clearProjectiles();
+  fieldSurvey.reset();
+  if (deepSpace.active) deepSpace.leave();
+  if (system) {
+    deepSpace.enter(system);
+    deepSpace.surveyed = fieldSurvey.logged;
+    codex.edit(() => galaxyMap.markVisited(system.id));
+  }
+  galaxyMap.currentSystemId = system?.id ?? 'solis-iv';
+  spaceMiner.space = system ? deepSpace : space;
+  spaceMiner.combat = system ? null : spaceCombat;
+  shuttle.asteroids = system ? deepSpace.solids : [...space.asteroids, spaceCombat.flagship.mesh];
+  shuttle.goal = null;
+  navPingedUntil = 0;
+  refreshProgress();
+  updateGoal();
+}
+
+function flySurvey(dt, t) {
+  const pos = shuttle.group.position;
+  const damage = deepSpace.update(dt, t, camera.position, pos);
+  if (!dt || shuttle.warp) return;
+  if (damage) spaceCombat.incoming(shuttle, null, damage);
+  if (pos.distanceTo(FIELD_START) > FIELD_RADIUS) {
+    engageGalaxyJump({ view: 'system', item: BODY_BY_ID['serath-orbit'] });
+    return;
+  }
+  const outcome = fieldSurvey.update(pos);
+  if (!outcome) return;
+  if (outcome === 'logged') {
+    const { name, observation, reward } = deepSpace.target;
+    for (const [item, qty] of Object.entries(reward)) kitHud.gain(item, qty);
+    ui.showToast(name.toUpperCase(), observation, 'cyan');
+    gamepad.rumble(0.32, 0.65, 360);
+    sound.play('gate', { gain: 0.9, pitch: 1.25 });
+  } else if (outcome === 'full') ui.flash('Cargo full · Free a slot, then approach the relic again');
+  refreshProgress();
+}
+
 function engageGalaxyJump(sel) {
-  if (!sel?.item || !shuttle || !controls) return;
+  if (!sel?.item || !shuttle || !controls || fade || shuttle.warp || shuttle.autopilot) return;
+  intro.finish(true);
+  dawn.stop();
+  const remote = sel.view === 'galaxy' && sel.item.id !== 'solis-iv' ? sel.item : null;
   ui.togglePanel(false);
   // Ensure player is in the Ibis-7 flight controls (board/undock automatically if needed)
   if (controls.mode !== 'fly') {
     if (controls.mode === 'drive') leaveVehicle();
+    if (controls.mode === 'ride') { leviathan.dismount(); controls.setMode('walk'); }
     if (controls.mode === 'eva') endEva({ instant: true });
     if (controls.mode === 'sit') controls.standUp();
     if (controls.pos.y > ABOARD_AT && !shuttle.docked) {
@@ -1346,9 +1402,9 @@ function engageGalaxyJump(sel) {
     ship.group.position.y = Math.max(ship.group.position.y + 45, 90);
   }
 
-  let destPos = new THREE.Vector3(165, 680, -180);
+  const destPos = new THREE.Vector3(165, 680, -180);
   let destYaw = 0;
-  let arrivalTitle = sel.item.name.toUpperCase();
+  const arrivalTitle = sel.item.name.toUpperCase();
   let arrivalSub = sel.item.kind || sel.item.spectral || 'ORBITAL ARRIVAL';
 
   if (sel.view === 'system') {
@@ -1364,8 +1420,13 @@ function engageGalaxyJump(sel) {
       }
       if (spaceMiner && spaceMiner.weapon !== 'beam') spaceMiner.toggleWeapon();
       arrivalSub = 'Phase Mining Beam armed · Hold LMB / R2 on crystal asteroids!';
+    } else if (id === 'bellwether') {
+      destPos.copy(spaceCombat.flagship.pos).add(new THREE.Vector3(0, 0, 205));
+      destYaw = Math.PI / 2;
+      if (spaceMiner.weapon !== 'cannon') spaceMiner.toggleWeapon();
+      arrivalSub = spaceCombat.flagship.alive ? 'Destroy three relays · Roll through the charged shot' : 'The hold is empty. The moths are free.';
     } else if (id === 'relay-r4' && space?.relay) {
-      destPos.copy(space.relay.position).add(new THREE.Vector3(-110, 12, 55));
+      destPos.copy(space.relay.position).add(new THREE.Vector3(-76, 4, 38));
       destYaw = Math.atan2(-(space.relay.position.z - destPos.z), space.relay.position.x - destPos.x);
     } else if (id === 'vespera' && space?.vespera) {
       destPos.copy(space.vespera.pos).add(new THREE.Vector3(115, 28, 105));
@@ -1378,19 +1439,15 @@ function engageGalaxyJump(sel) {
       destYaw = -Math.PI / 2;
       arrivalSub = 'Approaching Shearwater Flight Deck docking corridor';
     }
+  } else if (remote) {
+    destPos.copy(FIELD_START);
+    destYaw = Math.PI / 2;
+    if (spaceMiner.weapon !== 'beam') spaceMiner.toggleWeapon();
+    arrivalSub = `${remote.spectral} · ${remote.economy} · Phase beam armed`;
   } else {
-    // Interstellar Hyper-Warp to another First Choir star system!
-    const sys = sel.item;
-    galaxyMap.currentSystemId = sys.id;
-    galaxyMap.markVisited(sys.id);
-    const beltAst = space?.crystalAsteroids?.[0];
-    destPos.copy(beltAst ? beltAst.position : new THREE.Vector3(180, 740, -180)).add(new THREE.Vector3(-140, 22, 48));
-    destYaw = 0.25;
-    space?.resetAsteroids?.();
-    if (space?.stars?.material?.color) space.stars.material.color.setHex(sys.tintHex || 0xffffff);
-    if (sys.nebulaHex) darkSky.set(sys.nebulaHex).multiplyScalar(0.28);
-    else darkSky.setHex(0x0b0b18);
-    arrivalSub = `${sys.spectral} · ${sys.economy} · Fresh orbital veins detected`;
+    destPos.set(0, 260, 140);
+    destYaw = Math.PI / 2;
+    arrivalSub = 'Serath · Home orbit';
   }
 
   sound?.play('transit', { gain: 0.9 });
@@ -1400,8 +1457,9 @@ function engageGalaxyJump(sel) {
     dur: sel.view === 'galaxy' ? 2.5 : 1.9,
     label: sel.item.name,
     onArrive: () => {
+      switchField(remote);
       sound?.play('dock', { gain: 0.55, pitch: 0.95 });
-      ui.showToast(`ARRIVED · ${arrivalTitle}`, arrivalSub, 'cyan');
+      ui.setZoneBanner(arrivalTitle, arrivalSub);
       ui.setHint(hintText());
     },
   });
@@ -1468,11 +1526,13 @@ function goTo(dest) {
 }
 
 function getWaypoints() {
+  if (deepSpace?.active) return orbitalTargets().map((o) => ({ ...o, label: o.name, realm: 'space' }));
   const pts = [
     { id: 'outpost', label: 'KESTREL PAD', pos: new THREE.Vector3(PAD.x, PAD.top, PAD.z), kind: 'poi', realm: 'surface' },
     { id: 'camp', label: 'CAMP 04', pos: new THREE.Vector3(outside.camp.x, outside.camp.y, outside.camp.z), kind: 'poi', realm: 'surface' },
     { id: 'rover', label: 'ROVER', pos: rover.group.position, kind: 'poi', realm: 'surface' },
     { id: 'shuttle', label: 'IBIS-7', pos: ship.group.position, kind: 'poi', realm: 'both' },
+    ...(spaceCombat?.flagship.alive ? [{ id: 'bellwether', label: 'THE BELLWETHER', pos: spaceCombat.flagship.pos, kind: 'crystal', realm: 'space' }] : []),
     { id: 'relay', label: 'RELAY R4', pos: space.relay.position, kind: 'crystal', realm: 'space' },
     ...(space.vespera ? [{ id: 'vespera', label: 'VESPERA SHARD', pos: space.vespera.beaconPos, kind: 'poi', realm: 'space' }] : []),
     ...(space.halcyon ? [{ id: 'halcyon', label: 'COMET HALCYON', pos: space.halcyon.corePos, kind: 'crystal', realm: 'space' }] : []),
@@ -1606,7 +1666,9 @@ function refreshProgress() {
   ui.setSongs(codex.songs.size, SONGS.length);
   const lit = trophies?.sync(codex) ?? 0;
   if (lit >= 3) pip?.react('trophiesThree');
-  ui.renderMission(st);
+  const op = operation(codex);
+  if (biomes) biomes.groundLink = codex.dispatches.has('ground-link');
+  ui.renderMission(st, op, fieldSurvey?.card);
   ui.renderCodex(codex, controls ? getWaypoints() : [], (wpId) => {
     codex.pinnedWaypoint = codex.pinnedWaypoint === wpId ? null : wpId;
     refreshProgress();
@@ -3102,7 +3164,10 @@ async function build() {
         sound?.play('asteroidCrack', { gain: 0.95 });
         gamepad?.rumble(0.7, 0.85, 220);
         kitHud?.hitMark?.(Boolean(data?.ore));
-        if (data?.viaBeam) ui.showStyle('PHASE EXTRACTION', '+50% ORE · PULSE FUEL RECHARGED', 'amber');
+        if (fieldSurvey.sample(data?.asteroid)) {
+          ui.showStyle('SAMPLE SECURED', 'FLY TO THE RELIC', 'cyan');
+          refreshProgress();
+        } else if (data?.viaBeam) ui.showStyle('PHASE EXTRACTION', '+50% ORE · PULSE FUEL RECHARGED', 'amber');
         shake = Math.max(shake, 0.14);
         screenFlash = Math.max(screenFlash, 0.35);
       }
@@ -3225,10 +3290,15 @@ async function build() {
   });
   if (codex.logs.has('monolith')) frontier.awaken();
   if (codex.logs.has('observatory')) frontier.awakenObservatory();
+  deepSpace = new DeepSpace(scene);
+  fieldSurvey = new FieldSurvey(deepSpace, pack);
   galaxyMap = new GalaxyMap(document.getElementById('galaxyCanvas'), {
     onSelect: () => ui.renderGalaxyInspector(galaxyMap),
     onWarp: (sel) => engageGalaxyJump(sel),
   });
+  galaxyMap.visitedSystems = codex.visitedSystems;
+  galaxyMap.fieldSurveys = codex.fieldSurveys;
+  galaxyMap.surveys = SURVEYS;
   ui.renderGalaxyInspector(galaxyMap);
   weather = new SerathWeather(scene, { ground: groundHeight });
   exoFx = new ExoFx(scene);
@@ -3481,7 +3551,7 @@ async function build() {
       get fading() { return Boolean(fade); },
       get skyRun() { return skyRun; }, controls, renderer, scene, camera, settings, mats, toon, post, outside, space, orbitBackdrop, THREE,
       rover, shuttle, spaceMiner, spaceCombat, ship, starship, pod, vault, rideLift, intro, dawn, comms, pip, crew, wakeCrew, sound, codex, screens, interactables, life,
-      missions, pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, galaxyMap, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
+      missions, pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, galaxyMap, deepSpace, fieldSurvey, exoFx, frontier, weather, worldEvents, trophies, kitHud, meadow, sunShadow, fauna, leviathan, leapOff, drawMap, getSun: sunNow,
       orbs, circuit, finale, synth, echoShards, bell, ui, menu, gamepad, eva, setPaused, openTitle, beginEva, endEva,
       goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle, triggerHarmonicDawn,
       updateGoal, get way() { return way; }, get pinned() { return pinned; },
@@ -3584,6 +3654,7 @@ let navPingedUntil = 0;
 // Orbital targets the pilot can steer toward: the relay until its telemetry is
 // recovered, the Shearwater dock, and any pinned space waypoint.
 function orbitalTargets() {
+  if (deepSpace.active) return fieldSurvey.targets(shuttle.group.position);
   const out = [];
   if (!codex.milestones.has('relay')) out.push({ id: 'relay', name: 'RELAY KSO-R4', pos: space.relay.position, kind: 'crystal' });
   if (space.vespera && !codex.milestones.has('vespera')) out.push({ id: 'vespera', name: 'VESPERA SHARD', pos: space.vespera.beaconPos, kind: 'poi' });
@@ -3676,7 +3747,7 @@ function flightGoal() {
 }
 
 // How far short of a target the shuttle comes to rest. Rings and shards are for flying through.
-const haltFor = (id) => (/^(beltGate|echo)/.test(id) ? 0 : id === 'shearwater' ? 18 : 40);
+const haltFor = (id) => (/^(beltGate|echo)/.test(id) ? 0 : id === 'shearwater' ? 18 : id === 'bellwether' ? 205 : 40);
 
 // Works out what the markers and the goal line point at, a few times a second.
 function findWay() {
@@ -3726,11 +3797,13 @@ function updateGoal() {
   findWay();
   if (pinned) arriveAtPin();
   const left = way?.left ?? way?.dist ?? 0;
-  ui.setGoal(intro.running ? '' : goalText, left > 2 ? metres(left) : '');
+  const op = operation(codex);
+  const text = deepSpace.active ? (deepSpace.warning || fieldSurvey.card.objective) : op.tracking ? op.next.objective : goalText;
+  ui.setGoal(intro.running ? '' : text, left > 2 ? metres(left) : '');
 }
 
 function updateNavMarkers(now) {
-  if (fade || ui.hasOpenModal() || ui.photoMode || shuttle.autopilot) {
+  if (fade || ui.hasOpenModal() || ui.photoMode || shuttle.autopilot || shuttle.warp) {
     ui.updateNavMarkers([]);
     return;
   }
@@ -3741,9 +3814,10 @@ function updateNavMarkers(now) {
   const inHand = (t) => interactables.active?.id === t.id || ((t.id === 'pad' || t.id === 'lift') && !intro.running && activePad());
   const targets = [];
   const add = (t) => { if (t && !inHand(t) && !targets.some((o) => o.id === t.id || gap(o.pos, t.pos) < 4)) targets.push(t); };
-  if (wanted) add(way);
+  const inCombat = orbital && spaceCombat.flagship.engaged;
+  if (wanted && !inCombat) add(way);
   add(pinned);
-  if (orbital) orbitalTargets().forEach(add);
+  if (orbital && !inCombat) orbitalTargets().forEach(add);
   marked.clear();
   for (const t of targets) marked.set(t.id, t.pos);
   if (!targets.length) { ui.updateNavMarkers([]); return; }
@@ -3753,6 +3827,7 @@ function updateNavMarkers(now) {
   for (const t of targets) {
     const near = gap(from, t.pos), dist = t.dist ?? near;
     if (t.id === 'shearwater' && shuttle.inDockCorridor()) continue;
+    if (t.id === 'vein' && spaceMiner.target?.asteroid?.position === t.pos) continue;
     if (!flying && near < 2) continue;
     const v = _navV.copy(t.pos).applyMatrix4(camera.matrixWorldInverse);
     const behind = v.z >= 0;
@@ -4163,7 +4238,7 @@ function stepSimulation(dt, fadeDt, t) {
     lastZoneId = controls.zone;
     codex.visitZone(controls.zone);
     const zt = ZONE_TITLES[controls.zone];
-    if (zt) ui.setZoneBanner(zt.title, zt.sub);
+    if (zt && !shuttle.warp && !deepSpace.active) ui.setZoneBanner(zt.title, zt.sub);
     if (controls.mode === 'walk') ui.setHint(hintText());
   }
 
@@ -4210,19 +4285,20 @@ function stepSimulation(dt, fadeDt, t) {
   });
 
   // Orbital pulse cannon, Homing Micro-Missiles, Raider dogfighting & crystalline asteroid harvesting
-  const shuttleAirborne = controls.mode === 'fly' && !shuttle.landed && !shuttle.autopilot;
+  const shuttleAirborne = controls.mode === 'fly' && !shuttle.landed && !shuttle.autopilot && !shuttle.warp;
   const shuttleFiring = shuttleAirborne && !controls.frozen && !fade && !ui.photoMode
     && (controls.triggerMouse || controls.triggerTouch || controls.keys.has('Digit1'));
   const shuttleMissile = shuttleAirborne && !controls.frozen && !fade && !ui.photoMode
     && (controls.adsMouse || controls.ads || controls.keys.has('Digit2'));
+  if (deepSpace.active) flySurvey(shuttleAirborne ? live : 0, t);
   spaceCombat.update(live, {
-    active: shuttleAirborne && !aboard && shuttle.space > 0.35,
+    active: shuttleAirborne && !deepSpace.active && !aboard && shuttle.space > 0.35,
     shuttle,
     camera,
   });
-  if (spaceCombat.engaged) pip?.react('raiderAlert');
+  if (spaceCombat.engaged && !spaceCombat.flagship.engaged) pip?.react('raiderAlert');
   spaceMiner.update(live, {
-    active: shuttleAirborne && !aboard,
+    active: shuttleAirborne && !shuttle.warp && !aboard,
     firing: shuttleFiring,
     missile: shuttleMissile,
     shuttle,
@@ -4261,6 +4337,7 @@ function stepSimulation(dt, fadeDt, t) {
     low: shuttle.boostLock || shuttle.boostFuel < 0.22,
     speed: shuttle.speed,
     altitude: shuttle.altitude,
+    offworld: deepSpace.active,
     orbit: shuttle.space > 0.35,
     dockReady: shuttle.inDockCorridor(),
     regime: shuttle.warp ? 'HYPER-PULSE'
@@ -4354,11 +4431,11 @@ function stepSimulation(dt, fadeDt, t) {
 
   // Living world update (drones, cosmic sky, mining rig, sparks, dust, orbital gates!)
   life.update(dt, t, {
-    aboard,
-    spaceMix: sm,
+    aboard: aboard || deepSpace.active,
+    spaceMix: deepSpace.active ? 0 : sm,
     sunHeight: sunNow(),
     rover,
-    shuttle,
+    shuttle: deepSpace.active || shuttle.warp ? null : shuttle,
     visibleZones: starship.visibleZones,
     playerPos: controls.pos,
     groundY: groundHeight(controls.pos.x, controls.pos.z),
@@ -4388,7 +4465,7 @@ function stepSimulation(dt, fadeDt, t) {
   // Playable toys & Grand Finale spectacle
   orbs.update(dt, t, { aboard, playerPos: controls.pos, playerVel: controls.vel, visibleZones: starship.visibleZones, paused: controls.frozen });
   circuit.update(dt, t, { aboard, mode: controls.mode, rover, paused: controls.frozen });
-  echoShards.update(dt, t, { shuttle, aboard, spaceMix: sm });
+  echoShards.update(dt, t, { shuttle, aboard: aboard || deepSpace.active || Boolean(shuttle.warp), spaceMix: deepSpace.active || shuttle.warp ? 0 : sm });
   bell?.update(dt, t);
   // Surface landmarks are invisible (and unreachable) while aboard in orbit.
   if (outside.group.visible) {
@@ -4649,7 +4726,11 @@ function loop(now) {
                 : sm > 0.5 ? ' · ORBIT' : '';
         const echoRemaining = echoShards ? echoShards.shards.filter((s) => !s.collected).length : 0;
         const echoTag = echoRemaining > 0 ? ` · ECHO ${5 - echoRemaining}/5` : '';
-        ui.setHud(`ALT ${Math.max(0, shuttle.altitude).toFixed(0)} m · SPD ${shuttle.speed.toFixed(0)} m/s${tag}${echoTag}`);
+        if (deepSpace.active) {
+          const left = Math.max(0, Math.round(FIELD_RADIUS - shuttle.group.position.distanceTo(FIELD_START)));
+          const back = isTouch ? 'Galaxy' : gamepad?.active ? 'Touchpad' : 'Y';
+          ui.setHud(left < 110 ? `Auto-return in ${left} m` : deepSpace.warning || `${back} · Choose next jump`);
+        } else ui.setHud(spaceCombat.flagship.engaged ? 'BELLWETHER · ' + spaceCombat.flagship.status : (tag + echoTag).replace(/^ · /, ''));
       } else if (controls.mode === 'drive') {
         const circuitTag = circuit.statusText ? ` · ${circuit.statusText}` : '';
         // No button for the headlights on a touch screen: they follow the daylight.
