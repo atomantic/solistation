@@ -310,9 +310,14 @@
                     <button class="gal-chip" data-gal-filter="economy" type="button">RICH ECONOMY</button>
                     <button class="gal-chip" data-gal-filter="peaceful" type="button">LOW CONFLICT</button>
                   </div>
+                  <div class="galaxy-cam-group">
+                    <button id="galZoomIn" class="gal-chip" type="button" title="Zoom in">+</button>
+                    <button id="galZoomOut" class="gal-chip" type="button" title="Zoom out">−</button>
+                    <button id="galCamReset" class="gal-chip" type="button" title="Reset camera">RESET</button>
+                  </div>
                 </div>
                 <canvas id="galaxyCanvas" class="galaxy-canvas" aria-label="Interactive 3D Universe and Star System Map"></canvas>
-                <div class="galaxy-canvas-hint">Drag to orbit 3D starmap · Scroll to zoom · Click any planet or star to lock warp vector</div>
+                <div class="galaxy-canvas-hint">Drag to orbit 3D starmap · Scroll to zoom · Click to lock route · Double-click to engage warp</div>
               </div>
               <div class="galaxy-side">
                 <div id="galaxyInspect" class="hub-card galaxy-inspect"></div>

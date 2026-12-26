@@ -3495,66 +3495,56 @@ function bellCue(c) {
 // Distinct from the bell (a deep gong, no drift), the shard (a bright
 // octave strike) and the comet (a falling shimmer).
 function orbitPingCue(c) {
-  const { now, vol, pitch, freq, cleanup } = c;
-  const species = clamp(Number.isFinite(freq) && freq > 0 ? freq : 880, 40, 2000) * pitch;
+  const { ctx, now, vol, pitch, freq, connectOut, cleanup } = c;
+  // Warm, deeply low-passed distant deep-space telemetry resonance (subtle, never a loud bleep)
+  const base = clamp(Number.isFinite(freq) && freq > 0 ? freq * 0.5 : 330, 80, 720) * pitch;
   const t0 = now;
-  const nodes = [];
-  const [bell, bellEnv] = tone(c, 'sine',
-    [['set', species, t0], ['exp', species * 0.985, t0 + 1.6]],
-    [['set', 0.0005, t0], ['lin', 0.11 * vol, t0 + 0.05], ['exp', 0.0004, t0 + 2.2]],
-    t0, t0 + 2.3,
-  );
-  nodes.push(bell, bellEnv);
-  const [partial, partialEnv] = tone(c, 'sine',
-    [['set', species * 2.01, t0 + 0.03]],
-    [['set', 0.0005, t0 + 0.03], ['lin', 0.045 * vol, t0 + 0.1], ['exp', 0.0005, t0 + 0.9]],
-    t0 + 0.03, t0 + 0.95,
-  );
-  nodes.push(partial, partialEnv);
-  bell.onended = () => cleanup(nodes);
+  const filt = ctx.createBiquadFilter();
+  filt.type = 'lowpass';
+  filt.frequency.setValueAtTime(760, t0);
+  filt.Q.value = 1.2;
+  connectOut(filt);
+  const osc = ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(base, t0);
+  osc.frequency.exponentialRampToValueAtTime(base * 0.98, t0 + 1.4);
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0004, t0);
+  env.gain.linearRampToValueAtTime(0.042 * vol, t0 + 0.12);
+  env.gain.exponentialRampToValueAtTime(0.0003, t0 + 1.8);
+  osc.connect(env).connect(filt);
+  osc.start(t0);
+  osc.stop(t0 + 1.85);
+  osc.onended = () => cleanup([osc, env, filt]);
 }
 
-// Shooting star: a falling glass shimmer over a soft whoosh — the same cue
-// the sky plays when a meteor crosses the sky, so the sky moves like something
-// quietly tearing the night open.
-// Two detuned glassy threads falling from ~E7 toward
-// ~C6 over a soft bandpass-noise whoosh that dwindles as the comet drops — the
-// "comet wake" that tells the player something tore across the sky. Distinct
-// from the radar pulse (a low sine sweep down to the ground) and the fast-travel
-// cut (a falling airy swipe with a low anchor) — this one is high, glassy and
-// slow-breathing.
+// Shooting star: a soft, high-altitude atmospheric whisper-rush with a very gentle
+// warm harmonic sheen (eliminates piercing high-pitched falling whistles in flight).
 function cometCue(c) {
   const { ctx, now, vol, pitch, noise, connectOut, cleanup } = c;
   const nodes = [];
-  const fall = [
-    [2093.0, 1567.98, 0.30], // E7 → G6
-    [1975.5, 1396.91, 0.22], // E6-ish detune → F6
-  ];
-  for (const [f0, f1, gain] of fall) {
-    const [osc, env] = tone(c, 'sine',
-      [['set', f0 * pitch, now], ['exp', f1 * pitch, now + 0.92]],
-      [['set', 0.0006, now], ['lin', gain * vol, now + 0.09], ['exp', 0.0006, now + 1.05]],
-      now, now + 1.10,
-    );
-    nodes.push(osc, env);
-  }
   const src = ctx.createBufferSource();
   src.buffer = noise.pink;
   const filt = ctx.createBiquadFilter();
   filt.type = 'bandpass';
-  filt.Q.value = 3.4;
-  filt.frequency.setValueAtTime(2600 * pitch, now);
+  filt.Q.value = 2.4;
+  filt.frequency.setValueAtTime(1450 * pitch, now);
   filt.frequency.exponentialRampToValueAtTime(420 * pitch, now + 0.85);
   const nEnv = ctx.createGain();
   nEnv.gain.setValueAtTime(0.0005, now);
-  nEnv.gain.linearRampToValueAtTime(0.20 * vol, now + 0.12);
-  nEnv.gain.exponentialRampToValueAtTime(0.0006, now + 1.0);
+  nEnv.gain.linearRampToValueAtTime(0.14 * vol, now + 0.14);
+  nEnv.gain.exponentialRampToValueAtTime(0.0005, now + 0.95);
   src.connect(filt).connect(nEnv);
   connectOut(nEnv);
-  src.start(now, Math.random() * 2, 1.05);
+  src.start(now, Math.random() * 2, 1.0);
   nodes.push(src, filt, nEnv);
 
-  // The noise source runs the full 1.05 s envelope, so it drives the cleanup.
+  const [osc, oEnv] = tone(c, 'sine',
+    [['set', 784 * pitch, now], ['exp', 587.33 * pitch, now + 0.72]],
+    [['set', 0.0004, now], ['lin', 0.032 * vol, now + 0.12], ['exp', 0.0004, now + 0.85]],
+    now, now + 0.88,
+  );
+  nodes.push(osc, oEnv);
   src.onended = () => cleanup(nodes);
 }
 
@@ -3963,28 +3953,401 @@ function layered(c, { tones = [], hiss = [] }) {
   last.onended = () => cleanup(nodes);
 }
 
+// --- AAA Procedural Combat & Spacecraft DSP Primitives -----------------------
+// Soft-clipping waveshaper saturation (graceful GainNode fallback in headless mock),
+// FM plasma transients, chest-thumping sub-kicks, and multi-stage detonations.
+const _driveCurves = new Map();
+function getDriveCurve(amount = 12) {
+  if (_driveCurves.has(amount)) return _driveCurves.get(amount);
+  const n = 256;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1;
+    curve[i] = Math.tanh(x * amount) / Math.tanh(amount);
+  }
+  _driveCurves.set(amount, curve);
+  return curve;
+}
+
+function makeDrive(ctx, amount) {
+  if (!amount || typeof ctx.createWaveShaper !== 'function') return null;
+  const ws = ctx.createWaveShaper();
+  ws.curve = getDriveCurve(amount);
+  ws.oversample = '2x';
+  return ws;
+}
+
+function addSubKick(c, nodes, { at = 0, len = 0.24, gain = 0.42, f0 = 120, f1 = 34, type = 'sine', drive = 0 }) {
+  const { ctx, now, vol, pitch, connectOut } = c;
+  const t = now + at;
+  const osc = ctx.createOscillator();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(20, f0 * pitch), t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(18, f1 * pitch), t + len);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.setValueAtTime(Math.max(90, f0 * 2.8), t);
+  lp.frequency.exponentialRampToValueAtTime(85, t + len);
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0008, t);
+  env.gain.linearRampToValueAtTime(gain * vol, t + 0.007);
+  env.gain.exponentialRampToValueAtTime(0.0006, t + len);
+  const ws = makeDrive(ctx, drive);
+  if (ws) {
+    osc.connect(ws).connect(lp).connect(env);
+    nodes.push(ws);
+  } else {
+    osc.connect(lp).connect(env);
+  }
+  connectOut(env);
+  osc.start(t);
+  osc.stop(t + len + 0.02);
+  nodes.push(osc, lp, env);
+  return { src: osc, end: at + len + 0.02 };
+}
+
+function addFmPlasma(c, nodes, {
+  at = 0, len = 0.18, gain = 0.3,
+  carF0 = 480, carF1 = 92, carType = 'sawtooth',
+  modF0 = 210, modF1 = 55, modDepth = 260,
+  filtType = 'lowpass', filtF0 = 2400, filtF1 = 280, filtQ = 2.0,
+  drive = 5,
+}) {
+  const { ctx, now, vol, pitch, connectOut } = c;
+  const t = now + at;
+  const car = ctx.createOscillator();
+  car.type = carType;
+  car.frequency.setValueAtTime(Math.max(25, carF0 * pitch), t);
+  car.frequency.exponentialRampToValueAtTime(Math.max(22, carF1 * pitch), t + len);
+
+  const mod = ctx.createOscillator();
+  mod.type = 'sine';
+  mod.frequency.setValueAtTime(Math.max(18, modF0 * pitch), t);
+  mod.frequency.exponentialRampToValueAtTime(Math.max(14, modF1 * pitch), t + len);
+  const modGain = ctx.createGain();
+  modGain.gain.setValueAtTime(modDepth * pitch, t);
+  modGain.gain.exponentialRampToValueAtTime(Math.max(4, modDepth * 0.12), t + len);
+  mod.connect(modGain).connect(car.frequency);
+
+  const filt = ctx.createBiquadFilter();
+  filt.type = filtType;
+  filt.Q.value = filtQ;
+  filt.frequency.setValueAtTime(Math.max(60, filtF0 * pitch), t);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(55, filtF1 * pitch), t + len);
+
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0008, t);
+  env.gain.linearRampToValueAtTime(gain * vol, t + Math.min(0.008, len * 0.15));
+  env.gain.exponentialRampToValueAtTime(0.0006, t + len);
+
+  const ws = makeDrive(ctx, drive);
+  if (ws) {
+    car.connect(ws).connect(filt).connect(env);
+    nodes.push(ws);
+  } else {
+    car.connect(filt).connect(env);
+  }
+  connectOut(env);
+  car.start(t);
+  mod.start(t);
+  car.stop(t + len + 0.02);
+  mod.stop(t + len + 0.02);
+  nodes.push(car, mod, modGain, filt, env);
+  return { src: car, end: at + len + 0.02 };
+}
+
+function addNoiseSnap(c, nodes, {
+  at = 0, len = 0.16, gain = 0.35, color = 'pink',
+  f0 = 2200, f1 = 420, type = 'bandpass', q = 1.4, drive = 0, attack = 0.006,
+}) {
+  const { ctx, now, vol, pitch, noise, connectOut } = c;
+  const t = now + at;
+  const src = ctx.createBufferSource();
+  src.buffer = color === 'white' ? noise.white : noise.pink;
+  const filt = ctx.createBiquadFilter();
+  filt.type = type;
+  filt.Q.value = q;
+  filt.frequency.setValueAtTime(Math.max(50, f0 * pitch), t);
+  filt.frequency.exponentialRampToValueAtTime(Math.max(45, f1 * pitch), t + len);
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.0008, t);
+  env.gain.linearRampToValueAtTime(gain * vol, t + Math.min(attack, len * 0.25));
+  env.gain.exponentialRampToValueAtTime(0.0006, t + len);
+  const ws = makeDrive(ctx, drive);
+  if (ws) {
+    src.connect(ws).connect(filt).connect(env);
+    nodes.push(ws);
+  } else {
+    src.connect(filt).connect(env);
+  }
+  connectOut(env);
+  src.start(t, Math.random() * 1.8, len + 0.025);
+  nodes.push(src, filt, env);
+  return { src, end: at + len + 0.025 };
+}
+
+function finishCue(nodes, trackers, cleanup) {
+  let last = trackers[0];
+  for (const tr of trackers) if (tr.end >= last.end) last = tr;
+  last.src.onended = () => cleanup(nodes);
+}
+
+// Starfighter Twin Plasma Autocannon: chest kick + saturated FM bolt + crisp breech snap
+function shuttleCannonCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.12, gain: 0.44, f0: 128, f1: 38, drive: 3 }),
+    addFmPlasma(c, nodes, { len: 0.15, gain: 0.28, carF0: 410, carF1: 76, modF0: 185, modF1: 42, modDepth: 280, filtF0: 2700, filtF1: 280, filtQ: 2.2, drive: 6 }),
+    addNoiseSnap(c, nodes, { len: 0.055, gain: 0.36, color: 'white', f0: 3600, f1: 950, q: 1.5, attack: 0.003 }),
+    addNoiseSnap(c, nodes, { at: 0.01, len: 0.16, gain: 0.22, color: 'pink', f0: 1500, f1: 320, type: 'lowpass', q: 0.9 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Hostile Sentinel Interceptor fire: sharper, menacing alien plasma whip (distinct from player)
+function raiderFireCue(c) {
+  const nodes = [];
+  const tr = [
+    addFmPlasma(c, nodes, { len: 0.14, gain: 0.26, carF0: 660, carF1: 125, carType: 'sawtooth', modF0: 420, modF1: 88, modDepth: 460, filtType: 'bandpass', filtF0: 2500, filtF1: 420, filtQ: 3.1, drive: 7 }),
+    addNoiseSnap(c, nodes, { len: 0.065, gain: 0.28, color: 'white', f0: 3900, f1: 1100, type: 'bandpass', q: 2.0, attack: 0.003 }),
+    addSubKick(c, nodes, { len: 0.09, gain: 0.22, f0: 160, f1: 52 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Multi-stage starfighter / hull detonation (shockwave crack -> sub boom -> fireball -> debris pops)
+function raiderDownCue(c) {
+  const nodes = [];
+  const tr = [
+    addNoiseSnap(c, nodes, { len: 0.075, gain: 0.56, color: 'white', f0: 4200, f1: 560, type: 'bandpass', q: 0.9, drive: 5, attack: 0.002 }),
+    addSubKick(c, nodes, { at: 0.01, len: 0.65, gain: 0.62, f0: 112, f1: 22, drive: 4 }),
+    addNoiseSnap(c, nodes, { at: 0.02, len: 0.86, gain: 0.64, color: 'pink', f0: 1750, f1: 105, type: 'lowpass', q: 0.85, drive: 4, attack: 0.012 }),
+    addFmPlasma(c, nodes, { at: 0.015, len: 0.42, gain: 0.22, carF0: 220, carF1: 36, modF0: 140, modF1: 28, modDepth: 190, filtF0: 950, filtF1: 120, filtQ: 1.4, drive: 7 }),
+    addNoiseSnap(c, nodes, { at: 0.14, len: 0.18, gain: 0.34, color: 'white', f0: 1900, f1: 340, type: 'bandpass', q: 1.8, drive: 4 }),
+    addNoiseSnap(c, nodes, { at: 0.28, len: 0.24, gain: 0.26, color: 'pink', f0: 1100, f1: 190, type: 'lowpass', q: 1.0 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Afterburner / Pulse Ignition: deep turbine boom + broadband jet rush (ZERO rising pitch whistle)
+function shuttleBoostCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.42, gain: 0.52, f0: 84, f1: 32, drive: 3 }),
+    addNoiseSnap(c, nodes, { len: 0.54, gain: 0.52, color: 'pink', f0: 280, f1: 1350, type: 'bandpass', q: 0.95, drive: 2.5, attack: 0.025 }),
+    addNoiseSnap(c, nodes, { at: 0.06, len: 0.46, gain: 0.28, color: 'white', f0: 1900, f1: 680, type: 'bandpass', q: 1.3, attack: 0.03 }),
+    addFmPlasma(c, nodes, { len: 0.44, gain: 0.16, carF0: 76, carF1: 132, carType: 'sawtooth', modF0: 38, modF1: 66, modDepth: 48, filtF0: 380, filtF1: 520, filtQ: 1.0, drive: 3 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Evasive Barrel Roll: crisp pneumatic RCS thruster whoosh + airframe pressure thump
+function shuttleRollCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.16, gain: 0.28, f0: 96, f1: 44 }),
+    addNoiseSnap(c, nodes, { len: 0.24, gain: 0.44, color: 'white', f0: 2100, f1: 520, type: 'bandpass', q: 1.4, attack: 0.015 }),
+    addNoiseSnap(c, nodes, { at: 0.14, len: 0.28, gain: 0.38, color: 'pink', f0: 480, f1: 1850, type: 'bandpass', q: 1.2, attack: 0.025 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Kinetic rock / hull strike (crunchy, zero cartoon rising bleep)
+function asteroidHitCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.13, gain: 0.36, f0: 148, f1: 48 }),
+    addNoiseSnap(c, nodes, { len: 0.15, gain: 0.42, color: 'pink', f0: 1350, f1: 310, type: 'bandpass', q: 1.1, drive: 2.5, attack: 0.004 }),
+    addNoiseSnap(c, nodes, { len: 0.055, gain: 0.28, color: 'white', f0: 3100, f1: 1200, type: 'bandpass', q: 2.2, attack: 0.003 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Deep tectonic crystalline asteroid split & shatter (ZERO coin arpeggio!)
+function asteroidCrackCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.44, gain: 0.56, f0: 96, f1: 26, drive: 3 }),
+    addNoiseSnap(c, nodes, { len: 0.58, gain: 0.58, color: 'pink', f0: 1450, f1: 130, type: 'lowpass', q: 0.9, drive: 3, attack: 0.006 }),
+    addNoiseSnap(c, nodes, { at: 0.03, len: 0.18, gain: 0.32, color: 'white', f0: 2900, f1: 1400, type: 'bandpass', q: 3.4, attack: 0.004 }),
+    addNoiseSnap(c, nodes, { at: 0.11, len: 0.20, gain: 0.26, color: 'white', f0: 3600, f1: 1800, type: 'bandpass', q: 4.0, attack: 0.004 }),
+    addNoiseSnap(c, nodes, { at: 0.19, len: 0.22, gain: 0.20, color: 'white', f0: 2300, f1: 980, type: 'bandpass', q: 3.2, attack: 0.005 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Deflector Shield Impact: bass impact + electromagnetic FM plasma ripple + static snap
+function shieldHitCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.26, gain: 0.48, f0: 145, f1: 36, drive: 3 }),
+    addFmPlasma(c, nodes, { len: 0.28, gain: 0.24, carF0: 310, carF1: 98, carType: 'triangle', modF0: 76, modF1: 26, modDepth: 210, filtF0: 1500, filtF1: 240, filtQ: 2.4, drive: 5 }),
+    addNoiseSnap(c, nodes, { len: 0.18, gain: 0.38, color: 'white', f0: 3200, f1: 720, type: 'bandpass', q: 1.5, attack: 0.003 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Barrel-Roll Deflector Ricochet: crisp plasma graze whip + pressurized cut
+function shieldDeflectCue(c) {
+  const nodes = [];
+  const tr = [
+    addFmPlasma(c, nodes, { len: 0.18, gain: 0.22, carF0: 540, carF1: 185, carType: 'triangle', modF0: 290, modF1: 95, modDepth: 240, filtType: 'bandpass', filtF0: 2400, filtF1: 780, filtQ: 2.6, drive: 3 }),
+    addNoiseSnap(c, nodes, { len: 0.20, gain: 0.34, color: 'white', f0: 3200, f1: 880, type: 'bandpass', q: 1.8, attack: 0.005 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// On-foot Tactical Plasma Rifle: tight kinetic kick + saturated FM bolt + muzzle crack
+function blasterCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.11, gain: 0.40, f0: 165, f1: 44, drive: 3 }),
+    addFmPlasma(c, nodes, { len: 0.14, gain: 0.28, carF0: 760, carF1: 115, modF0: 310, modF1: 62, modDepth: 390, filtF0: 3200, filtF1: 320, filtQ: 2.2, drive: 6 }),
+    addNoiseSnap(c, nodes, { len: 0.055, gain: 0.34, color: 'white', f0: 4400, f1: 1100, q: 1.4, attack: 0.002 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Heavy Plasma Lance / Rail Discharge: thunderous recoil + tearing saturated beam
+function plasmaLanceCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.34, gain: 0.56, f0: 132, f1: 26, drive: 5 }),
+    addFmPlasma(c, nodes, { len: 0.32, gain: 0.34, carF0: 960, carF1: 128, modF0: 510, modF1: 68, modDepth: 640, filtF0: 4400, filtF1: 360, filtQ: 2.6, drive: 8 }),
+    addNoiseSnap(c, nodes, { len: 0.30, gain: 0.52, color: 'white', f0: 5200, f1: 420, type: 'bandpass', q: 1.2, drive: 4, attack: 0.003 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Kinetic bolt impact on armor & precision weak-spot critical hit
+function boltHitCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.10, gain: 0.32, f0: 155, f1: 52 }),
+    addNoiseSnap(c, nodes, { len: 0.12, gain: 0.42, color: 'white', f0: 2700, f1: 620, type: 'bandpass', q: 1.3, drive: 3, attack: 0.002 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+function boltCritCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.14, gain: 0.42, f0: 175, f1: 48, drive: 3 }),
+    addFmPlasma(c, nodes, { len: 0.18, gain: 0.24, carF0: 1180, carF1: 520, carType: 'triangle', modF0: 740, modF1: 310, modDepth: 320, filtType: 'bandpass', filtF0: 3200, filtF1: 1100, filtQ: 3.0, drive: 3 }),
+    addNoiseSnap(c, nodes, { len: 0.14, gain: 0.40, color: 'white', f0: 4200, f1: 1200, type: 'bandpass', q: 1.8, attack: 0.002 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Hostile Warden Plasma Mortar & Ominous Sentinel Warhorn
+function wardenShotCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.18, gain: 0.44, f0: 140, f1: 42, drive: 4 }),
+    addFmPlasma(c, nodes, { len: 0.22, gain: 0.30, carF0: 370, carF1: 72, modF0: 215, modF1: 44, modDepth: 280, filtF0: 1850, filtF1: 230, filtQ: 2.5, drive: 7 }),
+    addNoiseSnap(c, nodes, { len: 0.18, gain: 0.32, color: 'pink', f0: 1900, f1: 360, type: 'bandpass', q: 1.4, attack: 0.004 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+function wardenAlertCue(c) {
+  const nodes = [];
+  const tr = [
+    addFmPlasma(c, nodes, { len: 0.68, gain: 0.26, carF0: 96, carF1: 134, carType: 'sawtooth', modF0: 48, modF1: 67, modDepth: 55, filtF0: 460, filtF1: 860, filtQ: 2.0, drive: 5 }),
+    addFmPlasma(c, nodes, { at: 0.02, len: 0.66, gain: 0.20, carF0: 99, carF1: 138, carType: 'sawtooth', modF0: 50, modF1: 69, modDepth: 48, filtF0: 420, filtF1: 780, filtQ: 1.8, drive: 4 }),
+    addNoiseSnap(c, nodes, { len: 0.05, gain: 0.24, color: 'white', f0: 2800, f1: 1200, type: 'bandpass', q: 2.4, attack: 0.003 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+function wardenDownCue(c) {
+  const nodes = [];
+  const tr = [
+    addNoiseSnap(c, nodes, { len: 0.08, gain: 0.50, color: 'white', f0: 3600, f1: 480, q: 1.0, drive: 4, attack: 0.002 }),
+    addSubKick(c, nodes, { at: 0.01, len: 0.62, gain: 0.56, f0: 118, f1: 24, drive: 4 }),
+    addFmPlasma(c, nodes, { at: 0.02, len: 0.58, gain: 0.24, carF0: 340, carF1: 42, modF0: 165, modF1: 22, modDepth: 220, filtF0: 1100, filtF1: 130, filtQ: 1.6, drive: 6 }),
+    addNoiseSnap(c, nodes, { at: 0.03, len: 0.82, gain: 0.60, color: 'pink', f0: 2000, f1: 120, type: 'lowpass', q: 0.85, drive: 3.5 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+function bossDownCue(c) {
+  const nodes = [];
+  const tr = [
+    addNoiseSnap(c, nodes, { len: 0.10, gain: 0.62, color: 'white', f0: 4400, f1: 420, q: 0.9, drive: 6, attack: 0.002 }),
+    addSubKick(c, nodes, { at: 0.01, len: 0.95, gain: 0.68, f0: 98, f1: 18, drive: 5 }),
+    addNoiseSnap(c, nodes, { at: 0.02, len: 1.15, gain: 0.72, color: 'pink', f0: 2200, f1: 95, type: 'lowpass', q: 0.8, drive: 5 }),
+    addFmPlasma(c, nodes, { at: 0.04, len: 0.78, gain: 0.28, carF0: 240, carF1: 28, modF0: 120, modF1: 18, modDepth: 260, filtF0: 1200, filtF1: 100, filtQ: 1.5, drive: 7 }),
+    addNoiseSnap(c, nodes, { at: 0.22, len: 0.26, gain: 0.42, color: 'white', f0: 1800, f1: 260, type: 'bandpass', q: 1.4, drive: 4 }),
+    addSubKick(c, nodes, { at: 0.38, len: 0.55, gain: 0.44, f0: 78, f1: 22, drive: 3 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Pressurized thermal vent hiss + mechanical vent latch (ZERO square-wave buzzers)
+function overheatCue(c) {
+  const nodes = [];
+  const tr = [
+    addSubKick(c, nodes, { len: 0.12, gain: 0.26, f0: 145, f1: 58 }),
+    addNoiseSnap(c, nodes, { len: 0.68, gain: 0.46, color: 'white', f0: 4600, f1: 980, type: 'highpass', q: 0.8, attack: 0.015 }),
+    addNoiseSnap(c, nodes, { at: 0.04, len: 0.52, gain: 0.28, color: 'pink', f0: 1800, f1: 420, type: 'bandpass', q: 1.6, attack: 0.02 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Deep industrial Phase Mining Laser hum + thermal rock sizzle (smooth overlapping pulse)
+function mineBeamCue(c) {
+  const nodes = [];
+  const tr = [
+    addFmPlasma(c, nodes, { len: 0.22, gain: 0.14, carF0: 112, carF1: 118, carType: 'sawtooth', modF0: 56, modF1: 59, modDepth: 34, filtF0: 520, filtF1: 620, filtQ: 1.8, drive: 3 }),
+    addNoiseSnap(c, nodes, { len: 0.20, gain: 0.16, color: 'pink', f0: 1950, f1: 2450, type: 'bandpass', q: 2.6, attack: 0.02 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+// Ultra-clean subtle tactical HUD confirmation tick (never a loud arcade bleep)
+function styleComboCue(c) {
+  const nodes = [];
+  const tr = [
+    addNoiseSnap(c, nodes, { len: 0.035, gain: 0.16, color: 'white', f0: 2600, f1: 1400, type: 'bandpass', q: 3.0, attack: 0.002 }),
+    addSubKick(c, nodes, { len: 0.075, gain: 0.12, f0: 220, f1: 140 }),
+  ];
+  finishCue(nodes, tr, c.cleanup);
+}
+
+const COMBAT_FLIGHT_CUES = {
+  shuttleCannon: shuttleCannonCue,
+  shuttleBoost: shuttleBoostCue,
+  shuttleRoll: shuttleRollCue,
+  asteroidHit: asteroidHitCue,
+  asteroidCrack: asteroidCrackCue,
+  raiderFire: raiderFireCue,
+  raiderDown: raiderDownCue,
+  shieldHit: shieldHitCue,
+  shieldDeflect: shieldDeflectCue,
+  styleCombo: styleComboCue,
+  blaster: blasterCue,
+  plasmaLance: plasmaLanceCue,
+  boltHit: boltHitCue,
+  boltCrit: boltCritCue,
+  wardenShot: wardenShotCue,
+  wardenAlert: wardenAlertCue,
+  wardenDown: wardenDownCue,
+  bossDown: bossDownCue,
+  overheat: overheatCue,
+  mineBeam: mineBeamCue,
+};
+
 const KIT_CUES = {
-  toolReady: { tones: [[0, 0.09, 0.2, 520, 780, 'triangle'], [0.07, 0.16, 0.16, 980, 1040]], hiss: [[0, 0.05, 0.3, 2600, 1400, 'bandpass', 3]] },
-  // Overlapping slices, one every 0.16 s while the beam is on.
-  mineBeam: { tones: [[0, 0.24, 0.1, 176, 182, 'sawtooth'], [0, 0.24, 0.08, 352, 358, 'triangle'], [0, 0.22, 0.03, 1410, 1430]], hiss: [[0, 0.22, 0.12, 2400, 2900, 'bandpass', 4]] },
-  mineChip: { tones: [[0, 0.14, 0.17, 1180, 1560], [0.03, 0.2, 0.1, 1770, 2090]], hiss: [[0, 0.06, 0.4, 3200, 1500, 'bandpass', 2]] },
-  mineBreak: { tones: [[0, 0.3, 0.34, 150, 48, 'triangle'], [0.05, 0.35, 0.1, 1240, 830], [0.1, 0.4, 0.08, 1660, 1110]], hiss: [[0, 0.4, 0.55, 1900, 260, 'lowpass', 0.8]] },
-  overheat: { tones: [[0, 0.14, 0.2, 440, 430, 'square'], [0.18, 0.2, 0.2, 330, 320, 'square']], hiss: [[0, 0.7, 0.4, 5200, 1800, 'highpass', 0.7]] },
-  blaster: { tones: [[0, 0.16, 0.3, 1250, 190, 'sawtooth'], [0, 0.12, 0.3, 210, 70, 'triangle']], hiss: [[0, 0.08, 0.35, 4200, 900, 'bandpass', 1]] },
-  boltHit: { tones: [[0, 0.1, 0.18, 520, 160, 'square']], hiss: [[0, 0.14, 0.5, 2600, 500, 'bandpass', 1]] },
-  boltCrit: { tones: [[0, 0.12, 0.24, 1320, 1760, 'triangle'], [0.03, 0.2, 0.18, 1980, 1480], [0, 0.09, 0.2, 620, 260, 'square']], hiss: [[0, 0.14, 0.45, 3800, 1400, 'bandpass', 1.8]] },
+  toolReady: { tones: [[0, 0.07, 0.14, 340, 480, 'triangle']], hiss: [[0, 0.045, 0.28, 2400, 1200, 'bandpass', 2.6]] },
+  mineChip: { tones: [[0, 0.09, 0.12, 420, 260, 'triangle']], hiss: [[0, 0.07, 0.34, 2900, 1200, 'bandpass', 2.2]] },
+  mineBreak: { tones: [[0, 0.32, 0.38, 130, 38, 'triangle']], hiss: [[0, 0.42, 0.58, 1800, 220, 'lowpass', 0.85], [0.04, 0.2, 0.28, 3000, 1300, 'bandpass', 3.0]] },
   arcChain: { tones: [[0, 0.14, 0.18, 1480, 620, 'sawtooth'], [0.04, 0.16, 0.16, 1120, 2100, 'triangle']], hiss: [[0, 0.18, 0.42, 4600, 1800, 'bandpass', 2.4]] },
   vaultCleared: { tones: [[0, 0.36, 0.16, 523.25, 525], [0.1, 0.44, 0.16, 659.25, 661], [0.2, 0.65, 0.18, 783.99, 786], [0.34, 0.8, 0.14, 1046.5, 1049]], hiss: [[0, 0.35, 0.2, 1600, 3200, 'bandpass', 2]] },
   hookFire: { tones: [[0, 0.12, 0.3, 240, 90, 'triangle']], hiss: [[0, 0.05, 0.5, 2200, 1200, 'bandpass', 2], [0.03, 0.35, 0.22, 900, 3400, 'bandpass', 5]] },
   hookLatch: { tones: [[0, 0.09, 0.3, 720, 540, 'square'], [0.02, 0.3, 0.16, 1430, 1390]], hiss: [[0, 0.05, 0.6, 3000, 1600, 'bandpass', 2]] },
   cacheOpen: { tones: [[0.12, 0.3, 0.14, 392, 394], [0.22, 0.34, 0.14, 523, 525], [0.32, 0.55, 0.16, 784, 786]], hiss: [[0, 0.4, 0.45, 500, 2600, 'bandpass', 1.6]] },
   craft: { tones: [[0, 0.08, 0.24, 900, 700, 'square'], [0.14, 0.08, 0.24, 1100, 860, 'square'], [0.3, 0.5, 0.18, 659, 660], [0.38, 0.6, 0.16, 988, 990]], hiss: [[0, 0.06, 0.5, 2800, 1500], [0.14, 0.06, 0.5, 3200, 1700]] },
-  wardenAlert: { tones: [[0, 0.22, 0.2, 310, 620, 'sawtooth'], [0.26, 0.22, 0.2, 310, 620, 'sawtooth'], [0.52, 0.34, 0.22, 310, 780, 'sawtooth']] },
-  wardenShot: { tones: [[0, 0.24, 0.34, 640, 150, 'square'], [0, 0.2, 0.24, 320, 90, 'triangle']] },
-  wardenDown: { tones: [[0, 0.7, 0.3, 520, 45, 'sawtooth'], [0, 0.4, 0.34, 110, 34, 'triangle']], hiss: [[0, 0.8, 0.7, 2400, 160, 'lowpass', 0.8]] },
-  bossDown: { tones: [[0, 0.9, 0.38, 160, 28, 'sawtooth'], [0.05, 0.7, 0.34, 88, 24, 'triangle'], [0.22, 0.5, 0.22, 523.25, 659.25], [0.34, 0.65, 0.2, 783.99, 1046.5]], hiss: [[0, 1.0, 0.8, 2800, 120, 'lowpass', 0.8]] },
-  shieldHit: { tones: [[0, 0.3, 0.3, 190, 60, 'triangle'], [0, 0.22, 0.12, 880, 440]], hiss: [[0, 0.25, 0.45, 1500, 400]] },
-  plasmaLance: { tones: [[0, 0.26, 0.34, 1480, 220, 'sawtooth'], [0, 0.32, 0.26, 740, 110, 'triangle'], [0.03, 0.36, 0.16, 1760, 880, 'sine']], hiss: [[0, 0.3, 0.55, 3600, 420, 'bandpass', 1.4]] },
   visorZoom: { tones: [[0, 0.06, 0.1, 880, 1320, 'sine'], [0.04, 0.08, 0.08, 1320, 1760, 'triangle']] },
 };
 
@@ -4011,18 +4374,8 @@ const ROVER_CUES = {
   roverDriftBoost: { tones: [[0, 0.26, 0.24, 260, 660, 'sawtooth'], [0.04, 0.34, 0.2, 523.25, 783.99, 'triangle'], [0.09, 0.36, 0.14, 783.99, 1046.5]], hiss: [[0, 0.34, 0.5, 1100, 3800, 'bandpass', 1.6]] },
 };
 
-// Ibis-7 shuttle pulse drive, evasive barrel roll, twin pulse cannon & asteroid fracture cues.
-const SHUTTLE_CUES = {
-  shuttleBoost: { tones: [[0, 0.38, 0.24, 110, 380, 'sawtooth'], [0.04, 0.42, 0.18, 220, 740, 'triangle'], [0.08, 0.46, 0.12, 440, 980]], hiss: [[0, 0.48, 0.52, 700, 3600, 'bandpass', 1.2]] },
-  shuttleRoll: { tones: [[0, 0.28, 0.2, 180, 420, 'triangle'], [0.14, 0.26, 0.16, 420, 160, 'sine']], hiss: [[0, 0.4, 0.55, 500, 2900, 'bandpass', 1.5]] },
-  shuttleCannon: { tones: [[0, 0.14, 0.26, 620, 170, 'sawtooth'], [0, 0.12, 0.18, 1240, 340, 'triangle']], hiss: [[0, 0.12, 0.28, 2200, 700, 'bandpass', 1.6]] },
-  asteroidHit: { tones: [[0, 0.14, 0.22, 190, 95, 'triangle'], [0.02, 0.18, 0.14, 680, 920]], hiss: [[0, 0.16, 0.34, 1400, 480, 'bandpass', 1.2]] },
-  asteroidCrack: { tones: [[0, 0.34, 0.34, 120, 38, 'triangle'], [0.04, 0.32, 0.18, 523.25, 659.25], [0.1, 0.36, 0.16, 659.25, 880], [0.16, 0.42, 0.14, 880, 1174.66]], hiss: [[0, 0.42, 0.55, 1600, 320, 'lowpass', 0.9]] },
-  raiderFire: { tones: [[0, 0.14, 0.2, 920, 260, 'sawtooth'], [0, 0.11, 0.14, 460, 150, 'square']], hiss: [[0, 0.1, 0.22, 2600, 900, 'bandpass', 1.8]] },
-  raiderDown: { tones: [[0, 0.52, 0.36, 150, 32, 'sawtooth'], [0.03, 0.44, 0.28, 92, 26, 'triangle'], [0.12, 0.34, 0.18, 587.33, 880], [0.22, 0.46, 0.16, 880, 1174.66]], hiss: [[0, 0.62, 0.72, 2200, 180, 'lowpass', 0.8]] },
-  shieldDeflect: { tones: [[0, 0.18, 0.22, 740, 1480, 'triangle'], [0.04, 0.24, 0.18, 1108.73, 1760, 'sine']], hiss: [[0, 0.22, 0.34, 1800, 4400, 'bandpass', 2.0]] },
-  styleCombo: { tones: [[0, 0.1, 0.14, 659.25, 880, 'triangle'], [0.06, 0.16, 0.12, 987.77, 1318.5, 'sine']] },
-};
+// Starship combat & flight cues live in COMBAT_FLIGHT_CUES above.
+const SHUTTLE_CUES = {};
 
 // Exo-suit tactical mobility: thruster dash, low-G power slide, slide-jump & kinetic ground slam.
 const EXO_CUES = {
@@ -4158,5 +4511,6 @@ export const CUES = {
   mist: mistCue,
   print: printCue,
   holo: holoCue,
+  ...COMBAT_FLIGHT_CUES,
   ...Object.fromEntries(Object.entries({ ...KIT_CUES, ...VAULT_CUES, ...ROVER_CUES, ...SHUTTLE_CUES, ...EXO_CUES, ...ARCADE_CUES, ...FRONTIER_CUES }).map(([name, layers]) => [name, (c) => layered(c, layers)])),
 };

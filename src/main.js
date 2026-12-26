@@ -1377,11 +1377,14 @@ function engageGalaxyJump(sel) {
     // Interstellar Hyper-Warp to another First Choir star system!
     const sys = sel.item;
     galaxyMap.currentSystemId = sys.id;
+    galaxyMap.markVisited(sys.id);
     const beltAst = space?.crystalAsteroids?.[0];
     destPos.copy(beltAst ? beltAst.position : new THREE.Vector3(180, 740, -180)).add(new THREE.Vector3(-140, 22, 48));
     destYaw = 0.25;
     space?.resetAsteroids?.();
     if (space?.stars?.material?.color) space.stars.material.color.setHex(sys.tintHex || 0xffffff);
+    if (sys.nebulaHex) darkSky.set(sys.nebulaHex).multiplyScalar(0.28);
+    else darkSky.setHex(0x0b0b18);
     arrivalSub = `${sys.spectral} · ${sys.economy} · Fresh orbital veins detected`;
   }
 
@@ -1392,7 +1395,7 @@ function engageGalaxyJump(sel) {
     dur: sel.view === 'galaxy' ? 2.5 : 1.9,
     label: sel.item.name,
     onArrive: () => {
-      sound?.play('chime', { gain: 0.7, pitch: 1.15 });
+      sound?.play('dock', { gain: 0.55, pitch: 0.95 });
       ui.showToast(`ARRIVED · ${arrivalTitle}`, arrivalSub, 'cyan');
       ui.setHint(hintText());
     },
@@ -2438,6 +2441,13 @@ async function build() {
       ui.renderGalaxyInspector(galaxyMap);
       galaxyMap.render(0.016, { shipPos: shuttle?.group?.position });
     },
+    onGalaxyCam: (action) => {
+      if (!galaxyMap) return;
+      if (action === 'zoomIn') galaxyMap.zoomBy(1.18);
+      else if (action === 'zoomOut') galaxyMap.zoomBy(0.84);
+      else if (action === 'reset') galaxyMap.resetCamera();
+      galaxyMap.render(0.016, { shipPos: shuttle?.group?.position });
+    },
     onGalaxyWarp: (sel) => engageGalaxyJump(sel),
     onReplayFinale: () => {
       ui.toggleFinale(false);
@@ -3039,18 +3049,18 @@ async function build() {
     combat: spaceCombat,
     pack,
     onEvent: (ev, data) => {
-      if (ev === 'cannon') { sound?.play('shuttleCannon', { gain: 0.72 }); gamepad?.rumble(0.18, 0.32, 60); }
+      if (ev === 'cannon') { sound?.play('shuttleCannon', { gain: 0.82, pitch: 0.96 + Math.random() * 0.08 }); gamepad?.rumble(0.18, 0.32, 60); }
       else if (ev === 'missile') {
-        sound?.play('shuttleBoost', { gain: 0.78, pitch: 1.42 });
+        sound?.play('shuttleBoost', { gain: 0.76, pitch: 1.12 });
         gamepad?.rumble(0.42, 0.65, 140);
         ui.showStyle('MICRO-MISSILES', data?.target ? `LOCK: ${data.target.name}` : 'HOMING SALVO', 'cyan');
       }
       else if (ev === 'beamMine') {
-        sound?.play('mineChip', { gain: 0.45, pitch: 0.95 + Math.random() * 0.25 });
+        sound?.play('mineBeam', { gain: 0.52, pitch: 0.94 + Math.random() * 0.12 });
         gamepad?.rumble(0.14, 0.28, 50);
         kitHud?.hitMark?.(false);
       } else if (ev === 'asteroidHit') {
-        sound?.play('asteroidHit', { gain: 0.65, pitch: 0.92 + Math.random() * 0.16 });
+        sound?.play('asteroidHit', { gain: 0.72, pitch: 0.92 + Math.random() * 0.16 });
         gamepad?.rumble(0.25, 0.4, 75);
         kitHud?.hitMark?.(false);
       } else if (ev === 'asteroidCrack') {
@@ -3335,8 +3345,8 @@ async function build() {
         ui.flash(on ? 'Rover headlights ON' : 'Rover headlights OFF');
       } else if (controls.mode === 'fly') {
         const on = shuttle.toggleSpotlight();
-        sound.play('chime', { gain: 0.5, pitch: on ? 1.2 : 0.8 });
-        ui.flash(on ? 'Ibis-7 spotlight ON' : 'Ibis-7 spotlight OFF');
+        sound.play('shutter', { gain: 0.35, pitch: on ? 1.1 : 0.88 });
+        ui.flash(`${ship.spec.shortName} spotlight ${on ? 'ON' : 'OFF'}`);
       } else if (controls.mode === 'eva') {
         toggleHelmetLamp();
       }
@@ -3344,12 +3354,12 @@ async function build() {
     if (e.code === 'KeyV' && controls.mode === 'fly' && !e.repeat) {
       shuttle.cockpit = !shuttle.cockpit;
       shuttle.cam.reset();
-      sound.play('chime', { gain: 0.45, pitch: shuttle.cockpit ? 1.18 : 0.92 });
-      ui.flash(shuttle.cockpit ? 'Ibis-7 Cockpit View' : 'Ibis-7 Chase Cam');
+      sound.play('shutter', { gain: 0.35, pitch: shuttle.cockpit ? 1.08 : 0.92 });
+      ui.flash(shuttle.cockpit ? `${ship.spec.shortName} Cockpit View` : `${ship.spec.shortName} Chase Cam`);
     }
     if (e.code === 'KeyC' && controls.mode === 'fly' && !shuttle.landed && !e.repeat && spaceMiner) {
       const w = spaceMiner.toggleWeapon();
-      sound.play('chime', { gain: 0.55, pitch: w === 'beam' ? 1.28 : 0.96 });
+      sound.play('toolReady', { gain: 0.42, pitch: w === 'beam' ? 1.12 : 0.94 });
       ui.showStyle(w === 'beam' ? 'PHASE MINING BEAM' : 'TWIN PULSE CANNON', w === 'beam' ? '+50% ORE YIELD · TRITIUM REFILL' : 'HIGH-RATE ORBITAL COMBAT', w === 'beam' ? 'amber' : 'cyan');
     }
     if (e.code === 'KeyY' && !e.repeat && !ui.hasOpenModal() && !ui.photoMode) {

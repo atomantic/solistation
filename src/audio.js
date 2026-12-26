@@ -382,7 +382,7 @@ export class Sound {
     // per table voice, from the last update(); null while silent.
     for (const def of AMBIENT_VOICE_DEFS) this[def.hum] = null;
     this.orbitHum = null; // { gain, spaceMix } from the last update()
-    this._orbitPingTimer = 4.5; // seconds until the next sparse relay ping
+    this._orbitPingTimer = 24; // seconds until the next sparse distant relay echo
     this._finaleUntil = 0;
     this.finaleActive = false; // Operation Harmonic Dawn is burning
     this.finalePad = null; // [hz, ...] of the last finale pad chord, or null
@@ -1172,16 +1172,17 @@ export class Sound {
       this._driveVoice(ORBIT_VOICE, target, now); // no retune: a fixed drone
       this.orbitHum = target > 0.004 ? { gain: target, spaceMix: clamp(spaceMix, 0, 1) } : null;
 
-      // Sparse distant relay ping: one soft glass bell every ~7–15 s while deep
-      // in orbit, low and far, so the belt reads as an inhabited frontier.
+      // Sparse distant relay echo: quiet warm pulse every ~26–44 s while drifting
+      // calmly in deep orbit (never interrupts active boost or dogfight flight).
       this._orbitPingTimer -= dt;
       if (this._orbitPingTimer <= 0) {
-        if (orbitalness > 0.6 && !this.muted && !this.disabled && this.unlocked && this.ctx.state === 'running') {
-          const scale = [659.25, 783.99, 987.77, 1174.66];
+        const calmDrift = !shuttle || shuttle.landed || (!shuttle.boosting && (shuttle.thrust ?? 0) < 0.35);
+        if (orbitalness > 0.7 && calmDrift && !this.muted && !this.disabled && this.unlocked && this.ctx.state === 'running') {
+          const scale = [329.63, 392.0, 440.0, 523.25];
           const hz = scale[Math.floor(Math.random() * scale.length)];
-          this.play('orbitPing', { gain: 0.30, freq: hz });
+          this.play('orbitPing', { gain: 0.22, freq: hz });
         }
-        this._orbitPingTimer = 7 + Math.random() * 8;
+        this._orbitPingTimer = 26 + Math.random() * 18;
       }
     }
 

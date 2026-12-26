@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {
   GalaxyMap, STAR_SYSTEMS, SYSTEM_BODIES, GALAXY_FILTERS,
-  SYSTEM_BY_ID, BODY_BY_ID,
+  SYSTEM_BY_ID, BODY_BY_ID, computeHyperRoute,
 } from '../src/galaxyMap.js';
 
 assert.ok(STAR_SYSTEMS.length >= 14, '14 charted First Choir star systems');
@@ -38,10 +38,27 @@ assert.equal(map.select('galactic-core'), true);
 assert.equal(map.getSelected().item.name, 'Galactic Core Relay');
 assert.equal(map.select('no-such-star'), false);
 
+// Shortest-path BFS multi-hop hyperlane route planner & discovery tracking
+const coreRoute = computeHyperRoute('solis-iv', 'galactic-core');
+assert.equal(coreRoute.ids[0], 'solis-iv');
+assert.equal(coreRoute.ids[coreRoute.ids.length - 1], 'galactic-core');
+assert.equal(coreRoute.jumps, 3, 'Solis-IV -> Halcyon Gate -> Choir Nexus -> Galactic Core is 3 jumps');
+assert.ok(coreRoute.totalLy > 400, 'Route computes cumulative light-years');
+assert.equal(map.visitedSystems.has('solis-iv'), true);
+map.markVisited('vespera-prime');
+assert.equal(map.visitedSystems.size, 2);
+
+// Camera zoom & reset controls
+const z0 = map._targetZoom;
+map.zoomBy(1.2);
+assert.ok(map._targetZoom > z0);
+map.resetCamera();
+assert.ok(map._targetFocus.x === 0 && map._targetFocus.y === 0 && map._targetFocus.z === 0);
+
 // Every hyperlane link points to a valid star system
 for (const s of STAR_SYSTEMS) {
   for (const l of s.links) assert.ok(SYSTEM_BY_ID[l], `valid hyperlane ${s.id} -> ${l}`);
 }
 assert.deepEqual(GALAXY_FILTERS, ['all', 'choir', 'economy', 'peaceful']);
 
-console.log('galaxyMap: 3D system orrery, 14-star galaxy cluster, filters & selection passed');
+console.log('galaxyMap: 3D system orrery, 14-star galaxy cluster, BFS routes, filters & selection passed');

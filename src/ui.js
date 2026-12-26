@@ -508,6 +508,9 @@ export class UI {
     });
     this.$('galViewSystem')?.addEventListener('click', () => this.handlers.onGalaxyView?.('system'));
     this.$('galViewGalaxy')?.addEventListener('click', () => this.handlers.onGalaxyView?.('galaxy'));
+    this.$('galZoomIn')?.addEventListener('click', () => this.handlers.onGalaxyCam?.('zoomIn'));
+    this.$('galZoomOut')?.addEventListener('click', () => this.handlers.onGalaxyCam?.('zoomOut'));
+    this.$('galCamReset')?.addEventListener('click', () => this.handlers.onGalaxyCam?.('reset'));
     this.panel?.querySelectorAll('[data-gal-filter]').forEach((btn) => {
       btn.addEventListener('click', () => this.handlers.onGalaxyFilter?.(btn.dataset.galFilter));
     });
@@ -1950,30 +1953,38 @@ export class UI {
 
     const sel = gal.getSelected();
     const it = sel.item;
+    const shipSpec = getShipClass(this.settings.shipClass || 'fighter');
     const box = this.$('galaxyInspect');
     if (box && it) {
       const isHere = !isSys && it.id === gal.currentSystemId;
+      const visited = !isSys && gal.visitedSystems?.has(it.id);
+      const route = sel.route;
       const meta = isSys
         ? [
           ['CLASS', it.kind],
           ['THREAT', it.threat],
+          ['DRIVE', `${shipSpec.shortName} · WRP ${shipSpec.stats.hyperdrive}`],
         ]
         : [
           ['DISTANCE', it.ly === 0 ? 'HOME SYSTEM' : `${it.ly} LY`],
-          ['PLANETS', `${it.planets} WORLDS`],
+          ['PLANETS', `${it.planets} ${it.planets === 1 ? 'WORLD' : 'WORLDS'}`],
           ['ECONOMY', it.economy],
           ['CONFLICT', it.conflict],
         ];
+      const routeHtml = !isSys && route && route.jumps > 0
+        ? `<div class="gal-route-box">HYPERLANE ROUTE: <b>${route.jumps} ${route.jumps === 1 ? 'JUMP' : 'JUMPS'} · ${route.totalLy} LY</b><br/>${route.ids.map((id) => gal._starSystems.find((s) => s.id === id)?.name || id).join(' → ')}<br/>ACTIVE DRIVE: ${shipSpec.shortName.toUpperCase()} (${shipSpec.stats.hyperdrive}/100 HYPERDRIVE)</div>`
+        : '';
       const cta = isSys
         ? `⚡ ENGAGE PULSE JUMP · ${it.name.toUpperCase()}`
         : isHere
           ? '★ CURRENT SYSTEM · ENTER ORBIT'
           : `⚡ HYPER-WARP TO ${it.name.toUpperCase()}`;
       box.innerHTML = `
-        <div class="hub-sec-kicker">${isSys ? 'ORBITAL TELEMETRY' : 'STELLAR TELEMETRY'}</div>
-        <div class="gal-title">${it.name}</div>
+        <div class="hub-sec-kicker">${isSys ? 'ORBITAL TELEMETRY' : `STELLAR TELEMETRY · ${gal.visitedSystems?.size ?? 1}/${gal._starSystems.length} CHARTED`}</div>
+        <div class="gal-title">${it.name}${visited ? '<span class="gal-visited-pill">CHARTED</span>' : ''}</div>
         <div class="gal-sub">${isSys ? it.kind : it.spectral}</div>
         <div class="gal-meta">${meta.map(([k, v]) => `<div class="gal-kv"><small>${k}</small><b>${v}</b></div>`).join('')}</div>
+        ${routeHtml}
         <div class="gal-tags">${(it.resources || []).map((r) => `<span class="gal-tag">${r}</span>`).join('')}</div>
         <p class="gal-desc">${it.desc}</p>
         <button id="galWarpBtn" class="btn accent" type="button">${cta}</button>
@@ -1986,7 +1997,12 @@ export class UI {
       const items = isSys ? gal._systemBodies : gal._starSystems.filter((s) => gal.matchesFilter(s));
       qList.innerHTML = items.map((o) => {
         const active = o.id === gal.selectedId;
-        const tag = !isSys && o.id === gal.currentSystemId ? 'HERE' : isSys ? o.kind.split('·')[0].trim() : `${o.ly} LY`;
+        const visited = !isSys && gal.visitedSystems?.has(o.id);
+        const tag = !isSys && o.id === gal.currentSystemId
+          ? 'HERE'
+          : isSys
+            ? o.kind.split('·')[0].trim()
+            : `${visited ? '✓ ' : ''}${o.ly} LY`;
         return `<button type="button" class="gal-quick-btn ${active ? 'active' : ''}" data-gal-id="${o.id}">
           <span>${o.name}</span><small>${tag}</small>
         </button>`;
