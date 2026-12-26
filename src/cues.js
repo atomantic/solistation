@@ -4092,15 +4092,34 @@ function finishCue(nodes, trackers, cleanup) {
   last.src.onended = () => cleanup(nodes);
 }
 
-// Starfighter Twin Plasma Autocannon: chest kick + saturated FM bolt + crisp breech snap
+// Both emitters fire in one volley. The chassis takes one low impulse while
+// the two pitch sweeps and their exhaust spread out across the wings.
 function shuttleCannonCue(c) {
+  const { ctx, now, vol, pitch, connectOut } = c;
   const nodes = [];
   const tr = [
-    addSubKick(c, nodes, { len: 0.12, gain: 0.44, f0: 128, f1: 38, drive: 3 }),
-    addFmPlasma(c, nodes, { len: 0.15, gain: 0.28, carF0: 410, carF1: 76, modF0: 185, modF1: 42, modDepth: 280, filtF0: 2700, filtF1: 280, filtQ: 2.2, drive: 6 }),
-    addNoiseSnap(c, nodes, { len: 0.055, gain: 0.36, color: 'white', f0: 3600, f1: 950, q: 1.5, attack: 0.003 }),
-    addNoiseSnap(c, nodes, { at: 0.01, len: 0.16, gain: 0.22, color: 'pink', f0: 1500, f1: 320, type: 'lowpass', q: 0.9 }),
+    addSubKick(c, nodes, { len: 0.28, gain: 0.35, f0: 107, f1: 25, drive: 3 }),
+    addFmPlasma(c, nodes, { len: 0.32, gain: 0.16, carF0: 335, carF1: 50, modF0: 191, modF1: 60, modDepth: 425, filtF0: 2490, filtF1: 140, filtQ: 1, drive: 4 }),
   ];
+  const side = Math.random() < 0.5 ? -1 : 1;
+  const stagger = 0.008 + Math.random() * 0.008;
+  for (const [offset, direction, rate] of [[0, side, 1], [stagger, -side, 0.7]]) {
+    const pan = ctx.createStereoPanner?.();
+    if (pan) {
+      pan.pan.value = direction * 0.62;
+      connectOut(pan);
+      nodes.push(pan);
+    }
+    const emitter = pan ? { ...c, connectOut: (node) => node.connect(pan) } : c;
+    const t = now + offset, p = pitch * rate;
+    nodes.push(...tone(emitter, 'triangle',
+      [['set', 3340 * p, t], ['exp', 810 * p, t + 0.029], ['exp', 171 * p, t + 0.142], ['exp', 84 * p, t + 0.25]],
+      [['set', 0, t], ['lin', 0.2 * vol, t + 0.006], ['lin', 0.121 * vol, t + 0.058], ['exp', 0.0001, t + 0.25]],
+      t, t + 0.26,
+    ));
+    tr.push(addNoiseSnap(emitter, nodes, { at: offset, len: 0.17, gain: 0.42, color: 'white', f0: 3800, f1: 330, q: 0.85, attack: 0.002 }));
+    tr.push(addNoiseSnap(emitter, nodes, { at: offset + 0.005, len: 0.58, gain: 1.32, f0: 2520, f1: 130, q: 0.68, attack: 0.019 }));
+  }
   finishCue(nodes, tr, c.cleanup);
 }
 

@@ -12,7 +12,7 @@ function param(value) {
     last: undefined,
     setTargetAtTime(v) { this.last = v; },
     setValueAtTime(v) { this.last = v; },
-    linearRampToValueAtTime(v) { this.last = v; },
+    linearRampToValueAtTime(v, t) { this.last = v; this.linear = { value: v, time: t }; },
     exponentialRampToValueAtTime(v) { this.last = v; },
     cancelScheduledValues() {},
     get eff() { return this.last ?? this.value; },
@@ -443,6 +443,37 @@ const everything = (active) => {
   assert.ok(s._nodes.thrusterLP.frequency.eff > baseLP + 400, 'pulse boost opens shuttle thruster lowpass');
   s.update({ zone: 'space', camera, shuttle: { thrust: 0.7, space: 1, landed: false, boosting: false, boostTimer: 0, rollTimer: 0.4 } });
   assert.ok(s._nodes.thrusterHP.frequency.eff > baseHP + 150, 'barrel roll sweeps shuttle thruster highpass');
+}
+
+// --- The two pulse guns should sustain past the initial impact. -------------
+{
+  const s = fresh();
+  const { ctx } = s;
+  const fire = () => {
+    const start = ctx.nodes.length;
+    s.play('shuttleCannon', { gain: 0.82 });
+    return ctx.nodes.slice(start);
+  };
+  ctx.createStereoPanner = () => ctx._node('stereo', ['pan']);
+  const first = fire();
+  const wings = first.filter(n => n.kind === 'stereo');
+  assert.equal(wings.length, 2);
+  assert.ok(wings[0].pan.value * wings[1].pan.value < 0, 'opposite wings');
+  for (const wing of wings) {
+    assert.deepEqual(wing.out, [s.mix.effects]);
+    assert.ok(first.some(n => n.out.includes(wing) && n.gain?.linear?.time >= ctx.currentTime + .05 &&
+      n.gain.linear.value > .07), 'each bolt still has body after 50 ms');
+  }
+  const tails = first.filter(n => n.kind === 'buf' && n.buffer === s._noise.pink);
+  assert.equal(tails.length, 2);
+  assert.ok(tails.every(n => n.args[2] > .3), 'exhaust outlasts the next round');
+  const stagger = Math.abs(tails[0].args[0] - tails[1].args[0]);
+  assert.ok(stagger > .005 && stagger < .02, 'two discharges in a single volley');
+  ctx.currentTime += .1; // overclocked fighter
+  const second = fire();
+  tails.find(n => n.onended).onended();
+  assert.ok(first.every(n => n.disconnected), 'the last tail releases the entire volley');
+  assert.ok(second.every(n => !n.disconnected), 'overlapping volleys retire independently');
 }
 
 // --- Exo-suit tactical mobility cues ----------------------------------------
