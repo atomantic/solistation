@@ -1072,11 +1072,16 @@ function loadPosition() {
   try {
     const d = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (!d || ![d.x, d.y, d.z, d.yaw, d.pitch].every(Number.isFinite)) return null;
-    const floor = controls.floorAt(d.x, d.z, { near: d.y });
-    if (floor === null || Math.abs(floor - d.y) > 0.6) return null;
+    // Saves from before the wreck had a floor may be inside its buried bow.
+    // Keep the original horizontal position and any open space under the stern.
+    const apron = biomes.wreckFloor.span(d.x, d.z);
+    const near = apron && Math.abs(d.y - groundHeight(d.x, d.z)) <= 0.6
+      ? controls.clearanceHeight(d.x, Math.max(apron.y1, d.y), d.z) : d.y;
+    const floor = controls.floorAt(d.x, d.z, { near });
+    if (floor === null || Math.abs(floor - near) > 0.6) return null;
     if (floor <= ABOARD_AT && Math.hypot(d.x, d.z) > SAVE_MAX_RADIUS) return null;
     if (!controls.canStandAt(d.x, floor, d.z)) return null; // a moved vehicle or new landmark now sits here
-    const zone = controls.regionAt(d.x, d.z, d.y)?.zone;
+    const zone = controls.regionAt(d.x, d.z, floor)?.zone;
     if (!zone || zone === 'cabin' || zone === 'cockpit') return null;
     return { pos: new THREE.Vector3(d.x, floor, d.z), yaw: d.yaw, pitch: clamp(d.pitch, -1.45, 1.45) };
   } catch { return null; }
@@ -2922,7 +2927,10 @@ async function build() {
   for (const root of [roomGroup, vault.lift, hallGroup, propsGroup, outside.group, ship.group, roverParts.group, ...room.doors.map((d) => d.mesh)]) SunShadow.mark(root);
   outside.ground.castShadow = false;
 
-  const surfaceAt = (x, z) => Math.max(groundHeight(x, z), outside.mesaTop(x, z) ?? -Infinity);
+  // The impact apron slopes up from the plains. Walkers and vehicles can
+  // cross it to reach the recorder between the two halves of the Albatross.
+  const terrainAt = (x, z) => Math.max(groundHeight(x, z), biomes?.wreckFloor.span(x, z)?.y1 ?? -Infinity);
+  const surfaceAt = (x, z) => Math.max(terrainAt(x, z), outside.mesaTop(x, z) ?? -Infinity);
   pack = new Pack(codex);
   deposits = new Deposits(scene, { mats, outside, ground: groundHeight });
   wardens = new Wardens(scene, {
@@ -3037,7 +3045,7 @@ async function build() {
       vault.allowed,
       { x0: -73, x1: 41, z0: -45, z1: 29, y: -2.75, zone: 'outdoors', surface: 'dust' },
       { x: outside.camp.x, z: outside.camp.z, r: 22, y: (x, z) => groundHeight(x, z), zone: 'miningCamp', surface: 'pad' },
-      { all: true, y: (x, z) => groundHeight(x, z), zone: 'outdoors', surface: 'dust' },
+      { all: true, y: terrainAt, zone: 'outdoors', surface: 'dust' },
     ],
     obstacles: [...room.obstacles, ...vault.obstacles, ...crew.obstacles, ...pod.obstacles, ...ship.obstacles, ...starship.obstacles, roverParts.obstacle, ...room.outdoor.obstacles, ...stationExterior(hw, hd), ...outside.blockers, ...(bell ? [bell.obstacle] : [])],
     start: { pos: new THREE.Vector3(0, 0, 5.5), yaw: 0, pitch: 0 },
@@ -3368,7 +3376,7 @@ async function build() {
   gear = new Gear(scene, {
     mats, camera, controls, pack, deposits, wardens, worldEvents, player: playerRig, outside, sound, hud: kitHud, reducedMotion,
     solids: [propsGroup, outside.group, deposits.group, roomGroup, hallGroup, ship.group, roverParts.group],
-    ground: groundHeight,
+    ground: terrainAt,
     flash: (text) => ui.flash(text),
     on: {
       milestone: (key) => codex.unlockMilestone(key),
@@ -3405,7 +3413,7 @@ async function build() {
     isClear: (x, z) => !Number.isFinite(outside.mesaTop(x, z)) && controls.free(x, z, 4),
   });
   if (codex.wreckSalvaged) biomes.claimWreckSalvage();
-  flightObstacles.push(...biomes.obstacles.filter((o) => o.fungal));
+  flightObstacles.push(...biomes.obstacles.filter((o) => o.fungal || o.wreck));
   controls.obstacles.push(...biomes.obstacles, ...wildlife);
   SunShadow.mark(biomes.group);
   baseBuild = new BaseBuilder(scene, {

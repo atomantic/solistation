@@ -1,36 +1,5 @@
 import * as THREE from 'three';
-import { triangle } from './wildlifeHull.js';
-
-const SKIN = 0.01;
-
-// Bake the close-detail vertices once. The same cylinder against a closed
-// surface gives true feet and head heights for walkers, hulls and shots.
-function solid(fungal, mushroom, { x, y, z }, vertices, indices) {
-  let r = 0, y0 = Infinity, y1 = -Infinity;
-  for (const v of vertices) {
-    r = Math.max(r, Math.hypot(v.x - x, v.z - z) + SKIN);
-    y0 = Math.min(y0, v.y - SKIN);
-    y1 = Math.max(y1, v.y + SKIN);
-  }
-  return {
-    x, y, z, r, y0, y1, mushroom, fungal, zone: 'outdoors', surface: 'dust',
-    span(px, pz, margin = 0) {
-      if ((px - x) ** 2 + (pz - z) ** 2 > (r + margin) ** 2) return null;
-      const hit = { y0: Infinity, y1: -Infinity };
-      for (let i = 0; i < indices.length; i += 3) {
-        triangle(hit, vertices[indices[i]], vertices[indices[i + 1]], vertices[indices[i + 2]], px, pz, margin + SKIN);
-      }
-      if (hit.y0 > hit.y1) return null;
-      hit.y0 = Math.max(y0, hit.y0 - SKIN);
-      hit.y1 = Math.min(y1, hit.y1 + SKIN);
-      return hit;
-    },
-  };
-}
-
-function bake(position, matrix) {
-  return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix));
-}
+import { bake, solid } from './staticHull.js';
 
 export function capCollider(geometry) {
   const pos = geometry.attributes.position, indices = Array.from(geometry.index.array);
@@ -41,7 +10,7 @@ export function capCollider(geometry) {
   return (mushroom, matrix) => {
     const vertices = bake(pos, matrix);
     vertices.push(new THREE.Vector3(0, -0.08, 0).applyMatrix4(matrix));
-    return solid('cap', mushroom, new THREE.Vector3().setFromMatrixPosition(matrix), vertices, indices);
+    return solid(new THREE.Vector3().setFromMatrixPosition(matrix), vertices, indices, { fungal: 'cap', mushroom, surface: 'dust' });
   };
 }
 
@@ -58,7 +27,7 @@ export function stalkColliders(geometry, sides) {
     const vertices = bake(geometry.attributes.position, matrix), parts = [];
     for (let i = 0; i + stride < vertices.length; i += stride) {
       const center = vertices[i].clone().lerp(vertices[i + sides / 2], 0.5);
-      parts.push(solid('stalk', mushroom, center, vertices.slice(i, i + stride + sides), indices));
+      parts.push(solid(center, vertices.slice(i, i + stride + sides), indices, { fungal: 'stalk', mushroom, surface: 'dust' }));
     }
     return parts;
   };

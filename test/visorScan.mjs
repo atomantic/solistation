@@ -13,6 +13,8 @@ register('data:text/javascript,' + encodeURIComponent(`
 const THREE = await import('three');
 const { VisorScanner, BIO_SPECIES, BIO_TOTAL } = await import('../src/visorScan.js');
 const { SerathBiomes, BIOME_SITES } = await import('../src/biomes.js');
+const { Controls } = await import('../src/controls.js');
+const { traceCover } = await import('../src/cover.js');
 
 assert.ok(BIO_TOTAL >= 9, 'At least 9 distinct scannable species, constructs & biome wonders');
 
@@ -20,6 +22,41 @@ const scene = new THREE.Scene();
 const biomes = new SerathBiomes(scene, { ground: () => -2.5 });
 assert.ok(biomes.scanTargets.length >= 5, 'Biomes register Fungal Grove, KSS Albatross wreck & First Choir arches as scan targets');
 assert.ok(biomes.obstacles.length > 10, 'Biomes register collision obstacles');
+
+// Compare world-space contact with the independently merged, rotated model.
+// A circle around the crash site would both miss the prow and seal the gap.
+{
+  const { wreck, wreckFloor, obstacles } = biomes;
+  wreck.updateMatrixWorld(true);
+  const point = (x, y, z) => wreck.localToWorld(new THREE.Vector3(x, y, z));
+  const floor = (x, z) => Math.max(-2.5, wreckFloor.span(x, z)?.y1 ?? -Infinity);
+  const walker = Object.assign(Object.create(Controls.prototype), {
+    allowed: [{ all: true, y: floor }], obstacles, jetFlight: true,
+  });
+  for (const [name, x, z] of [['prow', 18, 0], ['cockpit', 12, 0], ['bridge', -9, 0],
+    ['wing', -5, 7], ['port engine', -15, -5.2], ['starboard engine', -15, 5.2], ['recorder', 4.5, 5.4]]) {
+    const sky = point(x, 20, z);
+    const down = new THREE.Vector3(0, -1, 0);
+    const hit = new THREE.Raycaster(sky, down).intersectObject(wreck).find((h) => h.object.isMesh);
+    const shot = traceCover(obstacles, sky, down, 25);
+    assert.ok(hit && shot?.obstacle.wreck && Math.abs(shot.t - hit.distance) < 0.25, name + ' stops shots at the mesh');
+    const top = walker.floorAt(sky.x, sky.z, { near: sky.y });
+    assert.ok(top >= hit.point.y && top - hit.point.y < 0.7, name + ' supports a landing');
+    assert.ok(walker.canStandAt(sky.x, top, sky.z) && !walker.canStandAt(sky.x, top - 0.1, sky.z), name + ' is solid');
+  }
+  const aft = point(-12, 0.76, 0);
+  assert.ok(walker.canStandAt(...aft.toArray()), 'walk beneath the raised stern');
+  walker.pos = aft;
+  const ceiling = walker._ceiling(aft.y + 1.8, aft.y + 10);
+  assert.ok(ceiling > aft.y + 2.5 && ceiling < aft.y + 3, 'jetpack stops beneath the cargo hold');
+  assert.equal(walker.clearanceHeight(...aft.toArray()), aft.y);
+  const bow = point(12, 0.76, 0);
+  assert.ok(!walker.canStandAt(...bow.toArray()) && !walker.free(bow.x, bow.z), 'neither walker nor rover fits in the bow');
+  const recovered = walker.clearanceHeight(...bow.toArray());
+  assert.ok(walker.canStandAt(bow.x, recovered, bow.z) && recovered > bow.y + 4, 'clear all overlapping plates');
+  const gap = point(2.3, 0.76, 5.3);
+  assert.ok(walker.canStandAt(...gap.toArray()), 'space beside the recorder is open');
+}
 assert.equal(biomes.claimWreckSalvage(), true, 'KSS Albatross salvage pod claims once');
 assert.equal(biomes.claimWreckSalvage(), false, 'KSS Albatross salvage pod deduplicates');
 biomes.update(0.05, 1.5, true);

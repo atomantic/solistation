@@ -637,17 +637,24 @@ export class Controls {
     return obstacle && { top, obstacle };
   }
 
-  // A model can finish loading, or change class, around a stationary player.
-  // Recover an existing overlap before considering new input. Never pull a
-  // walker through an overhead surface with clear space underneath.
+  // A new hull can surround a stationary walker or an old save. Resolve
+  // stacked plates in any draw order. Stop at the first gap with headroom.
+  clearanceHeight(x, y, z) {
+    let top = y, previous;
+    do {
+      previous = top;
+      for (const o of this.obstacles) {
+        if (o.zone !== 'outdoors' || o.vehicleOnly || o.wildlife) continue;
+        if (!Controls._intersects(o, x, top, z, BODY_RADIUS, BODY_HEIGHT)) continue;
+        top = Controls._spanAt(o, x, z, BODY_RADIUS).y1;
+      }
+    } while (top > previous);
+    return top;
+  }
+
   _clearOverlap() {
     const { x, y, z } = this.pos;
-    let top = y;
-    for (const o of this.obstacles) {
-      if (o.zone !== 'outdoors' || o.vehicleOnly || o.wildlife) continue;
-      if (!Controls._intersects(o, x, y, z, BODY_RADIUS, BODY_HEIGHT)) continue;
-      top = Math.max(top, Controls._spanAt(o, x, z, BODY_RADIUS).y1);
-    }
+    const top = this.clearanceHeight(x, y, z);
     if (top > y && this.canStandAt(x, top, z)) this.pos.y = top;
   }
 

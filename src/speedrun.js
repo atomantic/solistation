@@ -3087,12 +3087,23 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         });
       }
       if (ctx.biomes?.wreckSalvagePos) {
+        const wreck = ctx.biomes.wreck;
+        const approach = (x, z, pitch) => {
+          const start = wreck.localToWorld(new THREE.Vector3(x, 0, z));
+          start.y = controls.floorAt(start.x, start.z);
+          controls.teleport(start, wreck.rotation.y, pitch);
+          controls.keys.add('KeyW');
+          for (let i = 0; i < 80; i++) simStep(0.05);
+          controls.keys.delete('KeyW');
+          return wreck.worldToLocal(controls.pos.clone());
+        };
+        const bow = approach(13, 8.5, 0);
+        record('Albatross: walking into the tilted bow stops at the plating',
+          bow.z > 3.4 && bow.z < 4.6 && bow.y < 1.5 && controls.canStandAt(...controls.pos.toArray()), bow.toArray().join(', '));
         const wp = ctx.biomes.wreckSalvagePos;
-        const wStandX = wp.x + 3.2;
-        const wStandZ = wp.z + 2.4;
-        const wStandY = ctx.groundHeight ? ctx.groundHeight(wStandX, wStandZ) : 0;
-        controls.teleport(new THREE.Vector3(wStandX, wStandY, wStandZ), Math.atan2(wStandX - wp.x, wStandZ - wp.z), -0.05);
-        simStep(0.05);
+        const pod = approach(4.5, 14, -0.5);
+        record('Albatross: walk up the apron to the recorder', controls.pos.distanceTo(wp) < 2
+          && pod.z > 6 && controls.canStandAt(...controls.pos.toArray()), pod.toArray().join(', '));
         await interactWith('wreckSalvage', {
           verify: () => ctx.biomes._wreckLooted || 'KSS Albatross salvage pod did not claim',
         });

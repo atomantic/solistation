@@ -9,6 +9,7 @@ import { Builder, noGlow } from './builder.js';
 import { shipNameTexture } from './textures.js';
 import { rng } from './util.js';
 import { capCollider, stalkColliders } from './fungal.js';
+import { meshSolid } from './staticHull.js';
 
 const STALK_SIDES = 10, BURST_SPORES = 16, MAX_BURSTS = 8;
 
@@ -224,6 +225,28 @@ function bulbTree() {
   crown.setIndex(indices);
   crown.computeVertexNormals();
   return { trunk, crown };
+}
+
+// Builder has already applied the bow or stern tilt when it calls add().
+// Keep the individual solids in world space even after the draw calls merge.
+class WreckBuilder extends Builder {
+  constructor(wreck, obstacles) {
+    super();
+    wreck.updateMatrix();
+    this.transform = wreck.matrix;
+    this.obstacles = obstacles;
+  }
+
+  add(geometry, material, options) {
+    super.add(geometry, material, options);
+    if (geometry.type === 'PlaneGeometry') return; // painted lettering
+    if (options?.terrain) {
+      this.floor = meshSolid(geometry, this.transform);
+      return;
+    }
+    const surface = geometry.type === 'DodecahedronGeometry' ? 'dust' : 'hull';
+    this.obstacles.push(meshSolid(geometry, this.transform, { wreck: true, surface }));
+  }
 }
 
 // Two independent frames keep the plates, scorched seams and lettering
@@ -478,13 +501,15 @@ export class SerathBiomes {
     const wreck = new THREE.Group();
     wreck.position.set(fx, fGround, fz);
     wreck.rotation.y = -0.55;
+    this.wreck = wreck;
 
-    const wb = new Builder();
+    const wb = new WreckBuilder(wreck, this.obstacles);
     // Jagged scorched impact furrow & crater rocks
     const trench = new THREE.CylinderGeometry(16, 20, 1.2, 14);
     trench.scale(1.55, 1, 0.68);
     trench.translate(0, 0.15, 0);
-    wb.add(trench, mats?.dark ?? darkMat, { angle: 55 });
+    wb.add(trench, mats?.dark ?? darkMat, { angle: 55, terrain: true });
+    this.wreckFloor = wb.floor;
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + 0.25;
       const rx = Math.cos(a) * (16 + (i % 2) * 4.5);
@@ -574,8 +599,7 @@ export class SerathBiomes {
     wreck.add(this.wreckPodRing);
     this.group.add(wreck);
 
-    this.wreckSalvagePos = new THREE.Vector3(4.5, 1.4, 5.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), -0.55).add(new THREE.Vector3(fx, fGround, fz));
-    this.obstacles.push({ x: fx, z: fz, r: 10.5, y0: fGround - 1, y1: fGround + 13 });
+    this.wreckSalvagePos = new THREE.Vector3(4.5, 1.4, 5.4).applyMatrix4(wreck.matrix);
     this.scanTargets.push({ id: 'freighter', pos: new THREE.Vector3(fx, fGround + 5.5, fz), range: 115 });
 
     // --- 3. MONUMENTAL FIRST CHOIR ANCIENT RESONANT STONE ARCHES (Stepped keystones, dais plazas & glowing rune conduits!)

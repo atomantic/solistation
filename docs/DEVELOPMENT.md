@@ -135,8 +135,9 @@ src/sunShadow.js  one sun shadow map that follows the camera
 src/fauna.js      Striders (planted-foot gait), Skyrays (flock) and Glimmers (hopping, curious), plus the SONGS table
 src/wildlifeHull.js  posed triangle contacts for Striders, Skyrays and the Leviathan
 src/biomes.js     Serath scenery, reactive spores and the Warm Wings nursery
+src/staticHull.js  shared triangle contacts for the Albatross and mushrooms, baked before merging
 src/fungal.js     closed mushroom surfaces baked from the close-detail mesh
-src/surfaceFlight.js  swept shuttle hull sections for manual flight near mushrooms and wildlife
+src/surfaceFlight.js  swept shuttle hull sections for manual flight near the wreck, mushrooms and wildlife
 src/leviathan.js  the sky whale: skinned body on a flight path, calling, circling and the ride
 src/skySong.js    the music of a ride, scheduled note by note
 src/kestrel.js    outpost signage and furnishings, cryo details and the survey table

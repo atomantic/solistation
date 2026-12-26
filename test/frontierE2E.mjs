@@ -38,9 +38,17 @@ export function flyFrontier() {
     // The campaign run tests shots on moving sentries. Here resolve one site
     // through the damage callbacks, then salvage through the actual wreck.
     for (const w of wardens.members) if (w.site === wardens.sites[0]) wardens.damage(w, w.hp);
-    const pod = a.biomes.wreckSalvagePos;
-    controls.teleport(pod.clone().add(new a.THREE.Vector3(3.2, -1, 2.4)), Math.atan2(3.2, 2.4), -0.05);
-    step(4);
+    const start = a.biomes.wreck.localToWorld(new a.THREE.Vector3(4.5, 0, 14));
+    start.y = controls.floorAt(start.x, start.z);
+    controls.teleport(start, a.biomes.wreck.rotation.y, -0.3);
+    pad.axes[1] = -1;
+    gamepad.update(1 / 60);
+    step(96);
+    pad.axes[1] = 0;
+    gamepad.update(1 / 60);
+    step(12);
+    check('DualSense stick reaches the recorder from outside the crash site', a.interactables.active?.id === 'wreckSalvage'
+      && controls.canStandAt(...controls.pos.toArray()) && controls.pos.distanceTo(a.biomes.wreckSalvagePos) < 4);
     tap(2);
     check('vault and Albatross advance the same operation', codex.milestones.has('vaultbreaker') && codex.wreckSalvaged, a.interactables.active?.id);
 
