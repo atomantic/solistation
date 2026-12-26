@@ -284,6 +284,11 @@ async function main() {
       }
     });
     await cdp.send('Page.enable');
+    // A connected pad can steer the scripted player even in headless Chrome.
+    // Frontier supplies its own pad on navigator and deletes it after the test.
+    if (!HEADED) await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: "Object.defineProperty(Navigator.prototype, 'getGamepads', { configurable: true, writable: true, value: () => [] });",
+    });
     await cdp.send('Page.bringToFront');
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await cdp.send('Runtime.enable');
