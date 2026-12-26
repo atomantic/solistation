@@ -138,6 +138,13 @@ function hauler(b, m, side) {
 }
 
 export function fitAirframe(root, bank, spec) {
+  // The original gun pods cross the boarding ramp at helmet height. Raise
+  // both to the firing mounts before baking their contours and collision.
+  if (spec.id === 'fighter') {
+    for (const part of root.children) {
+      if (part.name.startsWith('ftr_gun_')) part.position.y += spec.cannons[0][1] - 1.35;
+    }
+  }
   mergeInk(root, bank);
   const b = new Builder();
   const id = spec.id;

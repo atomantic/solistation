@@ -198,6 +198,38 @@ function makeControls({ floorFn = () => 0 } = {}) {
   assert.ok(ctl.landKick < -0.1, 'applies camera landing impact punch');
 }
 
+// A thin overhead surface stops a burn or grapple from below and a slam from above.
+{
+  const { ctl } = makeControls();
+  ctl.obstacles.push({ x0: -3, x1: 3, z0: -3, z1: 3, y0: 3, y1: 3.12, zone: 'outdoors' });
+  ctl.jump();
+  ctl.keys.add('Space');
+  for (let i = 0; i < 15; i++) ctl.update(0.05);
+  assert.ok(Math.abs(ctl.pos.y - 1.2) < 1e-6 && ctl.vy === 0, 'jet stops at helmet clearance');
+  ctl.keys.clear();
+  ctl.tether = { x: 0, y: 15, z: 0, climbTo: 15 };
+  for (let i = 0; i < 8; i++) ctl.update(0.05);
+  assert.ok(ctl.pos.y <= 1.2, 'grappling cannot push through the ceiling');
+  ctl.tether = null;
+  ctl.pos.y = 9;
+  ctl.keys.add('KeyC');
+  for (let i = 0; i < 10; i++) ctl.update(0.05);
+  assert.equal(ctl.pos.y, 3.12);
+  assert.ok(ctl.grounded && !ctl.slamming && ctl.canStandAt(0, ctl.pos.y, 0));
+  ctl.keys.clear();
+  ctl.keys.add('KeyW');
+  for (let i = 0; i < 44; i++) ctl.update(0.05);
+  assert.ok(ctl.pos.z < -5 && ctl.grounded && ctl.pos.y === 0, 'can walk off and land normally');
+}
+
+{
+  const { ctl } = makeControls();
+  ctl.obstacles.push({ x0: -1, x1: 1, z0: -0.53, z1: -0.5, y0: -1, y1: 4 });
+  ctl.dashQueued = true;
+  ctl.update(0.05);
+  assert.ok(ctl.pos.z > -0.5, 'a low-frame-rate dash cannot tunnel through a thin wall');
+}
+
 // 5. ExoFx 3D shockwave rings & pooled particles
 {
   const scene = new THREE.Scene();

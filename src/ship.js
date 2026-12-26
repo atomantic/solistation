@@ -4,6 +4,7 @@ import { noGlow } from './builder.js';
 import { loadGLB, parseGLB } from './glbLoader.js';
 import { getShipClass, getShipTheme } from './ships.js';
 import { fitAirframe } from './shipDetail.js';
+import { bakeHull, hullSpan } from './shipHull.js';
 
 // Playable starship on the landing pad & in orbital flight.
 // Exterior hull is a sculpted Blender 5.x GLB swapped live between three
@@ -104,12 +105,12 @@ export function buildShip(scene, {
     y: (x, z) => 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4)),
     zone: 'outdoors', surface: 'grate',
   });
-  // Hull exterior collision strips (leave walkable cabin & starboard hatch clear)
-  obstacles.push({ x0: -11.5, x1: 14.8, z0: -3.7, z1: -2.55, y0: -2.0, y1: 4.6 });
-  obstacles.push({ x0: -11.5, x1: 0.3, z0: 2.55, z1: 4.5, y0: -2.0, y1: 4.6 });
-  obstacles.push({ x0: 2.3, x1: 14.8, z0: 2.55, z1: 3.7, y0: -2.0, y1: 4.6 });
-  obstacles.push({ x0: -11.5, x1: -8.6, z0: -3.7, z1: 3.7, y0: -2.0, y1: 4.6 });
-  obstacles.push({ x0: 8.9, x1: 14.8, z0: -3.7, z1: 3.7, y0: -2.0, y1: 4.6 });
+  // Resolve against the currently mounted hull, including during async class swaps.
+  const profiles = new WeakMap();
+  obstacles.push({
+    x0: -16, x1: 18, z0: -16, z1: 16, y0: -2, y1: 9, zone: 'outdoors', surface: 'hull',
+    span: (x, z, margin) => hullSpan(profiles.get(hullRoot.children[0]), x, z, margin),
+  });
 
   // --- Interior cabin & cockpit dressing (unchanged layout & screen clearance!)
   const inPort = { matrix: wallFrame(new THREE.Vector3(0, 0, -2.58), 0), uMin: -8.4, uMax: 2.6, vMin: 0.7, vMax: 3.1, exclude: [[-7.5, -4.5, 0.4, 2.4]] };
@@ -334,6 +335,7 @@ export function buildShip(scene, {
         obj.receiveShadow = true;
       }
     });
+    profiles.set(root, bakeHull(root));
     modelCache.set(classId, root);
     if (classId === activeClassId) {
       hullRoot.clear();

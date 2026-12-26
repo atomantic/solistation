@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rng, damp, lerp, clamp } from './util.js';
 import { Toon, Builder } from './builder.js';
 import { createMaterials } from './materials.js';
-import { buildRoom, ROOM, AIRLOCK } from './room.js';
+import { buildRoom, ROOM, AIRLOCK, DOOR } from './room.js';
 import { Vault, VAULT, LIFT } from './vault.js';
 import { Intro } from './intro.js';
 import { Dawn } from './dawn.js';
@@ -208,21 +208,40 @@ const CINEMATIC = [
 ];
 
 function stationExterior(hw, hd) {
-  const o = [];
+  // Wall tops, roof decks and lintels share the exterior collision volume.
+  // Leave the lift shaft below -6 m and the actual door openings clear.
+  const bay = ROOM.H + 0.4, hall = HALL.h + 0.35, podRoof = POD.H + 0.4;
+  const o = [
+    { x0: -hw - 0.5, x1: hw + 0.5, z0: -hd - 0.5, z1: hd + 0.5, y0: ROOM.H },
+    { x0: HALL.x0 - 0.8, x1: -hw, z0: HALL.z0 - 0.4, z1: HALL.z1 + 0.4, y0: HALL.h, y1: hall },
+    { x: POD.cx, z: POD.cz, r: POD.R + 0.7, y0: POD.H, y1: podRoof },
+    { x0: -hw - 0.5, x1: -hw, z0: HALL.z0, z1: HALL.z1, y0: DOOR.h },
+    { x0: HALL.x0 - 0.5, x1: HALL.x0 + 0.5, z0: HALL.z0, z1: HALL.z1, y0: 2.9, y1: podRoof },
+  ];
   o.push({ x0: -hw - 1.2, x1: AIRLOCK.x0, z0: -hd - 1.4, z1: -hd + 0.2 });
   o.push({ x0: AIRLOCK.x1, x1: hw + 1.2, z0: -hd - 1.4, z1: -hd + 0.2 });
   o.push({ x0: -hw - 1.2, x1: hw + 1.2, z0: hd - 0.2, z1: hd + 1.4 });
   o.push({ x0: hw - 0.2, x1: hw + 1.2, z0: -hd - 1.4, z1: hd + 1.4 });
   o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: -hd - 1.4, z1: HALL.z0 - 0.4 });
   o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z1 + 0.4, z1: hd + 1.4 });
-  o.push({ x0: HALL.x0 - 0.8, x1: -hw + 0.2, z0: HALL.z0 - 0.9, z1: HALL.z0 - 0.1 });
-  o.push({ x0: HALL.x0 - 0.8, x1: -hw + 0.2, z0: HALL.z1 + 0.1, z1: HALL.z1 + 0.9 });
-  o.push({ x: POD.cx, z: POD.cz, rIn: POD.R + 0.1, rOut: POD.R + 1.5, except: { x0: HALL.x0 - 2.5, x1: HALL.x0 + 2.8, z0: HALL.z0 - 0.2, z1: HALL.z1 + 0.2 } });
-  for (const [x, z, r] of [[-22, -22, 5.3], [20, -26, 4.4], [-46, 12, 6.0], [17, -13, 1.6], [20, -11, 1.6], [23, -13, 1.6], [-12.5, -13, 0.4], [11, -14.5, 0.4], [-40, -12, 0.4], [12, -16, 1.2]]) o.push({ x, z, r });
+  o.push({ y1: hall, x0: HALL.x0 - 0.8, x1: -hw + 0.2, z0: HALL.z0 - 0.9, z1: HALL.z0 - 0.1 });
+  o.push({ y1: hall, x0: HALL.x0 - 0.8, x1: -hw + 0.2, z0: HALL.z1 + 0.1, z1: HALL.z1 + 0.9 });
+  o.push({ y1: podRoof, x: POD.cx, z: POD.cz, rIn: POD.R + 0.1, rOut: POD.R + 1.5, except: { x0: HALL.x0 - 2.5, x1: HALL.x0 + 2.8, z0: HALL.z0 - 0.2, z1: HALL.z1 + 0.2 } });
+  for (const [x, z, radius] of [[-22, -22, 4.5], [20, -26, 3.6], [-46, 12, 5.2]]) {
+    o.push({
+      x, z, r: radius + 0.6, y1: radius - 2.75,
+      span: (px, pz, margin) => {
+        const d = Math.max(0, Math.hypot(px - x, pz - z) - margin);
+        return { y0: -6, y1: -2.75 + Math.sqrt(Math.max(0.25, radius ** 2 - d ** 2)) };
+      },
+    });
+  }
+  for (const [x, z, r, y1] of [[17, -13, 1.6, 3.25], [20, -11, 1.6, 3.25], [23, -13, 1.6, 3.25],
+    [-12.5, -13, 0.4, 4.6], [11, -14.5, 0.4, 6.6], [-40, -12, 0.4, 9.6], [12, -16, 1.2, 1]]) o.push({ x, z, r, y1 });
   o.push({ x0: -33.6, x1: -26.4, z0: -2.8, z1: -1.2, y0: -4, y1: -1.4 });
   o.push({ x0: AIRLOCK.x0 - 0.6, x1: AIRLOCK.x1 + 0.6, z0: AIRLOCK.rampEnd - 1, z1: -hd + 0.4, vehicleOnly: true });
   o.push({ x0: -hw - 1.2, x1: -hw + 0.2, z0: HALL.z0 - 0.4, z1: HALL.z1 + 0.4, vehicleOnly: true });
-  return o.map((item) => ({ y0: -6, y1: 290, ...item })); // the cryo vault lies deeper than that
+  return o.map((item) => ({ y0: -6, y1: bay, zone: 'outdoors', surface: 'hull', ...item }));
 }
 
 function activePad() {
@@ -1037,7 +1056,7 @@ function setPaused(on, { lock = true } = {}) {
 // --- where you left off
 function savePosition() {
   if (speedrunActive || debugNoSave || saveClearedExternally || !controls || fade || menu?.titleOpen || controls.mode !== 'walk' || !controls.grounded) return;
-  if (controls.zone === 'cabin' || controls.zone === 'cockpit') return; // the shuttle is not where it was after a reload
+  if (controls.regionAt(controls.pos.x, controls.pos.z, controls.pos.y)?.frame) return; // the shuttle can move between saves
   if (vault.riding || intro.running) return;
   // A pagehide can beat another tab's storage events: read the codex now so a
   // new expedition started there (codex.onReload) stops this stale write.
@@ -4009,8 +4028,7 @@ function updateSurface(dt, t) {
   }
 
   // The jetpack, and the ground it opens up.
-  const shipRoof = (controls.zone === 'cabin' || controls.zone === 'cockpit') && controls.pos.y > ship.group.position.y + 3.4;
-  controls.canDrop = controls.mode === 'walk' && camera.position.y < SPACE_AT && (inOpen() || shipRoof);
+  controls.canDrop = controls.mode === 'walk' && camera.position.y < SPACE_AT && inOpen();
   controls.jetAllowed = controls.canDrop && pack.has('jetpack');
   controls.exoAllowed = controls.canDrop && !fade;
   if (controls.canDrop && !kitHinted && controls.grounded && !fade && !controls.frozen) {

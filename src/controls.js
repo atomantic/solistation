@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { clamp, damp, keyBlockedByTarget } from './util.js';
 
 const TWO_PI = Math.PI * 2;
+const BODY_HEIGHT = 1.8, BODY_RADIUS = 0.35;
+const STEP = 0.7;
 const OUTSIDE_MAX_PITCH = (80 * Math.PI) / 180;
 const OUTSIDE_MIN_DIST = 40;
 const OUTSIDE_MAX_DIST = 180;
@@ -561,16 +563,16 @@ export class Controls {
         return h;
       }
       if (!checkHeight) return h;
-      // Coming down on the parked shuttle, the roof is the floor.
-      if (s.frame && s.zone !== 'outdoors' && near > h + 3.2) h += 4.2;
       if (s.all && this.mesaTop) h = Math.max(h, this.mesaTop(x, z) ?? h);
-      if (h > near + 0.7 && h < near + 2.0) {
+      if (h > near + STEP && h < near + 2.0) {
         if (blocker === null || h < blocker) blocker = h;
-      } else if (h <= near + 0.7) {
+      } else if (h <= near + STEP) {
         if (best === null || h > best) best = h;
       }
     }
-    return blocker !== null ? blocker : best;
+    if (blocker !== null) return blocker;
+    if (!checkHeight || vehicle || this.confined) return best;
+    return this._supportAt(x, z, near, best ?? -Infinity)?.top ?? best;
   }
 
   regionAt(x, z, y, { vehicle = false } = {}) {
@@ -584,20 +586,79 @@ export class Controls {
       const [lx, lz] = Controls.toLocal(s, x, z);
       const base = s.frame ? s.frame.position.y : 0;
       const h = base + (typeof s.y === 'function' ? s.y(lx, lz) : (s.y || 0));
-      if (h <= y + 0.7 && h > bestH) {
+      if (h <= y + STEP && h > bestH) {
         best = s;
         bestH = h;
       }
     }
+    if (checkHeight && !vehicle && !this.confined) {
+      const roof = this._supportAt(x, z, y, bestH)?.obstacle;
+      if (roof?.zone) return roof;
+    }
     return best;
   }
 
-  static _obstacleOverlapsY(o, y, height) {
-    if (o.y0 === undefined && o.y1 === undefined) return true;
-    const base = o.frame ? o.frame.position.y : 0;
-    const oy0 = o.y0 !== undefined ? base + o.y0 : -Infinity;
-    const oy1 = o.y1 !== undefined ? base + o.y1 : Infinity;
-    return y + height > oy0 && y < oy1;
+  // One footprint for lateral movement, feet, head and camera. A profiled
+  // obstacle (e.g. a wing) can vary in both height and thickness across it.
+  static _spanAt(o, x, z, margin) {
+    if (o.except && Controls.inRegion(o.except, x, z)) return null;
+    if (!Controls.inRegion(o, x, z, margin)) return null;
+    const span = o.span ? o.span(...Controls.toLocal(o, x, z), margin) : o;
+    if (!span || !o.frame) return span;
+    const base = o.frame.position.y;
+    return { y0: base + (span.y0 ?? -Infinity), y1: base + (span.y1 ?? Infinity) };
+  }
+
+  static _intersects(o, x, y, z, margin, height) {
+    const base = o.frame?.position.y ?? 0;
+    if (y >= base + o.y1 || y + height <= base + o.y0) return false;
+    const span = Controls._spanAt(o, x, z, margin);
+    return span && y < (span.y1 ?? Infinity) && y + height > (span.y0 ?? -Infinity) + 1e-6;
+  }
+
+  // Catch a descent on the highest obstacle under the feet. Only exterior
+  // surfaces allow a step up. Mesa and low scenery have their own terrain rules.
+  _supportAt(x, z, y, floor) {
+    let obstacle, top = floor;
+    for (const o of this.obstacles) {
+      if (o.vehicleOnly || o.low || o.mesa) continue;
+      const limit = o.zone ? y + STEP : y;
+      const base = o.frame?.position.y ?? 0;
+      if (base + o.y1 <= top || base + o.y0 > limit || (!o.span && base + o.y1 > limit)) continue;
+      const span = Controls._spanAt(o, x, z, BODY_RADIUS);
+      if (span && span.y1 > top && span.y1 <= limit) {
+        obstacle = o;
+        top = span.y1;
+      }
+    }
+    return obstacle && { top, obstacle };
+  }
+
+  // A model can finish loading, or change class, around a stationary player.
+  // Recover an existing overlap before considering new input. Never pull a
+  // walker through an overhead surface with clear space underneath.
+  _clearOverlap() {
+    const { x, y, z } = this.pos;
+    let top = y;
+    for (const o of this.obstacles) {
+      if (o.zone !== 'outdoors' || o.vehicleOnly) continue;
+      if (!Controls._intersects(o, x, y, z, BODY_RADIUS, BODY_HEIGHT)) continue;
+      top = Math.max(top, Controls._spanAt(o, x, z, BODY_RADIUS).y1);
+    }
+    if (top > y && this.canStandAt(x, top, z)) this.pos.y = top;
+  }
+
+  // Sweep the whole ascent, including a fast grapple or jump under a thin wing.
+  _ceiling(from, to) {
+    const { x, z } = this.pos;
+    for (const o of this.obstacles) {
+      if (o.vehicleOnly || o.low || o.mesa) continue;
+      const base = o.frame?.position.y ?? 0;
+      if (base + o.y0 >= to || base + o.y1 < from) continue;
+      const span = Controls._spanAt(o, x, z, BODY_RADIUS);
+      if (span && span.y0 >= from - 1e-6 && span.y0 < to) to = span.y0;
+    }
+    return to;
   }
 
   // Obstacle test for vehicles: bigger margin, skips the vehicle's own frame.
@@ -606,24 +667,22 @@ export class Controls {
     if (floor === null) return false;
     for (const o of this.obstacles) {
       if (o.frame && o.frame === skipFrame) continue;
-      if (!Controls._obstacleOverlapsY(o, floor, 3.0)) continue;
-      if (o.except && Controls.inRegion(o.except, x, z)) continue;
-      if (Controls.inRegion(o, x, z, margin)) return false;
+      if (Controls._intersects(o, x, floor, z, margin, 3.0)) return false;
     }
     return true;
   }
 
   // True when a walker standing on the floor at (x, y, z) clears every on-foot obstacle.
-  canStandAt(x, y, z) {
+  canStandAt(x, y, z, ignoreLow = false) {
     for (const o of this.obstacles) {
       if (o.vehicleOnly) continue;
+      if (ignoreLow && o.low) continue;
+      if (!Controls._intersects(o, x, y, z, BODY_RADIUS, BODY_HEIGHT)) continue;
       // On foot the rock itself is solid (see floorAt), not the circle round it.
       if (o.mesa && this.mesaTop && this.mesaTop(x, z) !== undefined) continue;
       // Crystals, boulders and landmarks can be flown over.
       if (this.jetFlight && o.low && y > (this.floorAt(x, z, { near: y }) ?? y) + 9) continue;
-      if (!Controls._obstacleOverlapsY(o, y, 1.8)) continue;
-      if (o.except && Controls.inRegion(o.except, x, z)) continue;
-      if (Controls.inRegion(o, x, z, 0.35)) return false;
+      return false;
     }
     return true;
   }
@@ -631,10 +690,10 @@ export class Controls {
   _free(x, z) {
     const floor = this.floorAt(x, z, { near: this.pos.y });
     if (floor === null) return false;
-    if (floor - this.pos.y > 0.7) return false; // too tall a step
+    if (floor - this.pos.y > STEP) return false; // too tall a step
     const here = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
     if (here - floor > 1.0 && !this.canDrop) return false; // never step onto a floor a storey below (gaps between regions)
-    return this.canStandAt(x, this.pos.y, z);
+    return this.canStandAt(x, Math.max(this.pos.y, floor), z);
   }
 
   // Coming down beside or on top of something solid slides the walker off it.
@@ -644,8 +703,8 @@ export class Controls {
       const dx = this.pos.x - o.x, dz = this.pos.z - o.z, d = Math.hypot(dx, dz), room = o.r + 0.4;
       if (d >= room || this.pos.y > (this.floorAt(o.x, o.z, { near: this.pos.y }) ?? this.pos.y) + 9) continue;
       const step = Math.min(0.5, room - d), k = d > 0.01 ? step / d : 0;
-      this.pos.x += k ? dx * k : step;
-      this.pos.z += dz * k;
+      const x = this.pos.x + (k ? dx * k : step), z = this.pos.z + dz * k;
+      if (this.canStandAt(x, this.pos.y, z, true)) this.pos.set(x, this.pos.y, z);
     }
   }
 
@@ -742,6 +801,7 @@ export class Controls {
       return;
     }
     if (this.mode === 'walk') {
+      if (!this.confined) this._clearOverlap();
       const k = this.keys;
       let f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0);
       let s = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
@@ -878,15 +938,26 @@ export class Controls {
         this.vel.x = damp(this.vel.x, tx, grip, dt);
         this.vel.z = damp(this.vel.z, tz, grip, dt);
       }
-      const nx = this.pos.x + this.vel.x * dt, nz = this.pos.z + this.vel.z * dt;
-      const open = this._free(nx, nz);
-      if (open) { this.pos.x = nx; this.pos.z = nz; }
-      else if (this._free(nx, this.pos.z)) { this.pos.x = nx; this.vel.z = 0; }
-      else if (this._free(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
-      else { this.vel.set(0, 0, 0); this.sliding = false; this.dashTimer = 0; }
+      // Even at full dash/reel speed a single step cannot skip a thin wall.
+      const steps = Math.max(1, Math.ceil(Math.hypot(this.vel.x, this.vel.z) * dt / BODY_RADIUS));
+      let open = true;
+      for (let i = 0; i < steps; i++) {
+        const nx = this.pos.x + this.vel.x * dt / steps, nz = this.pos.z + this.vel.z * dt / steps;
+        if (this._free(nx, nz)) {
+          this.pos.x = nx; this.pos.z = nz;
+        } else {
+          open = false;
+          if (nx !== this.pos.x && this._free(nx, this.pos.z)) { this.pos.x = nx; this.vel.z = 0; }
+          else if (nz !== this.pos.z && this._free(this.pos.x, nz)) { this.pos.z = nz; this.vel.x = 0; }
+          else { this.vel.set(0, 0, 0); this.sliding = false; this.dashTimer = 0; break; }
+        }
+      }
       if (this.jetFlight) this._shove();
 
       const floorY = this.floorAt(this.pos.x, this.pos.z, { near: this.pos.y }) ?? this.pos.y;
+      // Follow small steps smoothly, but never leave the feet inside a solid.
+      if (floorY > this.pos.y && !this.canStandAt(this.pos.x, this.pos.y, this.pos.z)) this.pos.y = floorY;
+      const beforeY = this.pos.y;
       const wasGrounded = this.grounded;
       let impactSpeed = 0;
       if (this.jumpQueued && this.grounded) {
@@ -958,6 +1029,15 @@ export class Controls {
         this.pos.y = damp(this.pos.y, floorY, 24, dt); // ramps and small steps
         if (Math.abs(floorY - this.pos.y) < 0.005) this.pos.y = floorY;
       }
+      if (this.pos.y > beforeY) {
+        const head = this.pos.y + BODY_HEIGHT;
+        const ceiling = this._ceiling(beforeY + BODY_HEIGHT, head);
+        if (ceiling < head) {
+          this.pos.y = ceiling - BODY_HEIGHT;
+          this.vy = 0;
+          this.jetting = false;
+        }
+      }
       if (this.grounded) this.jetFuel = Math.min(1, this.jetFuel + dt / 1.4);
 
       this.eyeOffset = damp(this.eyeOffset, this.sliding ? -0.72 : 0, 12, dt);
@@ -1010,15 +1090,13 @@ export class Controls {
           for (const o of this.obstacles) {
             if (o.vehicleOnly) continue;
             if (o.mesa && this.mesaTop && (this.mesaTop(tx, tz) ?? -Infinity) <= ty - 0.35) continue;
-            if (!Controls._obstacleOverlapsY(o, ty - 0.25, 0.5)) continue;
-            if (o.except && Controls.inRegion(o.except, tx, tz)) continue;
-            if (Controls.inRegion(o, tx, tz, 0.28)) { blocked = true; break; }
+            if (Controls._intersects(o, tx, ty - 0.25, tz, 0.28, 0.5)) { blocked = true; break; }
           }
           if (!blocked && indoors) {
             const regAt = this.regionAt(tx, tz, this.pos.y);
             if (!regAt || Math.abs((this.floorAt(tx, tz, { near: this.pos.y }) ?? this.pos.y) - this.pos.y) > 1.2) blocked = true;
           }
-          if (blocked) { safeFrac = Math.max(0.18, (i - 1) / steps); break; }
+          if (blocked) { safeFrac = (i - 1) / steps; break; }
         }
         const safeDist = wantDist * safeFrac;
         this._tpDist = safeDist < this._tpDist ? safeDist : damp(this._tpDist, safeDist, 9, dt);

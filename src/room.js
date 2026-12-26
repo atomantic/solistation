@@ -292,18 +292,25 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
     return { mesh, baseY: AIRLOCK.h / 2, center: new THREE.Vector3(ax, 0, z), slide: 2.6 };
   };
   const doors = [makeDoor(AIRLOCK.zIn), makeDoor(AIRLOCK.zOut)];
+  const rampY = (x, z) => -drop * Math.min(1, Math.max(0, (AIRLOCK.zOut - z) / rampLen));
+  const rail = (x, z) => ({ y0: -4, y1: rampY(x, z) + 0.85 });
+  const tower = vh + 0.4;
   const outdoor = {
     allowed: [
       { x0: AIRLOCK.x0 + 0.2, x1: AIRLOCK.x1 - 0.2, z0: AIRLOCK.zOut, z1: -hd + 0.6, y: 0, zone: 'airlock', surface: 'deck' },
-      { x0: AIRLOCK.x0 - 0.3, x1: AIRLOCK.x1 + 0.3, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y: (x, z) => -drop * Math.min(1, Math.max(0, (AIRLOCK.zOut - z) / rampLen)), zone: 'outdoors', surface: 'grate' },
+      { x0: AIRLOCK.x0 - 0.3, x1: AIRLOCK.x1 + 0.3, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y: rampY, zone: 'outdoors', surface: 'grate' },
       { x0: AIRLOCK.x0 - 0.4, x1: AIRLOCK.x1 + 0.4, z0: AIRLOCK.rampEnd - 6.2, z1: AIRLOCK.rampEnd, y: -drop - 0.01, zone: 'outdoors', surface: 'dust' },
     ],
     obstacles: [
-      { x0: AIRLOCK.x0 - 1.0, x1: AIRLOCK.x0, z0: AIRLOCK.zOut - 0.3, z1: -hd, y0: -4, y1: H + 1 },
-      { x0: AIRLOCK.x1, x1: AIRLOCK.x1 + 1.0, z0: AIRLOCK.zOut - 0.3, z1: -hd, y0: -4, y1: H + 1 },
-      { x0: AIRLOCK.x0 - 0.7, x1: AIRLOCK.x0 - 0.4, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y0: -4, y1: H + 1 },
-      { x0: AIRLOCK.x1 + 0.4, x1: AIRLOCK.x1 + 0.7, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y0: -4, y1: H + 1 },
-    ],
+      { x0: AIRLOCK.x0 - 1, x1: AIRLOCK.x1 + 1, z0: AIRLOCK.zOut - 0.4, z1: -hd, y0: vh, y1: tower },
+      ...[AIRLOCK.zIn, AIRLOCK.zOut].map((z) => ({
+        x0: AIRLOCK.x0, x1: AIRLOCK.x1, z0: z - 0.4, z1: z + 0.2, y0: AIRLOCK.h, y1: tower,
+      })),
+      { x0: AIRLOCK.x0 - 1, x1: AIRLOCK.x0, z0: AIRLOCK.zOut - 0.4, z1: -hd, y0: -4, y1: tower },
+      { x0: AIRLOCK.x1, x1: AIRLOCK.x1 + 1, z0: AIRLOCK.zOut - 0.4, z1: -hd, y0: -4, y1: tower },
+      { x0: AIRLOCK.x0 - 0.7, x1: AIRLOCK.x0 - 0.4, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y0: -4, y1: 0.85, span: rail },
+      { x0: AIRLOCK.x1 + 0.4, x1: AIRLOCK.x1 + 0.7, z0: AIRLOCK.rampEnd, z1: AIRLOCK.zOut, y0: -4, y1: 0.85, span: rail },
+    ].map((o) => ({ ...o, zone: 'outdoors', surface: 'hull' })),
   };
 
   // --- lights

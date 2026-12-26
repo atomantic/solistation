@@ -2235,6 +2235,21 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     exoFx?.reset();
     simStep(0.04);
 
+    // A fall onto the edge used to leave the walker inside a collision
+    // strip, unable to take even one step. Exercise the actual parked model.
+    await ship.ensureClassLoaded(ship.shipClass);
+    const edge = ship.group.localToWorld(new THREE.Vector3(0, 10, 3.05));
+    controls.launch(edge, 0, 0, -20, 0);
+    for (let i = 0; i < 20 && !controls.grounded; i++) simStep(0.05);
+    const onHull = controls.grounded && controls.zone === 'outdoors' && controls.pos.y > ship.group.position.y + 3;
+    controls.keys.add('KeyW');
+    for (let i = 0; i < 12; i++) simStep(0.05);
+    controls.keys.clear();
+    record('Shuttle: land on the hull edge and walk across the roof', onHull && controls.pos.z < edge.z - 0.8
+      && controls.canStandAt(controls.pos.x, controls.pos.y, controls.pos.z), controls.pos.toArray().join(', '));
+    controls.teleport(exoAnchor, 0, 0);
+    simStep(0.04);
+
     // Board Ibis-7 Shuttle on foot via its ramp!
     const rampBottomX = PAD.x + 1.3;
     const rampBottomZ = PAD.z + 6.4;
@@ -5253,6 +5268,23 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         });
       }
       record('Field kit: all four finds complete the outfit', codex.gear.size === 4 && codex.milestones.has('outfitted'), [...codex.gear].join(', '));
+
+      // Hold thrust up the airlock ramp, coast over the lintel and land on
+      // the roof. The open doorway underneath must not swallow the player.
+      controls.teleport(new THREE.Vector3(airX, -1.15, -15), Math.PI);
+      simStep(0.05);
+      controls.jump();
+      controls.keys.add('Space');
+      for (let i = 0; i < 14; i++) simStep(0.05);
+      controls.keys.add('KeyW');
+      for (let i = 0; i < 8; i++) simStep(0.05);
+      controls.keys.delete('KeyW');
+      for (let i = 0; i < 4; i++) simStep(0.05);
+      controls.keys.clear();
+      for (let i = 0; i < 60 && !controls.grounded; i++) simStep(0.05);
+      record('Jetpack: lands above the airlock and stays outside', controls.grounded && controls.jetAllowed
+        && controls.zone === 'outdoors' && controls.pos.y >= ROOM.H && controls.pos.z > AIRLOCK.zOut - 0.75,
+        controls.pos.toArray().join(', '));
 
       if (gear.tool !== 'multitool') gear.select('multitool');
       const vein = deposits.list.find((d) => d.item === 'quartz');

@@ -14,6 +14,7 @@ register('data:text/javascript,' + encodeURIComponent(`
 const THREE = await import('three');
 const { SHIP_CLASSES, SHIP_CLASS_IDS, SHIP_THEMES, SHIP_THEME_IDS, getShipClass, getShipTheme } = await import('../src/ships.js');
 const { Builder } = await import('../src/builder.js');
+const { Controls } = await import('../src/controls.js');
 const { buildShip } = await import('../src/ship.js');
 const { Shuttle } = await import('../src/vehicles.js');
 const { SpaceMiner } = await import('../src/spaceMining.js');
@@ -76,12 +77,34 @@ check('all 3 Blender starship GLBs load, hot-swap, update plumes, and leave cock
     autoLoad: false,
   }, new THREE.Vector3(0, 0, 0));
 
+  const walker = Object.assign(Object.create(Controls.prototype), {
+    allowed: [...ship.allowed, { all: true, y: -1.3, zone: 'outdoors' }], obstacles: ship.obstacles,
+  });
+  // Different prominent surfaces on the three actual airframes, in local space.
+  const wings = { fighter: [-6, 7], explorer: [-4, 6], hauler: [-1, 7] };
+
   for (const id of SHIP_CLASS_IDS) {
     const root = ship.loadFromBuffer(id, glbBuffers[id]);
     assert.ok(root.children.length > 15, `${id} GLB should contain sculpted subparts`);
     ship.setClass(id);
     assert.equal(ship.shipClass, id);
     assert.equal(ship.hullRoot.children[0], root);
+
+    for (const [x, z] of [wings[id], [0, 3.05], [11, 0], [6, 0], [1.3, 2.8]]) {
+      const roof = walker.floorAt(x, z, { near: 12 });
+      assert.ok(roof > 1.5, `${id} supports landing at ${x}, ${z}`);
+      assert.ok(walker.canStandAt(x, roof, z));
+      assert.equal(walker.regionAt(x, z, roof).zone, 'outdoors');
+      assert.equal(walker.canStandAt(x, roof - 0.2, z), false, 'solid beneath the feet');
+    }
+    // The shoulder guns and the header must clear a helmet all the way up.
+    for (let z = 7.2; z >= 0; z -= 0.05) {
+      const y = 0.4 - 1.7 * Math.min(1, Math.max(0, (z - 2.8) / 4));
+      assert.ok(walker.canStandAt(1.3, y, z), `${id} ramp blocked at ${z}`);
+    }
+    assert.equal(walker.canStandAt(1.3, 1.5, 2.8), false, 'no flying through the hatch header');
+    assert.equal(walker.floorAt(1, 0, { near: 0.4 }), 0.4, 'ceiling does not replace the cabin floor');
+    assert.equal(walker.canStandAt(0, -1.3, 3.05), false, 'reject a saved position inside the hull');
 
     const activePlumes = ship.exhaustPlumes.filter((p) => p.userData.active).length;
     assert.equal(activePlumes, SHIP_CLASSES[id].plumes.length, `${id} plume count matches spec`);
@@ -107,6 +130,19 @@ check('all 3 Blender starship GLBs load, hot-swap, update plumes, and leave cock
       }
     }
   }
+
+  ship.setClass('fighter');
+  walker.pos = new THREE.Vector3(0, walker.floorAt(0, 0, { near: 12 }), 0);
+  ship.setClass('explorer');
+  assert.ok(!walker.canStandAt(0, walker.pos.y, 0), 'the replacement spine is taller');
+  walker._clearOverlap();
+  assert.equal(walker.pos.y, walker.floorAt(0, 0, { near: 12 }), 'swap carries a walker onto the taller roof');
+  ship.setClass('fighter');
+  const wing = walker.floorAt(-6, 7, { near: 12 });
+  ship.group.position.set(20, 4, -40);
+  ship.group.rotation.y = Math.PI / 2;
+  assert.equal(walker.floorAt(27, -34, { near: 16 }), wing + 4, 'the wing moves with the ship');
+  assert.equal(walker.floorAt(-6, 7, { near: 12 }), -1.3, 'no ghost wing on the pad');
 
   // Live theme recolor updates shared toon material bank
   ship.setTheme('crimson');
