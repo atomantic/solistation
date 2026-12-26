@@ -1079,10 +1079,22 @@ vaults are on the Survey Map.
 | --- | --- |
 | Mining Beam (1) | Breaks crystals, boulders and lodes into resources. It overheats after about six seconds of use. |
 | Jetpack | Jump, then hold to fly. |
-| Blaster (2) | Fit a frame in the Armory. Hold aim and fire together for a piercing lance. |
+| Blaster (2) | Fit a frame in the Armory. Fire with the left mouse button or R2. Hold the right mouse button or L2 while firing for a plasma lance. The arc around your sight shows when the next lance is ready. |
 | Grappling Hook (3) | Hold to reel in to anything solid within 45 m, let go to fling yourself onward. It climbs rock faces to a mesa's rim. The reticle turns gold when rock is in range. |
 
 Tools work on foot and outdoors; elsewhere they stay holstered.
+
+**Warm Wings.** Jet northwest of Kestrel to the Fungal Grove. Look for amber
+moths above the three highest mushroom caps. Fly past the rim before climbing
+and land on each marked cap in any order. Each first landing refills your
+jetpack. The third recovers Moth’s field note in the Codex archive and gives
+you 20% less heat per blaster or lance shot while airborne.
+
+The caps, vault pillars and shuttle hull can stop incoming Warden fire.
+Watch for the gold eye during a charge. Shoot it to interrupt the attack,
+then duck back behind cover. A Strider’s back can carry you across the
+plains, and there’s still room to walk between its legs. Wild animals
+deflect shots harmlessly.
 
 | Resource | Where |
 | --- | --- |

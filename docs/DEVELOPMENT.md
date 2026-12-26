@@ -133,6 +133,10 @@ src/field.js      bakes where meadows grow and how high the rock stands into ras
 src/flora.js      instanced meadow grass and lantern stalks, wind, trails and the glow a radar pulse sends through them
 src/sunShadow.js  one sun shadow map that follows the camera
 src/fauna.js      Striders (planted-foot gait), Skyrays (flock) and Glimmers (hopping, curious), plus the SONGS table
+src/wildlifeHull.js  posed triangle contacts for Striders, Skyrays and the Leviathan
+src/biomes.js     Serath scenery, reactive spores and the Warm Wings nursery
+src/fungal.js     closed mushroom surfaces baked from the close-detail mesh
+src/surfaceFlight.js  swept shuttle hull sections for manual flight near mushrooms and wildlife
 src/leviathan.js  the sky whale: skinned body on a flight path, calling, circling and the ride
 src/skySong.js    the music of a ride, scheduled note by note
 src/kestrel.js    outpost signage and furnishings, cryo details and the survey table
@@ -144,6 +148,9 @@ src/packView.js   equipment, cargo, crafting and deployment with packArt.js and 
 src/armory.js     weapon stats and unlocks, with models in frameModels.js and lockerModels.js
 src/gearSites.js  where lockers, salvage pods and Warden vaults stand
 src/gear.js       lockers and the held tools: mining beam, blaster (+ Charged Plasma Lance alt-fire), grappling hook, suit shield
+src/cover.js      shared projectile and sight tests against outdoor collision profiles
+src/weaponFx.js   batched muzzle, projectile, impact and lance effects
+src/wardenImpact.js  directional armor feedback and detachable wing effects
 src/exoFx.js      3D exo-suit mobility VFX: dash sparks, slide dust wake, jetpack plumes, ground-slam shockwave rings
 src/geysers.js    Prism Thermal Geyser updraft vents, the floating Obsidian Monolith anomaly, and the Sunken Observatory astrolabe on Serath's frontier
 src/weather.js    dynamic Serath planetary weather (Ion Squalls, Crystal Storms, 3D lightning, ion-rain streaks & supercharged jetpack/mining bonuses)
