@@ -819,7 +819,7 @@ export class Shuttle {
       const throttle = clamp((key(keys, 'KeyW') ? 1 : 0) - (key(keys, 'KeyS') ? 1 : 0) + ay, -1, 1);
       let yawIn = clamp((key(keys, 'KeyA', 'ArrowLeft') ? 1 : 0) - (key(keys, 'KeyD', 'ArrowRight') ? 1 : 0) - ax, -1, 1);
       const pitchIn = (key(keys, 'ArrowUp') ? 1 : 0) - (key(keys, 'ArrowDown') ? 1 : 0);
-      const vIn = ((key(keys, 'Space') || input.climb) ? 1 : 0) - ((key(keys, 'ShiftLeft', 'ShiftRight', 'KeyC') || input.descend) ? 1 : 0);
+      const vIn = ((key(keys, 'Space') || input.climb) ? 1 : 0) - ((key(keys, 'ShiftLeft', 'ShiftRight') || input.descend) ? 1 : 0);
       const braking = key(keys, 'KeyX');
 
       // --- Pulse Boost / Afterburner (KeyR or touch outer ring)
@@ -864,9 +864,11 @@ export class Shuttle {
         }
       }
 
-      // Silky No Man's Sky arcade flight steering: smoothed angular inertia + coordinated banking!
-      const rawYaw = (yawIn * 1.72 - clamp(lookDX * 0.14, -3.2, 3.2)) * turnMul;
-      const rawPitch = (pitchIn * 1.42 - clamp(lookDY * 0.13, -2.8, 2.8)) * turnMul;
+      // Mouse and stick look are displacements accumulated since the previous
+      // frame. Convert to a rate before integrating the angular velocity.
+      const lookRate = 1 / (60 * dt);
+      const rawYaw = (yawIn * 1.72 - clamp(lookDX * lookRate * 0.14, -3.2, 3.2)) * turnMul;
+      const rawPitch = (pitchIn * 1.42 - clamp(lookDY * lookRate * 0.13, -2.8, 2.8)) * turnMul;
       this._yawVel = damp(this._yawVel, rawYaw, 14, dt);
       this._pitchVel = damp(this._pitchVel, rawPitch, 14, dt);
       this.yaw += this._yawVel * dt;
@@ -958,7 +960,7 @@ export class Shuttle {
       }
 
       const speedRatio = clamp((this.speed - 40) / 180, 0, 1);
-      const baseDist = this.shipSpec?.chaseDist ?? 23;
+      const baseDist = (this.shipSpec?.chaseDist ?? 23) + this.space * 8;
       const wantDist = hotBoost ? baseDist + 7.5 : lerp(baseDist - 1.5, baseDist + 3.5, speedRatio);
       this._camDist = damp(this._camDist, wantDist, 4.8, dt);
       const wantFov = hotBoost ? lerp(6.5, 11.5, this.space) : speedRatio * 4.2;
@@ -1002,7 +1004,7 @@ export class Shuttle {
       const leadX = this._bankOffset * 3.8;
       this._desiredCam.copy(p)
         .addScaledVector(fwd, -this._camDist)
-        .addScaledVector(this._camUp, 7.8)
+        .addScaledVector(this._camUp, 7.8 + this.space * 3.4)
         .addScaledVector(this._camSide, leadX);
       this._desiredLook.copy(p)
         .addScaledVector(fwd, 180)

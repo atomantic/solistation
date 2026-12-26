@@ -622,6 +622,7 @@ export class UI {
         return;
       }
 
+      if (!this.panel.hidden && !['KeyU','KeyI','KeyY','Digit1','Digit2','Digit3','Digit4','Digit5','Digit6'].includes(e.code)) return;
       if (e.code === 'KeyK' && !e.repeat) {
         e.preventDefault();
         this.toggleCodex();
@@ -674,6 +675,11 @@ export class UI {
       }
       if (e.code === 'KeyP' && !e.repeat) {
         this.togglePhotoMode();
+        return;
+      }
+      if (e.code === 'KeyY' && !e.repeat && !this.photoMode) {
+        if (!this.panel.hidden && this.hubTab === 'galaxy') this.togglePanel(false);
+        else this.openHub('galaxy');
         return;
       }
       if (e.code === 'KeyI' && !e.repeat) {
@@ -854,7 +860,13 @@ export class UI {
     const open = force ?? this.mapModal.hidden;
     if (open && this.photoMode) this.togglePhotoMode(false);
     this._setModal(this.mapModal, open);
-    if (open) this.handlers.onMapOpen?.();
+    if (open) {
+      const canvas = this.$('mapCanvas');
+      const g = PAD_GLYPHS[this.padProfile] || PAD_GLYPHS.xbox;
+      canvas.dataset.navigation = this.padPrompts ? `${g.LB}/${g.RB} select · ${g.X} pin` : isTouch ? 'Tap to pin' : '←/→ select · Enter to pin';
+      this.handlers.onMapOpen?.();
+      canvas.focus({ preventScroll: true });
+    }
     this._notifyModal();
   }
 
@@ -1943,6 +1955,11 @@ export class UI {
   renderGalaxyInspector(gal) {
     if (!gal) return;
     const isSys = gal.view === 'system';
+    const hint = this.panel.querySelector('.galaxy-canvas-hint');
+    const g = PAD_GLYPHS[this.padProfile] || PAD_GLYPHS.xbox;
+    if (hint) hint.textContent = this.padPrompts
+      ? `${g.X} change view · ${g.LT} / ${g.RT} select destination · ${g.A} jump`
+      : 'Drag to orbit · Scroll to zoom · Click a destination · Double-click to jump';
     this.$('galViewSystem')?.classList.toggle('active', isSys);
     this.$('galViewGalaxy')?.classList.toggle('active', !isSys);
     const filtGrp = this.$('galFilterGroup');
@@ -2010,7 +2027,7 @@ export class UI {
       qList.querySelectorAll('[data-gal-id]').forEach((b) => {
         b.addEventListener('click', () => {
           gal.select(b.dataset.galId);
-          this.renderGalaxyInspector(gal);
+          this.$('galWarpBtn')?.focus();
         });
       });
     }
@@ -2053,7 +2070,7 @@ export class UI {
     const box = this.$('hubControlsBody');
     if (!box) return;
     const g = PAD_GLYPHS[profile] || PAD_GLYPHS.xbox;
-    const padLabel = profile === 'playstation' ? 'PS5 DUALSENSE (BORDERLANDS 4 LAYOUT)' : profile === 'nintendo' ? 'NINTENDO CONTROLLER' : 'XBOX CONTROLLER';
+    const padLabel = profile === 'playstation' ? 'PS5 DUALSENSE' : profile === 'nintendo' ? 'NINTENDO CONTROLLER' : 'XBOX CONTROLLER';
     const card = (title, rows) => `<div class="hub-card"><div class="hub-sec-kicker">${title}</div>${rows.map(([a, k]) => `<div class="ctrl-row"><span>${a}</span><span class="ctrl-key">${k}</span></div>`).join('')}</div>`;
     box.innerHTML = [
       card(`${padLabel} · ON FOOT`, [
@@ -2074,6 +2091,11 @@ export class UI {
         ['Rover Drift / Jump / Exit', `${g.B} / ${g.A} / ${g.X}`],
         ['Rover Mining Turret / Lights', `${g.RB} / ${g.Y}`],
         ['Ibis-7 Cannon / Boost / Roll', `${g.RT} / ${g.B} / ${g.RB}`],
+        ['Ship rise / dive / brake', `${g.A} / ↓ / ${g.LT}`],
+        ['Missiles / link or swap', `← / ${g.X}`],
+        ['Galaxy / change views', `${profile === 'playstation' ? g.Touch : 'Galaxy tab'} / ${g.X}`],
+        ['Choose jump / engage', `${g.LT}–${g.RT} / ${g.A}`],
+        ['Codex outdoors', `Hold ${g.LT} then ↑`],
         ['Settings & Command Hub', g.Menu],
         ['Skills Tree & Exo-Suit', g.View],
         ['Survey Map / Field Pack', `${profile === 'playstation' ? g.Touch : 'D-Pad ←'} / D-Pad ↑`],
@@ -2085,6 +2107,10 @@ export class UI {
         ['Exo-Dash / Slide & Slam', 'Z / C'],
         ['Toggle 1st / 3rd-Person View', 'V'],
         ['Interact / Radar / Tools', 'E / Q / 1–3'],
+        ['Field pack / Codex', 'B / K'],
+        ['Ship ascend / dive / brake', 'Space / Shift / X'],
+        ['Cannon / missile / swap', 'LMB / RMB / C'],
+        ['Pulse boost / barrel roll', 'R / Z'],
         ['Skills Hub / Galaxy Map', 'U / Y'],
         ['Settings Command Hub', 'I'],
         ['Field Pack / Codex / Map', 'B / K / N'],
@@ -2198,11 +2224,14 @@ export class UI {
   togglePanel(force) {
     const open = force ?? this.panel.hidden;
     if (open && this.photoMode) this.togglePhotoMode(false);
+    const changed = this.panel.hidden === open;
     this.panel.hidden = !open;
     if (open) {
       this._renderHubControls(this.padProfile);
       this.handlers.onRefreshHub?.();
+      if (changed) trapFocus(this.panel, { initial: this.panel.querySelector('.hub-tab.active') });
     } else {
+      if (changed) releaseFocus(this.panel);
       this._disarmResetAll?.();
     }
     this.infoBtn.setAttribute('aria-expanded', String(open));

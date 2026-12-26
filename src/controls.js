@@ -10,6 +10,7 @@ const STICK = 48; // px from the touch stick's centre to its ring
 const RUN = 1.55; // drag this many rings out to run
 const TAP_MS = 280, TAP_PX = 12;
 const WIDE = 57; // degrees a tall screen shows across at the default field of view
+const ADS_FOV = 14; // degrees removed at full zoom; adsZoom also drives the visor shader
 
 export class Controls {
   static _tmp = new THREE.Vector3();
@@ -80,6 +81,7 @@ export class Controls {
     this._tpBlend = 0;
     this._tpDist = 3.25;
     this.pad = null; // gamepad left stick, { x, y } in -1..1
+    this.padDrive = null; // analog rover triggers and turret
     this.zone = this.regionAt(this.pos.x, this.pos.z, this.pos.y)?.zone || 'outdoors';
     this.evaRoll = 0;
     this.evaThrust = 0;
@@ -174,6 +176,7 @@ export class Controls {
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
       if (this.locked) this.lockUnavailable = false;
+      else this.triggerMouse = this.adsMouse = false;
       this.onStateChange();
     });
     document.addEventListener('pointerlockerror', () => this._lockFailed());
@@ -188,7 +191,10 @@ export class Controls {
     });
     canvas.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      this._look(e.movementX, e.movementY, 0.0022);
+      // Keep a given mouse movement close to the same distance on screen
+      // while zooming in. Flight and vehicle input use their own sensitivities.
+      const scale = this.mode === 'walk' ? 1 - 0.28 * this.adsZoom : 1;
+      this._look(e.movementX, e.movementY, 0.0022 * scale);
     });
 
     canvas.addEventListener('pointerdown', (e) => {
@@ -391,6 +397,9 @@ export class Controls {
     if (this.vehicle) this.vehicle.facing = null;
     this.mode = mode;
     this.vehicle = vehicle;
+    this.triggerMouse = this.triggerTouch = this.adsMouse = this.ads = false;
+    this.adsZoom = 0;
+    this.padDrive = null;
     this.lookDX = 0; this.lookDY = 0;
     this.touchLook = null;
     this.drag = null;
@@ -431,7 +440,9 @@ export class Controls {
     this.triggerTouch = false;
     this.adsMouse = false;
     this.ads = false;
+    this.adsZoom = 0;
     this.pad = null;
+    this.padDrive = null;
   }
 
   // `locked` keeps the player seated until the owner lets them up; `reach` and
@@ -954,7 +965,7 @@ export class Controls {
       const targetFovKick = this.dashTimer > 0 ? 8.5 : this.slamming ? 6 : this.sliding ? 4.5 : this.jetting ? 3.5 : 0;
       this.fovKick = damp(this.fovKick, targetFovKick, 9, dt);
       const wantAds = Boolean((this.ads || this.adsMouse) && !this.sliding && !this.slamming);
-      this.adsZoom = damp(this.adsZoom || 0, wantAds ? -14 : 0, 14, dt);
+      this.adsZoom = damp(this.adsZoom || 0, wantAds ? 1 : 0, 14, dt);
       const targetRoll = this.sliding ? clamp(-s * 0.065, -0.08, 0.08) : this.dashTimer > 0 ? clamp(-s * 0.045, -0.06, 0.06) : 0;
       this.exoRoll = damp(this.exoRoll, targetRoll, 10, dt);
 
@@ -1025,7 +1036,7 @@ export class Controls {
         cam.position.set(fpX, fpY, fpZ);
       }
       cam.rotation.set(this.pitch, this.yaw, this.exoRoll, 'YXZ');
-      cam.fov = Math.max(36, this.view + this.fovKick + this.adsZoom);
+      cam.fov = Math.max(36, this.view + this.fovKick - ADS_FOV * this.adsZoom);
     } else if (this.mode === 'sit' && this.sitState) {
       const k = this.keys;
       if (this.jumpQueued || k.has('KeyW') || k.has('KeyS') || k.has('KeyA') || k.has('KeyD') || k.has('ArrowUp') || k.has('ArrowDown') || (this.pad && Math.hypot(this.pad.x, this.pad.y) > 0.6)) {

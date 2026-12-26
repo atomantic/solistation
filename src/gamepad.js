@@ -1,10 +1,10 @@
-// Gamepad support with first-class PlayStation DualSense (PS5), Xbox, and
-// Nintendo detection, dynamic button glyphs, dual-rumble haptics, analog
-// triggers, and Borderlands 4 / No Man's Sky style bindings across every mode.
+// PlayStation DualSense, Xbox and Nintendo gamepads. Bind actions by context
+// so each mode can use the full set of sticks, triggers and face buttons.
 import { FOCUSABLE, activateControl, adjustControl, focusables, moveFocus, stepFocus } from './focusNav.js';
 
 const DEFAULT_DEADZONE = 0.16;
 const TRIGGER_PRESS = 0.25; // hair-trigger threshold for analog L2 / R2
+const TURBO_PRESS = 0.9; // cruise on a partial pull, boost at full travel
 const LOOK_PX_PER_SEC = 1050; // right stick at full tilt, in mouse-pixel equivalents
 
 export function detectPadProfile(id = '') {
@@ -63,7 +63,7 @@ const COMMON = {
   3: 'KeyF', // △ / Y — pilot seat, dock, disembark
   4: 'KeyQ', // L1 / LB — radar pulse
   8: 'KeyK', // Create / View — fallback Codex when onCommandMenu is unset
-  10: 'ShiftLeft', // L3 — Sprint / Hurry (Borderlands 4 standard!)
+  10: 'ShiftLeft', // L3 — Sprint / Hurry
   16: 'Slash', // PS / Guide — Mission Help
   17: 'KeyN', // PS5 DualSense Touchpad click — Survey Map
   11: 'KeyV', // R3 — Toggle 1st / 3rd-Person Camera (on foot & EVA!)
@@ -74,7 +74,7 @@ const COMMON = {
 const BY_MODE = {
   walk: { 0: 'Space', 1: 'KeyR', 6: 'KeyB', 7: 'ShiftLeft', 5: 'KeyT', 14: 'KeyO' }, // context-upgraded in update()
   sit: { 0: 'Space', 1: 'Enter', 14: 'KeyO' }, // ○ / B skips the opening
-  drive: { 0: 'Space', 1: 'KeyX', 3: 'KeyL', 6: 'KeyX', 7: 'ShiftLeft', 5: 'KeyL', 14: 'KeyN' },
+  drive: { 0: 'Space', 1: 'KeyX', 3: 'KeyL', 7: 'ShiftLeft', 14: 'KeyN' },
   fly: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 5: 'KeyL', 14: 'KeyV' },
   ride: { 0: 'Space', 7: 'Space', 6: 'ShiftLeft', 1: 'ShiftLeft', 14: 'KeyV' },
   outside: { 14: 'KeyO', 1: 'KeyO' },
@@ -85,20 +85,33 @@ const BY_MODE = {
 const SYNTH_PADS = [2, 3, 0, 4, 5];
 // The synth's crystal pads play from the face buttons, so only its actions
 // and close button take focus.
-const MODAL_ITEMS = { synthModal: '.synth-actions button, #synthClose' };
-const CLOSE_BTN = '.codex-head .icon-btn';
-const SCROLLER = '.codex-body, .help-body, .synth-body, .finale-card, .pack-body';
-
-const axis = (v, dead = DEFAULT_DEADZONE) => {
-  const a = Math.abs(v);
-  if (a < dead) return 0;
-  return Math.sign(v) * ((a - dead) / (1 - dead));
+const MODAL_ITEMS = {
+  synthModal: '.synth-actions button, #synthClose',
+  mapModal: '#mapCanvas, button',
 };
+const CLOSE_BTN = '.codex-head .icon-btn';
+const SCROLLER = '.codex-body, .help-body, .synth-body, .finale-card, .pack-body, .map-body';
+
+// Apply one circular dead zone around the centre. Rescaling components
+// independently snaps a shallow diagonal onto an axis, especially when aiming.
+function stick(x, y, dead) {
+  const r = Math.min(1, Math.hypot(x, y));
+  if (r <= dead) return [0, 0];
+  const scale = (r - dead) / ((1 - dead) * r);
+  return [x * scale, y * scale];
+}
+
+// Some digital triggers report pressed with value 0. Suppress slight
+// electrical noise on analog triggers so a parked rover stays put.
+function travel(button) {
+  if (!button?.value) return button?.pressed ? 1 : 0;
+  return button.value < 0.04 ? 0 : Math.min(1, button.value);
+}
 
 export class GamepadInput {
   constructor({
     controls, menu, ui, onPause, onCommandMenu, onActive, onProfile, arcade,
-    toolReady, exoReady, onPad, nearPilot, aboard, shuttleAirborne,
+    toolReady, exoReady, onPad, nearPilot, aboard, shuttleAirborne, canInteract, canStarcatch,
   }) {
     this.controls = controls;
     this.menu = menu;
@@ -114,6 +127,8 @@ export class GamepadInput {
     this.nearPilot = nearPilot; // true while in/near the shuttle pilot seat
     this.aboard = aboard; // true while aboard Shearwater in orbit
     this.shuttleAirborne = shuttleAirborne; // true while flying Ibis-7 in the air/orbit
+    this.canInteract = canInteract; // orbital scan/link takes priority over weapon swap
+    this.canStarcatch = canStarcatch;
     this.active = false; // true while the pad is the most recently used input
     this.connected = false;
     this.profile = 'xbox';
@@ -127,6 +142,7 @@ export class GamepadInput {
     this._unavailable = false; // set once navigator.getGamepads() throws (e.g. Permissions-Policy)
 
     window.addEventListener('gamepadconnected', (e) => {
+      if (this._index !== e.gamepad.index) this._disconnect();
       this.connected = true;
       this._index = e.gamepad.index;
       this._adoptProfile(e.gamepad);
@@ -135,15 +151,14 @@ export class GamepadInput {
       this.rumble(0.25, 0.4, 90);
     });
     window.addEventListener('gamepaddisconnected', (e) => {
-      if (e.gamepad.index === this._index) this._index = null;
-      this.connected = false;
-      this.padName = '';
-      this._releaseAll();
-      this.controls.pad = null;
-      if ('ads' in this.controls) this.controls.ads = false;
-      this._setActive(false);
-      this.onProfile?.(this.profile, '');
+      if (e.gamepad.index === this._index) this._disconnect();
     });
+    window.addEventListener('blur', () => {
+      this._blurred = true;
+      this._releaseAll();
+      if (this._prev.length) this.arcade?.(0, 0, false, () => false, 0);
+    });
+    window.addEventListener('focus', () => { this._blurred = false; });
     const yieldToKeys = (e) => { if (e.isTrusted) this._setActive(false); };
     window.addEventListener('keydown', yieldToKeys);
     window.addEventListener('mousedown', yieldToKeys);
@@ -173,8 +188,22 @@ export class GamepadInput {
   }
 
   _releaseAll() {
-    for (const code of this._held.values()) this._key('keyup', code);
-    this._held.clear();
+    if (this._held.size) {
+      for (const code of new Set(this._held.values())) this._key('keyup', code);
+      this._held.clear();
+    }
+    this.controls.pad = this.controls.padDrive = null;
+    if ('ads' in this.controls) this.controls.ads = false;
+  }
+
+  _disconnect() {
+    this._releaseAll();
+    this._index = null;
+    this._setActive(false);
+    if (!this.connected) return;
+    this.connected = false;
+    this.padName = '';
+    this.onProfile?.(this.profile, '');
   }
 
   _pad() {
@@ -188,7 +217,10 @@ export class GamepadInput {
       return null;
     }
     if (!pads) return null;
-    if (this._index !== null && pads[this._index]?.connected) return pads[this._index];
+    if (this._index !== null) {
+      if (pads[this._index]?.connected) return pads[this._index];
+      this._disconnect();
+    }
     for (const p of pads) if (p && p.connected && p.mapping === 'standard') { this._index = p.index; return p; }
     for (const p of pads) if (p && p.connected) { this._index = p.index; return p; }
     return null;
@@ -196,17 +228,20 @@ export class GamepadInput {
 
   // DualSense / standard gamepad haptic pulse (safe no-op when unsupported or muted).
   rumble(strong = 0.4, weak = 0.4, duration = 120) {
-    if (!this.vibration) return false;
+    if (!this.vibration || this._blurred || document.hidden) return false;
     const pad = this._pad();
-    const act = pad?.vibrationActuator;
-    if (!act || typeof act.playEffect !== 'function') return false;
+    const act = pad?.vibrationActuator ?? pad?.hapticActuators?.[0];
+    if (!act) return false;
     try {
-      const p = act.playEffect('dual-rumble', {
-        startDelay: 0,
-        duration: Math.max(15, Math.min(1000, duration)),
-        strongMagnitude: Math.max(0, Math.min(1, strong)),
-        weakMagnitude: Math.max(0, Math.min(1, weak)),
-      });
+      const ms = Math.max(15, Math.min(1000, duration));
+      const strongMagnitude = Math.max(0, Math.min(1, strong));
+      const weakMagnitude = Math.max(0, Math.min(1, weak));
+      let p;
+      if (typeof act.playEffect === 'function') {
+        p = act.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude, weakMagnitude });
+      } else if (typeof act.pulse === 'function') {
+        p = act.pulse(Math.max(strongMagnitude, weakMagnitude), ms);
+      } else return false;
       if (p && typeof p.catch === 'function') p.catch(() => {});
       return true;
     } catch {
@@ -217,12 +252,11 @@ export class GamepadInput {
   update(dt) {
     const pad = this._pad();
     if (!pad) {
+      if (this.connected) this._disconnect();
       if (this._prev.length) {
         this.arcade?.(0, 0, false, () => false, 0);
         this._prev = [];
       }
-      if (this.controls.pad) this.controls.pad = null;
-      if (this.controls.ads) this.controls.ads = false;
       return;
     }
     if (!this.connected) {
@@ -232,25 +266,24 @@ export class GamepadInput {
       this._adoptProfile(pad);
     }
 
-    const down = pad.buttons.map((b, i) => {
-      const thresh = (i === 6 || i === 7) ? TRIGGER_PRESS : 0.5;
-      return Boolean(b.pressed || b.value > thresh);
-    });
+    const down = pad.buttons.map((b, i) => i === 6 || i === 7
+      ? travel(b) > TRIGGER_PRESS : Boolean(b.pressed || b.value > 0.5));
+    if (document.hidden || this._blurred) {
+      this._releaseAll();
+      this._prev = down;
+      return;
+    }
     const pressed = (i) => Boolean(down[i] && !this._prev[i]);
     const dead = this.deadzone;
-    const lx = axis(pad.axes[0] || 0, dead), ly = axis(pad.axes[1] || 0, dead);
-    const rx = axis(pad.axes[2] || 0, dead), ry = axis(pad.axes[3] || 0, dead);
+    const [lx, ly] = stick(pad.axes[0] || 0, pad.axes[1] || 0, dead);
+    const [rx, ry] = stick(pad.axes[2] || 0, pad.axes[3] || 0, dead);
     if (lx || ly || rx || ry || down.some(Boolean)) this._setActive(true);
 
     const menuOpen = this.menu.open;
     const modalOpen = !menuOpen && this.ui.hasOpenModal();
     this._navCooldown = Math.max(0, this._navCooldown - dt);
 
-    if (menuOpen || modalOpen) {
-      this._releaseAll();
-      this.controls.pad = null;
-      if (this.controls.ads) this.controls.ads = false;
-    }
+    if (menuOpen || modalOpen) this._releaseAll();
 
     if (menuOpen) {
       let step = (pressed(12) || ly < -0.6) ? -1 : (pressed(13) || ly > 0.6) ? 1 : 0;
@@ -260,6 +293,8 @@ export class GamepadInput {
         this._prev = down;
         return;
       }
+      const page = this.menu.titleOpen ? this.menu.titleEl : this.menu.pauseEl;
+      if (page && ry) page.scrollTop += ry * 900 * dt;
       if (step) this.menu.moveFocus(step);
       if (pressed(0)) this.menu.activate();
       // ○ / B backs out of a Controls drawer before it leaves the menu itself
@@ -271,18 +306,20 @@ export class GamepadInput {
     } else if (modalOpen) {
       this._modal(pressed, lx, ly, ry, dt);
     } else if (this.active && this.ui.panel && !this.ui.panel.hidden) {
-      // The settings drawer: the pad drives its controls instead of walking
-      // behind it. Keyboard players (pad inactive) keep walking with it open.
       this._releaseAll();
-      this.controls.pad = null;
-      if (this.controls.ads) this.controls.ads = false;
       this._panel(pressed, lx, ly, ry, dt);
     } else {
       // Check if Sky Run is running in-station (outside the title menu)
       if (this.arcade?.(lx, -ly, Boolean(down[0] || down[7]), pressed, (pressed(12) || ly < -0.6) ? -1 : (pressed(13) || ly > 0.6) ? 1 : 0)) {
         this._releaseAll();
-        this.controls.pad = null;
-        if (this.controls.ads) this.controls.ads = false;
+        this._prev = down;
+        return;
+      }
+
+      if (pressed(9) || (pressed(8) && this.onCommandMenu)) {
+        this._releaseAll();
+        if (this.onCommandMenu) this.onCommandMenu(pressed(9) ? 'settings' : 'skills');
+        else this.onPause(true);
         this._prev = down;
         return;
       }
@@ -293,33 +330,28 @@ export class GamepadInput {
       const adsHeld = (toolOut || exoOut) && Boolean(down[6]);
       if ('ads' in c) c.ads = adsHeld;
       if (c.mode === 'drive') {
-        // Borderlands 4 vehicle triggers: R2 analog accelerate (+turbo at full pull), L2 analog brake/reverse, R1 mining turret
         c.padDrive = {
-          throttle: pad.buttons[7]?.value || (down[7] ? 1 : 0),
-          brake: pad.buttons[6]?.value || (down[6] ? 1 : 0),
-          fire: Boolean(down[5]),
+          throttle: travel(pad.buttons[7]),
+          brake: travel(pad.buttons[6]),
+          fire: Boolean(pressed(5) || (down[5] && c.padDrive?.fire)),
         };
+        down[7] = c.padDrive.throttle >= TURBO_PRESS;
       } else if (c.padDrive) {
         c.padDrive = null;
       }
 
       c.pad = lx || ly ? { x: lx, y: -ly } : null;
       if (rx || ry) {
-        const adsScale = adsHeld ? 0.48 : 1;
+        // Quadratic radial response for fine adjustments around the centre.
+        const gain = Math.min(1, Math.hypot(rx, ry)) * LOOK_PX_PER_SEC * dt * (adsHeld ? 0.48 : 1);
         c._look(
-          rx * Math.abs(rx) * LOOK_PX_PER_SEC * dt * adsScale,
-          ry * Math.abs(ry) * LOOK_PX_PER_SEC * dt * 0.8 * adsScale,
+          rx * gain,
+          ry * gain * 0.8,
           c.mode === 'outside' ? 0.0042 : 0.0022,
         );
       }
-      if (pressed(9)) {
-        if (this.onCommandMenu) this.onCommandMenu('settings');
-        else this.onPause(true);
-      } else if (pressed(8) && this.onCommandMenu) {
-        this.onCommandMenu('skills');
-      }
-
       const map = { ...COMMON, ...(BY_MODE[c.mode] || {}) };
+      if (down[11] && this.canStarcatch?.()) map[11] = 'KeyG';
       if (this.onCommandMenu) delete map[8]; // handled directly above for Skills & Suit Command Hub
       if (c.mode === 'walk') {
         if (toolOut) {
@@ -327,53 +359,53 @@ export class GamepadInput {
           delete map[6]; // L2 / LT holds precision ADS zoom
         }
         if (exoOut) {
-          map[1] = 'KeyC'; // ○ / B slides on ground or kinetic ground-slams in air (Borderlands 4!)
+          map[1] = 'KeyC'; // ○ / B slides or ground-slams
           if (!this.onPad?.()) map[5] = 'KeyZ'; // R1 / RB fires Exo-Dash outdoors
           if (!this.nearPilot?.()) map[3] = 'KeyR'; // △ / Y cycles multitool / blaster / grapple
-          map[12] = 'KeyB'; // D-pad up opens Field Pack & Base Tech outdoors
-          delete map[6]; // L2 holds No Man's Sky Analysis Visor / precision ADS even empty-handed
+          // D-pad up opens the pack. Hold precision aim first to check the Codex.
+          map[12] = adsHeld && this._prev[6] ? 'KeyK' : 'KeyB';
+          delete map[6]; // L2 holds the visor even empty-handed
         }
         if (this.aboard && !this.aboard()) map[14] = 'KeyN'; // D-pad left opens Survey Map on surface
+      } else if (c.mode === 'drive') {
+        // A brake pull alone must be able to reverse. Both triggers together
+        // still engage drift as does the dedicated ○ / B handbrake.
+        if (c.padDrive.throttle > TRIGGER_PRESS) map[6] = 'KeyX';
       } else if (c.mode === 'eva') {
         map[14] = 'KeyV'; // D-pad left also toggles 1st / 3rd-person EVA camera (alongside R3)
       } else if (c.mode === 'fly' && this.shuttleAirborne?.()) {
-        // No Man's Sky style starship flight bindings when airborne:
-        // R2 fires active starship weapon (Pulse Cannon / Phase Mining Beam),
-        // ○ triggers Pulse Boost, R1 executes Barrel Roll, L2 hovers/brakes/descends,
-        // × climbs, □ swaps Pulse Cannon ↔ Phase Mining Beam (KeyC),
-        // R3 toggles Chase / Cockpit view (KeyV), L3 toggles spotlight, Touchpad opens Galaxy Map.
         map[7] = 'Digit1';
+        map[14] = 'Digit2'; // homing missiles
+        map[13] = 'ShiftLeft'; // descend independently of the hover brake
         map[1] = 'KeyR';
         map[5] = 'KeyZ';
         map[10] = 'KeyL';
-        map[2] = 'KeyC';
+        map[2] = this.canInteract?.() ? 'KeyE' : 'KeyC';
         map[6] = 'KeyX';
         map[17] = 'KeyY';
+        map[12] = 'KeyB';
       }
 
       if (this.ui.photoMode) {
         // Photo Mode: ×/A captures, ○/B exits; neither may jump/climb/boost underneath
-        delete map[0];
+        map[0] = 'Enter';
         delete map[1];
-        if (pressed(0)) this._key('keydown', 'Enter');
         if (pressed(1)) this.ui.togglePhotoMode(false);
       }
-      // two buttons can drive one key (A and RT both climb): release only when neither holds it
-      const wanted = new Set();
-      for (const [idx, code] of Object.entries(map)) if (down[idx]) wanted.add(code);
-      for (const [idx, code] of Object.entries(map)) {
-        if (pressed(Number(idx)) && !this._held.has(Number(idx))) {
-          const already = [...this._held.values()].includes(code);
-          this._held.set(Number(idx), code);
-          if (!already) this._key('keydown', code);
-        }
-      }
-      for (const [idx, code] of [...this._held]) {
+      // Never turn an already-held button into a new action when changing
+      // modes. Shared keys stay down until the last owning button lets go.
+      const before = new Set(this._held.values());
+      for (const [idx, code] of this._held) {
         if (!down[idx] || map[idx] !== code) {
           this._held.delete(idx);
-          if (!wanted.has(code) || map[idx] !== code) this._key('keyup', code);
         }
       }
+      for (let i = 0; i < down.length; i++) {
+        if (pressed(i) && map[i]) this._held.set(i, map[i]);
+      }
+      const after = new Set(this._held.values());
+      for (const code of before) if (!after.has(code)) this._key('keyup', code);
+      for (const code of after) if (!before.has(code)) this._key('keydown', code);
     }
     this._prev = down;
   }
@@ -398,12 +430,30 @@ export class GamepadInput {
     const root = document.querySelector('.codex-modal:not([hidden])');
     if (pressed(1) || pressed(9) || pressed(8) || (root?.id === 'mapModal' && pressed(17))) {
       this._key('keydown', 'Escape');
+      this._key('keyup', 'Escape');
       return;
     }
     if (!root) return;
+    if (root.id === 'mapModal' && (pressed(4) || pressed(5) || pressed(2))) {
+      const canvas = root.querySelector('#mapCanvas');
+      if (canvas) {
+        const code = pressed(4) ? 'ArrowLeft' : pressed(5) ? 'ArrowRight' : 'Enter';
+        canvas.focus();
+        canvas.dispatchEvent(new KeyboardEvent('keydown', { code }));
+      }
+      return;
+    }
+    if (root.id === 'packModal' && (pressed(4) || pressed(5))) {
+      const tabs = focusables(root, '.pack-body button[data-pack-tab]');
+      const i = tabs.findIndex((tab) => tab.getAttribute('aria-pressed') === 'true');
+      if (tabs.length) tabs[(i + (pressed(4) ? -1 : 1) + tabs.length) % tabs.length].click();
+      return;
+    }
+    const [dx, dy] = this._navDir(pressed, lx, ly);
+    // Avoid a style/layout query for every focusable control on idle frames.
+    if (!dx && !dy && !ry && !ly && ![0, 2, 3, 4, 5].some(pressed)) return;
     const items = focusables(root, MODAL_ITEMS[root.id] || FOCUSABLE, CLOSE_BTN);
     const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
-    const [dx, dy] = this._navDir(pressed, lx, ly);
     const tab = current()?.classList.contains('codex-tab') ? current() : null;
     if (root.id === 'synthModal' && (dx || dy)) {
       // the actions are a short list; stepping off either end drops focus so
@@ -416,7 +466,8 @@ export class GamepadInput {
     if (root.id === 'codexModal' && (pressed(4) || pressed(5))) this._codexTab(pressed(4) ? -1 : 1);
     // read focus after navigating, so × / A in the same frame acts on the new highlight
     const focused = current();
-    const scroller = root.querySelector(SCROLLER);
+    const body = root.querySelector(SCROLLER);
+    const scroller = body && body.scrollHeight <= body.clientHeight ? root : body;
     const scroll = ry || (items.length ? 0 : ly);
     if (scroller && scroll) scroller.scrollTop += scroll * 900 * dt;
 
@@ -434,7 +485,8 @@ export class GamepadInput {
       return;
     }
     if (pressed(0)) {
-      if (focused) activateControl(focused);
+      if (focused?.id === 'mapCanvas') focused.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }));
+      else if (focused) activateControl(focused);
       else stepFocus(items, 1);
     }
   }
@@ -457,17 +509,23 @@ export class GamepadInput {
       this.ui.togglePanel(false);
       return;
     }
-    // L1 / R1 switch tabs inside the Full-Screen AAA Command Hub!
+    // Follow the new tab when switching pages, even if the old page is hidden.
     if (pressed(4) || pressed(5)) {
       this.ui.stepHubTab?.(pressed(4) ? -1 : 1);
+      panel.querySelector?.('.hub-tab.active')?.focus?.();
+      return;
+    }
+    if (this.ui.hubTab === 'galaxy' && (pressed(2) || pressed(6) || pressed(7))) {
+      this.ui.handlers.onGalaxyStep(pressed(2) ? 0 : pressed(6) ? -1 : 1);
       return;
     }
     const hubBody = panel.querySelector?.('#hubBody');
     const scroller = hubBody?.id === 'hubBody' ? hubBody : panel;
     if (ry && scroller) scroller.scrollTop += ry * 900 * dt;
+    const [dx, dy] = this._navDir(pressed, lx, ly);
+    if (!dx && !dy && !pressed(0)) return;
     const items = focusables(panel);
     const current = () => (items.includes(document.activeElement) ? document.activeElement : null);
-    const [dx, dy] = this._navDir(pressed, lx, ly);
     if (dx && current() && adjustControl(current(), dx)) return;
     if (dx || dy) moveFocus(items, dx, dy);
     const focused = current();

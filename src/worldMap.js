@@ -7,7 +7,7 @@ import { GEAR } from './inventory.js';
 import { LOCKERS, PODS, VAULTS } from './gearSites.js';
 import { GEYSER_SITES, MONOLITH_SITE, OBSERVATORY_SITE } from './geysers.js';
 
-const VIEW = { x: 2, z: -112, half: 215 }; // the known frontier, in metres
+const VIEW = { x: 2, z: -112, half: 234 }; // include the rim and its salvage pods
 const SIZE = 720;
 const RELIEF = 360;
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -25,6 +25,30 @@ export class WorldMap {
     this.relief = null;
     this.spots = [];
     canvas.width = canvas.height = SIZE;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'button');
+    canvas.setAttribute('aria-label', 'Survey map. Choose a signal with left or right and press Enter to toggle its compass pin.');
+    canvas.setAttribute('aria-describedby', readout.id);
+    canvas.addEventListener('focus', () => {
+      const spot = this.spots.find((s) => s.id === this.hover) ?? this.spots.find((s) => s.id === this.pinned) ?? this.spots[0];
+      this.hover = spot?.id;
+      this._read(spot);
+    });
+    canvas.addEventListener('keydown', (e) => {
+      if (!this.spots.length) return;
+      if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+        e.preventDefault();
+        const dir = e.code === 'ArrowLeft' ? -1 : 1;
+        const i = this.spots.findIndex((s) => s.id === this.hover);
+        const start = i < 0 ? (dir > 0 ? -1 : 0) : i;
+        const spot = this.spots[(start + dir + this.spots.length) % this.spots.length];
+        this.hover = spot.id;
+        this._read(spot);
+      } else if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        if (!e.repeat && this.spots.some((s) => s.id === this.hover)) onPin(this.hover);
+      }
+    });
     const hit = (e) => {
       const r = canvas.getBoundingClientRect();
       const mx = ((e.clientX - r.left) / r.width) * SIZE, my = ((e.clientY - r.top) / r.height) * SIZE;
@@ -37,7 +61,10 @@ export class WorldMap {
       canvas.style.cursor = s ? 'pointer' : 'default';
       if (s?.id !== this.hover) { this.hover = s?.id; this._read(s); }
     });
-    canvas.addEventListener('click', (e) => { const s = hit(e); if (s) onPin(s.id); });
+    canvas.addEventListener('click', (e) => {
+      const s = hit(e);
+      if (s) { this.hover = s.id; onPin(s.id); }
+    });
     songsEl.addEventListener('click', (e) => {
       const b = e.target.closest('[data-track]');
       if (b) onPin(b.getAttribute('data-track'));
@@ -45,7 +72,9 @@ export class WorldMap {
   }
 
   _read(s) {
-    this.readout.textContent = s ? s.name : 'Select a landmark to pin it to your compass';
+    const title = s ? `${s.id === this.pinned ? '◆ ' : ''}${s.name} · ${s.distance} m` : 'Survey signals';
+    const text = `${title} · ${this.canvas.dataset.navigation}`;
+    if (this.readout.textContent !== text) this.readout.textContent = text;
   }
 
   // Shaded relief, painted once.
@@ -172,7 +201,21 @@ export class WorldMap {
     g.fillStyle = '#fff'; g.strokeStyle = '#17111f'; g.lineWidth = 2.5;
     g.beginPath(); g.moveTo(0, -13); g.lineTo(8, 9); g.lineTo(0, 4); g.lineTo(-8, 9); g.closePath(); g.stroke(); g.fill(); g.restore();
     g.font = '700 13px system-ui, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#efe8ff'; g.fillText('N', SIZE / 2, 16);
-    this._read(this.spots.find((s) => s.id === this.hover));
+    this.pinned = pinned;
+    const [px, py] = toMap(player.x, player.z);
+    for (const s of this.spots) s.distance = Math.round(Math.hypot(s.x - px, s.y - py) * VIEW.half * 2 / SIZE);
+    this.spots.sort((a, b) => a.distance - b.distance);
+    const selected = this.spots.find((s) => s.id === this.hover);
+    if (selected) {
+      const { x, y } = selected;
+      g.save();
+      g.beginPath();
+      g.arc(x, y, 13, 0, Math.PI * 2);
+      g.lineWidth = 6; g.strokeStyle = '#17112c'; g.stroke();
+      g.lineWidth = 3; g.strokeStyle = pinned === selected.id ? '#7fffe0' : '#ffe18c'; g.stroke();
+      g.restore();
+    }
+    this._read(selected);
     this._songs(codex, pinned);
   }
 

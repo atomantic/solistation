@@ -95,7 +95,7 @@ function rig({ mode = 'walk', menu = { open: false }, modal = false, arcade = nu
   const stick = (...a) => { state.axes = a; pad.axes = a; };
   let present = true;
   const step = (dt = 0.016) => withNavigator(() => [present ? pad : null], () => input.update(dt));
-  return { input, controls, ui, m, log, listeners, hold, stick, step, gone: () => { present = false; } };
+  return { input, controls, ui, m, log, listeners, hold, stick, step, state, gone: () => { present = false; } };
 }
 
 // deadzone and look scaling
@@ -420,8 +420,6 @@ const box = (id, items, scroller = { scrollTop: 0 }) => ({
   assert.equal(r.log.arcade.filter((a) => a[0] === 0 && a[1] === 0 && a[2] === false).length, 1, 'arcade notified once on disappearance');
 }
 
-console.log('gamepad tests passed');
-
 // RT hurries on foot, and works the held tool once one is ready to fire
 {
   const sent = [];
@@ -530,6 +528,11 @@ console.log('gamepad tests passed');
     input.vibration = false;
     assert.equal(input.rumble(0.5, 0.8, 120), false);
     assert.equal(rumbles.length, 1);
+    input.vibration = true;
+    delete psPad.vibrationActuator;
+    psPad.hapticActuators = [{ pulse: (...args) => rumbles.push(args) }];
+    assert.equal(input.rumble(0.35, 0.7, 125), true);
+    assert.deepEqual(rumbles.at(-1), [0.7, 125], 'single motor falls back to the strongest pulse');
   });
 }
 
@@ -558,3 +561,93 @@ console.log('gamepad tests passed');
   assert.ok(sent.includes('keydown:KeyZ'), 'R1 executes Shuttle Barrel Roll in flight');
   assert.ok(sent.includes('keydown:KeyL'), 'L3 toggles Shuttle spotlight in flight');
 }
+
+// Preserve shallow diagonals and precise aim while moving. Release aim and
+// fire when the controller hides without a disconnect event.
+{
+  const r = rig();
+  r.input.exoReady = r.input.toolReady = () => true;
+  r.controls.ads = false;
+  r.stick(0.6, -0.06, 0.6, 0.06);
+  r.step();
+  const { x, y } = r.controls.pad;
+  assert.ok(Math.abs(y / x - 0.1) < 1e-8, 'radial dead zone preserves move direction');
+  const [dx, dy] = r.log.looks[0];
+  assert.ok(Math.abs(dy / dx - 0.08) < 1e-8, 'aim keeps the small vertical component');
+  r.hold(6, 7); r.step();
+  assert.equal(r.controls.ads, true);
+  assert.ok(Math.abs(r.log.looks[1][0] / dx - 0.48) < 1e-8, 'L2 slows aim');
+  r.hold(6, 7, 12); r.step();
+  assert.ok(r.log.keys.includes('keydown:KeyK'), 'hold aim then D-pad up for Codex');
+  r.gone(); r.step(); r.step();
+  assert.equal(r.controls.ads, false);
+  assert.equal(r.input.active, false);
+  assert.equal(r.log.keys.filter((k) => k === 'keyup:KeyX').length, 1, 'fire released on polling loss');
+}
+
+// The same action can have multiple owners. Remapping R2 to fire must
+// neither start a shot nor release an independently held sprint.
+{
+  const r = rig();
+  r.hold(7, 10); r.step();
+  r.input.toolReady = () => true;
+  r.step();
+  assert.deepEqual(r.log.keys, ['keydown:ShiftLeft']);
+  r.hold(7); r.step();
+  assert.deepEqual(r.log.keys, ['keydown:ShiftLeft', 'keyup:ShiftLeft']);
+  r.hold(7, 11); r.input.canStarcatch = () => true; r.step();
+  assert.equal(r.log.keys.at(-1), 'keydown:KeyG', 'can catch a meteor without changing camera');
+}
+
+// Separate analog cruising / reversing from digital handbrake and lights.
+{
+  const r = rig({ mode: 'drive' });
+  r.hold(5);
+  r.state.buttons[6].value = 0.61; r.step();
+  assert.equal(r.controls.padDrive.brake, 0.61);
+  assert.equal(r.controls.padDrive.fire, true);
+  assert.deepEqual(r.log.keys, [], 'reversing and firing do not latch drift or toggle the lights');
+  r.hold(5);
+  r.state.buttons[7].value = 0.72; r.step();
+  assert.equal(r.controls.padDrive.throttle, 0.72);
+  assert.deepEqual(r.log.keys, [], 'cruise without boosting');
+  r.state.buttons[7].value = 0.93; r.step();
+  assert.equal(r.log.keys.at(-1), 'keydown:ShiftLeft', 'full pull boosts');
+  r.listeners.gamepaddisconnected({ gamepad: { index: 4 } });
+  assert.equal(r.controls.padDrive.fire, true, 'losing another controller leaves the active pad alone');
+  r.ui.modal = true; r.step();
+  assert.equal(r.controls.padDrive, null, 'modal releases throttle and turret');
+  assert.equal(r.log.keys.at(-1), 'keyup:ShiftLeft');
+  r.ui.modal = false; r.step();
+  assert.equal(r.controls.padDrive.fire, false, 'held bumper from menu cannot fire the turret');
+  r.listeners.blur(); r.step();
+  assert.equal(r.controls.padDrive, null, 'no throttle while the tab is in the background');
+  r.listeners.focus(); r.step();
+  assert.equal(r.controls.padDrive.throttle, 0.93);
+}
+
+{
+  const r = rig({ mode: 'fly' });
+  r.input.shuttleAirborne = () => true;
+  r.input.canInteract = () => true;
+  r.hold(2, 13, 14); r.step();
+  assert.deepEqual(r.log.keys, ['keydown:KeyE', 'keydown:ShiftLeft', 'keydown:Digit2'], 'scan, descend and shoot missiles');
+  r.hold(); r.step();
+  r.input.canInteract = () => false;
+  r.hold(2); r.step();
+  assert.equal(r.log.keys.at(-1), 'keydown:KeyC', 'swap guns away from orbital terminals');
+}
+
+{
+  const tabs = [0, 1, 2].map((i) => el('pack' + i, { getAttribute: () => i === 0 ? 'true' : 'false' }));
+  dom({ modal: box('packModal', tabs) });
+  const r = rig({ modal: true });
+  r.hold(4); r.step(); r.hold(5); r.step();
+  assert.deepEqual(tabs.map((t) => t.clicks), [0, 1, 1], 'bumpers wrap through pack tabs');
+  const canvas = el('mapCanvas', { dispatchEvent(e) { canvas.events.push(e.code); } });
+  dom({ modal: box('mapModal', [canvas], canvas) });
+  r.hold(4); r.step(); r.hold(5); r.step(); r.hold(2); r.step();
+  assert.deepEqual(canvas.events, ['ArrowLeft', 'ArrowRight', 'Enter'], 'map supports bumpers and pin without stealing song controls');
+  assert.equal(document.activeElement, canvas);
+}
+console.log('gamepad tests passed');

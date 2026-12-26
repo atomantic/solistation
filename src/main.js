@@ -314,8 +314,8 @@ function applySky() {
 
 // What each held tool does: gamepad(g), keyboard and mouse, touch.
 const TOOL_HINT = {
-  multitool: [(g) => `Hold ${g.RT} to mine · ${g.LT} zoom`, 'Hold the left mouse button or X to mine · right-click zoom', 'Hold MINE on a crystal or boulder · drag to aim'],
-  blaster: [(g) => `Hold ${g.RT} to fire · ${g.LT} precision aim`, 'Hold the left mouse button or X to fire · right-click aim', 'Hold FIRE · drag to aim'],
+  multitool: [(g) => `Hold ${g.RT} to mine · ${g.LT} zoom`, 'Hold LMB or X to mine · RMB aim · R vent', 'Hold MINE on a crystal or boulder · drag to aim'],
+  blaster: [(g) => `Hold ${g.RT} to fire · ${g.LT} precision aim`, 'LMB fire · RMB + fire lance · R vent', 'Hold FIRE · drag to aim'],
   grapple: [(g) => `Hold ${g.RT} to hook & reel, release to fling`, 'Hold left mouse or X to reel in · let go to fling', 'Hold HOOK to reel in · let go to fling'],
 };
 function hintText() {
@@ -333,17 +333,16 @@ function hintText() {
       if (shuttle.autopilot) return shuttle.autopilot.kind === 'dock' ? 'Docking autopilot engaged · approaching Shearwater Flight Deck…' : 'Undocking autopilot engaged · clearing Flight Deck…';
       if (shuttle.landed) return shuttle.docked ? `Docked aboard Shearwater · ${g.A} to undock · ${g.Y} to disembark` : `${g.A} to lift off · ${g.Y} to leave the pilot seat`;
       if (shuttle.inDockCorridor()) return `Shearwater Flight Deck corridor · press ${g.Y} to engage docking autopilot`;
-      return `Left stick fly · ${g.A}/${g.LT} climb/hover · ${g.B} pulse boost · ${g.RB} barrel roll · ${g.RT} fire/mine · ${g.X} swap beam · ${g.R3} view · ${g.Touch} galaxy`;
+      return `Left stick fly · ${g.A}/↓ climb/dive · ${g.LT} brake · ${g.B} boost · ${g.RB} roll · ${g.RT} fire · ← missile · ${g.X} link/swap · ${g.Touch} galaxy`;
     }
     if (m === 'eva') return `Left stick thrust · right stick look · ${g.A}/${g.RT} up · ${g.LT} down · ${g.RB} lamp · ${g.X} align · ${g.LB} ping · ${g.Y} airlock`;
     if (m === 'outside') return `Outside view · right stick to orbit · ${g.B} to go back inside`;
     if (m === 'walk') {
       const padZone = activePad();
-      if (padZone === 'pod') return `${g.RB} to transit to the Shearwater · ${g.View} for Field Survey Codex`;
+      if (padZone === 'pod') return `${g.RB} to transit to the Shearwater · ${g.View} for skills`;
       if (padZone === 'starship') return `${g.RB} to return to Kestrel Outpost · D-pad left for outside view`;
       if (padZone === 'lift') return `${g.RB} to ride the lift ${vault.below ? 'up to the bay' : 'down to the cryo vault'}`;
-      const mapKey = gamepad.profile === 'playstation' ? g.Touch : `D-pad ${g.DLeft}`;
-      if (gear?.ready) return `${TOOL_HINT[gear.tool][0](g)} · ${g.Y} swap · ${g.RB} dash · ${g.B} slide/slam · ${g.R3} view · ${g.View} skills`;
+      if (gear?.ready) return `${TOOL_HINT[gear.tool][0](g)} · ${g.Y} vent/swap · ${g.RB} dash · ${g.B} slide/slam · ↑ pack · ${g.LT} + ↑ codex`;
       return inOpen()
         ? `Left stick move · ${g.L3} sprint · ${g.A} jump/jet · ${g.RB} dash · ${g.B} slide · ${g.X} interact · ${g.R3} view · ${g.View} skills · ${g.Menu} settings`
         : `Left stick move · ${g.L3} sprint · ${g.R3} view · ${g.X} interact · ${g.LB} radar · ${g.View} skills · ${g.Menu} settings`;
@@ -357,7 +356,7 @@ function hintText() {
     if (shuttle.inDockCorridor()) return 'Shearwater Flight Deck corridor · press F to engage docking autopilot';
     return isTouch
       ? 'Left thumb flies, push further to boost · right thumb aims · tap a marker to turn to it · PING marks what is near'
-      : 'W/S thrust · A/D turn · R pulse boost · X hover-brake · Z roll · Click fire/mine · C swap beam · V cockpit/chase · Y galaxy map';
+      : 'WASD fly · Space/Shift ↑↓ · R boost · X brake · Z roll · LMB fire · RMB missile · C swap · V view · Y galaxy';
   }
   if (m === 'eva') return isTouch ? 'Left thumb flies · right thumb looks · tap a marker to turn to it' : 'WASD thrust · mouse look · Space/Shift up/down · L helmet lamp · E calibrate node · Q ping nodes · F return to the airlock';
   if (m === 'outside') return isTouch ? 'Outside view · drag to orbit · INSIDE to go back' : 'Outside view · drag to orbit · scroll to zoom · O to go back inside';
@@ -379,6 +378,12 @@ function apply(key, value, { persist = true } = {}) {
   if (fade && key === 'mode') return;
   switch (key) {
     case 'mode':
+      if (controls.mode === 'fly' && !shuttle.landed) {
+        settings.mode = 'walk';
+        ui.sync();
+        ui.flash('Land your ship before changing mode');
+        return;
+      }
       if (controls.mode === 'eva') endEva({ instant: true });
       if (controls.mode === 'drive' || controls.mode === 'fly') leaveVehicle();
       if (controls.mode === 'ride') leapOff();
@@ -2435,6 +2440,12 @@ async function build() {
       ui.renderGalaxyInspector(galaxyMap);
       galaxyMap.render(0.016, { shipPos: shuttle?.group?.position });
     },
+    onGalaxyStep: (dir) => {
+      if (!galaxyMap) return;
+      if (dir) galaxyMap.cycleSelection(dir);
+      else galaxyMap.setView(galaxyMap.view === 'system' ? 'galaxy' : 'system');
+      document.getElementById('galWarpBtn')?.focus();
+    },
     onGalaxyFilter: (f) => {
       if (!galaxyMap) return;
       galaxyMap.setFilter(f);
@@ -3251,6 +3262,8 @@ async function build() {
       return true;
     },
     toolReady: () => gear.ready,
+    canInteract: () => Boolean(interactables.active),
+    canStarcatch: () => Boolean(starcatchTarget()),
     exoReady: () => Boolean(controls.exoAllowed),
     onPad: () => Boolean(activePad()),
     nearPilot: () => Boolean(inCockpit() || nearShipOutside(6)),
@@ -3286,7 +3299,7 @@ async function build() {
   }, true);
   document.addEventListener('pointerlockchange', () => {
     const locked = document.pointerLockElement === canvas;
-    if (wasLocked && !locked && stage === 'running' && !fade && !ui.hasOpenModal() && ui.panel.hidden && !skyRun?.inStation
+    if (wasLocked && !locked && !gamepad?.active && stage === 'running' && !fade && !ui.hasOpenModal() && ui.panel.hidden && !skyRun?.inStation
       && (controls.mode === 'walk' || controls.mode === 'sit' || controls.mode === 'eva' || controls.mode === 'fly' || controls.mode === 'ride')) {
       if (ui.photoMode) ui.togglePhotoMode(false);
       else setPaused(true);
@@ -3321,7 +3334,7 @@ async function build() {
     if (faulted || contextLost) return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || fade) return;
     if (skyRun?.inStation && skyRun.mode !== 'title') return;
-    if (ui.hasOpenModal()) return;
+    if (ui.hasOpenModal() || !ui.panel.hidden || e.defaultPrevented) return;
     if (e.code === 'Enter' && !e.repeat) intro.skip();
     if (e.code === 'KeyE' && !e.repeat) {
       if (intro.use()) return;
@@ -3364,10 +3377,6 @@ async function build() {
       const w = spaceMiner.toggleWeapon();
       sound.play('toolReady', { gain: 0.42, pitch: w === 'beam' ? 1.12 : 0.94 });
       ui.showStyle(w === 'beam' ? 'PHASE MINING BEAM' : 'TWIN PULSE CANNON', w === 'beam' ? '+50% ORE YIELD · TRITIUM REFILL' : 'HIGH-RATE ORBITAL COMBAT', w === 'beam' ? 'amber' : 'cyan');
-    }
-    if (e.code === 'KeyY' && !e.repeat && !ui.hasOpenModal() && !ui.photoMode) {
-      if (!ui.panel.hidden && ui.hubTab === 'galaxy') ui.togglePanel(false);
-      else ui.openHub('galaxy');
     }
     if (e.code === 'KeyV' && controls.mode === 'ride' && !e.repeat) { leviathan.chase = !leviathan.chase; leviathan.lookPitch = -0.12; }
     if (e.code === 'KeyV' && (controls.mode === 'walk' || controls.mode === 'eva') && !e.repeat) {
@@ -4392,7 +4401,7 @@ function stepSimulation(dt, fadeDt, t) {
           ? Math.max(shuttle.boosting || shuttle.boostTimer > 0 ? 0.95 : 0, clamp((shuttle.speed - 95) / 160, 0, 0.55))
           : 0;
   speedFx = damp(speedFx, wantSpeedFx, 9, dt);
-  const wantVisor = !ui.photoMode && controls.mode === 'walk' && gear?.ready ? clamp(controls.adsZoom || 0, 0, 1) : 0;
+  const wantVisor = !ui.photoMode && controls.mode === 'walk' && controls.canDrop ? clamp(controls.adsZoom || 0, 0, 1) : 0;
   visorFx = damp(visorFx, wantVisor, 12, dt);
   screenFlash = Math.max(0, screenFlash - dt * 2.8);
   damagePulse = Math.max(0, damagePulse - dt * 2.4);

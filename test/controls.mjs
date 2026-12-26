@@ -62,4 +62,75 @@ assert.equal(sitter.facing, null, 'done once it is ahead');
 sitter.faceTo({ pos: new THREE.Vector3(-10, 1.65, 1) });
 sitter._look(5, 0, 0.002);
 assert.equal(sitter.facing, null, 'a look round cancels it');
+
+// The same normalized amount drives the visor shader, FOV and mouse response.
+{
+  const handlers = {}, events = { addEventListener(type, fn) { handlers[type] = fn; } };
+  globalThis.window = globalThis.document = events;
+  globalThis.matchMedia = () => ({ matches: false });
+  const cam = new THREE.PerspectiveCamera(70, 1.6, 0.1, 100);
+  const c = new Controls(cam, events, {
+    allowed: [{ all: true, y: 0 }], obstacles: [],
+    start: { pos: new THREE.Vector3(), yaw: 0, pitch: 0 },
+    cinematic: [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0]],
+  });
+  c.locked = true;
+  handlers.mousedown({ button: 2 });
+  for (let i = 0; i < 60; i++) c.update(1 / 60);
+  assert.ok(c.adsZoom > 0.99 && c.adsZoom <= 1, 'visor overlay reaches full intensity');
+  assert.ok(Math.abs(cam.fov - 56) < 0.01, 'zoom narrows the lens by 14 degrees');
+  handlers.mousemove({ movementX: 100, movementY: 0 });
+  assert.ok(c.yaw < -0.15 && c.yaw > -0.16, 'precision mouse zoom slows the turn');
+  handlers.mousedown({ button: 0 });
+  handlers.pointerlockchange();
+  assert.equal(c.triggerMouse || c.adsMouse, false, 'lost capture releases both buttons');
+  c.padDrive = { fire: true, throttle: 1 };
+  c.resetInput();
+  assert.equal(c.padDrive, null);
+  assert.equal(c.adsZoom, 0);
+}
+
+// A weapon swap has no altitude cost. Replay a one-second stick turn across
+// different device frame rates and compare headings after inertia settles.
+{
+  const { Shuttle } = await import('../src/vehicles.js');
+  const turn = (fps) => {
+    const cam = new THREE.PerspectiveCamera();
+    const ship = new Shuttle(new THREE.Group(), { floorAt: () => 0 }, {});
+    ship.group.position.set(0, 800, 0);
+    ship.landed = false;
+    for (let i = 0; i < 2 * fps; i++) {
+      ship.update(1 / fps, { keys: new Set(['KeyC']), lookDX: i < fps ? 450 / fps : 0, lookDY: 0 }, cam);
+    }
+    assert.equal(ship.group.position.y, 800, 'KeyC does not double as descend');
+    return ship.yaw;
+  };
+  assert.ok(Math.abs(turn(30) - turn(120)) < 0.01, 'right-stick turn rate does not depend on refresh');
+}
+
+// The survey canvas offers the same destinations to keyboard and pointer.
+{
+  const { WorldMap } = await import('../src/worldMap.js');
+  const listeners = {}, pins = [];
+  const canvas = {
+    addEventListener(type, fn) { listeners[type] = fn; },
+    getContext() {}, setAttribute() {}, dataset: { navigation: '←/→ select · Enter to pin' },
+    getBoundingClientRect: () => ({ top: 0, left: 0, width: 360, height: 360 }),
+  };
+  const readout = { id: 'mapReadout' };
+  const map = new WorldMap({ canvas, readout, songsEl: { addEventListener() {} }, onPin: (id) => pins.push(id) });
+  map.spots = [
+    { id: 'outpost', name: 'Home', x: 20, y: 40, distance: 10 },
+    { id: 'gear:blaster', name: 'Blaster locker', x: 160, y: 180, distance: 60 },
+  ];
+  listeners.focus();
+  assert.ok(readout.textContent.includes('Home · 10 m'));
+  const key = (code, repeat = false) => listeners.keydown({ code, repeat, preventDefault() {} });
+  key('ArrowLeft');
+  assert.ok(readout.textContent.includes('Blaster locker · 60 m'), 'wrap back to the last signal');
+  key('Enter'); key('Enter', true);
+  key('ArrowRight'); key('Space');
+  listeners.click({ clientX: 80, clientY: 90 });
+  assert.deepEqual(pins, ['gear:blaster', 'outpost', 'gear:blaster'], 'pin once per press on a scaled canvas');
+}
 console.log('controls: ok');
