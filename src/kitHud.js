@@ -7,6 +7,17 @@ import { itemArt, frameArt } from './packArt.js';
 
 const $ = (id) => document.getElementById(id);
 
+// Centered on the aim point in CSS pixels. Keep the inner few pixels clear
+// even at full recoil so the pilot can track a moving Warden's eye.
+const SIGHTS = {
+  rook: 'M-13 0h6M7 0h6M0 7v5',
+  finch: 'M-15 0h3M12 0h3M-7.5 -13l1.5 2.6M7.5 -13L6 -10.4M-7.5 13l1.5 -2.6M7.5 13L6 10.4',
+  ibis: 'M-14 0h9M5 0h9M-10 0v3M10 0v3M0 -9v3',
+  shrike: 'M-12 -4h4v8h-4M12 -4h-4v8h4',
+  afterglow: 'M-13 -5l5 5 -5 5M13 -5l-5 5 5 5M-3 11l3 3 3 -3',
+};
+const CHARGE_ARC = 'M-9 -9A12.73 12.73 0 1 0 9 -9';
+
 export class KitHud {
   // on: { select(id), pack(), build(id), drop(item, n), deploy(id), trackLocker(id), fabricated() }
   constructor(pack, on) {
@@ -18,6 +29,23 @@ export class KitHud {
     this.gains = $('gains');
     this.bossEl = $('bossBar');
     this.dmgPops = $('dmgPops');
+    this.volley = new Map();
+    this.reticle = $('reticle');
+    this.reticle.insertAdjacentHTML('afterbegin', `<svg class="sight" viewBox="-24 -24 48 48" aria-hidden="true">
+      <g class="sight-body">
+        <path class="sight-pattern"/>
+        <g class="sight-lance">
+          <path opacity=".4" d="${CHARGE_ARC}"/>
+          <path class="sight-charge" pathLength="1" stroke-dasharray="1" d="${CHARGE_ARC}"/>
+          <path d="M-3 -12l3 3 3 -3"/>
+        </g>
+        <path class="sight-blocked" d="M-12 5l4 -10M-8 5l4 -10M4 5l4 -10M8 5l4 -10"/>
+      </g>
+      <path class="hit-marker" d="M-11 -11l5 5M6 6l5 5M11 -11l-5 5M-6 6l-5 5"/>
+    </svg>`);
+    this.pattern = this.reticle.querySelector('.sight-pattern');
+    this.charge = this.reticle.querySelector('.sight-charge');
+    this.reticle.querySelector('.hit-marker').addEventListener('animationend', () => this.reticle.classList.remove('hit', 'crit'));
     this.aimEl = $('gearAim');
     this.hurtEl = $('hurt');
     this.fire = $('fireBtn');
@@ -54,6 +82,7 @@ export class KitHud {
   // Every frame; touches the DOM only for what changed.
   update(s) {
     const was = this.state, set = (k, v, fn) => { if (was[k] !== v) { was[k] = v; fn(v); } };
+    if (this.volley.size) this.volley.clear();
     set('belt', this.anything && s.allowed, (v) => { this.belt.hidden = !v; });
     set('tool', s.ready ? s.tool : null, (v) => {
       for (const b of this.belt.children) b.classList.toggle('on', b.dataset.tool === v);
@@ -61,12 +90,21 @@ export class KitHud {
       this.fire.hidden = !isTouch || !v;
       this.fire.textContent = v === 'multitool' ? 'MINE' : v === 'grapple' ? 'HOOK' : 'FIRE';
     });
-    set('frame', s.ready && s.tool === 'blaster' ? s.frame : null, (frame) => {
-      if (frame) {
-        this.belt.dataset.frame = frame.name;
-        this.belt.style.setProperty('--swatch', frame.color);
-      } else delete this.belt.dataset.frame;
+    const frame = s.ready && s.tool === 'blaster' ? s.frame : null;
+    set('frame', frame, (f) => {
+      this.reticle.classList.toggle('armed', Boolean(f));
+      if (!f) { delete this.belt.dataset.frame; return; }
+      this.belt.dataset.frame = f.name;
+      this.belt.style.setProperty('--swatch', f.color);
+      this.pattern.setAttribute('d', SIGHTS[f.id] ?? SIGHTS.rook);
+      this.pattern.style.stroke = f.color;
     });
+    const blocked = Boolean(frame && s.jammed);
+    const lance = Boolean(frame && s.visor && !blocked);
+    set('blocked', blocked, (v) => this.reticle.classList.toggle('blocked', v));
+    set('charged', lance && s.lanceReady, (v) => this.reticle.classList.toggle('charged', v));
+    set('charge', lance ? Math.round((s.lanceCharge ?? 1) * 32) : 0, (v) => this.charge.style.strokeDashoffset = 1 - v / 32);
+    set('recoil', frame && !s.visor ? Math.round((s.recoil ?? 0) * 8) : 0, (v) => this.pattern.style.setProperty('--spread', 1 + v * 0.04));
     const heat = s.ready && s.tool !== 'grapple' && s.heat > 0.01 ? Math.round(s.heat * 50) / 50 : 0;
     const oc = s.overclock > 0.01 ? Math.round(s.overclock * 50) / 50 : 0;
     set('heat', heat || oc, (v) => { this.heat.hidden = !v; this.heat.firstElementChild.style.transform = `scaleX(${v})`; });
@@ -93,11 +131,14 @@ export class KitHud {
     } else if (a?.warden) {
       const dist = a.dist != null ? ` · ${a.dist}m` : '';
       const primeTag = a.primed ? ' · ⚡ PRIMED' : '';
-      const visorTag = s.visor ? (s.lanceReady ? ' · LANCE READY' : ' · EYE ×1.75') : '';
+      const visorTag = blocked ? ' · OVERHEAT' : lance && s.lanceReady ? ' · LANCE READY' : '';
       const label = a.charging ? 'CHARGING' : (a.name || 'WARDEN');
       text = `${label} · ${a.hp}/${a.maxHp}${dist}${primeTag}${visorTag}`;
       color = a.primed ? '#7ef6ff' : a.charging ? '#ffe07a' : a.boss ? '#ffd97a' : a.state === 'hostile' ? '#ff6a5a' : a.state === 'wary' ? '#ffc864' : '#8ef4ff';
       bar = Math.max(0, Math.min(1, a.hp / a.maxHp));
+    } else if (blocked) {
+      text = isTouch ? 'OVERHEAT · COOLING' : 'OVERHEAT · VENT';
+      color = '#ff9480';
     } else if (s.canVent && !a?.deposit) {
       text = isTouch ? 'VENT READY' : 'THERMAL VENT READY · OVERCLOCK';
       color = '#7ef6ff';
@@ -112,11 +153,11 @@ export class KitHud {
     } else if (a?.reach && a.dist != null) {
       text = `GRAPPLE · ${a.dist} m`;
       color = '#f5d27a';
-    } else if (s.visor && s.tool === 'blaster') {
+    } else if (lance) {
       text = s.lanceReady ? 'PLASMA LANCE · READY' : 'PLASMA LANCE · CHARGING';
       color = s.lanceReady ? '#ffe07a' : '#8ef4ff';
     }
-    set('visor', Boolean(s.visor), (v) => { $('reticle')?.classList.toggle('visor-active', v); });
+    set('visor', Boolean(s.visor), (v) => this.reticle.classList.toggle('visor-active', v));
     const aimKey = `${text}|${color}|${bar === null ? '' : Math.round(bar * 50)}`;
     set('aim', aimKey, () => {
       this.aimEl.hidden = !text;
@@ -126,7 +167,7 @@ export class KitHud {
       this.aimBar.hidden = bar === null;
       if (bar !== null) this.aimBar.firstElementChild.style.transform = `scaleX(${bar})`;
     });
-    set('reach', a?.reach ?? null, (v) => { $('reticle').classList.toggle('in-reach', v === true); $('reticle').classList.toggle('no-reach', v === false); });
+    set('reach', a?.reach ?? null, (v) => { this.reticle.classList.toggle('in-reach', v === true); this.reticle.classList.toggle('no-reach', v === false); });
     const boss = s.boss;
     const bossKey = boss ? `${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}|${boss.phase}|${boss.site?.hostile ? 1 : 0}` : '';
     set('boss', bossKey, () => {
@@ -141,19 +182,22 @@ export class KitHud {
     });
   }
 
-  // Borderlands-style floating damage / crit / chain-arc popup near reticle.
+  // Sum pellets landing on the same tick. Keep criticals and arcs distinct.
   damagePop(amount, { crit = false, arc = false } = {}) {
     if (!this.dmgPops) return;
-    const el = document.createElement('span');
-    el.className = `dmg-pop${crit ? ' crit' : ''}${arc ? ' arc' : ''}`;
-    el.textContent = arc ? `⚡${amount}` : crit ? `${amount}!` : String(amount);
-    const ox = (Math.random() - 0.5) * 44;
-    const oy = (Math.random() - 0.5) * 20;
-    el.style.setProperty('--ox', `${ox.toFixed(0)}px`);
-    el.style.setProperty('--oy', `${oy.toFixed(0)}px`);
-    this.dmgPops.append(el);
-    while (this.dmgPops.children.length > 8) this.dmgPops.firstElementChild.remove();
-    setTimeout(() => el.remove(), 750);
+    const type = arc ? 'arc' : crit ? 'crit' : 'hit';
+    let row = this.volley.get(type);
+    if (!row) {
+      row = document.createElement('span');
+      row.className = `dmg-pop ${type}`;
+      row.damage = 0;
+      this.volley.set(type, row);
+      this.dmgPops.append(row);
+      if (this.dmgPops.children.length > 3) this.dmgPops.firstElementChild.remove();
+      setTimeout(() => row.remove(), 620);
+    }
+    row.damage += amount;
+    row.textContent = arc ? `⚡${row.damage}` : crit ? `${row.damage}!` : String(row.damage);
   }
 
   // "+5 Ferrite", adding up while the same thing keeps coming.
@@ -174,7 +218,7 @@ export class KitHud {
   }
 
   hitMark(crit = false) {
-    const el = $('reticle');
+    const el = this.reticle;
     el.classList.remove('hit', 'crit');
     void el.offsetWidth;
     el.classList.add(crit ? 'crit' : 'hit');

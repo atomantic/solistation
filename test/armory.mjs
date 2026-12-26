@@ -127,9 +127,30 @@ for (const frame of FRAMES) {
   const model = gear.models.blaster;
   assert.ok(model.visible && model.parent === gear.hand);
   assert.ok(gear._tip.distanceTo(model.userData.flare.getWorldPosition(new THREE.Vector3())) < 1e-6);
+  const { muzzles, tip, cycle } = model.userData;
+  assert.equal(muzzles.length, frame.id === 'finch' || frame.id === 'shrike' ? 2 : 1);
+  assert.ok(muzzles.every((v) => v.y === tip.y && v.z === tip.z));
+  if (muzzles.length === 2) assert.ok(muzzles[0].x < 0 && muzzles[0].x === -muzzles[1].x);
+  else assert.deepEqual(muzzles[0], tip);
+  const pieces = [];
   model.traverse((m) => {
-    if (m.geometry) assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
+    if (!m.geometry) return;
+    pieces.push(m);
+    assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
   });
+  assert.ok(pieces.length <= 7, frame.name + ' batches both assemblies, ink and gauge');
+  const pose = (flash, vent, reduced = false) => {
+    cycle(flash, vent, reduced);
+    model.updateMatrixWorld(true);
+    assert.ok(gear._tip.distanceTo(model.userData.flare.getWorldPosition(new THREE.Vector3())) < 1e-6);
+    return pieces.map((p) => p.matrixWorld.toArray());
+  };
+  const rest = pose(0, 0), recoil = pose(0.6, 0), open = pose(0, 0.5);
+  assert.notDeepEqual(recoil, rest, frame.name + ' cycles on fire');
+  assert.notDeepEqual(open, rest, frame.name + ' opens to vent');
+  assert.notDeepEqual(open, recoil);
+  assert.deepEqual(pose(1, 0.5, true), rest, 'reduced motion leaves the hardware still');
+  assert.deepEqual(pose(0, 1), rest, 'vent closes without drift');
 }
 assert.equal(gear.frameModels.size, FRAMES.length);
 assert.ok(haptics.length > 0);
@@ -201,6 +222,80 @@ assert.deepEqual(gear._dir, off, 'no snap through a wall');
 gear.ground = ground;
 gear._assistAim();
 assert.ok(!gear._dir.equals(off) && wardens.hit(camera.position, gear._dir, 60), 'pad helps a near miss');
+
+// A single bolt step may be longer than the cover is thick. A rail round
+// cannot punch through a cap, even after using its Warden pierce.
+{
+  const slab = { zone: 'outdoors', x0: -3, x1: 3, z0: -5.01, z1: -5, y0: 3, y1: 6 };
+  const leaf = {
+    zone: 'outdoors', x: 0, z: -5, r: 1.8, y0: 2, y1: 6, fungal: 'cap',
+    span(x, z) { return Math.abs(x) < 1.7 && Math.abs(z + 5) < 1.4 ? { y0: 3, y1: 5 } : null; },
+  };
+  const origin = camera.position.clone(), dir = new THREE.Vector3(0, 0, -1);
+  controls.obstacles = [slab, leaf];
+  const closest = gear.cover(origin, dir, 10);
+  assert.equal(closest.obstacle, leaf);
+  assert.ok(Math.abs(closest.t - 3.6) < 0.01);
+  assert.equal(gear.cover(origin, dir, 3), null);
+  assert.equal(gear.cover(new THREE.Vector3(0, 2, 0), dir, 10), null, 'can shoot underneath');
+  const hits = [];
+  gear.on.spore = (o, at) => hits.push([o, at.clone()]);
+  for (const frame of FRAMES) {
+    equipFrame(pack, frame.id);
+    resetRange();
+    fire();
+    gear._stepBolts(0.1);
+    assert.equal(a.hp, 500, frame.id + ' respects cover');
+    assert.equal(gear.bolts.filter(b => b.life > 0).length, 0);
+  }
+  assert.equal(hits.length, 12, 'every barrel strikes the cap');
+  assert.ok(hits.every(([o, p]) => o === leaf && Math.abs(p.z + 3.6) < 0.01));
+  resetRange();
+  gear._lanceCool = 0;
+  gear._fireLance();
+  assert.equal(a.hp, 500, 'the lance stops on the near face');
+  assert.equal(hits.length, 13);
+  assert.equal(gear._targetOnRay('multitool').foe, null, 'mining does not prime through a cap');
+  controls.obstacles = [slab];
+  assert.equal(gear.cover(origin, dir, 8).obstacle, slab);
+  const hull = new THREE.Group();
+  hull.rotation.y = Math.PI / 2;
+  hull.position.set(5, 2, -6);
+  hull.updateMatrixWorld(true);
+  slab.frame = hull;
+  slab.y0 = 1;
+  const side = gear.cover(origin, dir, 8);
+  assert.ok(side && side.t > 2.8 && side.t < 3.1, 'translated, rotated ship hull');
+  controls.obstacles = [{ ...leaf, active: false }];
+  assert.equal(gear.cover(origin, dir, 10), null, 'despawned or mounted wildlife');
+  controls.obstacles = [{ ...leaf, x0: -2, x1: 2, y1: 3.95, span: () => ({ y0: 1, y1: 3.8 }) }];
+  const low = gear.traceShot(origin, dir, new THREE.Vector3(0, 2.8, 0), 12);
+  assert.ok(low.obstacle && !low.foe, 'camera sees the target over a ledge, barrel below the ledge');
+  controls.obstacles = [];
+
+  const fx = gear.fx, batch = fx.strokes.mesh;
+  fx.update(0.02, true);
+  assert.ok(batch.visible && batch.geometry.instanceCount > 10 && Number.isFinite(fx.light.intensity));
+  for (const a of Object.values(batch.geometry.attributes)) assert.ok(a.array.every(Number.isFinite));
+  for (let i = 0; i < 60; i++) fx.update(1 / 60, true);
+  assert.ok(!batch.visible && fx.light.intensity === 0, 'no stale trails or lights');
+  fx.reduced = true;
+  fx.discharge(origin, dir, 'rook');
+  fx.update(1 / 30, true);
+  assert.ok(batch.visible && fx.light.intensity === 0 && batch.geometry.instanceCount <= 2, 'reduced flashes');
+  fx.reset();
+  assert.ok(!batch.visible && batch.geometry.instanceCount === 0);
+
+  codex.logs.add('canopy');
+  controls.grounded = true;
+  gear.heat = 0;
+  gear._blasterHeat(0.3);
+  assert.equal(gear.heat, 0.3);
+  controls.grounded = false;
+  gear._blasterHeat(0.3);
+  assert.equal(gear.heat, 0.54, 'only aerial fire benefits from Warm wings');
+  codex.logs.delete('canopy');
+}
 
 const before = gear.beamRate;
 codex.dispatches.add('ground-link');

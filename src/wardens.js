@@ -6,6 +6,7 @@ import { mergeGeometries } from './builder.js';
 import { clamp, damp } from './util.js';
 import { VAULTS } from './gearSites.js';
 import { AnchorField, SolarNova, STRIKE_RADIUS } from './wardenFields.js';
+import { ArmorEffects, CRIT_GOLD, WardenImpact } from './wardenImpact.js';
 
 export const WARDEN_HP = 90;
 export const WARDEN_BOSS_HP = 600;
@@ -14,6 +15,7 @@ export const WARDEN_CRIT_MULT = 1.75;
 const PER_VAULT = 3;
 const LEASH = 68;
 const RESPAWN = 300;
+const CRIT_CHARGE = 0.25;
 const EYE_FORWARD = 0.62;
 const EYE_LIFT = 0.02;
 const SHARD_MAX = 24;
@@ -190,7 +192,7 @@ export class Wardens {
           plate: isBoss ? new THREE.Vector3() : null,
           scale: isBoss ? WARDEN_BOSS_SCALE : 1,
           pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0,
-          maxHp,
+          maxHp, impact: new WardenImpact(),
           gyroAngle: i * 1.2, barrelSide: 1, recoilKick: 0,
         };
         this._park(w);
@@ -258,6 +260,7 @@ export class Wardens {
 
     this.meshes = new THREE.Group();
     this.meshes.add(this.body, this.trim, this.wingL, this.wingR, this.eye, this.telegraph, this.boltMesh, this.shardMesh, this.dial, this.fins);
+    this.armor = new ArmorEffects(this.meshes, this.wingL, this.wingR);
     this.nova = new SolarNova(this.meshes, surfaceAt);
     for (const w of this.members) {
       if (w.role === ANCHOR) w.field = new AnchorField(this.meshes);
@@ -273,6 +276,7 @@ export class Wardens {
     this._e2 = new THREE.Euler(0, 0, 0, 'YXZ');
     this._s = new THREE.Vector3();
     this._v = new THREE.Vector3();
+    this._pose = new THREE.Vector3();
     this._dir = new THREE.Vector3();
     this._eye = new THREE.Vector3();
     this._c = new THREE.Color();
@@ -289,6 +293,7 @@ export class Wardens {
   }
 
   _rearm(w) {
+    w.impact.reset();
     w.hp = w.maxHp;
     w.phase = w.boss ? 1 : 0;
     w.wait = 1.65 + w.i * 0.8;
@@ -367,7 +372,7 @@ export class Wardens {
       if (earlier) {
         bestT = t;
         best = w;
-        bestCrit = (tEye < range && tEye <= tBody) || (w.charge ?? 0) > 0.25;
+        bestCrit = (tEye < range && tEye <= tBody) || w.charge > CRIT_CHARGE;
       }
     }
     return best ? { warden: best, t: bestT, crit: bestCrit } : null;
@@ -383,11 +388,12 @@ export class Wardens {
     return best;
   }
 
-  damage(w, n, { crit = false } = {}) {
+  damage(w, n, { crit = false, dir, point } = {}) {
     if (w.dead) return;
     this.provoke(w.site.id);
     w.hp = Math.max(0, w.hp - n);
-    w.flash = crit ? 0.18 : 0.12;
+    w.flash = Math.max(w.flash, crit ? 0.18 : 0.12);
+    w.impact.strike(w, n, crit, dir, point);
     if (w.boss && w.hp > 0) {
       const pct = w.hp / w.maxHp;
       const phase = pct > 0.66 ? 1 : pct > 0.33 ? 2 : 3;
@@ -414,6 +420,7 @@ export class Wardens {
     if (w.hp > 0) return;
     if (w.boss) this.nova.stop();
     w.dead = 0.001;
+    this.armor.detach(w, this.members.indexOf(w));
     this._spawnShatter(w.pos, w.boss ? 12 : 6, w.boss ? 1.5 : 1);
     this.on.down?.(w);
     if (this.members.every((o) => o.site !== w.site || o.dead)) {
@@ -427,7 +434,7 @@ export class Wardens {
     this.meshes.visible = visible;
     if (!visible) {
       // Returning from orbit should never resume an unseen attack.
-      if (this.fighting) this.calm();
+      if (this.fighting || this.shardMesh.count || this.members.some((w) => w.impact.age < Infinity)) this.calm();
       return;
     }
     // Paused gameplay can still be rendered. Don't lose a lock or take a hit.
@@ -460,6 +467,7 @@ export class Wardens {
 
   _step(w, dt, t, target, exposed) {
     const s = w.site;
+    w.impact.step(dt, w.dead, this.surfaceAt);
     if (w.dead) {
       w.dead += dt;
       if (w.dead > RESPAWN && Math.hypot(target.x - s.home.x, target.z - s.home.z) > 140) { this._park(w); s.cleared = false; }
@@ -575,23 +583,29 @@ export class Wardens {
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       if (!b.source.site.hostile) { b.life = 0; continue; }
-      // A fast Lancer bolt can travel farther than a suit is wide at 30 fps.
-      // Sweep that segment in short steps and let terrain absorb it first.
+      // Clip the whole segment to solid cover before stepping across terrain
+      // and the suit. A thin plate can sit between two Lancer samples.
       const role = b.source.role;
-      const travel = Math.min(dt, b.life);
-      const steps = Math.ceil(role.speed * travel / 0.45);
+      const range = Math.min(dt, b.life) * b.vel.length();
+      this._dir.copy(b.vel).normalize();
+      const cover = this.on.cover?.(b.pos, this._dir, range);
+      const travel = cover?.t ?? range;
+      const steps = Math.max(1, Math.ceil(travel / 0.45));
       b.life -= dt;
       for (let j = 0; j < steps; j++) {
-        b.pos.addScaledVector(b.vel, travel / steps);
+        b.pos.addScaledVector(this._dir, travel / steps);
         if (this.surfaceAt(b.pos.x, b.pos.z) > b.pos.y) { b.life = 0; break; }
-        if (exposed && Math.hypot(b.pos.x - target.x, b.pos.z - target.z) < 0.75 && b.pos.y > target.y - 0.2 && b.pos.y < target.y + 2.1) {
+        if (exposed && travel > 0 && Math.hypot(b.pos.x - target.x, b.pos.z - target.z) < 0.75 && b.pos.y > target.y - 0.2 && b.pos.y < target.y + 2.1) {
           b.life = 0;
           this.on.hit?.(role.damage, b.pos);
           break;
         }
+        if (cover && j === steps - 1) {
+          b.life = 0;
+          this.on.impact?.(b.pos, cover.obstacle, this._dir);
+        }
       }
       if (b.life <= 0) continue;
-      this._dir.copy(b.vel).normalize();
       this._q.setFromUnitVectors(UP, this._dir);
       this.boltMesh.setColorAt(n, b.source.color);
       this._s.set(1, role === LANCER ? 2.8 : 1, 1);
@@ -628,6 +642,7 @@ export class Wardens {
   }
 
   _draw(t) {
+    this.armor.draw(this.members, CLEAR);
     let teleN = 0;
     let bossIdx = 0;
     this.members.forEach((w, i) => {
@@ -641,11 +656,14 @@ export class Wardens {
       if (!w.dead) this._c.multiplyScalar(0.8 + w.charge + 2 * w.recoilKick);
       this.dial.setColorAt(i, this._c);
       const sc = w.dead ? 0 : (w.scale ?? 1);
-      const recoil = w.stagger > 0 ? -w.stagger * 1.4 : -w.recoilKick * 0.22;
+      const { dir, kick, side } = w.impact;
+      const pose = this._pose.copy(w.pos).addScaledVector(dir, kick * 0.18 * sc);
+      const recoil = w.stagger > 0 ? -w.stagger * 1.4 : -w.recoilKick * 0.22 - kick * 0.14;
       const damageWobble = !w.dead && w.hp < (w.maxHp ?? WARDEN_HP) * 0.5 ? Math.sin(t * 24 + i) * 0.08 : 0;
-      this._e.set(clamp(w.vel.length() * 0.02, 0, 0.3) + recoil, w.yaw, Math.sin(t * 1.3 + i) * 0.08 + damageWobble);
+      const roll = Math.sin(t * 1.3 + i) * 0.08 + damageWobble - side * kick * 0.23;
+      this._e.set(clamp(w.vel.length() * 0.02, 0, 0.3) + recoil, w.yaw + side * kick * 0.19, roll);
       this._q.setFromEuler(this._e);
-      this._m.compose(w.pos, this._q, this._s.setScalar(sc));
+      this._m.compose(pose, this._q, this._s.setScalar(sc));
       this.body.setMatrixAt(i, this._m);
 
       // Distinct silhouettes from the same articulated parts: broad Anchor,
@@ -653,29 +671,34 @@ export class Wardens {
       this._q2.copy(this._q);
       if (w.role === LANCER) this._q2.multiply(this._q3.setFromEuler(this._e2.set(Math.PI / 2, 0, 0)));
       this._q2.multiply(this._q3.setFromAxisAngle(UP, w.gyroAngle));
-      this.trim.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s.setScalar(sc)));
+      this.trim.setMatrixAt(i, this._m.compose(pose, this._q2, this._s.setScalar(sc)));
 
-      // Articulated side armor wings: sleek when calm, flared open when hostile/charging
-      const flare = w.site.hostile ? 0.34 + w.charge * 0.28 : w.site.warned ? 0.16 : -0.14;
-      if (w.role === TALON) this._s.set(1.48, 0.72, 1.22);
-      else if (w.role === LANCER) this._s.set(0.9, 1.85, 1.48);
-      else if (w.role === ANCHOR) this._s.set(1.19, 1.6, 0.89);
-      else this._s.setScalar(sc);
-      if (w.dead) this._s.setScalar(0);
-      this._q2.copy(this._q).multiply(this._q3.setFromEuler(this._e2.set(0, 0, -flare)));
-      this.wingL.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s));
-      if (w.barrelSide === -1) w.muzzle.set(-0.56, -0.28, 1.06).applyMatrix4(this._m);
-      this._q2.copy(this._q).multiply(this._q3.setFromEuler(this._e2.set(0, 0, flare)));
-      this.wingR.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s));
-      if (w.barrelSide === 1) w.muzzle.set(0.56, -0.28, 1.06).applyMatrix4(this._m);
+      if (!w.dead) {
+        // A shot on one flank kicks that plate wider than its partner.
+        const flare = w.site.hostile ? 0.34 + w.charge * 0.28 : w.site.warned ? 0.16 : -0.14;
+        if (w.role === TALON) this._s.set(1.48, 0.72, 1.22);
+        else if (w.role === LANCER) this._s.set(0.9, 1.85, 1.48);
+        else if (w.role === ANCHOR) this._s.set(1.19, 1.6, 0.89);
+        else this._s.setScalar(sc);
+        this._q2.copy(this._q).multiply(this._q3.setFromEuler(this._e2.set(0, 0, -flare - kick * (1 - side) * 0.36)));
+        this.wingL.setMatrixAt(i, this._m.compose(pose, this._q2, this._s));
+        if (w.barrelSide === -1) w.muzzle.set(-0.56, -0.28, 1.06).applyMatrix4(this._m);
+        this._q2.copy(this._q).multiply(this._q3.setFromEuler(this._e2.set(0, 0, flare + kick * (1 + side) * 0.36)));
+        this.wingR.setMatrixAt(i, this._m.compose(pose, this._q2, this._s));
+        if (w.barrelSide === 1) w.muzzle.set(0.56, -0.28, 1.06).applyMatrix4(this._m);
+      }
+      const heat = Math.max(0, 1 - w.impact.age * 8);
+      this.wingL.setColorAt(i, this._c.copy(w.color).lerp(FLASH_HOT, heat * (0.5 - 0.45 * side)));
+      this.wingR.setColorAt(i, this._c.copy(w.color).lerp(FLASH_HOT, heat * (0.5 + 0.45 * side)));
 
-      // Dilating luminous eye (flashes white-hot on hit, pulses electric cyan when Resonant-Primed!)
+      // Gold marks the exact window when even a hull hit can interrupt.
       const primed = (w.primed ?? 0) > 0;
-      this._m.compose(w.pos, this._q, this._s.setScalar(sc * (1 + w.charge * 0.22 + (primed ? Math.sin(t * 16) * 0.14 : 0))));
+      this._m.compose(pose, this._q, this._s.setScalar(sc * (1 + w.charge * 0.22 + (primed ? Math.sin(t * 16) * 0.14 : 0))));
       this.eye.setMatrixAt(i, this._m);
       const eyeBase = w.flash > 0 ? FLASH_HOT
         : primed && Math.sin(t * 14) > 0 ? CALM
-          : (w.site.hostile ? HOSTILE : w.site.warned ? WARY : (w.boss ? BOSS_EYE : CALM));
+          : w.charge > CRIT_CHARGE ? CRIT_GOLD
+            : w.site.hostile ? HOSTILE : w.site.warned ? WARY : w.boss ? BOSS_EYE : CALM;
       this.eye.setColorAt(i, this._c.copy(eyeBase).multiplyScalar(w.flash > 0 ? 1.8 : primed ? 1.65 : 1 + w.charge * 0.9));
 
       // Lock lines trace the same trajectories as the upcoming volley.
@@ -698,12 +721,12 @@ export class Wardens {
         const surge = Math.sin(Math.PI * w.surge);
         const bSc = sc * (1 + surge * 0.52);
         this._q2.setFromEuler(this._e.set(t * 0.75, w.yaw - t * 1.15, t * 0.45));
-        this.bossCrown.setMatrixAt(bossIdx, this._m.compose(w.pos, this._q2, this._s.setScalar(bSc)));
+        this.bossCrown.setMatrixAt(bossIdx, this._m.compose(pose, this._q2, this._s.setScalar(bSc)));
         if (this.bossCore) {
           const corePulse = sc * (0.7 + (w.phase - 1) * 0.25 + Math.sin(t * 10) * 0.18 + surge * 0.38);
           this.bossCore.setColorAt(bossIdx, this._c.copy(w.phase === 3 ? HOSTILE : BOSS_EYE).lerp(FLASH_HOT, surge));
           this.bossCore.instanceColor.needsUpdate = true;
-          this._v.set(w.pos.x + Math.sin(w.yaw) * 0.55 * sc, w.pos.y - 0.58 * sc, w.pos.z + Math.cos(w.yaw) * 0.55 * sc);
+          this._v.set(pose.x + Math.sin(w.yaw) * 0.55 * sc, pose.y - 0.58 * sc, pose.z + Math.cos(w.yaw) * 0.55 * sc);
           this._q2.setFromEuler(this._e.set(t * 1.6, w.yaw + t * 2.2, 0));
           this.bossCore.setMatrixAt(bossIdx, this._m.compose(this._v, this._q2, this._s.setScalar(corePulse)));
         }
@@ -731,6 +754,7 @@ export class Wardens {
     if (teleN) this.telegraph.instanceColor.needsUpdate = true;
     for (const m of [this.body, this.trim, this.wingL, this.wingR, this.eye, this.dial, this.telegraph]) m.instanceMatrix.needsUpdate = true;
     this.dial.instanceColor.needsUpdate = true;
+    this.wingL.instanceColor.needsUpdate = this.wingR.instanceColor.needsUpdate = true;
     this.eye.instanceColor.needsUpdate = true;
     if (this.bossCrown) {
       this.bossCrown.instanceMatrix.needsUpdate = true;
@@ -742,8 +766,13 @@ export class Wardens {
 
   calm() {
     for (const s of this.sites) { s.hostile = s.warned = false; s.cool = 0; }
-    for (const w of this.members) if (!w.dead) this._park(w);
+    for (const w of this.members) {
+      if (!w.dead) this._park(w);
+      else w.impact.reset();
+    }
     for (const b of this.bolts) b.life = 0;
+    for (const sh of this._shards) sh.life = 0;
+    this.shardMesh.count = 0;
     this.nova.stop();
     this.boltMesh.count = 0;
     this._draw(0);
@@ -752,8 +781,6 @@ export class Wardens {
   reset() {
     for (const s of this.sites) s.cleared = false;
     for (const w of this.members) this._park(w);
-    for (const sh of this._shards) sh.life = 0;
-    this.shardMesh.count = 0;
     this.calm();
   }
   get pristine() { return !this.fighting && this.members.every((w) => !w.dead && w.hp === (w.maxHp ?? WARDEN_HP)) && this.sites.every((s) => !s.cleared); }

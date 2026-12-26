@@ -1130,8 +1130,10 @@ export class Controls {
         const rx = cy, rz = -sy;
         const indoors = Boolean(region?.indoor);
         const wantDist = wantAds ? 1.85 : (this.jetting || this.dashTimer > 0 || this.sliding) ? 4.1 : (indoors ? 2.45 : 3.3);
-        const wantSide = wantAds ? 0.56 : 0.62;
-        const wantUp = wantAds ? 0.14 : 0.34;
+        // Keep the sight clear of the right shoulder, even at full zoom.
+        const overShoulder = this.blasterOut && !indoors;
+        const wantSide = overShoulder ? (wantAds ? 0.85 : 1.02) : wantAds ? 0.56 : 0.62;
+        const wantUp = overShoulder ? (wantAds ? 0.34 : 0.54) : wantAds ? 0.14 : 0.34;
         const pivotY = this.pos.y + 1.56 + this.eyeOffset * 0.65;
         // Spring-arm obstacle & indoor region check so the 3rd-person camera never clips walls!
         let safeFrac = 1;

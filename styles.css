@@ -1594,21 +1594,45 @@ body.racing #titleScreen { display:none; }
 .tool-heat.jammed i { background: #ff5a4a; animation: jam 0.3s steps(2) infinite; }
 @keyframes jam { 50% { opacity: 0.45; } }
 /* Inside .reticle (center of viewport), above .tool-heat. */
-.gear-aim { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; padding: 3px 9px; border-radius: 5px; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: rgba(14, 11, 26, 0.72); }
+.gear-aim { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); display: grid; gap: 3px; justify-items: center; padding: 3px 9px; border-radius: 5px; width: max-content; max-width: calc(100vw - 24px); text-align: center; text-wrap: balance; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: rgba(14, 11, 26, 0.72); }
 .aim-bar { display: block; width: 100%; min-width: 72px; height: 3px; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, 0.16); }
 .aim-bar i { display: block; height: 100%; background: currentColor; transform-origin: left; transition: transform 90ms linear; }
 .tool-heat[hidden], .gear-aim[hidden], .shield[hidden], .aim-bar[hidden] { display: none; }
 .reticle.in-reach .reticle-core { border-color: var(--amber); box-shadow: 0 0 0 4px rgba(245, 210, 122, 0.4); }
 .reticle.no-reach .reticle-core { opacity: 0.4; }
-.reticle.visor-active .reticle-core {
+.reticle.visor-active:not(.armed) .reticle-core {
   width: 14px; height: 14px;
   border-color: #8ef4ff;
   box-shadow: 0 0 0 8px rgba(142, 244, 255, 0.16), 0 0 14px rgba(142, 244, 255, 0.65);
 }
-.reticle.hit .reticle-core { animation: hitmark 0.18s ease-out; }
-.reticle.crit .reticle-core { animation: critmark 0.26s ease-out; }
-@keyframes hitmark { from { transform: scale(2.1); border-color: #ff7a6a; background: #ff7a6a; } }
-@keyframes critmark { from { transform: scale(2.8) rotate(45deg); border-color: #ffe07a; background: #ffe07a; box-shadow: 0 0 12px rgba(255, 224, 122, 0.85); } }
+/* Keep the center still. Only the outer marks follow the action. */
+.reticle.armed:not(.targeted) .reticle-core {
+  width: 4px; height: 4px; background: #fff;
+  box-shadow: 0 0 0 1px #15111ad9, 0 1px 3px #15111a;
+}
+.sight {
+  position: absolute; width: 48px; height: 48px; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  fill: none; stroke: white; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 0 #15111a) drop-shadow(0 -1px 1px #15111add);
+}
+.sight-body, .sight-blocked, .sight-lance { display: none; }
+.reticle.armed:not(.targeted) .sight-body { display: inline; }
+.reticle:is(.visor-active, .blocked) .sight-pattern { display: none; }
+.sight-pattern { transform: scale(var(--spread, 1)); vector-effect: non-scaling-stroke; }
+.reticle.blocked .sight-blocked { display: inline; stroke: #ff8374; }
+.reticle.visor-active:not(.blocked) .sight-lance { display: inline; stroke: var(--cyan); }
+.reticle.charged .sight-lance .sight-charge { stroke: #ffe07a; }
+.hit-marker { opacity: 0; stroke-width: 2.5; }
+.reticle.crit .sight { --impact: 275ms; }
+.reticle.crit .hit-marker { stroke-width: 3.5; stroke: #ffe07a; }
+.reticle:is(.hit, .crit) .hit-marker { animation: hitmark var(--impact, 195ms) ease-out; }
+.reticle:is(.hit, .crit) .sight-body { animation: sight-dim var(--impact, 195ms) ease-out; }
+@keyframes sight-dim { 0%, 32% { opacity: 0.34; } }
+@keyframes hitmark {
+  0% { opacity: 1; transform: scale(0.76); }
+  32% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(1.32); }
+}
 .shield { position: absolute; left: 50%; bottom: 30px; width: 210px; margin: 0 0 var(--sb) -105px; padding: 3px; border-radius: 6px; z-index: 4; pointer-events: none; background: rgba(14, 11, 26, 0.72); border: 1px solid rgba(142, 244, 255, 0.45); }
 .shield i { display: block; height: 9px; border-radius: 3px; background: var(--cyan); transform-origin: left; transition: transform 120ms linear; }
 .shield span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 8px; font-weight: 800; letter-spacing: 0.3em; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
@@ -1619,19 +1643,22 @@ body.racing #titleScreen { display:none; }
 @keyframes hurt { from { opacity: 1; } }
 .gains { position: absolute; left: calc(50% + 120px); top: 50%; display: grid; gap: 3px; z-index: 4; pointer-events: none; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
 .gains div { justify-self: start; padding: 2px 8px; border-radius: 5px; background: rgba(14, 11, 26, 0.68); }
-.dmg-pops { position: absolute; left: 50%; top: 50%; pointer-events: none; }
-.dmg-pop {
-  position: absolute; left: 0; top: 0;
-  font: 800 13px/1 ui-monospace, monospace; color: #fff6e8;
-  text-shadow: 0 1px 4px rgba(10, 8, 18, 0.95);
-  animation: dmg-float 720ms ease-out forwards;
+.dmg-pops {
+  position: absolute; left: calc(50% + 44px); top: 50%; pointer-events: none;
+  display: grid; gap: 3px; justify-items: start; transform: translateY(-50%); width: max-content;
 }
-.dmg-pop.crit { font-size: 17px; color: #ffe07a; text-shadow: 0 0 10px rgba(255, 210, 90, 0.85), 0 1px 3px #120d1d; }
-.dmg-pop.arc { font-size: 14px; color: #8ef4ff; text-shadow: 0 0 8px rgba(142, 244, 255, 0.8), 0 1px 3px #120d1d; }
+.dmg-pop {
+  font: italic 900 15px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff6e8;
+  paint-order: stroke fill; -webkit-text-stroke: 3px #181021; text-shadow: 0 2px 3px #100b1a;
+  animation: dmg-float 600ms ease-out forwards;
+}
+.dmg-pop.crit { font-size: 19px; color: #ffe07a; }
+.dmg-pop.arc { color: var(--cyan); }
 @keyframes dmg-float {
-  0% { opacity: 1; transform: translate(var(--ox, 0px), var(--oy, 0px)) scale(0.85); }
-  20% { opacity: 1; transform: translate(var(--ox, 0px), calc(var(--oy, 0px) - 10px)) scale(1.12); }
-  100% { opacity: 0; transform: translate(var(--ox, 0px), calc(var(--oy, 0px) - 42px)) scale(0.95); }
+  0% { opacity: 1; transform: scale(0.85); }
+  18% { opacity: 1; transform: translateX(3px) scale(1.14); }
+  62% { opacity: 1; transform: translateX(9px); }
+  100% { opacity: 0; transform: translateX(14px); }
 }
 .boss-bar {
   position: absolute; top: calc(var(--topbar-h) + 52px + var(--st)); left: 50%; transform: translateX(-50%);
@@ -1667,7 +1694,8 @@ body.racing #titleScreen { display:none; }
   .shield { bottom: auto; top: 104px; margin-top: var(--st); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tool-heat.jammed i, .reticle.hit .reticle-core, .reticle.crit .reticle-core { animation: none; }
+  .tool-heat.jammed i, .reticle:is(.hit, .crit) .sight-body { animation: none; }
+  .sight-pattern, .hit-marker, .dmg-pop { transform: none !important; }
   .hurt.on { animation-duration: 0.3s; }
 }
 

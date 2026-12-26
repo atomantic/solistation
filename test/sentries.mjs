@@ -54,6 +54,9 @@ function patrol(boss = false, surfaceAt = () => 0) {
   anchor.wait = 1;
   tick();
   assert.ok(anchor.locked && anchor.field.outer.mesh.visible);
+  const iris = new THREE.Color();
+  wardens.eye.getColorAt(wardens.members.indexOf(anchor), iris);
+  assert.ok(iris.g > 0.6 && iris.b < 0.3, 'a gold eye marks the interrupt window');
   const lock = anchor.aim.clone();
   assert.ok(wardens.telegraph.count > 0);
   tick(8, 0, false);
@@ -108,6 +111,107 @@ for (const dodge of [true, false]) {
   if (dodge) target.z += 5;
   tick(14, 0.1);
   assert.deepEqual(hits, dodge ? [] : [23], 'Lancer bolt respects the lock and sweeps the suit between frames');
+}
+
+for (const distance of [0, 3.17, 6.4]) {
+  // One long frame crosses a thin shield and the player. Whichever the
+  // bolt reaches first must stop it, including a muzzle inside cover.
+  const { wardens, site, team: [, , lancer], target, tick, hits } = patrol();
+  wardens.provoke(site.id);
+  const bolt = wardens.bolts[0], obstacle = {}, impacts = [];
+  bolt.source = lancer;
+  bolt.life = 2;
+  bolt.pos.copy(target).add(new THREE.Vector3(-5, 1, 0));
+  bolt.vel.set(lancer.role.speed, 0, 0);
+  const start = bolt.pos.clone();
+  wardens.on.cover = (origin, dir, range) => {
+    assert.ok(origin.equals(start) && dir.distanceTo(new THREE.Vector3(1, 0, 0)) < 1e-12);
+    assert.equal(range, 0.2 * lancer.role.speed);
+    return { t: distance, obstacle };
+  };
+  wardens.on.impact = (pos, hit, dir) => {
+    assert.equal(hit, obstacle);
+    assert.ok(pos.distanceTo(start.clone().addScaledVector(dir, distance)) < 1e-8);
+    impacts.push(hit);
+  };
+  tick(2, 0.2);
+  assert.equal(bolt.life, 0);
+  assert.deepEqual(hits, distance < 5 ? [] : [23]);
+  assert.deepEqual(impacts, distance < 5 ? [obstacle] : []);
+}
+
+{
+  // Impact motion belongs to the visible armor. A player can keep aiming
+  // at the same moving target while the struck plate kicks back.
+  const { wardens, team: [w], tick } = patrol();
+  const index = wardens.members.indexOf(w);
+  const m = new THREE.Matrix4(), left = new THREE.Color(), right = new THREE.Color();
+  const dir = new THREE.Vector3(0, 0.6, -0.8);
+  const point = w.pos.clone().add(new THREE.Vector3(0.75, 0, 0.55));
+  const origin = w.pos.clone();
+  wardens.damage(w, 22, { dir, point });
+  assert.ok(w.pos.equals(origin) && !w.vel.lengthSq() && !w.stagger);
+  dir.negate();
+  point.setScalar(0);
+  tick();
+  wardens.body.getMatrixAt(index, m);
+  const offset = new THREE.Vector3().setFromMatrixPosition(m).sub(w.pos);
+  assert.ok(offset.length() > 0.07 && offset.length() < 0.2);
+  assert.ok(offset.normalize().dot(dir) < -0.999, 'kick follows copied projectile direction');
+  wardens.wingL.getColorAt(index, left);
+  wardens.wingR.getColorAt(index, right);
+  assert.ok(right.b > left.b, 'the struck plate heats up most');
+  assert.equal(wardens.armor.waves.count, 3);
+  tick(6);
+  wardens.body.getMatrixAt(index, m);
+  assert.ok(new THREE.Vector3().setFromMatrixPosition(m).distanceTo(w.pos) < 0.0001);
+  wardens.wingR.getColorAt(index, right);
+  assert.equal(right.getHex(), w.color.getHex());
+  assert.equal(wardens.armor.waves.count, 0);
+
+  wardens.damage(w, 12, { crit: true });
+  wardens.damage(w, 5, { dir });
+  tick();
+  const wave = wardens.armor.waves;
+  assert.equal(wave.count, 6, 'a follow-up pellet cannot erase the critical ripple');
+  wave.getColorAt(0, left);
+  assert.equal(left.getHex(), 0xffdb72);
+  assert.equal(w.hp, w.maxHp - 39, 'all pellets still deal damage');
+  tick(7);
+  assert.equal(wave.count, 0);
+}
+
+{
+  const { wardens, team: [w, talon], target, tick } = patrol();
+  const index = wardens.members.indexOf(w);
+  const m = new THREE.Matrix4(), color = new THREE.Color();
+  const plate = (mesh, side) => {
+    mesh.getMatrixAt(index, m);
+    return new THREE.Vector3(side * 0.8, 0, 0).applyMatrix4(m);
+  };
+  const start = plate(wardens.wingL, -1);
+  wardens.damage(w, w.hp, { dir: new THREE.Vector3(0, 0, -1) });
+  tick(1, 0.001);
+  assert.ok(plate(wardens.wingL, -1).distanceTo(start) < 0.02, 'detached plate starts in the socket');
+  wardens.armor.waves.getColorAt(0, color);
+  assert.equal(color.getHex(), 0x7fffe0, 'defeat echoes the vault dial');
+  tick(5);
+  const left = plate(wardens.wingL, -1);
+  assert.ok(left.distanceTo(plate(wardens.wingR, 1)) > 3, 'the wings fly apart');
+  assert.equal(wardens.hit(w.pos.clone().add(new THREE.Vector3(0, 0, 4)), new THREE.Vector3(0, 0, -1), 5), null);
+  tick(5, 0);
+  assert.ok(left.equals(plate(wardens.wingL, -1)), 'pause freezes tumbling armor');
+  tick(24);
+  wardens.wingR.getMatrixAt(index, m);
+  assert.equal(m.getMaxScaleOnAxis(), 0);
+  assert.equal(wardens.armor.waves.count, 0);
+  wardens.damage(talon, 100);
+  tick();
+  wardens.update(0, 0, { visible: false, exposed: false, target });
+  assert.equal(wardens.armor.waves.count + wardens.shardMesh.count, 0, 'no debris carries into orbit');
+  wardens.reset();
+  wardens.wingR.getMatrixAt(index, m);
+  assert.ok(wardens.pristine && m.getMaxScaleOnAxis() > 0, 'reset reattaches the armor');
 }
 
 {
@@ -171,4 +275,4 @@ for (const jump of [true, false]) {
   wardens.update(0, 1, { visible: false, exposed: false, target });
   assert.ok(!wardens.fighting && !wardens.nova.active, 'leaving for orbit cancels attacks');
 }
-console.log('sentries: sentry tactics, attack locks, interrupts, piercing, vault dials, Sovereign phases and nova timing passed');
+console.log('sentries: tactics, locks, interrupts, piercing, cover, armor reactions, vault dials, Sovereign phases and nova timing passed');

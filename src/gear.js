@@ -2,6 +2,8 @@
 // (mining beam, blaster, grappling hook), what they do to the world, and the
 // suit shield. The pack itself is src/inventory.js; Wardens are src/wardens.js.
 import * as THREE from 'three';
+import { WeaponFx } from './weaponFx.js';
+import { traceCover } from './cover.js';
 import { Builder } from './builder.js';
 import { clamp, damp } from './util.js';
 import { GEAR, ITEMS, UPGRADES } from './inventory.js';
@@ -78,7 +80,7 @@ function buildHook(mats) {
 
 export class Gear {
   // on: { recall(), progress(), milestone(key), opened(cache, isNewGear) }
-  constructor(scene, { mats, camera, controls, pack, deposits, wardens, worldEvents = null, player = null, outside, solids, ground, sound, hud, flash, on }) {
+  constructor(scene, { mats, camera, controls, pack, deposits, wardens, worldEvents = null, player = null, outside, solids, ground, sound, hud, flash, on, reducedMotion = false }) {
     Object.assign(this, { scene, camera, controls, pack, deposits, wardens, worldEvents, player, outside, solids, ground, sound, hud, flash, on });
     this.tool = null; // what the player chose to hold
     this.allowed = this.paused = false;
@@ -86,10 +88,12 @@ export class Gear {
     this.jammed = false;
     this.shield = this.shieldMax = 100;
     this.sinceHit = 99;
-    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0; this._arcT = 0; this._lanceT = 0; this._lanceCool = 0; this._wasAds = false; this._overclockT = 0;
+    this._owed = 0; this._cool = 0; this._hum = 0; this._was = false; this._kick = 0; this._draw = 0; this._aimT = 0; this._fullT = 0; this._arcT = 0; this._lanceCool = 0; this._wasAds = false; this._overclockT = 0;
     this.aim = null; // { deposit | warden | reach }
     this.hook = { state: 'idle', at: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(), out: 0, miss: false, warden: null };
 
+    this.fx = new WeaponFx(scene, reducedMotion);
+    this.reducedMotion = reducedMotion;
     this.models = buildTools(mats);
     this.mats = mats;
     this.frameModels = new Map();
@@ -106,8 +110,6 @@ export class Gear {
     this.beam = strand(glow(0xeaffff));
     this.halo = strand(glow(0x7ff0ff, { transparent: true, opacity: 0.35, depthWrite: false }));
     this.arc = strand(glow(0x8ef4ff, { transparent: true, opacity: 0.9, depthWrite: false }));
-    this.lanceBeam = strand(glow(0xfff2b0, { transparent: true, opacity: 0.95, depthWrite: false }));
-    this.lanceHalo = strand(glow(0x8ef4ff, { transparent: true, opacity: 0.5, depthWrite: false }));
     this.rope = strand(glow(0x241c2e));
     this.spot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), glow(0xeaffff));
     this.spot.layers.set(1); this.spot.visible = false;
@@ -122,13 +124,11 @@ export class Gear {
     this.ripple.visible = false;
 
     this.bolts = Array.from({ length: 32 }, () => ({ life: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3() }));
-    this.boltMesh = this._instances(new THREE.CylinderGeometry(0.045, 0.045, 1.5, 6), glow(0xffffff), this.bolts.length);
-    this.boltMesh.setColorAt(0, COLORS.sungold);
     this.bits = Array.from({ length: 140 }, () => ({ life: 0, span: 1, size: 0.1, home: false, pos: new THREE.Vector3(), vel: new THREE.Vector3() }));
     this.bitMesh = this._instances(new THREE.OctahedronGeometry(1, 0), glow(0xffffff), this.bits.length);
     this.bits.forEach((_, i) => this.bitMesh.setColorAt(i, COLORS.ferrite));
     this._bit = 0;
-    scene.add(this.hand, this.claw, this.beam, this.halo, this.arc, this.lanceBeam, this.lanceHalo, this.rope, this.spot, this.boltMesh, this.bitMesh);
+    scene.add(this.hand, this.claw, this.beam, this.halo, this.arc, this.rope, this.spot);
 
     this._ray = new THREE.Raycaster();
     this._dir = new THREE.Vector3(); this._tip = new THREE.Vector3(); this._at = new THREE.Vector3(); this._v = new THREE.Vector3(); this._w = new THREE.Vector3();
@@ -175,7 +175,7 @@ export class Gear {
       box(w + 0.02, 0.14, d + 0.02, locker ? mats.shipTeal : mats.rust, 0, h * 0.45, 0, { ink: false });
       box(w - 0.24, 0.02, d - 0.24, mats.screenBody, 0, h + 0.11, 0, { ink: false }); // the dark inside, seen once the lid is up
       dressCase(b, mats, print, { w, h, d, gear: c.gear }, matrix);
-      this.obstacles.push({ x: c.x, z: c.z, r: w * 0.55, y0: y - 1, y1: y + h + 0.5 });
+      this.obstacles.push({ x: c.x, z: c.z, r: w * 0.55, y0: y - 1, y1: y + h + 0.5, zone: 'outdoors', surface: 'hull' });
       return { ...c, y, w, h, d, open: 0, isOpen: false };
     });
     const vaultLampMatrices = [];
@@ -186,7 +186,7 @@ export class Gear {
         b.box(0.9, 3.8, 0.7, mats.shipHullDark, x, gy + 1.7, z, { rotY: -a, rotZ: 0.12 });
         b.box(1.3, 0.5, 1.1, mats.dark, x, gy + 0.1, z, { rotY: -a });
         vaultLampMatrices.push(new THREE.Matrix4().makeRotationY(-a).setPosition(x - Math.cos(a) * 0.5, gy + 1.9, z - Math.sin(a) * 0.5));
-        this.obstacles.push({ x, z, r: 0.75, y0: gy - 1, y1: gy + 3.8 });
+        this.obstacles.push({ x, z, r: 0.66, y0: gy - 1, y1: gy + 3.65, zone: 'outdoors', surface: 'hull' });
       }
       const ring = new THREE.TorusGeometry(5, 0.12, 5, 40).rotateX(Math.PI / 2).translate(v.x, y + 0.12, v.z);
       b.add(ring, mats.frame, { ink: false });
@@ -408,6 +408,7 @@ export class Gear {
   update(dt, t, { allowed, visible, paused, assist }) {
     const { controls, camera } = this;
     this.allowed = allowed;
+    controls.blasterOut = allowed && this.tool === 'blaster';
     this.sites.visible = this.deposits.group.visible = visible;
     this._drawCaches(dt);
     this.paused = paused;
@@ -448,15 +449,8 @@ export class Gear {
       this.arc.visible = this._arcT > 0;
       this.arc.material.opacity = (this._arcT / 0.22) * 0.9;
     }
-    if (this._lanceT > 0) {
-      this._lanceT = Math.max(0, this._lanceT - dt);
-      const showL = this._lanceT > 0;
-      this.lanceBeam.visible = this.lanceHalo.visible = showL;
-      const u = this._lanceT / 0.24;
-      this.lanceBeam.material.opacity = u * 0.95;
-      this.lanceHalo.material.opacity = u * 0.5;
-    }
     this._stepBolts(dt);
+    this.fx.update(dt, visible);
     if (this._shatterTime > 0) {
       this._shatterTime = Math.max(0, this._shatterTime - dt);
       const u = this._shatterTime / 0.45;
@@ -473,11 +467,11 @@ export class Gear {
     this.sinceHit += dt;
     if (this.sinceHit > 5) this.shield = Math.min(this.shieldMax, this.shield + dt * 24 * this.skillMods.shieldRegenMul);
     if (this.models.blaster.visible) {
-      const { gauge, flare } = this.models.blaster.userData;
+      const { gauge, cycle } = this.models.blaster.userData;
       gauge.scale.x = Math.max(0.04, 1 - this.heat);
       gauge.material.color.set(this.jammed ? 0xff4335 : this.heat >= 0.42 ? 0x8effde : this.frame.color);
-      flare.visible = this._flashTime > 0;
-      flare.scale.setScalar(this._flashTime * 12 * this.frame.kick);
+      const vent = this._overclockT > 3 ? (3.5 - this._overclockT) * 2 : 0;
+      cycle(this._flashTime / 0.13, vent, this.reducedMotion);
     }
     const sweet = this.ready && this.tool === 'multitool' && !this.jammed && this.heat >= BEAM_SWEET;
     const canVent = this.ready && (this.tool === 'blaster' || this.tool === 'multitool') && (this.heat >= 0.42 || this.jammed);
@@ -486,6 +480,8 @@ export class Gear {
       tool: this.tool, frame: this.frame, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet,
       canVent, overclock: this._overclockT > 0 ? this._overclockT / 3.5 : 0,
       visor: adsOn || visorActive, lanceReady: adsOn && this.tool === 'blaster' && !this.jammed && this._lanceCool <= 0,
+      recoil: clamp(this._flashTime / 0.13, 0, 1),
+      lanceCharge: clamp(1 - this._lanceCool / (this.lanceUpgraded ? 0.62 : 0.9), 0, 1),
       visorScan: this.visorScan || null,
       shield: this.shield / this.shieldMax, aim: this.aim, allowed, busy: controls.tether !== null,
       boss: allowed ? this.wardens?.activeBoss ?? null : null,
@@ -509,18 +505,36 @@ export class Gear {
       hand.scale.setScalar(1);
       const half = Math.tan((camera.fov * Math.PI) / 360) * 0.6;
       const ads = this.tool === 'blaster' ? clamp(controls.adsZoom || 0, 0, 1) : 0;
+      const kick = this.reducedMotion ? this._kick * 0.22 : this._kick;
       const rise = (1 - this._draw) * -0.25, bob = controls.moving ? Math.sin(controls.bobPhase) * 0.008 : Math.sin(t * 1.4) * 0.003;
       this._v.set(Math.min(0.27, half * camera.aspect * 0.62) * (1 - ads),
-        -Math.max(0.235, half * 0.62) + rise + bob * (1 - ads), -0.6 + this._kick * 0.052);
+        -Math.max(0.235, half * 0.62) + rise + bob * (1 - ads), -0.6 + kick * 0.068);
       hand.position.copy(this._v).applyMatrix4(camera.matrixWorld);
-      const pitch = 0.05 + this._kick * (0.085 - 0.049 * ads) + rise * 1.5;
-      hand.quaternion.copy(camera.quaternion).multiply(this._q.setFromEuler(new THREE.Euler(pitch, 0.13 * (1 - ads), -0.05 * this._kick)));
+      const pitch = 0.05 + kick * (0.105 - 0.072 * ads) + rise * 1.5;
+      hand.quaternion.copy(camera.quaternion).multiply(this._q.setFromEuler(new THREE.Euler(pitch, 0.13 * (1 - ads), -0.05 * kick)));
       hand.updateMatrixWorld(true);
     }
 
     this._tip.set(0, 0, -0.35);
     if (this.tool) this._tip.copy(this.models[this.tool].userData.tip);
     hand.localToWorld(this._tip);
+    // In tight quarters pull the first-person viewmodel back before the
+    // muzzle crosses cover. Never spawn a round on the far side of a wall.
+    if (show) {
+      const origin = controls.thirdPerson ? this._w.copy(controls.pos).addScaledVector(UP, 1.36) : camera.position;
+      const push = this._v.subVectors(this._tip, origin);
+      const len = push.length();
+      push.normalize();
+      const cover = this.cover(origin, push, len + 0.09);
+      if (cover) {
+        const back = Math.max(0, cover.t - 0.09) - len;
+        this._tip.addScaledVector(push, back);
+        if (!controls.thirdPerson) {
+          hand.position.addScaledVector(push, back);
+          hand.updateMatrixWorld(true);
+        }
+      }
+    }
     if (this.hook.state === 'idle') {
       this.claw.position.copy(this._tip);
       this.claw.quaternion.copy(hand.quaternion);
@@ -559,7 +573,55 @@ export class Gear {
   }
 
   // How far the view ray runs before it meets the ground or a mesa.
-  _reach(range, step = 0.75) { return this._raySurface(this.camera.position, this._dir, range, step); }
+  cover(origin, dir, range) {
+    return this.controls?.obstacles ? traceCover(this.controls.obstacles, origin, dir, range) : null;
+  }
+
+  _reach(range, step = 0.75) {
+    const ground = this._raySurface(this.camera.position, this._dir, range, step);
+    return this.cover(this.camera.position, this._dir, Math.min(range, ground))?.t ?? ground;
+  }
+
+  // Instant shots share the reticle query, then check the actual barrel to
+  // target path. A raised camera can see over a ledge the barrel can't clear.
+  traceShot(eye, dir, origin, range, assist = 0) {
+    const ground = this._raySurface(eye, dir, range, 0.6);
+    let cover = this.cover(eye, dir, Math.min(ground, range));
+    let limit = cover?.t ?? Math.min(ground, range);
+    let foe = this.wardens.hit(eye, dir, limit, assist);
+    const point = new THREE.Vector3();
+    let dep = this.deposits.hit(eye, dir, foe ? foe.t : limit, point);
+    limit = dep ? point.distanceTo(eye) : foe ? foe.t : limit;
+    let geoHit = this.worldEvents?.hitGeodeRay?.(eye, dir, limit);
+    if (geoHit) { limit = geoHit.t; dep = null; }
+    if (geoHit || dep) foe = null;
+    if (geoHit || dep || foe) cover = null;
+    point.copy(eye).addScaledVector(dir, limit);
+    const line = point.clone().sub(origin);
+    const len = line.length();
+    if (len > 0.02) {
+      line.normalize();
+      const terrain = this._raySurface(origin, line, len, 0.45);
+      const block = this.cover(origin, line, Math.min(len, terrain));
+      const hit = block?.t ?? terrain;
+      if (hit + 0.01 < len) {
+        point.copy(origin).addScaledVector(line, hit);
+        cover = block;
+        limit = hit;
+        foe = dep = geoHit = null;
+      }
+    }
+    return { foe, dep, geoHit, point, obstacle: cover?.obstacle, hit: Boolean(foe || dep || geoHit || cover || limit < range) };
+  }
+
+  impact(point, dir, id, obstacle, kind = 'ground', power = 1) {
+    if (obstacle?.fungal) {
+      this.on?.spore?.(obstacle, point, power);
+      kind = 'fungal';
+    } else if (obstacle?.wildlife) kind = 'wildlife';
+    else if (obstacle) kind = 'hull';
+    this.fx?.impact(point, dir, id, kind, power);
+  }
 
   // Assist a near miss only. Leave an accurate eye shot alone, and never
   // pull a controller or touch player's aim off a nearer resource onto a foe.
@@ -571,7 +633,7 @@ export class Gear {
     const aim = this._w.subVectors(point, eye);
     const dist = aim.length();
     aim.normalize();
-    if (this._raySurface(eye, aim, dist) < dist || this.deposits.hit(eye, aim, dist, this._at)) return;
+    if (this._raySurface(eye, aim, dist) < dist || this.cover(eye, aim, dist) || this.deposits.hit(eye, aim, dist, this._at)) return;
     if (this._reach(dist) < dist || this.deposits.hit(eye, this._dir, dist, this._at)) return;
     this._dir.copy(aim);
   }
@@ -583,7 +645,7 @@ export class Gear {
     const maxRange = (tool === 'blaster' ? 75 : BEAM_RANGE) + tp;
     const wall = Math.min(maxRange, this._reach(maxRange, tool === 'blaster' ? 1.5 : 0.75));
     const foe = this.wardens.hit(this.camera.position, this._dir, wall);
-    const depRange = foe ? foe.t : (tool === 'multitool' ? wall + 1 : wall);
+    const depRange = foe ? foe.t : (tool === 'multitool' && wall === maxRange ? wall + 1 : wall);
     const dep = this.deposits.hit(this.camera.position, this._dir, depRange, this._at);
     return { wall, foe: dep ? null : foe, dep };
   }
@@ -708,24 +770,12 @@ export class Gear {
     this._cool = 0.28;
     this._blasterHeat(upgraded ? 0.22 : 0.3);
 
-    const range = 95;
-    const eye = this.camera.position;
-    const wall = Math.min(range, this._reach(range, 1.2));
-    const foe = this.wardens.hit(eye, this._dir, wall);
-    const dep = this.deposits.hit(eye, this._dir, foe ? foe.t : wall, this._at);
-    const endDist = dep ? eye.distanceTo(this._at) : foe ? foe.t : wall;
-    const endPt = dep ? this._at.clone() : this._v.copy(this._dir).multiplyScalar(Math.max(4, endDist)).add(eye).clone();
-
-    if (this.lanceBeam && this.lanceHalo) {
-      this._strand(this.lanceBeam, this._tip, endPt, upgraded ? 0.045 : 0.032);
-      this._strand(this.lanceHalo, this._tip, endPt, upgraded ? 0.12 : 0.085);
-      this.lanceBeam.material.opacity = 0.95;
-      this.lanceHalo.material.opacity = 0.5;
-      this._lanceT = 0.24;
-    }
+    const { dep, foe, geoHit, point: endPt, obstacle, hit } = this.traceShot(this.camera.position, this._dir, this._tip, 95);
+    this._at.copy(endPt);
+    this.fx?.lance(this._tip, endPt, this.frame.id, upgraded ? 1.5 : 1.2);
+    if (hit) this.impact(endPt, this._dir, 'lance', obstacle, foe ? (foe.crit ? 'critical' : 'armor') : 'ground', 1.55);
 
     const mult = (upgraded ? 2.8 : 2.0) * (this._overclockT > 0 ? 1.4 : 1) * (this.skillMods?.lanceDmgMul ?? 1);
-    const geoHit = !dep && !foe ? this.worldEvents?.hitGeodeRay?.(eye, this._dir, wall) : null;
     if (geoHit) {
       this._burst(geoHit.pos, COLORS.sungold, 16);
       this.worldEvents.damageGeode(geoHit.geode, 75, this.pack, (it, q) => this.hud.gain(it, q));
@@ -737,10 +787,11 @@ export class Gear {
     } else if (foe) {
       const crit = Boolean(foe.crit);
       const dmg = Math.round(this.boltDamage * mult * (crit ? WARDEN_CRIT_MULT : 1));
-      this.wardens.damage(foe.warden, dmg, { crit: true });
+      this.wardens.damage(foe.warden, dmg, { crit, dir: this._dir, point: endPt });
+      this._aimT = 0;
       this._burst(endPt, COLORS.sungold, 14);
-      this.hud?.hitMark?.(true);
-      this.hud?.damagePop?.(dmg, { crit: true });
+      this.hud?.hitMark?.(crit);
+      this.hud?.damagePop?.(dmg, { crit });
       this.on?.style?.(crit ? 'LANCE EYE CRIT' : 'PLASMA LANCE', `${dmg} DMG`, crit ? 'amber' : 'cyan');
       this._shatter(foe.warden);
       if (upgraded || this.pack?.built?.('capacitor')) {
@@ -759,12 +810,12 @@ export class Gear {
           this.sound.play('arcChain', { at: next.pos, ref: 20, gain: 0.85 });
         }
       }
-    } else {
-      this._burst(endPt, COLORS.beryl, 8);
+    } else if (hit) {
+      this.sound.play('boltHit', { at: endPt, ref: 14, gain: 0.64 });
     }
 
     this._kick = 1.45;
-    this._flashTime = 0.1;
+    this._flashTime = 0.13;
     this.sound.play('plasmaLance', { gain: 0.9, pitch: upgraded ? 1.08 : 0.96 });
     this.on?.haptic?.(0.75, 0.9, 175);
     return true;
@@ -782,8 +833,10 @@ export class Gear {
     this._blasterHeat(frame.heat);
     const damage = Math.round(this.boltDamage * frame.power) * (this._overclockT > 0 ? 1.4 : 1);
     const shot = { frame, damage };
-    const eye = this.camera.position, foe = this.wardens.hit(eye, this._dir, 90);
-    const far = foe ? foe.t : Math.min(70, this._reach(70, 1.5));
+    const eye = this.camera.position, wall = this._reach(90, 1.2);
+    const foe = this.wardens.hit(eye, this._dir, Math.min(90, wall));
+    const far = foe ? foe.t : Math.min(70, wall);
+    const muzzles = this.models?.blaster.userData.muzzles;
     if (frame.pellets > 1) {
       this._v.crossVectors(this._dir, UP);
       if (this._v.lengthSq() < 1e-6) this._v.set(1, 0, 0);
@@ -795,11 +848,20 @@ export class Gear {
       b.shot = shot;
       b.pierced = null;
       b.life = 132 / frame.speed;
+      b.distance = b.mark = 0;
+      b.pellet = i;
       b.pos.copy(this._tip);
-      if (frame.id === 'shrike') b.pos.addScaledVector(this._v, i ? 0.036 : -0.036);
-      b.dir.copy(this._dir).multiplyScalar(Math.max(4, far)).add(eye);
+      if (muzzles?.length === 2) {
+        b.pos.add(this._at.subVectors(muzzles[i % 2], this.models.blaster.userData.tip)
+          .multiplyScalar(this.hand.scale.x).applyQuaternion(this.hand.quaternion));
+      }
+      b.dir.copy(this._dir).multiplyScalar(far).add(eye);
       if (foe) b.dir.addScaledVector(foe.warden.vel, far / frame.speed);
       b.dir.sub(b.pos).normalize();
+      if (b.dir.dot(this._dir) < 0.1) b.dir.copy(this._dir);
+      if (i < (muzzles?.length ?? 1)) {
+        this.fx?.discharge(b.pos, b.dir, frame.id, frame.pellets === 1 ? frame.kick : frame.id === 'finch' ? 0.85 : 0.56, this._overclockT > 0);
+      }
       if (frame.id === 'finch' && i > 0) {
         // A centre pellet plus a deterministic six-point ring. All seven
         // can land inside one shell within about twelve metres.
@@ -808,15 +870,17 @@ export class Gear {
       }
     }
     this._kick = frame.kick;
-    this._flashTime = 0.07;
+    this._flashTime = 0.13;
     this.sound.play('blaster', { frame: frame.id, gain: 0.5 + frame.kick * 0.1, pitch: frame.pitch * (0.94 + Math.random() * 0.12) });
     this.on?.haptic?.(0.18 * frame.kick, 0.35 * frame.kick, 55 * frame.kick);
     return true;
   }
 
-  _strike(shot, warden, crit) {
+  _strike(shot, warden, crit, dir) {
     const dmg = Math.round(shot.damage * (crit ? WARDEN_CRIT_MULT : 1));
-    this.wardens.damage(warden, dmg, { crit });
+    this.wardens.damage(warden, dmg, { crit, dir, point: this._at });
+    this._aimT = 0;
+    this.impact(this._at, dir, shot.frame.id, null, crit ? 'critical' : 'armor', shot.frame.pellets > 1 ? 0.6 : 1);
     this._burst(this._at, crit ? COLORS.sungold : COLORS.core, crit ? 10 : 6);
     this.hud.damagePop?.(dmg, { crit });
     if (!shot.hit || (crit && !shot.crit)) {
@@ -859,16 +923,23 @@ export class Gear {
   // through one Warden, then needs a fresh collision query for the rest.
   _sweepBolt(b, shot, step) {
     const groundHit = this._raySurface(b.pos, b.dir, step, 0.4);
-    const travel = Math.min(step, groundHit);
+    const cover = this.cover(b.pos, b.dir, Math.min(step, groundHit));
+    const travel = cover?.t ?? Math.min(step, groundHit);
     const foe = this.wardens.hit(b.pos, b.dir, travel, 0, b.pierced);
     const dep = this.deposits.hit(b.pos, b.dir, foe ? foe.t : travel, this._at);
-    const geoHit = !dep && !foe ? this.worldEvents?.hitGeodeRay?.(b.pos, b.dir, travel) : null;
+    const nearest = dep ? b.pos.distanceTo(this._at) : foe ? foe.t : travel;
+    const geoHit = this.worldEvents?.hitGeodeRay?.(b.pos, b.dir, nearest);
+    if (geoHit || dep || foe || cover || groundHit <= step) {
+      this.fx?.residue(b.pos, b.dir, geoHit?.t ?? nearest, shot.frame);
+    }
     if (geoHit) {
+      this.impact(geoHit.pos, b.dir, shot.frame.id, null, 'ore');
       this._burst(geoHit.pos, COLORS.sungold, 8);
       if (!shot.impact) this.sound.play('boltHit', { at: geoHit.pos, ref: 16, gain: 0.7 });
       this.worldEvents.damageGeode(geoHit.geode, shot.damage, this.pack, (it, q) => this.hud.gain(it, q));
     } else if (dep) {
       if (dep.vault) this.wardens.provoke(dep.vault);
+      this.impact(this._at, b.dir, shot.frame.id, null, 'ore', shot.frame.pellets > 1 ? 0.55 : 1);
       if (!shot.chipped && this.pack.room(dep.item) >= 2) {
         this._chip(dep, 2);
         shot.chipped = true;
@@ -876,14 +947,14 @@ export class Gear {
     } else if (foe) {
       b.pos.addScaledVector(b.dir, foe.t);
       this._at.copy(b.pos);
-      this._strike(shot, foe.warden, Boolean(foe.crit));
+      this._strike(shot, foe.warden, Boolean(foe.crit), b.dir);
       if (shot.frame.id === 'ibis' && !b.pierced) {
         b.pierced = foe.warden;
         return this._sweepBolt(b, shot, step - foe.t);
       }
-    } else if (groundHit <= step) {
-      b.pos.addScaledVector(b.dir, groundHit);
-      this._burst(b.pos, COLORS.sungold, 5);
+    } else if (cover || groundHit <= step) {
+      b.pos.addScaledVector(b.dir, travel);
+      this.impact(b.pos, b.dir, shot.frame.id, cover?.obstacle, 'ground', shot.frame.pellets > 1 ? 0.55 : 1);
       if (!shot.impact) this.sound.play('boltHit', { at: b.pos, ref: 12, gain: 0.5 });
     } else {
       b.pos.addScaledVector(b.dir, step);
@@ -894,7 +965,6 @@ export class Gear {
   }
 
   _stepBolts(dt) {
-    let n = 0;
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       const shot = b.shot ?? { frame: FRAMES[0], damage: this.boltDamage };
@@ -905,14 +975,9 @@ export class Gear {
         continue;
       }
       b.life -= dt;
-      const radius = frame.id === 'afterglow' ? 2.1 : frame.pellets > 1 ? 0.74 : 1;
-      this._s.set(radius, frame.speed / 120, radius);
-      this.boltMesh.setColorAt?.(n, this._c.set(frame.color));
-      this.boltMesh.setMatrixAt(n++, this._m.compose(b.pos, this._q.setFromUnitVectors(UP, b.dir), this._s));
+      b.distance = (b.distance ?? 0) + step;
+      this.fx?.tracer(b, frame);
     }
-    this.boltMesh.count = n;
-    this.boltMesh.instanceMatrix.needsUpdate = true;
-    if (n && this.boltMesh.instanceColor) this.boltMesh.instanceColor.needsUpdate = true;
   }
 
   // --- grappling hook (terrain traversal + Grapple-Combat Warden yank / Overlord reel)
@@ -924,7 +989,8 @@ export class Gear {
     const eye = this.camera.position;
     h.warden = null;
     // Check living Wardens first so Grapple-Combat feels crisp and responsive!
-    const foe = this.wardens?.hit?.(eye, this._dir, range, 0.14);
+    const cover = this.cover(eye, this._dir, range);
+    const foe = this.wardens?.hit?.(eye, this._dir, cover?.t ?? range, 0.14);
     if (foe && !foe.warden.dead) {
       h.warden = foe.warden;
       h.miss = false;
@@ -941,8 +1007,11 @@ export class Gear {
     this._ray.far = range;
     // One real raycast per throw, against what is drawn, so anything solid holds.
     const hit = this._ray.intersectObjects(this.solids, true).find((i) => i.object.isMesh && !i.object.material.transparent);
-    h.miss = !hit;
-    if (hit) h.to.copy(hit.point); else h.to.copy(this._dir).multiplyScalar(range).add(eye);
+    const nearer = cover && cover.t < (hit?.distance ?? Infinity);
+    h.miss = nearer ? Boolean(cover.obstacle.wildlife) : !hit;
+    if (nearer) h.to.copy(eye).addScaledVector(this._dir, cover.t);
+    else if (hit) h.to.copy(hit.point);
+    else h.to.copy(this._dir).multiplyScalar(range).add(eye);
     h.dir.copy(this._dir);
     h.state = 'out';
     h.out = 0;
@@ -1160,15 +1229,13 @@ export class Gear {
     this.heat = 0;
     this.jammed = false;
     this._arcT = 0;
-    this._lanceT = 0;
     this._lanceCool = 0;
     this._overclockT = 0;
     this._wasAds = false;
     this._cool = this._kick = this._flashTime = this._shatterTime = 0;
     this.ripple.visible = false;
     if (this.arc) this.arc.visible = false;
-    if (this.lanceBeam) this.lanceBeam.visible = false;
-    if (this.lanceHalo) this.lanceHalo.visible = false;
+    this.fx.reset();
     this.shield = this.shieldMax;
     this.deposits.reset();
     this.wardens.reset();

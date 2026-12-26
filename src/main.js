@@ -102,7 +102,7 @@ let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
 let meadow, sunShadow, fauna, leviathan, wildlife, skySong, worldMap;
 let nurseryHinted = false;
 let pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, galaxyMap, exoFx, frontier, weather, worldEvents, trophies, kitHud;
-let roverBeam = null, roverBeamT = 0, roverTurretCool = 0, roverRamCool = 0;
+let roverTurretCool = 0, roverRamCool = 0;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
 let shake = 0, screenFlash = 0, damagePulse = 0, speedFx = 0, visorFx = 0;
 let photoOverrides = null; // { sun, fov } saved while Photo Mode scrubs them
@@ -281,7 +281,6 @@ function setRealm(camY) {
   if (worldEvents) worldEvents.group.visible = outVis;
   if (biomes) biomes.group.visible = outVis;
   if (baseBuild) baseBuild.group.visible = outVis;
-  if (roverBeam && !outVis) roverBeam.visible = false;
   space.group.visible = home && (!aboard);
   if (spaceMiner) {
     spaceMiner.boltMesh.visible = !aboard;
@@ -1231,8 +1230,6 @@ function resetExpedition() {
   nurseryHinted = false;
   visorScanner?.reset();
   baseBuild?.clearAll();
-  if (roverBeam) roverBeam.visible = false;
-  roverBeamT = 0;
   roverTurretCool = 0;
   roverRamCool = 0;
   ui?.setWeather?.(null);
@@ -2937,6 +2934,8 @@ async function build() {
         if (v.boss) pip?.react('overlordEngage', { front: true });
         ui.showToast('WARDENS AWAKE', pack.has('blaster') ? 'Fire during a charge to interrupt. Aim for the eye.' : 'Run, or come back with a blaster', 'amber');
       },
+      cover: (origin, dir, distance) => gear.cover(origin, dir, distance),
+      impact: (point, obstacle, dir) => gear.impact(point, dir, 'enemy', obstacle, 'hull', 0.85),
       shot: (at) => sound.play('wardenShot', { at, ref: 14, gain: 0.7 }),
       hit: (n) => {
         gear.hurt(n);
@@ -3365,24 +3364,16 @@ async function build() {
       }
     },
   });
-  roverBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.06, 0.06, 1, 6, 1, true),
-    new THREE.MeshBasicMaterial({ color: 0x8ef4ff, transparent: true, opacity: 0.9, depthWrite: false }),
-  );
-  roverBeam.layers.set(1);
-  roverBeam.frustumCulled = false;
-  roverBeam.visible = false;
-  scene.add(roverBeam);
-
   playerRig = new PlayerRig(scene, { toon, preset: settings.suitTheme });
   gear = new Gear(scene, {
-    mats, camera, controls, pack, deposits, wardens, worldEvents, player: playerRig, outside, sound, hud: kitHud,
+    mats, camera, controls, pack, deposits, wardens, worldEvents, player: playerRig, outside, sound, hud: kitHud, reducedMotion,
     solids: [propsGroup, outside.group, deposits.group, roomGroup, hallGroup, ship.group, roverParts.group],
     ground: groundHeight,
     flash: (text) => ui.flash(text),
     on: {
       milestone: (key) => codex.unlockMilestone(key),
       haptic: (s, w, d) => gamepad?.rumble(s, w, d),
+      spore: (o, point, force) => biomes.pulseCap(o, point, force),
       style: (title, bonus, tone) => {
         ui.showStyle(title, bonus, tone);
         sound.play('styleCombo', { gain: 0.32, pitch: tone === 'crimson' ? 1.18 : tone === 'amber' ? 1.08 : 1 });
@@ -4145,11 +4136,6 @@ function updateSurface(dt, t) {
     });
   }
   // Exocraft Rover Roof-Mounted Pulse/Mining Turret & Turbo Ram!
-  if (roverBeamT > 0) {
-    roverBeamT = Math.max(0, roverBeamT - dt);
-    roverBeam.visible = roverBeamT > 0;
-    roverBeam.material.opacity = (roverBeamT / 0.14) * 0.9;
-  }
   if (roverTurretCool > 0) roverTurretCool = Math.max(0, roverTurretCool - dt);
   if (roverRamCool > 0) roverRamCool = Math.max(0, roverRamCool - dt);
   if (controls.mode === 'drive' && awake && !fade && !ui.photoMode && roverParts?.turretYaw) {
@@ -4193,27 +4179,14 @@ function updateSurface(dt, t) {
       roverParts.turretPitch.updateMatrixWorld(true);
       const origin = new THREE.Vector3(0.95, 0, 0).applyMatrix4(roverParts.turretPitch.matrixWorld);
       const aimDir = _camFwd.clone().normalize();
-      const range = 75;
-      const foe = wardens.hit(camera.position, aimDir, range, 0.1);
-      const geoHit = !foe ? worldEvents?.hitGeodeRay?.(camera.position, aimDir, range) : null;
-      const hitAt = new THREE.Vector3();
-      const dep = !foe && !geoHit ? deposits.hit(camera.position, aimDir, range, hitAt) : null;
-      const endPt = foe ? camera.position.clone().addScaledVector(aimDir, foe.t)
-        : geoHit ? geoHit.pos
-          : dep ? hitAt
-            : camera.position.clone().addScaledVector(aimDir, range);
-      const span = endPt.clone().sub(origin);
-      const len = Math.max(1, span.length());
-      roverBeam.position.copy(origin).addScaledVector(span, 0.5);
-      roverBeam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), span.normalize());
-      roverBeam.scale.set(1, len, 1);
-      roverBeam.visible = true;
-      roverBeamT = 0.14;
+      const { foe, geoHit, dep, point: endPt, obstacle, hit } = gear.traceShot(camera.position, aimDir, origin, 75, 0.1);
+      gear.fx.lance(origin, endPt, 'rover', 1.2);
+      if (hit) gear.impact(endPt, aimDir, 'rover', obstacle, foe ? 'armor' : 'ground', 1.2);
       sound.play('blaster', { gain: 0.65, pitch: 0.82 + Math.random() * 0.1 });
       gamepad?.rumble(0.22, 0.35, 65);
       if (foe) {
         const dmg = foe.crit ? 36 : 24;
-        wardens.damage(foe.warden, dmg, { crit: Boolean(foe.crit) });
+        wardens.damage(foe.warden, dmg, { crit: Boolean(foe.crit), dir: aimDir, point: endPt });
         kitHud?.hitMark?.(Boolean(foe.crit));
         kitHud?.damagePop?.(dmg, { crit: Boolean(foe.crit) });
         if (foe.warden.primed > 0) gear._shatter?.(foe.warden);
