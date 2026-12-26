@@ -158,17 +158,19 @@ export class SpaceMiner {
     let best = null;
     let bestScore = Infinity;
 
-    const raiders = this.combat?.raiders;
+    const raiders = this.combat?.targets ?? this.combat?.raiders;
     if (raiders) {
       for (const r of raiders) {
-        if (!r.alive) continue;
+        if (!r.alive || r.shielded) continue;
         this._v.subVectors(r.pos, origin);
         const dist = this._v.length();
         if (dist < 10 || dist > TARGET_RANGE + 60) continue;
         const dot = this._v.dot(forward) / dist;
         if (dot < 0.945) continue; // generous ~19 deg dogfight lock-on cone
         const angleCost = (1 - dot) * 1100;
-        const score = angleCost + dist * 0.18 - 45;
+        // A small preference keeps equally spaced relays from flickering
+        // between locks while the pilot holds the nose on the flagship.
+        const score = angleCost + dist * 0.18 - 45 - (this.target?.raider === r ? 6 : 0);
         if (score < bestScore) {
           bestScore = score;
           const leadT = Math.min(0.65, dist / BOLT_SPEED);
@@ -263,7 +265,8 @@ export class SpaceMiner {
     const fwd = shuttle.forward;
     const locked = this.findTarget(origin, fwd);
     this.target = locked;
-    this._missileCool = MISSILE_COOLDOWN;
+    // The Bellwether's recovered feed mechanism fits every hull.
+    this._missileCool = MISSILE_COOLDOWN * (this.pack?.codex?.dispatches?.has('bellwether') ? 0.6 : 1);
     const dmgMul = this.shipSpec?.mods?.dmgMul ?? 1;
     shuttle.group.updateMatrixWorld(true);
     const mounts = this.shipSpec?.missiles || [[7.5, -0.4, -4.6], [7.5, -0.4, 4.6]];
@@ -368,7 +371,8 @@ export class SpaceMiner {
       if (firing && this.weapon === 'beam' && !this.beamOverheated) {
         beamOn = true;
         const sm = this.shipSpec?.mods || {};
-        const beamHeatMul = sm.beamHeatMul ?? 1;
+        const orbitLink = this.pack?.codex?.dispatches?.has('orbit-link');
+        const beamHeatMul = (sm.beamHeatMul ?? 1) * (orbitLink ? 0.75 : 1);
         const dmgMul = sm.dmgMul ?? 1;
         this.beamHeat = Math.min(1, this.beamHeat + dt * 0.28 * beamHeatMul);
         if (this.beamHeat >= 1) this.beamOverheated = true;
@@ -436,7 +440,7 @@ export class SpaceMiner {
     // Advance bolts & sweep Raider + asteroid hits
     let anyBolt = false;
     const step = BOLT_SPEED * dt;
-    const raiders = this.combat?.raiders || [];
+    const raiders = this.combat?.targets ?? this.combat?.raiders ?? [];
     for (let i = 0; i < BOLT_MAX; i++) {
       const b = this._bolts[i];
       if (b.life > 0) {
@@ -444,7 +448,7 @@ export class SpaceMiner {
         let hitR = null;
         let hitDist = step + 1;
         for (const r of raiders) {
-          if (!r.alive) continue;
+          if (!r.alive || r.shielded) continue;
           const tHit = segSphereHit(b.pos, b.dir, step, r.pos, r.hitRadius * 1.25);
           if (tHit >= 0 && tHit < hitDist) {
             hitDist = tHit;
@@ -514,7 +518,7 @@ export class SpaceMiner {
         }
         let hitR = null, hitA = null, hitDist = mStep + 1;
         for (const r of raiders) {
-          if (!r.alive) continue;
+          if (!r.alive || r.shielded) continue;
           const tHit = segSphereHit(m.pos, m.dir, mStep, r.pos, r.hitRadius * 1.95);
           if (tHit >= 0 && tHit < hitDist) { hitDist = tHit; hitR = r; }
         }
@@ -603,7 +607,8 @@ export class SpaceMiner {
   }
 
   reset() {
-    this.target = null;
+    this.clearProjectiles();
+    this.space?.resetAsteroids?.();
     this.weapon = 'cannon';
     this.beamHeat = 0;
     this.beamOverheated = false;
@@ -612,6 +617,11 @@ export class SpaceMiner {
     this._cool = 0;
     this._beamTick = 0;
     this._missileCool = 0;
+  }
+
+  clearProjectiles() {
+    this.target = null;
+    this.beamGroup.visible = false;
     for (const b of this._bolts) b.life = 0;
     for (const m of this._missiles) m.life = 0;
     for (const sh of this._shards) sh.life = 0;
@@ -620,6 +630,5 @@ export class SpaceMiner {
     this.missileMesh.count = 0;
     this.shardMesh.count = 0;
     this.ringMesh.count = 0;
-    this.space?.resetAsteroids?.();
   }
 }

@@ -1,8 +1,9 @@
-// Orbital space combat: Rogue Sentinel Raider squadrons patrolling Vespera
-// Shard and Cryo-Comet Halcyon, Ibis-7 Deflector Shield, barrel-roll bolt
-// deflection, and explosive cel-shaded salvage bursts. Pure Three.js so Node
-// unit tests can exercise the full dogfight loop without a DOM.
+// Orbital patrols, the Bellwether and the fleet's deflector systems. Pure
+// Three.js so Node can exercise the full dogfight loop without a DOM.
 import * as THREE from 'three';
+import { Builder } from './builder.js';
+import { Bellwether } from './bellwether.js';
+import { LanternMoths } from './lanternMoths.js';
 
 export const RAIDER_HP = 4;
 export const ACE_HP = 10;
@@ -16,8 +17,8 @@ const SHUTTLE_HIT_RADIUS = 11.5;
 const RAIDER_HIT_RADIUS = 11.0;
 const REWARD = { sungold: 12, core: 1 };
 const ACE_REWARD = { sungold: 25, core: 2 };
+const FLAGSHIP_REWARD = { sungold: 45, core: 4 };
 const UP = new THREE.Vector3(0, 1, 0);
-const FLARE_COLOR = new THREE.Color(0xff5e78);
 
 function segSphereHit(p0, dir, len, center, radius) {
   const ocx = p0.x - center.x;
@@ -33,61 +34,36 @@ function segSphereHit(p0, dir, len, center, radius) {
   return t >= 0 && t <= len ? t : -1;
 }
 
-function buildRaiderMesh(mats, isAce = false) {
-  const g = new THREE.Group();
-  const hullMat = mats?.hullDark || new THREE.MeshBasicMaterial({ color: 0x2a2338 });
-  const trimMat = isAce
-    ? (mats?.gold || new THREE.MeshBasicMaterial({ color: 0xffc857 }))
-    : (mats?.rust || new THREE.MeshBasicMaterial({ color: 0xc94f5d }));
-  const eyeMat = new THREE.MeshBasicMaterial({ color: isAce ? 0xffc94d : 0xff4c6b, fog: false });
-  const thrustMat = new THREE.MeshBasicMaterial({ color: isAce ? 0xff4c6b : 0xffb259, fog: false });
-
-  // Angular stealth fuselage (nose along +z for easy lookAt alignment)
-  const bodyGeo = new THREE.ConeGeometry(isAce ? 3.8 : 2.8, isAce ? 13.0 : 9.5, 4);
-  bodyGeo.rotateX(Math.PI / 2);
-  bodyGeo.rotateZ(Math.PI / 4);
-  const body = new THREE.Mesh(bodyGeo, hullMat);
-  g.add(body);
-
-  // Swept interceptor wings (twin chevron delta for Ace Commander)
-  const wingGeo = new THREE.BoxGeometry(isAce ? 17.5 : 11.6, 0.48, isAce ? 4.4 : 3.2);
-  const wing = new THREE.Mesh(wingGeo, trimMat);
-  wing.position.set(0, -0.1, -1.2);
-  g.add(wing);
-
-  if (isAce) {
-    const canard = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.36, 2.2), hullMat);
-    canard.position.set(0, 0.3, 2.8);
-    g.add(canard);
-    const crown = new THREE.Mesh(new THREE.TorusGeometry(2.8, 0.26, 6, 16), eyeMat);
-    crown.position.set(0, 0.9, 0.6);
-    crown.rotation.x = Math.PI / 2;
-    crown.layers.set(1);
-    g.add(crown);
+// +Z is the nose. Split scissor wings and a ring around the rail optic echo
+// the silhouette of their flagship. The ace carries a gold twin boom instead.
+function buildRaiderMesh(mats, ace) {
+  const b = new Builder();
+  const hull = mats?.shipHullDark || new THREE.MeshBasicMaterial({ color: 0x564866 });
+  const trim = ace ? (mats?.suitWhite || hull) : (mats?.rust || hull);
+  const lamp = new THREE.MeshBasicMaterial({ color: ace ? 0xffc94d : 0xff4c6b, fog: false });
+  const axial = { rotX: Math.PI / 2 };
+  b.cyl(0.58, 2.35, 9.6, 6, hull, 0, 0, 0, axial);
+  b.cyl(0.44, 0.76, 2, 6, lamp, 0, 0, 4.5, { ...axial, ink: false });
+  b.cyl(1.15, 1.65, 5, 5, trim, 0, 0.76, -1.3, axial);
+  b.add(new THREE.TorusGeometry(1.6, 0.24, 5, 12).translate(0, 0, -4.75), lamp, { ink: false });
+  b.cyl(0.85, 0, 4, 8, lamp, 0, 0, -6.6, { ...axial, ink: false });
+  for (const side of [-1, 1]) {
+    const sweep = { rotY: side * 0.55, rotZ: side * 0.18 };
+    b.box(6.9, 0.54, 3.1, trim, side * 3.9, 0, -1.3, sweep);
+    b.box(5.8, 0.33, 0.34, lamp, side * 4.3, 0, -0.02, { ...sweep, ink: false });
+    b.box(0.66, 2.3, 4.3, hull, side * 6.6, 0.83, -2.9, { rotZ: side * -0.28 });
+    b.box(0.38, 1.2, 2.2, lamp, side * 6.92, 1.7, -3.5, { rotZ: side * -0.28, ink: false });
+    if (ace) {
+      b.box(0.9, 1.2, 10, hull, side * 4.5, 0.6, 0);
+      b.box(0.45, 0.48, 3, lamp, side * 4.5, 0.6, 4.5, { ink: false });
+      b.box(5.8, 0.48, 2, trim, side * 2.6, 0.2, 2.4, { rotY: -side * 0.31 });
+    }
   }
-
-  // Wingtip energy fins
-  const finGeo = new THREE.BoxGeometry(0.46, isAce ? 3.2 : 2.2, isAce ? 4.8 : 3.6);
-  const finX = isAce ? 8.8 : 5.8;
-  for (const sx of [-finX, finX]) {
-    const fin = new THREE.Mesh(finGeo, hullMat);
-    fin.position.set(sx, 0.45, -1.4);
-    fin.rotation.z = sx > 0 ? -0.24 : 0.24;
-    g.add(fin);
-  }
-
-  // Glowing optic core + rear thruster ring (layer 1 for bloom)
-  const eye = new THREE.Mesh(new THREE.OctahedronGeometry(isAce ? 1.55 : 1.15, 0), eyeMat);
-  eye.position.set(0, 0.65, isAce ? 3.4 : 2.4);
-  eye.layers.set(1);
-  g.add(eye);
-
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(isAce ? 2.25 : 1.65, 0.25, 6, 16), thrustMat);
-  ring.position.set(0, 0, isAce ? -6.2 : -4.6);
-  ring.layers.set(1);
-  g.add(ring);
-
-  return g;
+  if (ace) b.add(new THREE.TorusGeometry(2.75, 0.22, 5, 12).translate(0, 0, 1), lamp, { ink: false });
+  const mesh = new THREE.Group();
+  const body = b.finish(mesh);
+  if (ace) body.scale.setScalar(1.35);
+  return mesh;
 }
 
 export class SpaceCombat {
@@ -109,6 +85,8 @@ export class SpaceCombat {
     this.kills = 0;
     this.engaged = false;
     this.raiders = [];
+    this.shipClass = 'fighter';
+    this.evaded = false;
 
     const anchors = [];
     if (space?.vespera?.pos) {
@@ -126,10 +104,11 @@ export class SpaceCombat {
       );
     }
 
+    const patrol = anchors.length ? buildRaiderMesh(mats, false) : null;
     for (let i = 0; i < anchors.length; i++) {
       const cfg = anchors[i];
       const isAce = Boolean(cfg.isAce);
-      const mesh = buildRaiderMesh(mats, isAce);
+      const mesh = isAce ? buildRaiderMesh(mats, true) : patrol.clone();
       this.group.add(mesh);
       const pos = new THREE.Vector3(
         cfg.anchor.x + Math.cos(cfg.phase) * cfg.radius,
@@ -160,6 +139,10 @@ export class SpaceCombat {
       });
     }
 
+    this.flagship = new Bellwether(this.group, mats);
+    this.moths = new LanternMoths(this.group);
+    this._targets = [...this.raiders, ...this.flagship.relays, this.flagship];
+
     // Instanced crimson plasma bolts fired by Raiders
     this._boltIdx = 0;
     this._bolts = Array.from({ length: ENEMY_BOLT_MAX }, () => ({
@@ -181,6 +164,7 @@ export class SpaceCombat {
     this._rings = Array.from({ length: 6 }, () => ({
       life: 0,
       maxLife: 0.65,
+      size: 12,
       pos: new THREE.Vector3(),
     }));
     const ringGeo = new THREE.RingGeometry(0.7, 1.0, 24);
@@ -191,17 +175,28 @@ export class SpaceCombat {
     this.ringMesh.layers.set(1);
     this.ringMesh.frustumCulled = false;
     this.ringMesh.count = 0;
-    for (let i = 0; i < 6; i++) this.ringMesh.setColorAt(i, FLARE_COLOR);
     this.group.add(this.ringMesh);
+
+    // The shield flashes around the *outside* of the hull. Keep the cockpit
+    // view unobstructed and leave the forward third of the screen clear.
+    this.deflector = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({
+      wireframe: true, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, fog: false,
+    }));
+    this.deflector.layers.set(1);
+    this.deflector.visible = false;
+    this.deflectTime = 0;
+    this.group.add(this.deflector);
 
     this._v = new THREE.Vector3();
     this._w = new THREE.Vector3();
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
     this._s = new THREE.Vector3();
+    this._color = new THREE.Color();
   }
 
   setShipSpec(spec) {
+    this.shipClass = spec?.id ?? 'fighter';
     const prevS = this.maxShield || SHIELD_MAX;
     const prevH = this.maxHull || HULL_MAX;
     const nextS = spec?.mods?.shieldMax ?? SHIELD_MAX;
@@ -214,15 +209,29 @@ export class SpaceCombat {
     this.hull = Math.min(nextH, Math.round(nextH * ratioH));
   }
 
-  _spawnRing(pos) {
-    const rg = this._rings[this._ringIdx++ % this._rings.length];
-    rg.pos.copy(pos);
-    rg.life = rg.maxLife = 0.65;
+  get targets() { return this.flagship.engaged ? this._targets : this.raiders; }
+
+  cue(title, detail, tone) { this.onEvent?.('combatCue', { title, detail, tone }); }
+
+  _deflect(color) {
+    this.deflectTime = 0.38;
+    this.deflector.material.color.setHex(color);
   }
 
-  // Applies damage from Ibis-7 Pulse Cannon bolts to a Raider.
+  _spawnRing(pos, size = 12, color = 0xff5e78, life = 0.65) {
+    const i = this._ringIdx++ % this._rings.length;
+    const rg = this._rings[i];
+    rg.pos.copy(pos);
+    rg.life = rg.maxLife = life;
+    rg.size = size;
+    this.ringMesh.setColorAt(i, this._color.setHex(color));
+    this.ringMesh.instanceColor.needsUpdate = true;
+  }
+
+  // Every weapon and the Interceptor's counterfire use the same shield gate.
   hitRaider(raider, damage = 1) {
     if (!raider || !raider.alive) return false;
+    if ((raider.isFlagship || raider.isRelay) && !this.flagship.canHit(raider)) return false;
     raider.hitFlash = 0.22;
     raider.hp = Math.max(0, raider.hp - damage);
     if (raider.hp > 0) {
@@ -231,19 +240,94 @@ export class SpaceCombat {
     }
     raider.alive = false;
     raider.mesh.visible = false;
-    raider.respawnTimer = 45;
+    if (raider.isRelay) {
+      this.flagship.breakRelay(raider, this);
+      this.onEvent?.('raiderHit', { raider, hp: 0, maxHp: raider.maxHp });
+      return true;
+    }
+    if (raider.isFlagship) {
+      raider.disengage();
+      this.moths.release(raider);
+      this._spawnRing(raider.pos, 35, 0xffbc55, 1.25);
+      this._spawnRing(raider.pos, 47, 0xff707e, 0.95);
+      for (const b of this._bolts) if (b.raider?.isRelay) b.life = 0;
+    }
+    raider.respawnTimer = raider.isFlagship ? 90 : 45;
     this.kills += 1;
     this._spawnRing(raider.pos);
 
     const deposited = {};
-    const table = raider.isAce ? ACE_REWARD : REWARD;
+    const table = raider.isFlagship ? FLAGSHIP_REWARD : raider.isAce ? ACE_REWARD : REWARD;
     for (const [item, qty] of Object.entries(table)) {
       const took = this.pack ? this.pack.add(item, qty) : qty;
       if (took > 0) deposited[item] = took;
     }
     this.onHarvest?.(deposited, raider);
-    this.onEvent?.('raiderDown', { raider, isAce: Boolean(raider.isAce), kills: this.kills, deposited });
+    this.onEvent?.('raiderDown', {
+      raider, isAce: Boolean(raider.isAce), isFlagship: Boolean(raider.isFlagship),
+      kills: this.kills, deposited,
+    });
     return true;
+  }
+
+  // Reward timing, not the number of projectiles in a single salvo.
+  _counter(shuttle, attacker) {
+    const pos = shuttle.group.position;
+    this.evaded = true;
+    shuttle.boostFuel = Math.min(1, (shuttle.boostFuel ?? 0) + 0.25);
+    this.onEvent?.('rollEvade', { raider: attacker, pos });
+    if (this.shipClass === 'explorer') {
+      this._deflect(0xcba6ff);
+      for (const b of this._bolts) b.life = 0;
+      for (const r of this.raiders) r.fireCool = Math.max(r.fireCool, 3);
+      if (this.flagship.engaged) this.flagship.jam();
+      this._spawnRing(pos, 23, 0x8ef4ff);
+      this.cue('DEAD AIR', 'ORDNANCE PURGED · 3s JAM', 'cyan');
+    } else if (this.shipClass === 'hauler') {
+      this._deflect(0x72ffb4);
+      this.hull = Math.min(this.maxHull, this.hull + 9);
+      this.shield = Math.min(this.maxShield, this.shield + 36);
+      this._spawnRing(pos, 10, 0x72ffb4);
+      this.cue('SALVAGE FIELD', 'ARMOR & SHIELD RECHARGED', 'cyan');
+    } else {
+      this._deflect(0xffd976);
+      const target = attacker?.isFlagship && attacker.shielded
+        ? attacker.relays.find((r) => r.alive)
+        : attacker;
+      if (target?.alive) {
+        this._spawnRing(target.pos, 9, 0xffd976);
+        this.cue('RETURN FIRE', target.name.toUpperCase(), 'amber');
+        this.hitRaider(target, attacker.isFlagship ? 15 : 3);
+      }
+    }
+  }
+
+  // Raiders and the flagship share the same hit/repair order, including
+  // shield overflow strong enough to breach the hull in a single shot.
+  incoming(shuttle, attacker, damage) {
+    if (shuttle.rollTimer > 0) {
+      if (!this.evaded) this._counter(shuttle, attacker);
+      return;
+    }
+    this.shieldDelay = 3.6;
+    const shielded = this.shield > 0;
+    const overflow = Math.max(0, damage - this.shield);
+    this.shield = Math.max(0, this.shield - damage);
+    this.hull = Math.max(0, this.hull - overflow);
+    if (shielded) this._deflect(this.shield > 0 ? 0x84f7ff : 0xff5542);
+    let ev = this.shield > 0 ? 'shieldHit' : shielded ? 'shieldBreak' : 'hullHit';
+    if (overflow > 0 && this.hull <= this.maxHull * 0.25 && this.pack?.patchHull?.()) {
+      this.hull += Math.round(this.maxHull * 0.4);
+      this.cue('HULL PATCH', 'INTEGRITY +40%', 'cyan');
+    }
+    if (this.hull <= 0) {
+      this.hull = Math.round(this.maxHull * 0.75);
+      this.shield = Math.round(this.maxShield * 0.6);
+      for (const b of this._bolts) b.life = 0;
+      ev = 'hullBreach';
+    }
+    if (ev === 'hullBreach' || ev === 'shieldBreak') this._spawnRing(shuttle.group.position);
+    this.onEvent?.(ev, { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull, damage });
   }
 
   _fireBolt(raider, targetPos, targetVel) {
@@ -278,9 +362,12 @@ export class SpaceCombat {
       this.hull = Math.min(this.maxHull, this.hull + dt * 5);
     }
 
+    if (!shuttle?.rollTimer) this.evaded = false;
     const shipPos = active && shuttle ? shuttle.group.position : null;
     const shipVel = active && shuttle ? shuttle.vel : null;
-    let anyEngaged = false;
+    this.flagship.update(dt, shipPos ? shuttle : null, this);
+    this.moths.update(dt, shipPos ? shuttle : null, this.pack?.codex?.dispatches?.has('orbit-link'));
+    let anyEngaged = this.flagship.engaged;
 
     for (const r of this.raiders) {
       if (!r.alive) {
@@ -301,13 +388,13 @@ export class SpaceCombat {
 
       if (engage) {
         // Swooping combat orbit around the shuttle while staying near anchor
-        const tx = shipPos.x + Math.cos(r.phase * 1.35) * 92;
-        const ty = shipPos.y + Math.sin(r.phase * 1.8) * 34 + 12;
-        const tz = shipPos.z + Math.sin(r.phase * 1.35) * 92;
-        const k = 1 - Math.exp(-1.5 * dt);
-        r.pos.x += (tx - r.pos.x) * k;
-        r.pos.y += (ty - r.pos.y) * k;
-        r.pos.z += (tz - r.pos.z) * k;
+        // Do not drag a patrol across the belt into the next encounter.
+        this._v.subVectors(shipPos, r.anchor).clampLength(0, 280).add(r.anchor);
+        const tx = this._v.x + Math.cos(r.phase * 1.35) * 92;
+        const ty = this._v.y + Math.sin(r.phase * 1.8) * 34 + 12;
+        const tz = this._v.z + Math.sin(r.phase * 1.35) * 92;
+        this._v.set(tx, ty, tz).sub(r.pos).multiplyScalar(1 - Math.exp(-1.5 * dt));
+        r.pos.add(this._v.clampLength(0, (r.isAce ? 190 : 145) * dt));
         r.fireCool -= dt;
         if (r.fireCool <= 0 && distToShip > 28) {
           r.fireCool = 1.75 + Math.random() * 0.65;
@@ -328,6 +415,7 @@ export class SpaceCombat {
       if (r.vel.lengthSq() > 1) {
         this._w.copy(r.pos).add(r.vel);
         r.mesh.lookAt(this._w);
+        r.mesh.rotateZ(Math.sin(r.phase * 1.5) * (engage ? 0.76 : 0.34));
       }
 
       if (r.hitFlash > 0) {
@@ -350,36 +438,7 @@ export class SpaceCombat {
           if (tHit >= 0) {
             hit = true;
             b.life = 0;
-            if (shuttle.rollTimer > 0) {
-              // Barrel roll evades and supercharges pulse boost!
-              shuttle.boostFuel = Math.min(1, (shuttle.boostFuel ?? 0) + 0.25);
-              this.onEvent?.('rollEvade', { raider: b.raider, pos: shipPos });
-            } else {
-              const dmg = b.raider?.isAce ? 20 : 16;
-              this.shieldDelay = 3.6;
-              if (this.shield > 0) {
-                const overflow = Math.max(0, dmg - this.shield);
-                this.shield = Math.max(0, this.shield - dmg);
-                if (overflow > 0) this.hull = Math.max(0, this.hull - overflow);
-                if (this.shield <= 0) {
-                  this._spawnRing(shipPos);
-                  this.onEvent?.('shieldBreak', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull });
-                } else {
-                  this.onEvent?.('shieldHit', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull, damage: dmg });
-                }
-              } else {
-                this.hull = Math.max(0, this.hull - dmg);
-                if (this.hull <= 0) {
-                  this.hull = Math.round(this.maxHull * 0.75);
-                  this.shield = Math.round(this.maxShield * 0.6);
-                  this._spawnRing(shipPos);
-                  for (const ob of this._bolts) ob.life = 0;
-                  this.onEvent?.('hullBreach', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull });
-                } else {
-                  this.onEvent?.('hullHit', { shield: this.shield, maxShield: this.maxShield, hull: this.hull, maxHull: this.maxHull, damage: dmg });
-                }
-              }
-            }
+            this.incoming(shuttle, b.raider, b.raider?.isAce ? 20 : 16);
           }
         }
         if (!hit) {
@@ -399,6 +458,16 @@ export class SpaceCombat {
     this.boltMesh.count = anyBolt ? ENEMY_BOLT_MAX : 0;
     if (anyBolt) this.boltMesh.instanceMatrix.needsUpdate = true;
 
+    this.deflectTime = shipPos ? Math.max(0, this.deflectTime - dt) : 0;
+    this.deflector.visible = this.deflectTime > 0 && !shuttle.cockpit;
+    if (this.deflector.visible) {
+      const f = this.deflectTime / 0.38;
+      this.deflector.material.opacity = 0.7 * f;
+      this.deflector.position.copy(shipPos);
+      this.deflector.quaternion.copy(shuttle.group.quaternion);
+      this.deflector.scale.set(16, 6.5, 12).multiplyScalar(1.18 - 0.18 * f);
+    }
+
     // Expanding explosion rings
     let anyRing = false;
     const faceQuat = camera ? camera.quaternion : this._q.identity();
@@ -408,7 +477,7 @@ export class SpaceCombat {
         anyRing = true;
         rg.life = Math.max(0, rg.life - dt);
         const u = 1 - rg.life / rg.maxLife;
-        const sc = 12 * (0.4 + u * 2.8);
+        const sc = rg.size * (0.4 + u * 2.8);
         this._m.compose(rg.pos, faceQuat, this._s.set(sc, sc, sc));
       } else {
         this._m.makeScale(0, 0, 0);
@@ -425,6 +494,11 @@ export class SpaceCombat {
     this.shieldDelay = 0;
     this.kills = 0;
     this.engaged = false;
+    this.evaded = false;
+    this.flagship.reset();
+    this.moths.reset();
+    this.deflector.visible = false;
+    this.deflectTime = 0;
     for (const r of this.raiders) {
       r.alive = true;
       r.hp = r.maxHp;

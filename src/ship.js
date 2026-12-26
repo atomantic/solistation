@@ -3,6 +3,7 @@ import { wallFrame, decorateWall, screen } from './greebles.js';
 import { noGlow } from './builder.js';
 import { loadGLB, parseGLB } from './glbLoader.js';
 import { getShipClass, getShipTheme } from './ships.js';
+import { fitAirframe } from './shipDetail.js';
 
 // Playable starship on the landing pad & in orbital flight.
 // Exterior hull is a sculpted Blender 5.x GLB swapped live between three
@@ -20,6 +21,8 @@ function createShipMaterialBank(toon, themeId) {
     hull: makeToon(theme.hull),
     dark: makeToon(theme.dark),
     accent: makeToon(theme.accent),
+    paint: makeToon(theme.id === 'kestrel' ? 0xfa5427 : theme.accent),
+    hot: new THREE.MeshBasicMaterial({ color: 0xfffcdf, fog: false }),
     metal: makeToon(theme.metal),
     canopy: noGlow(new THREE.MeshBasicMaterial({
       color: theme.canopy,
@@ -38,6 +41,7 @@ function applyThemeToBank(bank, themeId) {
   bank.hull.color.setHex(theme.hull);
   bank.dark.color.setHex(theme.dark);
   bank.accent.color.setHex(theme.accent);
+  bank.paint.color.setHex(theme.id === 'kestrel' ? 0xfa5427 : theme.accent);
   bank.metal.color.setHex(theme.metal);
   bank.canopy.color.setHex(theme.canopy);
   bank.glow.color.setHex(theme.glow);
@@ -148,6 +152,22 @@ export function buildShip(scene, {
     b.box(0.1, 0.55, 1.1, mats.screenBody, 7.55, 1.75, -1.5 + i * 1.5);
     b.plane(1.0, 0.45, cockpitScreens[i], 7.49, 1.75, -1.5 + i * 1.5, { rotY: -Math.PI / 2 });
   }
+  // Sight hood and switch banks sit behind the three live screens, low
+  // enough to keep the railgun sight line clear even under head lag.
+  b.box(0.83, 0.36, 4.68, mats.screenBody, 8.35, 2.16, 0);
+  b.box(0.52, 0.22, 4.44, mats.dark, 8.32, 2.43, 0, { rotZ: 0.15 });
+  b.box(0.22, 0.18, 1.04, mats.screenBody, 8.15, 2.49, 0);
+  for (const side of [-1, 1]) {
+    b.box(0.2, 0.89, 0.14, mats.frame, 8.05, 2.62, 2.04 * side, { rotX: -side * 0.16, rotZ: -0.25 });
+    b.box(0.12, 0.35, 0.1, mats.lightWarm, 7.99, 2.72, 2.03 * side, { rotZ: -0.25, ink: false });
+    b.box(0.32, 0.13, 1.25, mats.dark, 8.26, 2.55, side * 1.25, { rotZ: 0.22 });
+    for (let i = 0; i < 6; i++) {
+      const z = side * (0.76 + 0.19 * i);
+      b.box(0.14, 0.045, 0.115, i === 5 ? mats.lightWarm : mats.light, 8.1, 2.55, z, { rotZ: 0.22, ink: false });
+      b.box(0.18, 0.088, 0.12, mats.frame, 8.04, 2.38, z, { rotZ: i % 3 ? 0.16 : -0.28 });
+    }
+    b.box(0.21, 0.15, 0.14, mats.rust, 8.08, 2.49, side * 0.51, { rotZ: -0.15 });
+  }
   obstacles.push({ x0: 7.4, x1: 8.8, z0: -2.6, z1: 2.6, y0: 0.2, y1: 3.2 });
   for (const z of [-1.1, 1.1]) {
     b.box(0.7, 0.12, 0.7, mats.rust, 6.3, 0.95, z);
@@ -164,14 +184,23 @@ export function buildShip(scene, {
   group.position.copy(at);
   group.updateMatrixWorld(true);
 
+  // The thrust strip on the upper coaming moves with actual engine load.
+  const throttle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.055, 0.78), mats.light);
+  throttle.layers.set(1);
+  throttle.position.set(8.02, 2.52, 0);
+  group.add(throttle);
+
   // --- Sculpted Blender Starship Exterior Hull Mount (live-swappable Fighter / Explorer / Hauler)
   const bank = createShipMaterialBank(toon, shipTheme);
-  const materialMap = makeMaterialMapper(bank);
+  const defaultMap = makeMaterialMapper(bank);
+  const fighterMap = makeMaterialMapper({ ...bank, accent: bank.paint });
+  const mapFor = (id) => id === 'fighter' ? fighterMap : defaultMap;
   const hullRoot = new THREE.Group();
   hullRoot.name = 'StarshipHullRoot';
   group.add(hullRoot);
 
   const modelCache = new Map();
+  const emitters = new Map();
   const pendingLoads = new Map();
   let activeClassId = getShipClass(shipClass).id;
   let activeThemeId = getShipTheme(shipTheme).id;
@@ -299,6 +328,7 @@ export function buildShip(scene, {
   function mountClassModel(classId, parsed) {
     const root = parsed.root;
     root.name = `starship_${classId}`;
+    emitters.set(classId, fitAirframe(root, bank, getShipClass(classId)));
     root.traverse((obj) => {
       if (obj.isMesh && obj.layers.mask === 1) {
         obj.receiveShadow = true;
@@ -315,7 +345,7 @@ export function buildShip(scene, {
 
   function loadFromBuffer(classId, buffer) {
     const id = getShipClass(classId).id;
-    const parsed = parseGLB(buffer, { materialMap, inkMaterial: bank.ink, inkAngle: 38 });
+    const parsed = parseGLB(buffer, { materialMap: mapFor(id), inkMaterial: bank.ink, inkAngle: 38 });
     return mountClassModel(id, parsed);
   }
 
@@ -325,7 +355,7 @@ export function buildShip(scene, {
     if (modelCache.has(id)) return Promise.resolve(modelCache.get(id));
     if (pendingLoads.has(id)) return pendingLoads.get(id);
     if (typeof fetch !== 'function') return Promise.resolve(null);
-    const promise = loadGLB(spec.glbUrl, { materialMap, inkMaterial: bank.ink, inkAngle: 38 })
+    const promise = loadGLB(spec.glbUrl, { materialMap: mapFor(id), inkMaterial: bank.ink, inkAngle: 38 })
       .then((parsed) => mountClassModel(id, parsed))
       .catch((err) => {
         console.warn(`Starship GLB load failed for ${id}:`, err);
@@ -388,6 +418,7 @@ export function buildShip(scene, {
   const _sc = new THREE.Color();
 
   const resetFlightFx = () => {
+    throttle.scale.z = 0.08;
     for (const p of exhaustPlumes) { p.visible = false; p.scale.setScalar(0.01); }
     speedLines.visible = false;
     speedLines.count = 0;
@@ -395,16 +426,21 @@ export function buildShip(scene, {
 
   const updateFlightFx = (dt, t, { thrust = 0, boosting = false, surge = false, speed = 0, space = 0, landed = false } = {}) => {
     const hot = boosting || surge;
-    _sc.copy(surge ? PLUME_SURGE : boosting ? PLUME_BOOST : PLUME_CRUISE);
+    throttle.scale.z = Math.min(1, 0.08 + thrust * 0.82);
+    throttle.material = hot ? mats.lightWarm : mats.light;
+    const emitter = emitters.get(activeClassId);
+    _sc.copy(emitter?.color || PLUME_CRUISE);
+    if (hot) _sc.lerp(surge ? PLUME_SURGE : PLUME_BOOST, 0.48);
     plumeOuterMat.color.copy(_sc);
+    const burn = Math.max(thrust, landed ? 0 : 0.22);
     for (const p of exhaustPlumes) {
       if (!p.userData.active) { p.visible = false; continue; }
       const bs = p.userData.baseScale || 1;
       const flicker = 0.82 + 0.24 * Math.sin(t * 42 + p.position.z * 1.3 + p.position.y);
-      const len = thrust * (hot ? 1.62 : 1.04) * flicker * bs;
-      const rad = thrust * (hot ? 1.05 : 0.82) * flicker * bs;
+      const len = burn * (hot ? 1.62 : 1.04) * flicker * bs;
+      const rad = (0.3 + burn * 0.7) * (hot ? 1.05 : 0.82) * flicker * bs;
       p.scale.set(Math.max(0.01, len), Math.max(0.01, rad), Math.max(0.01, rad));
-      p.visible = !landed && thrust > 0.05;
+      p.visible = !landed;
     }
     const streakMix = landed ? 0 : Math.max(hot ? 0.85 : 0, Math.min(1, (speed - 62) / 140));
     if (streakMix <= 0.02) {

@@ -988,7 +988,7 @@ export class UI {
         const displayVal = sh > 0.01 ? sh : hull;
         if (this.flightShieldFill) this.flightShieldFill.style.transform = `scaleX(${displayVal.toFixed(3)})`;
         this.flightShieldWrap.classList.toggle('low', sh < 0.35 || hull < 0.995);
-        const lbl = this.flightShieldWrap.querySelector('span');
+        const lbl = this.flightShieldWrap.querySelector('b');
         if (lbl) lbl.textContent = sh > 0.01 ? 'SHIELD' : `HULL ${Math.round(hull * 100)}%`;
       }
     }

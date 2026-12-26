@@ -3018,7 +3018,13 @@ async function build() {
     mats,
     pack,
     onEvent: (ev, data) => {
-      if (ev === 'raiderFire') {
+      if (ev === 'combatCue') {
+        ui.showStyle(data.title, data.detail, data.tone);
+      } else if (ev === 'railCharge') {
+        sound.play('wardenAlert', { at: data.pos, ref: 300, gain: 0.9, pitch: 1.5 });
+        gamepad?.rumble(0.65, 0.45, 200);
+        ui.showStyle('RAILGUN LOCK', gamepad?.active ? `${PAD_GLYPHS[gamepad.profile].RB} · ROLL NOW` : 'Z · ROLL NOW', 'crimson');
+      } else if (ev === 'raiderFire') {
         sound?.play('raiderFire', { at: data.pos, ref: 65, gain: 0.55 });
       } else if (ev === 'raiderHit') {
         sound?.play('asteroidHit', { gain: 0.72, pitch: 1.25 });
@@ -3072,6 +3078,7 @@ async function build() {
       refreshProgress();
     },
   });
+  shuttle.asteroids = [...space.asteroids, spaceCombat.flagship.mesh];
   spaceMiner = new SpaceMiner(scene, {
     space,
     combat: spaceCombat,
@@ -4261,7 +4268,7 @@ function stepSimulation(dt, fadeDt, t) {
         : shuttle.docked ? 'DOCKED'
           : shuttle.landed ? 'LANDED'
             : shuttle.inDockCorridor() ? 'DOCK READY'
-              : spaceCombat.engaged ? (spaceMiner.missileReady ? 'COMBAT · MSL' : 'COMBAT')
+              : spaceCombat.engaged ? spaceCombat.flagship.status || (spaceMiner.missileReady ? 'COMBAT · MSL' : 'COMBAT')
                 : shuttle.space > 0.35 ? (spaceMiner.missileReady ? 'ORBIT · MSL' : 'ORBIT') : 'ATMO',
     weapon: spaceMiner.weapon,
     beamOverheated: spaceMiner.beamOverheated,

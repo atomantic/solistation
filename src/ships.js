@@ -15,6 +15,7 @@ export const SHIP_CLASSES = {
     role: 'Dogfight & High-Speed Intercept',
     summary: 'Needle-nose vector hull with swept delta gull-wings, twin plasma cannons, and triple vector afterburners.',
     perks: [
+      'Return Fire · Roll through a hit to send it back. Rail shots shatter a relay.',
       '+35% Pulse Cannon & Missile damage',
       '+24% Turn agility & 28% faster Barrel Roll',
       '+18% Top cruise & boost acceleration',
@@ -65,6 +66,7 @@ export const SHIP_CLASSES = {
     role: 'Deep-Space Survey & Solar Warp',
     summary: 'Science-frame surveyor with twin harmonic warp rings, curved iridescent solar-sail outriggers, and panoramic canopy.',
     perks: [
+      'Dead Air · Roll through a hit to clear enemy fire and jam guns for 3s.',
       '+45% Pulse Engine fuel efficiency & 28% faster Hyper-Warp',
       '+25% Asteroid ore yield & 22% cooler Phase Mining Beam',
       '+30 Deflector Shield & +2 Star-Cargo Pack slots',
@@ -113,6 +115,7 @@ export const SHIP_CLASSES = {
     role: 'Heavy Armored Mining & Freight',
     summary: 'Heavy fan-wing dropship with canted VTOL turbine nacelles, underslung hexagonal ore pods, and quad heavy thrusters.',
     perks: [
+      'Salvage Field · Roll through a hit to restore 36 shield and 9 hull.',
       '+85% Deflector Shield & double armored hull plating',
       '+65% Asteroid mining yield & 38% slower Phase Beam heat',
       '+4 Star-Cargo Pack slots for long orbital hauls',
