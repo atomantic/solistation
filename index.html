@@ -13,6 +13,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./src/pack.css" />
+  <link rel="stylesheet" href="./src/receiver.css" />
   <script type="importmap">
   {
     "imports": {
@@ -32,29 +33,26 @@
       </div>
       <div class="top-actions">
         <button id="skillsBtn" class="pill-btn skills-pill" type="button" title="Exo-Suit Skills &amp; Command Hub (U)">
-          <span class="pill-dot cyan"></span><span>SKILLS</span><span id="skillsSpBadge" class="sp-badge" hidden>1 SP</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM7 13l5-6 5 6M9 17l3-4 3 4" /></svg><span>SKILLS</span><span id="skillsSpBadge" class="sp-badge" hidden>1 SP</span>
         </button>
         <button id="missionBtn" class="pill-btn mission-pill" type="button" aria-expanded="false" title="Toggle Mission Tracker (J)">
-          <span class="pill-dot amber"></span><span id="missionBadge">CH 1/7</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V3m0 1h13l-3 5 3 5H5" /></svg><span id="missionBadge">CH 1/7</span>
         </button>
         <button id="synthBtn" class="pill-btn synth-pill" type="button" title="Crystal Harmonic Synth (H)">
-          <span class="pill-dot pink"></span><span>SYNTH</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m5-9v14m5-17v20m5-16v12m4-9v6" /></svg><span>SYNTH</span>
         </button>
         <button id="codexBtn" class="pill-btn" type="button" title="Field Survey Codex (K)">
-          <span class="pill-dot"></span>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 4 5v13.5c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V20" /></svg>
           <span>SURVEY</span><span id="codexBadge">0/0</span>
         </button>
         <button id="galaxyBtn" class="pill-btn galaxy-pill" type="button" title="Universe &amp; Galaxy Map (Y)">
-          <span class="pill-dot cyan"></span><span>GALAXY</span>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17C-5 10 14-1 20 7s-7 17-14 12c-6-5 2-13 8-10 5 3-2 8-4 4" /></svg><span>GALAXY</span>
         </button>
         <button id="mapBtn" class="pill-btn map-pill" type="button" title="Survey map (N)">
-          <span class="pill-dot violet"></span>
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4 3.5 6.5V20L9 17.5l6 2.5 5.5-2.5V4L15 6.5 9 4zM9 4v13.5M15 6.5V20" /></svg>
           <span>MAP</span><span id="mapBadge"></span>
         </button>
         <button id="helpBtn" class="pill-btn help-pill" type="button" title="Mission Help &amp; Hints (?)">
-          <span class="pill-dot cyan"></span>
           <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.3 9.4a2.8 2.8 0 1 1 4 2.5c-.9.5-1.3 1-1.3 2M12 17.2v.1" /></svg>
           <span>HELP</span><span class="keys-only">?</span>
         </button>
@@ -546,7 +544,7 @@
       <div class="mc-bar"><i id="mcBarFill"></i></div>
       <ul id="mcTasks" class="mc-tasks"></ul>
       <div class="mc-foot">
-        <span id="mcRank" class="mc-rank">NEW ARRIVAL</span>
+        <button id="mcReceiver" class="mc-link" type="button">LAST LIGHT</button>
         <div class="mc-foot-actions">
           <button id="mcHelp" class="mc-link mc-help-link" type="button" title="Step-by-step hint for next goal (?)">? HINT</button>
           <button id="mcOpenCodex" class="mc-link" type="button">MISSIONS →</button>
@@ -570,6 +568,7 @@
         <div id="codexStats" class="codex-stats"></div>
         <div class="codex-tabs" role="tablist" aria-label="Codex sections">
           <button id="codexTabMissions" class="codex-tab active" data-tab="missions" type="button" role="tab" aria-selected="true" aria-controls="codexBody" tabindex="0">Missions</button>
+          <button id="codexTabSignal" class="codex-tab" data-tab="lastLight" type="button" role="tab" aria-selected="false" aria-controls="codexBody" tabindex="-1">Last Light</button>
           <button id="codexTabZones" class="codex-tab" data-tab="zones" type="button" role="tab" aria-selected="false" aria-controls="codexBody" tabindex="-1">Zones &amp; Travel</button>
           <button id="codexTabArchive" class="codex-tab" data-tab="archive" type="button" role="tab" aria-selected="false" aria-controls="codexBody" tabindex="-1">Logs &amp; Crystals</button>
           <button id="codexTabToys" class="codex-tab" data-tab="toys" type="button" role="tab" aria-selected="false" aria-controls="codexBody" tabindex="-1">Toys &amp; Records</button>
@@ -818,18 +817,11 @@
           </svg>
         </h1>
         <p id="titleStatus" class="title-status"></p>
-        <div class="title-pillars" aria-hidden="true">
-          <span>SERATH FRONTIER</span>
-          <span>EXO-SUIT &amp; GEAR</span>
-          <span>ROVER &amp; IBIS-7</span>
-          <span>ORBITAL SHEARWATER</span>
-          <span>IN-STATION ARCADE</span>
-        </div>
-        <div id="titlePadBadge" class="title-pad-badge">KEYBOARD · MOUSE · PS5 &amp; XBOX GAMEPAD READY</div>
         <div class="title-actions">
           <button id="titleContinue" class="launch accent" type="button" hidden>Continue expedition</button>
           <button id="titleNew" class="launch" type="button">Begin expedition</button>
-          <button id="titleRun" class="launch secondary" type="button" title="Jump straight into Sky Run — also playable at the arcade cabinets inside Kestrel Bay and Shearwater Wardroom">Sky Run <span>IN-STATION ARCADE</span></button>
+          <button id="titleOperation" class="launch secondary" type="button" title="Track a lost freighter from the blaster locker to an orbital flagship. Uses your expedition save.">Last Light <span>Combat start</span></button>
+          <button id="titleRun" class="launch secondary" type="button" title="Jump straight into Sky Run — also playable at the arcade cabinets inside Kestrel Bay and Shearwater Wardroom">Sky Run <span>Time trial</span></button>
         </div>
         <div class="utilities">
           <button id="titleHow" type="button" aria-expanded="false">
@@ -856,9 +848,8 @@
             GitHub
           </a>
         </div>
-        <p class="title-agent">Improved hourly by a PortOS feature agent running Inkling 2 Mini, with occasional help from Opus, Astra and Gemini.</p>
       </div>
-      <div class="title-foot"><span>LOCAL SAVE</span><b>SS &nbsp; // &nbsp; 07</b></div>
+      <div class="title-foot"><span>LOCAL SAVE</span><div id="titlePadBadge" class="title-pad-badge">KEYBOARD + MOUSE &nbsp; / &nbsp; PS5 DUALSENSE &nbsp; / &nbsp; XBOX</div></div>
       <div class="title-controls">
         <button id="titleClose" type="button">Close ×</button>
         <h2>Expedition controls</h2>
@@ -873,6 +864,7 @@
           <h2 id="pauseTitleText">SoliStation</h2>
           <button id="pauseResume" class="btn accent menu-btn" type="button">Resume</button>
           <button id="pauseCodex" class="btn menu-btn" type="button">Field Survey Codex</button>
+          <button id="pauseOperation" class="btn menu-btn" type="button">Last Light</button>
           <button id="pausePack" class="btn menu-btn" type="button">Field pack</button>
           <button id="pauseSynth" class="btn menu-btn" type="button">Crystal synth</button>
           <button id="pausePhoto" class="btn menu-btn" type="button">Photo mode</button>

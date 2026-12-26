@@ -77,10 +77,6 @@ body.photo-mode .fps {
 .pill-btn.help-pill { border-color: rgba(142, 244, 255, 0.35); }
 .pill-btn.help-pill:hover { border-color: var(--cyan); color: var(--cyan); box-shadow: 0 0 12px rgba(142, 244, 255, 0.22); }
 .pill-btn svg, #pauseBtn span { display: none; }
-.pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 8px var(--teal); flex-shrink: 0; }
-.pill-dot.amber { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
-.pill-dot.pink { background: var(--pink); box-shadow: 0 0 8px var(--pink); }
-.pill-dot.cyan { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .icon-btn { background: none; border: 0; color: var(--text); padding: 6px; cursor: pointer; border-radius: 6px; display: grid; place-items: center; }
 .icon-btn:hover, .icon-btn[aria-expanded="true"] { background: var(--panel-2); }
 
@@ -985,32 +981,7 @@ body.title-open .fps {
 #titleName { margin: 16px 0; line-height: 0; filter: drop-shadow(0 5px 0 #210e393b); }
 #titleName svg { width: 100%; }
 .title-status { margin: 0 0 14px; font: 500 clamp(15px,1.25vw,20px)/1.5 system-ui,sans-serif; color: #ede2ff; text-wrap: balance; }
-.title-pillars {
-  display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px;
-}
-.title-pillars span {
-  font: 700 9.5px/1 ui-monospace,monospace; letter-spacing: .14em;
-  color: #d8cef0; background: rgba(24, 20, 55, 0.72);
-  border: 1px solid rgba(142, 244, 255, 0.25); border-radius: 999px;
-  padding: 5px 10px;
-}
-.title-pad-badge {
-  display: inline-flex; align-items: center; gap: 8px;
-  margin: 0 0 clamp(16px,3.2vh,32px);
-  font: 700 10px/1.3 ui-monospace,monospace; letter-spacing: .14em;
-  color: #b7d8e8; background: rgba(16, 18, 40, 0.76);
-  border: 1px solid rgba(234, 219, 255, 0.22); border-radius: 6px;
-  padding: 6px 11px;
-}
-.title-pad-badge::before {
-  content: ''; width: 7px; height: 7px; border-radius: 50%;
-  background: #8ef4ff; box-shadow: 0 0 8px rgba(142, 244, 255, 0.75);
-}
-.title-pad-badge.connected {
-  color: #a8f8ff; border-color: rgba(142, 244, 255, 0.65);
-  background: rgba(18, 34, 56, 0.86);
-}
-.title-agent { margin: 16px 0 0; font: 500 11px/1.5 ui-monospace,monospace; color: #e2d7f4; text-shadow: 0 1px 3px #0e0b2a; }
+.title-pad-badge.connected { color: var(--cyan); }
 .title-actions { display: grid; gap: 10px; width: min(100%, 368px); }
 .title-screen button, .flight button { color: inherit; cursor:pointer; border: 0; background: none; padding: 0; }
 .title-screen button:focus-visible, .flight button:focus-visible { outline: 2px solid white; outline-offset: 4px; }
@@ -1467,7 +1438,6 @@ body.racing #titleScreen { display:none; }
 }
 
 /* Survey map (N) and jetpack gauge */
-.pill-dot.violet { background: #c9a8ff; }
 .map-card {
   width: min(1060px, 100%); max-height: calc(100dvh - 80px); overflow: hidden;
   display: flex; flex-direction: column;
@@ -1852,7 +1822,7 @@ body.photo-mode .flight-lock, body.title-open .flight-lock { opacity: 0; pointer
    lives in the pause menu. */
 @media (pointer: coarse) and (max-width: 1000px) {
   :root { --topbar-h: 52px; }
-  #missionBtn, #synthBtn, #photoBtn, #infoBtn, .topbar .pill-dot, #codexBadge, #mapBadge { display: none; }
+  #missionBtn, #synthBtn, #photoBtn, #infoBtn, #codexBadge, #mapBadge { display: none; }
   .topbar { font-size: 0; }
   .brand { gap: 9px; flex: 1 1 0; }
   .brand .dot { margin-left: 8px; }
@@ -2144,4 +2114,66 @@ body.photo-mode .flight-lock, body.title-open .flight-lock { opacity: 0; pointer
   color: #7fffe0;
   font-size: 9px;
   letter-spacing: 0.1em;
+}
+
+/* Flight deck & field HUD. Keep pickups clear of the weapon and subtitle lanes. */
+body.pad-active #app :is(button, a, summary, select, input, [tabindex]):focus { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.title-screen #titleOperation {
+  border-color: #ffb4798c; border-left: 4px solid #ff9d69; padding-left: 21px;
+  background: linear-gradient(110deg, #361e38ed 0 80%, #492842ed 80%);
+}
+.title-screen #titleOperation:hover, .title-screen #titleOperation:focus-visible { background: #6b3850; }
+.mission-card.tracking-signal { border-left: 3px solid #ff9368; background: linear-gradient(112deg, #281934f5, #17162bed); }
+.tracking-signal .mc-bar i { background: repeating-linear-gradient(100deg,#ffd290 0 8px,#ff9568 8px 11px); }
+.tracking-signal #mcReceiver { color: #ffbd88; }
+#mcReceiver { white-space: nowrap; }
+@media (hover: hover) and (pointer: fine) {
+  .style-feed { bottom: calc(190px + var(--sb)); max-width: 30vw; }
+  .gains { left: calc(18px + var(--sl)); top: 35%; }
+  #app:has(.toolbelt:not([hidden])) .keys { display: none; }
+  .toolbelt { bottom: 24px; }
+  body.pad-active .toolbelt { bottom: 54px; }
+}
+@media (min-width: 1070px) {
+  .top-actions .pill-btn { padding: 5px 10px; border-radius: 4px; gap: 6px; background-color: #211d30; }
+  .top-actions .pill-btn svg { display: block; width: 15px; height: 15px; stroke: var(--cyan); stroke-width: 1.9; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  #missionBtn svg { stroke: #ffbc85; }
+  #synthBtn svg { stroke: var(--pink); }
+  #mapBtn svg { stroke: #c9a8ff; }
+}
+.codex-head, .codex-tabs, .codex-stats { flex-shrink: 0; }
+.codex-body { scrollbar-color: #716390 #201a30; scrollbar-width: thin; }
+@media (hover: hover) and (pointer: fine) {
+  #app:has(.flight-gauge:not([hidden])) .keys { display: none; }
+  .bottom-left-hud:has(.flight-gauge:not([hidden])) { max-width: min(30vw, 365px); }
+  .flight-gauge { gap: 4px; }
+  .flight-gauge .fg-pill { font-size: 10px; }
+  #flightTarget { flex-basis: 100%; }
+  .flight-gauge:not([hidden]) ~ .hint { max-width: 100%; }
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  .feed { max-width: min(600px, 47vw); margin-inline: auto; }
+  .feed > :not(.zone-banner) { max-width: 100%; }
+}
+@media (max-width: 850px) and (pointer: fine) {
+  .brand { font-size: 0; }
+  .zone-tag, .brand .dot, #mapBadge, #codexBadge, #skillsSpBadge { display: none; }
+  .top-actions { width: 100%; justify-content: space-between; gap: 2px; }
+  .top-actions .pill-btn { padding-inline: 5px; letter-spacing: 0; }
+  .pad-pill { display: none !important; }
+}
+@media (max-width: 550px) and (pointer: fine) {
+  .top-actions .pill-btn { font-size: 0; gap: 0; padding: 5px; border-radius: 3px; }
+  .top-actions .pill-btn svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+}
+@media (max-width: 460px) and (pointer: coarse) {
+  .topbar .brand, #skillsSpBadge { display: none; }
+  .top-actions { width: 100%; justify-content: space-around; }
+  .topbar .pill-btn, .topbar #pauseBtn { width: 16%; }
+}
+@media (max-width: 530px) and (aspect-ratio < 1) {
+  .title-inner .title-kicker { display: none; }
+  .title-screen .launch { gap: 9px; padding-inline: 14px; }
+  .title-screen #titleOperation { padding-left: 11px; }
+  .title-screen .launch span { letter-spacing: .04em; }
 }

@@ -1068,7 +1068,7 @@ function titleSummary() {
   // the bay is logged the moment the expedition is entered, so it alone is not progress
   let hasPosition = false;
   try { hasPosition = Boolean(localStorage.getItem(SAVE_KEY)); } catch { /* ignore */ }
-  if (sum.score <= 1 && !hasPosition) return null;
+  if (sum.score <= 1 && !hasPosition && !codex.gear.size && !codex.dispatches.size) return null;
   const st = missions.evaluate();
   return {
     chapter: st.active.num,
@@ -1280,6 +1280,95 @@ function endEva({ instant = false } = {}) {
 }
 
 // `kind`: continue, new, or replay for the opening over again with all progress kept.
+// Last Light can be played in the same expedition from the first frame. The
+// combat start leaves a returning player's save and location intact.
+function startOperation() {
+  const fresh = !titleSummary();
+  if (fresh) {
+    if (controls.mode !== 'walk') { settings.mode = 'walk'; apply('mode', 'walk'); }
+    const cache = gear.caches.find((c) => c.gear === 'blaster');
+    const x = cache.x - 2.2, z = cache.z + 2.2;
+    controls.teleport(new THREE.Vector3(x, groundHeight(x, z), z), -Math.PI / 4, -0.27);
+    firstEntry = false;
+    menu.hideTitle();
+    canvas.focus();
+    relock();
+    ui.setHint(hintText());
+  } else {
+    startExpedition('continue');
+  }
+  if (operation(codex).complete) {
+    ui.openReceiver();
+    return;
+  }
+  receiverCommand('tracking');
+  pip.say('I’ve got a landing request. From a freighter that crashed before we went under. Think you can find its recorder?', { now: true });
+}
+
+function hearSignal(id) {
+  const signal = SIGNALS.find((s) => s.id === id);
+  const op = operation(codex);
+  if (op.tracking) {
+    comms.say(signal.message, { who: signal.source, kind: 'archive', front: true, pitch: 1.15 });
+    if (op.next.id === 'dial') ui.showToast('ALL SIGNALS RECOVERED', 'Open Last Light in the Codex to rebuild the beacon.', 'amber');
+  } else if (id === 'locker') {
+    ui.showToast('LAST LIGHT · NEW TRANSMISSION', 'A crashed freighter is calling for help. Open Last Light in the Codex.', 'amber');
+  }
+  refreshProgress();
+}
+
+function receiverCommand(action, index) {
+  if (action === 'dial') {
+    if (!turnDial(codex, index)) return;
+    const locked = codex.dials[index] === DIALS[index];
+    sound.play(locked ? 'chime' : 'toolReady', { gain: 0.46, pitch: 0.85 + index * 0.15 });
+    if (locked) gamepad?.rumble(0.14, 0.35, 90);
+    ui.setCodexTab('lastLight');
+    return;
+  }
+  const before = operation(codex);
+  if (action === 'tracking') {
+    if (codex.pinnedWaypoint?.startsWith('gear:')) codex.pinnedWaypoint = null;
+    if (!isTouch) ui.toggleMissionCard(true);
+  }
+  const changed = dispatch(codex, action);
+  const link = CHANNELS.find((c) => c.id === action);
+  if (link && !changed) return;
+  ui.toggleCodex(false);
+  if (link) {
+    if (!before.complete) kitHud.frameGain(FRAMES.find((f) => f.id === 'afterglow'));
+    sound.play('chapterComplete', { gain: 0.85 });
+    gamepad?.rumble(0.65, 0.85, 270);
+    ui.showToast(before.complete ? 'BEACON REROUTED' : 'AFTERGLOW UNLOCKED · FIELD PACK', link.perk, 'amber');
+    comms.say(link.reply, { who: 'MOTH · BEACON ONLINE', kind: 'archive', front: true });
+  } else {
+    sound.play('chime', { gain: 0.6 });
+    ui.flash(action === 'tracking' ? 'Tracking Last Light · open the Codex to switch missions' : 'Tracking Operation Harmonic Dawn');
+  }
+  updateGoal();
+}
+
+function vaultTargets() {
+  return wardens.sites.filter((v) => !v.cleared).map((v) => ({
+    id: v.id, name: v.boss ? 'SOVEREIGN VAULT' : 'WARDEN VAULT', pos: v.home, zone: 'outdoors',
+  }));
+}
+
+function signalGoals(id, flying) {
+  switch (id) {
+    case 'locker': return [place('cache-blaster', 'BLASTER LOCKER')];
+    case 'vault': return vaultTargets();
+    case 'wreck': return [place('wreckSalvage', 'ALBATROSS POD')];
+    case 'relay':
+    case 'bellwether':
+      if (!flying) return [place('shuttlePilot', ship.spec.shortName.toUpperCase())];
+      return id === 'relay'
+        ? [{ id, name: 'RELAY KSO-R4', pos: space.relay.position }]
+        : [{ id, name: 'BELLWETHER', pos: spaceCombat.flagship.pos }];
+    default: return [];
+  }
+}
+
 function startExpedition(kind) {
   const left = kind === 'continue' && intro.running; // quit in the middle of a replay
   const restore = kind !== 'replay' && (firstEntry || left);
@@ -1614,10 +1703,13 @@ function cacheOpened(cache, fresh) {
   screenMgr.markAllDirty();
   if (fresh) {
     const g = PAD_GLYPHS[gamepad?.profile || 'xbox'] || PAD_GLYPHS.xbox;
+    pip?.found(cache.gear);
     const tip = gamepad?.active ? FOUND[cache.gear].pad(g) : isTouch ? FOUND[cache.gear].touch : FOUND[cache.gear].keys;
     ui.showToast(`${GEAR[cache.gear].name.toUpperCase()} FOUND`, tip, 'cyan');
-    const next = pinNextLocker();
-    if (next) ui.flash(`Next locker marked: ${GEAR[next.gear].name}, ${Math.round(Math.hypot(next.x - cache.x, next.z - cache.z))} m away`);
+    if (cache.gear === 'blaster') hearSignal('locker');
+    const next = operation(codex).tracking ? null : pinNextLocker();
+    if (!next || codex.pinnedWaypoint !== `gear:${next.id}`) refreshProgress();
+    else ui.flash(`Next locker marked: ${GEAR[next.gear].name}, ${Math.round(Math.hypot(next.x - cache.x, next.z - cache.z))} m away`);
   } else {
     if (codex.pinnedWaypoint === `gear:${cache.id}`) codex.pinnedWaypoint = null;
     ui.flash(cache.gear ? 'You already carry this one. Spare parts recovered.' : 'Salvage recovered. Open your pack to build with it.');
@@ -1967,7 +2059,7 @@ function registerWorldInteractables() {
       sound.play('relay', { gain: 1.0 });
       setRelayRecovered(true);
       codex.unlockLog('relay');
-      codex.unlockMilestone('relay');
+      if (codex.unlockMilestone('relay')) hearSignal('relay');
       screenMgr.markAllDirty();
       ui.showToast('KSO-R4 SIGNAL RECOVERED', 'Black-box archive decoded — read full entry in Codex (K)');
     },
@@ -2107,7 +2199,7 @@ function registerWorldInteractables() {
         label: 'SALVAGE KSS ALBATROSS CARGO POD', action: 'SALVAGE',
         onInteract: () => {
           if (!biomes.claimWreckSalvage()) return;
-          codex.markFlag('wreckSalvaged');
+          if (codex.markFlag('wreckSalvaged')) hearSignal('wreck');
           sound.play('asteroidCrack', { gain: 0.9 });
           gamepad?.rumble(0.6, 0.75, 200);
           for (const [it, q] of [['ferrite', 25], ['core', 2]]) {
@@ -2532,6 +2624,7 @@ async function build() {
     onHelpOpen: () => renderHelpState(),
     onMapOpen: () => drawMap(),
     onPackOpen: () => kitHud.render(),
+    onReceiver: receiverCommand,
     onPinWaypoint: (wpId) => {
       codex.pinnedWaypoint = wpId;
       refreshProgress();
@@ -2592,6 +2685,8 @@ async function build() {
 
   menu = new Menu({
     onStart: startExpedition,
+    onOperation: startOperation,
+    onReceiver: () => { menu.showPause(false); ui.openReceiver(); },
     onResume: () => setPaused(false),
     onSettings: () => { menu.showPause(false); ui.togglePanel(true); },
     onCodex: () => { menu.showPause(false); ui.setCodexTab('missions'); ui.toggleCodex(true); },
@@ -2836,7 +2931,11 @@ async function build() {
       cleared: (v) => {
         sound.play('vaultCleared', { at: v.home, ref: 45, gain: 0.9 });
         ui.showToast('VAULT CLEARED', 'The Sungold is yours', 'amber');
-        codex.unlockMilestone('vaultbreaker');
+        if (codex.pinnedWaypoint === `gear:${v.id}`) codex.pinnedWaypoint = null;
+        if (codex.unlockMilestone('vaultbreaker')) {
+          pip?.react('vaultFirst');
+          hearSignal('vault');
+        }
       },
     },
   });
@@ -3098,11 +3197,13 @@ async function build() {
         shake = Math.max(shake, data?.isAce ? 0.3 : 0.22);
         screenFlash = Math.max(screenFlash, data?.isAce ? 0.65 : 0.5);
         kitHud?.hitMark?.(true);
-        ui.showStyle(
-          data?.isAce ? 'SOVEREIGN ACE DOWN' : 'RAIDER DOWN',
-          data?.isAce ? '+25 SUNGOLD · +2 CORE' : '+12 SUNGOLD · +1 CORE',
-          'crimson',
-        );
+        const salvage = Object.entries(data.deposited).map(([id, n]) => `+${n} ${id.toUpperCase()}`).join(' · ');
+        ui.showStyle(data.isFlagship ? 'BELLWETHER SILENCED' : data.isAce ? 'SOVEREIGN ACE DOWN' : 'RAIDER DOWN', salvage || 'PACK FULL', 'crimson');
+        if (data.isFlagship && dispatch(codex, 'bellwether')) {
+          if (codex.pinnedWaypoint === 'bellwether') codex.pinnedWaypoint = null;
+          ui.showToast('FLEET UPGRADE', 'Missiles reload in 2.7 seconds across all ships.', 'amber');
+          hearSignal('bellwether');
+        }
         codex.unlockLog('raider');
         if (data?.isAce) pip?.react('sovereignAce');
         else pip?.react('acePilot');
@@ -3724,7 +3825,8 @@ function goalsFor(task) {
       if (lap && circuit.active) return [lap];
       const orb = orbs.orbs.find((o) => o.worldPos.distanceTo(controls.pos) < 4.4);
       if (orb && !driving) return [{ ...place(orb.id, 'HOOP'), id: 'hoop', pos: orb.hoopMesh.getWorldPosition(new THREE.Vector3()) }];
-      return [...NEEDS.t_toy.slice(1).map((id) => place(id, NEEDS.t_toy[0])), ...(lap ? [lap] : [])];
+      const vaults = !driving && pack.has('blaster') ? vaultTargets() : [];
+      return [...NEEDS.t_toy.slice(1).map((id) => place(id, NEEDS.t_toy[0])), ...(lap ? [lap] : []), ...vaults];
     }
     case null: return codex.crewMet || !crew.up ? [] : crew.strangers.map((m) => place(`crew-${m.who.id}`, m.who.name));
     default: {
@@ -3764,16 +3866,19 @@ function findWay() {
     way = eva.wayFrom(pos);
     return;
   }
+  const op = operation(codex);
+  const side = op.tracking && !deepSpace.active ? signalGoals(op.next.id, flying) : null;
   if (flying) {
-    way = flightGoal();
+    if (deepSpace.active) way = fieldSurvey.logged ? null : orbitalTargets()[0];
+    else way = side ? side.sort((a, b) => gap(flying, a.pos) - gap(flying, b.pos))[0] : flightGoal();
     if (!way) return;
     way.dist = gap(flying, way.pos);
-    if (settings.guide && (isTouch || gamepad?.active)) shuttle.goal = { ...way, halt: haltFor(way.id) };
+    if (settings.guide && (isTouch || gamepad?.active)) shuttle.goal = { ...way, halt: deepSpace.active ? 54 : haltFor(way.id) };
     return;
   }
   if (!['walk', 'drive', 'ride'].includes(mode)) return;
   const from = mode === 'drive' ? rover.group.position : pos, zone = mode === 'walk' ? openAir(controls.zone) : 'outdoors';
-  const found = router.find(zone, from, goalsFor(nextTask));
+  const found = router.find(zone, from, side ?? goalsFor(nextTask));
   if (!found) return;
   way = nextStop(from, found);
   // Too far to walk, with the rover standing by.
@@ -3911,8 +4016,8 @@ function updateSurface(dt, t) {
   if (controls.canDrop && !kitHinted && controls.grounded && !fade && !controls.frozen) {
     kitHinted = true;
     const next = gear.nextLocker;
-    if (next?.id === 'multitool') {
-      pinNextLocker();
+    if (next?.id === 'multitool' && !operation(codex).tracking) {
+      if (!codex.pinnedWaypoint) pinNextLocker();
       pip.kit(() => gear.nextLocker?.id === 'multitool' && controls.mode === 'walk' && inOpen());
     }
   }

@@ -1,6 +1,8 @@
 // Boot -> Title -> save -> reload -> Continue -> Pause -> Reset all, driven through the real DOM.
 // The speedrun boots with ?debug=1 and never shows the Title, so this phase navigates the same
 // Chrome to ?title=1 (plus debug=1 only to read state back through window.__lilac).
+import { flyFrontier } from './frontierE2E.mjs';
+
 const SETTINGS_KEY = 'lilac-frontier-settings-v1';
 const SAVE_KEY = 'solistation-save-v1';
 const CODEX_KEY = 'solistation-codex-v1';
@@ -303,5 +305,6 @@ export async function runLifecycle(cdp, baseUrl, { loadMs = 120000 } = {}) {
   const fresh = await ev(`window.__lilac.codex.summary().score`);
   check('lifecycle: reload after Reset all starts with no survey progress', fresh <= 1, fresh);
 
+  checks.push(...await ev(`(${flyFrontier.toString()})()`));
   return checks;
 }

@@ -1,6 +1,7 @@
 import { CRYSTAL_TYPES, CREW_LOGS, MILESTONES, ZONE_TITLES } from './codex.js';
 import { SYNTH_CHANNELS } from './toys.js';
 import { CIRCUIT_MEDALS } from './circuitMedal.js';
+import { renderReceiver } from './receiver.js';
 import { getContextualNote } from './missions.js';
 import { MIX_LEVELS } from './soundscape.js';
 import { trapFocus, releaseFocus } from './focusTrap.js';
@@ -264,7 +265,6 @@ export class UI {
     this.mcTitle = this.$('mcTitle');
     this.mcBarFill = this.$('mcBarFill');
     this.mcTasks = this.$('mcTasks');
-    this.mcRank = this.$('mcRank');
 
     this.synthModal = this.$('synthModal');
     this.synthWave = this.$('synthWave');
@@ -383,7 +383,8 @@ export class UI {
     this.missionBtn?.setAttribute('aria-expanded', String(!!this.missionCard && !this.missionCard.hidden));
     bindClick('missionBtn', () => this.toggleMissionCard());
     bindClick('mcCollapse', () => this.toggleMissionCard(false));
-    bindClick('mcHelp', () => this.toggleHelp(true));
+    bindClick('mcHelp', () => this.trackingSignal ? this.openReceiver() : this.toggleHelp(true));
+    bindClick('mcReceiver', () => this.openReceiver());
     bindClick('mcOpenCodex', () => { this.setCodexTab('missions'); this.toggleCodex(true); });
     bindClick('helpBtn', () => this.toggleHelp());
     bindClick('openHelpPanel', () => { this.togglePanel(false); this.toggleHelp(true); });
@@ -1236,7 +1237,13 @@ export class UI {
     if (this.goalBar.hidden !== hide) this.goalBar.hidden = hide;
   }
 
-  renderMission(state) {
+  openReceiver() {
+    this.setCodexTab('lastLight');
+    this.toggleCodex(true);
+    this.codexBody.scrollTop = 0;
+  }
+
+  renderMission(state, op, survey) {
     if (!state) return;
     if (this.missionBadge) {
       this.missionBadge.textContent = state.allDone
@@ -1249,8 +1256,28 @@ export class UI {
       this.missionBtn.classList.toggle('ready', state.finaleReady || state.allDone);
     }
     if (!this.missionCard) return;
-    this.missionCard.classList.toggle('finale-ready', state.finaleReady);
-    this.missionCard.classList.toggle('completed', state.allDone);
+    this.trackingSignal = !survey && Boolean(op?.tracking);
+    this.missionCard.classList.toggle('tracking-signal', this.trackingSignal);
+    this._lastMissionState = state;
+    this.missionCard.classList.toggle('finale-ready', !survey && !op?.tracking && state.finaleReady);
+    this.missionCard.classList.toggle('completed', !survey && !op?.tracking && state.allDone);
+    if (survey) {
+      this.mcKicker.textContent = `FIRST CHOIR  /  ${survey.count} OF ${survey.total}`;
+      this.mcTitle.textContent = survey.name;
+      this.mcBarFill.style.width = `${100 * survey.count / survey.total}%`;
+      this.mcTasks.innerHTML = '<li><button type="button" class="mc-task-btn"><span class="mc-ico">◆</span><span></span></button></li>';
+      this.mcTasks.querySelector('span:last-child').textContent = survey.objective;
+      this.mcTasks.querySelector('button').onclick = () => this.$('galaxyBtn').click();
+      return;
+    }
+    if (op?.tracking) {
+      this.mcKicker.textContent = `LAST LIGHT  /  ${op.received.length} OF 5`;
+      this.mcTitle.textContent = op.next.title;
+      this.mcBarFill.style.width = `${op.received.length * 20}%`;
+      this.mcTasks.innerHTML = `<li><button type="button" class="mc-task-btn"><span class="mc-ico">◆</span><span>${op.next.objective}</span></button></li>`;
+      this.mcTasks.querySelector('button').onclick = () => this.openReceiver();
+      return;
+    }
 
     const ch = state.active;
     if (this.mcKicker) {
@@ -1279,8 +1306,6 @@ export class UI {
         btn.addEventListener('click', () => this.toggleHelp(true, btn.getAttribute('data-task-id')));
       });
     }
-    this._lastMissionState = state;
-    if (this.mcRank) this.mcRank.textContent = `${state.rank.tier} · ${state.rank.title}`;
   }
 
   setCodexTab(tab) {
@@ -1593,6 +1618,10 @@ export class UI {
       [sum.milestones, sum.totalMilestones, 'GOALS'],
     ].map(([a, b, lbl]) => `<div class="stat-box"><div class="stat-num">${a}/${b}</div><div class="stat-lbl">${lbl}</div></div>`).join('');
 
+    if (this.codexTab === 'lastLight') {
+      renderReceiver(this.codexBody, codex, this.handlers.onReceiver);
+      return;
+    }
     if (this.codexTab === 'missions' && missionState) {
       const chHtml = missionState.chapters.map((ch) => {
         if (ch.locked) return `<div class="chapter-card">

@@ -73,6 +73,7 @@ export class Menu {
       }
       handlers.onStart('new');
     });
+    on('titleOperation', () => handlers.onOperation());
     on('titleReplay', () => handlers.onStart('replay'));
     on('titleHow', () => this._showTitleControls(true));
     on('titleClose', () => this._showTitleControls(false));
@@ -88,6 +89,7 @@ export class Menu {
     on('pauseResume', () => handlers.onResume());
     on('pauseSettings', () => handlers.onSettings());
     on('pauseCodex', () => handlers.onCodex());
+    on('pauseOperation', () => handlers.onReceiver());
     on('pausePack', () => handlers.onPack());
     on('pauseSynth', () => handlers.onSynth());
     on('pausePhoto', () => handlers.onPhoto());
@@ -121,7 +123,7 @@ export class Menu {
         badge.classList.add('connected');
         badge.hidden = false;
       } else {
-        badge.textContent = 'KEYBOARD · MOUSE · PS5 & XBOX GAMEPAD READY';
+        badge.textContent = 'KEYBOARD + MOUSE   /   PS5 DUALSENSE   /   XBOX';
         badge.classList.remove('connected');
       }
     }
@@ -188,6 +190,7 @@ export class Menu {
     this._confirmNew = false;
     this.newBtn.classList.remove('danger');
     this.replayBtn.hidden = !save;
+    document.querySelector('#titleOperation span').textContent = save ? 'Side mission' : 'Combat start';
     if (save) {
       this.continueBtn.hidden = false;
       this.newBtn.textContent = 'New expedition';
@@ -199,7 +202,7 @@ export class Menu {
       this.continueBtn.hidden = true;
       this.newBtn.textContent = 'Begin expedition';
       this.newBtn.classList.add('accent');
-      this.titleStatus.textContent = 'Explore a violet world, from outpost to orbit.';
+      this.titleStatus.textContent = 'Five sleepers. One wake signal. Find out why Serath went quiet.';
     }
   }
 

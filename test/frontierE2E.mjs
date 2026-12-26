@@ -1,0 +1,113 @@
+// Run inside the lifecycle browser after Reset all. Local storage here is the
+// disposable test profile. Exercise the live input router, menus, world and
+// persistence together, including a trip out of the Serath scene and back.
+export function flyFrontier() {
+  const a = window.__lilac;
+  const { gamepad, controls, codex, ui, wardens, spaceMiner, spaceCombat, shuttle, deepSpace } = a;
+  const results = [];
+  const check = (name, ok, detail = '') => results.push({ name: 'Frontier: ' + name, ok: Boolean(ok), detail: ok ? '' : String(detail) });
+  const byId = (id) => document.getElementById(id);
+  const step = (frames) => { for (let i = 0; i < frames; i++) a.tickWorld(1 / 60); };
+  const pad = {
+    id: 'DualSense Wireless Controller (Vendor: 054c Product: 0ce6)',
+    connected: true, index: 0, mapping: 'standard', axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 18 }, () => ({ pressed: false, value: 0 })),
+  };
+  const button = (i, pressed) => {
+    pad.buttons[i] = { pressed, value: Number(pressed) };
+    gamepad.update(1 / 60);
+  };
+  const tap = (i) => { button(i, true); button(i, false); };
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+  try {
+    // A pagehide may have saved just the starting position during reset.
+    localStorage.removeItem('solistation-save-v1');
+    gamepad.update(1 / 60);
+    byId('titleOperation').click();
+    step(10);
+    check('Last Light opens in reach of the blaster locker', a.interactables.active?.id === 'cache-blaster' && codex.dispatches.has('tracking'), a.interactables.active?.id);
+    tap(2);
+    step(6);
+    check('DualSense Square recovers the first signal', gamepad.profile === 'playstation' && gamepad.active && codex.gear.has('blaster') && a.gear.tool === 'blaster');
+    tap(12);
+    tap(5);
+    check('D-pad opens pack and R1 reaches the armory', !ui.packModal.hidden && document.querySelector('#packBody [data-frame-id="finch"]'));
+    tap(1);
+    check('Circle releases the pack without firing or pausing', ui.packModal.hidden && !controls.frozen && !controls.keys.has('KeyX'));
+
+    // The campaign run tests shots on moving sentries. Here resolve one site
+    // through the damage callbacks, then salvage through the actual wreck.
+    for (const w of wardens.members) if (w.site === wardens.sites[0]) wardens.damage(w, w.hp);
+    const pod = a.biomes.wreckSalvagePos;
+    controls.teleport(pod.clone().add(new a.THREE.Vector3(3.2, -1, 2.4)), Math.atan2(3.2, 2.4), -0.05);
+    step(4);
+    tap(2);
+    check('vault and Albatross advance the same operation', codex.milestones.has('vaultbreaker') && codex.wreckSalvaged, a.interactables.active?.id);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyY', bubbles: true, cancelable: true }));
+    check('Y opens the Galaxy map', !ui.panel.hidden && ui.hubTab === 'galaxy');
+    tap(2); // First Choir, default Vespera Prime
+    tap(7);
+    tap(6);
+    check('triggers select a star and focus its jump action', document.activeElement?.id === 'galWarpBtn' && a.galaxyMap.selectedId === 'vespera-prime');
+    tap(0);
+    step(260);
+    check('Cross enters a physically separate field', deepSpace.active && !a.space.group.visible && spaceMiner.space === deepSpace
+      && shuttle.asteroids === deepSpace.solids && !a.life.orbitalGates.group.visible && byId('zoneTag').textContent === 'VESPERA PRIME');
+    button(7, true);
+    step(75);
+    button(7, false);
+    check('R2 mines the first local sample', a.fieldSurvey.sampled && !a.fieldSurvey.logged && a.pack.count('beryl') > 0);
+    if (deepSpace.active) {
+      shuttle.group.position.copy(deepSpace.target.pos);
+      shuttle.group.position.z += 60;
+      step(4);
+      check('flying to the Empty Arch logs a discovery', a.fieldSurvey.logged && deepSpace.surveyed && codex.fieldSurveys.size === 1);
+    }
+    tap(17);
+    tap(2); // Serath orrery
+    tap(7); // next from Prism Belt is KSO-R4
+    tap(0);
+    step(230);
+    check('return jump restores the home belt and relay interaction', !deepSpace.active && spaceMiner.space === a.space && spaceMiner.combat === spaceCombat
+      && a.space.group.visible && a.interactables.active?.id === 'derelictRelay', a.interactables.active?.id);
+    tap(2);
+    check('Square links instead of swapping the ship weapon', codex.milestones.has('relay') && spaceMiner.weapon === 'beam');
+
+    tap(17);
+    document.querySelector('[data-gal-id="bellwether"]').click();
+    tap(0);
+    step(205);
+    check('the flagship protects its core with three relays', spaceCombat.flagship.engaged && spaceCombat.flagship.remaining === 3 && spaceMiner.target?.raider?.isRelay);
+    button(7, true);
+    for (let i = 0; i < 1200 && spaceCombat.flagship.alive; i++) step(1);
+    button(7, false);
+    check('breaking the core recovers the last transmission', !spaceCombat.flagship.alive && codex.dispatches.has('bellwether'));
+    byId('mcReceiver').click();
+    const dial = document.querySelector('[data-dial]');
+    check('all five transmissions enable the three dials', dial && document.querySelectorAll('[data-dial]').length === 3);
+    if (dial) {
+      dial.focus();
+      for (let i = 0; i < 9; i++) tap(0);
+      check('matched traces advance focus to a link', document.activeElement.dataset.link === 'ground-link');
+      tap(0);
+      check('ground link lights the roost', a.biomes.groundLink && codex.dispatches.has('last-light'));
+      ui.openReceiver();
+      document.querySelector('[data-link="orbit-link"]')?.click();
+      const save = JSON.parse(localStorage.getItem('solistation-codex-v1'));
+      check('rerouting saves only the new perk and retains the survey', !a.biomes.groundLink && save.dispatches.includes('orbit-link')
+        && !save.dispatches.includes('ground-link') && save.fieldSurveys.includes('vespera-prime'));
+      tap(12);
+      document.querySelector('#packBody [data-pack-tab="armory"]')?.click();
+      document.querySelector('#packBody [data-frame-id="afterglow"]')?.click();
+      document.querySelector('#packBody [data-equip="afterglow"]')?.click();
+      check('the Afterglow bow can be equipped from the pack', codex.armory.equipped === 'afterglow');
+      tap(1);
+    }
+    check('side expeditions leave the campaign on chapter one', a.missions.evaluate().active.num === 1);
+  } finally {
+    delete navigator.getGamepads;
+    gamepad.update(1 / 60);
+  }
+  return results;
+}

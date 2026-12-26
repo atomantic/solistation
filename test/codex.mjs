@@ -396,7 +396,7 @@ process.on('exit', () => clearStorage());
   assert.ok(tablist, 'codex tablist markup present');
   assert.match(tablist[0], /role="tablist"[^>]*aria-label="Codex sections"/, 'tablist labelled');
   const tabs = [...tablist[1].matchAll(/<button [^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
-  assert.equal(tabs.length, 4, 'four codex tabs');
+  assert.equal(tabs.length, 5, 'five codex tabs including Last Light');
   for (const tab of tabs) {
     const id = tab.match(/id="([^"]+)"/)?.[1];
     assert.ok(id, `tab has id: ${tab}`);
