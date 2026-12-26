@@ -5,7 +5,8 @@
 //   4. Procedural Alien Bulb-Flora scattered across the valleys for rich mid-scale horizon depth!
 // Built from instanced/merged Three.js primitives with zero external dependencies.
 import * as THREE from 'three';
-import { Builder } from './builder.js';
+import { Builder, noGlow } from './builder.js';
+import { shipNameTexture } from './textures.js';
 import { rng } from './util.js';
 
 export const BIOME_SITES = {
@@ -19,8 +20,8 @@ export const BIOME_SITES = {
 };
 
 // Gently curved organic fungal stalk geometry with flared root buttress & upper annulus ring (0..1 along +y)
-function buildCurvedStalkGeo() {
-  const segs = 10, sides = 10;
+function buildCurvedStalkGeo(far = false) {
+  const segs = far ? 4 : 10, sides = far ? 6 : 10;
   const pos = [], idx = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
@@ -48,18 +49,40 @@ function buildCurvedStalkGeo() {
   return g;
 }
 
+// A bright centre fading to deep plum, then a thin lip of hot pink. Both
+// meshes use the same profile so the illuminated edge survives at a distance.
+function capGeometry(far = false) {
+  const g = new THREE.SphereGeometry(1, far ? 10 : 20, far ? 5 : 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const pos = g.attributes.position, colors = [];
+  const top = new THREE.Color(0xffb1e8), flank = new THREE.Color(0xae54bf);
+  const shade = new THREE.Color(0x472061), edge = new THREE.Color(0xff84b8), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i), angle = Math.atan2(pos.getX(i), pos.getZ(i));
+    c.copy(flank).lerp(top, THREE.MathUtils.smoothstep(y, 0.52, 1))
+      .lerp(shade, 1 - THREE.MathUtils.smoothstep(y, 0, 0.48))
+      .lerp(edge, 1 - THREE.MathUtils.smoothstep(y, -0.18, 0));
+    const lobe = Math.sin(5 * angle) * (1 - y);
+    c.multiplyScalar(1 + lobe * 0.16);
+    colors.push(c.r, c.g, c.b);
+    pos.setY(i, y * 0.48 + 0.035 * lobe);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 // 12 radial glowing gill ribs + translucent rim halo under each fungal umbrella (replaces blinding solid cyan disk!)
-function buildRadialGillsGeo() {
+function buildRadialGillsGeo(far = false) {
   const b = new Builder();
   const dummy = new THREE.MeshBasicMaterial();
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 12; i += far ? 2 : 1) {
     const a = (i / 12) * Math.PI * 2;
     const rib = new THREE.BoxGeometry(0.05, 0.08, 0.86);
     rib.translate(0, -0.04, 0.46);
     rib.rotateY(a);
     b.add(rib, dummy, { ink: false });
   }
-  const rim = new THREE.TorusGeometry(0.88, 0.045, 5, 18);
+  const rim = new THREE.TorusGeometry(0.88, 0.045, far ? 3 : 5, far ? 10 : 18);
   rim.rotateX(Math.PI / 2);
   rim.translate(0, -0.02, 0);
   b.add(rim, dummy, { ink: false });
@@ -69,14 +92,15 @@ function buildRadialGillsGeo() {
 }
 
 // Glowing dorsal bioluminescent speckles dotted across each mushroom cap
-function buildCapSpotsGeo() {
+function buildCapSpotsGeo(far = false) {
   const b = new Builder();
   const dummy = new THREE.MeshBasicMaterial();
   for (let i = 0; i < 7; i++) {
     const a = i * 2.39996;
     const rad = i === 0 ? 0.14 : 0.36 + (i % 3) * 0.18;
-    const h = Math.sqrt(Math.max(0.05, 1 - rad * rad)) * 0.48 + 0.015;
-    const dot = new THREE.SphereGeometry(0.085 - (i % 2) * 0.02, 6, 5);
+    const y = Math.sqrt(Math.max(0.05, 1 - rad * rad));
+    const h = y * 0.48 + Math.cos(a * 5) * (1 - y) * 0.035 + 0.015;
+    const dot = new THREE.SphereGeometry(0.085 - (i % 2) * 0.02, far ? 4 : 6, far ? 3 : 5);
     dot.scale(1, 0.45, 1);
     dot.translate(Math.cos(a) * rad, h, Math.sin(a) * rad);
     b.add(dot, dummy, { ink: false });
@@ -85,9 +109,182 @@ function buildCapSpotsGeo() {
   return grp.children.find((c) => c.isMesh).geometry;
 }
 
+// The Ground Link brings Serath's moths back to the freighter. Each instance
+// is one half of the body and one wing. The two halves hinge independently
+// around the same axis, keeping all sixteen moths in one unlit draw.
+const MOTHS = 16;
+function wreckMoths() {
+  const g = new THREE.BufferGeometry();
+  const root = [0, 0, 0], front = [0.04, 0, -0.12], back = [0.04, 0, 0.12];
+  const tip = [0.29, 0.025, 0], mid = [0.17, 0.045, 0];
+  const verts = [], colors = [];
+  for (const sign of [-1, 1]) {
+    const out = [0.265, 0.025, 0.14 * sign], base = sign === 1 ? back : front;
+    for (const p of [root, base, mid, base, mid, out, mid, out, tip, root, mid, tip]) {
+      verts.push(...p);
+      if (p === root || p === base) colors.push(0.16, 0.04, 0.18);
+      else if (p === mid) colors.push(1, 0.45, 0.12);
+      else colors.push(1, 0.91, 0.58);
+    }
+  }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mesh = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), MOTHS * 2);
+  mesh.layers.set(1);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-5, 4.6, 8), 6);
+  mesh.visible = false;
+  return mesh;
+}
+
+// The bulb-tree carries a honey-coloured ovule in two whorls of fleshy
+// leaves. A stiff central fold gives each leaf a highlight even in profile.
+function bulbTree() {
+  const trunk = new THREE.CylinderGeometry(1, 1, 1, 7, 6).translate(0, 0.5, 0);
+  const p = trunk.attributes.position, bark = [];
+  const shadow = new THREE.Color(0x292342), wood = new THREE.Color(0x925c77), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i), bend = Math.sin(t * Math.PI), rib = Math.cos(t * Math.PI * 6);
+    const radius = 0.23 + (1 - t) ** 5 * 0.47 + t ** 8 * 0.18 + 0.035 * rib;
+    p.setX(i, p.getX(i) * radius + 0.39 * bend);
+    p.setZ(i, p.getZ(i) * radius + 0.16 * Math.sin(t * Math.PI * 2));
+    c.copy(shadow).lerp(wood, 0.15 + 0.33 * t + rib * 0.13);
+    bark.push(c.r, c.g, c.b);
+  }
+  trunk.setAttribute('color', new THREE.Float32BufferAttribute(bark, 3));
+  trunk.computeVertexNormals();
+
+  const crown = new THREE.BufferGeometry(), pos = [], colors = [], indices = [];
+  const vertex = (x, y, z, hex) => {
+    pos.push(x, y, z);
+    c.setHex(hex);
+    colors.push(c.r, c.g, c.b);
+    return pos.length / 3 - 1;
+  };
+  for (let k = 0; k < 13; k++) {
+    const inner = k >= 8;
+    const a = k * 2.399963, ca = Math.cos(a), sa = Math.sin(a);
+    const span = (inner ? 0.66 : 1.22) * (0.9 + Math.sin(k * 5) * 0.1);
+    const lift = inner ? 0.64 + Math.cos(k * 4) * 0.16 : -0.44 + Math.cos(k * 4) * 0.22;
+    const point = (d, h, w, color) => vertex(ca * d * span - sa * w, h, sa * d * span + ca * w, color);
+    const root = point(0, -0.17, 0, 0x17324f);
+    const width = inner ? 0.21 : 0.29;
+    for (const side of [-1, 0, 1]) {
+      point(0.36, (inner ? 0.21 : 0.04) + (side ? 0.09 : 0), width * side * 0.72, side ? 0x308597 : 0x184467);
+    }
+    for (const side of [-1, 0, 1]) {
+      point(0.74, (inner ? 0.58 : 0.16) + lift * 0.2 - (side ? 0.12 : 0), width * side, side ? 0x42a7a7 : 0x72e3bf);
+    }
+    const tip = point(1, lift, 0.11, inner ? 0xd6ffbc : 0x8bffd7);
+    for (let side = 0; side < 2; side++) {
+      const i = root + 1 + side;
+      indices.push(root, i + 1, i, i, i + 1, i + 3, i + 1, i + 4, i + 3, i + 3, i + 4, tip);
+    }
+  }
+  const base = vertex(0, 0.04, 0, 0xb73468), top = vertex(0, 1.18, 0, 0xfff7b5);
+  for (let k = 0; k < 7; k++) {
+    const a = k / 7 * Math.PI * 2;
+    vertex(0.27 * Math.cos(a), 0.66, 0.27 * Math.sin(a), k % 2 ? 0xff9142 : 0xffcb65);
+    const i = top + 1 + k, j = top + 1 + (k + 1) % 7;
+    indices.push(base, i, j, top, j, i);
+  }
+  crown.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  crown.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  crown.setIndex(indices);
+  crown.computeVertexNormals();
+  return { trunk, crown };
+}
+
+// Two independent frames keep the plates, scorched seams and lettering
+// attached to each side of the break. All the small pieces go into the
+// wreck's existing merged batches. +X faces the nose, +Z the broken wing.
+function freighterHull(b, mats, hull, metal, rust) {
+  const black = mats?.dark ?? metal, teal = mats?.shipTeal ?? rust;
+  const lamp = mats?.engineGlow ?? hull;
+  const stern = new THREE.Matrix4().makeRotationZ(-0.32).setPosition(-7.5, 4.95, 0);
+  const nose = new THREE.Matrix4().makeRotationY(0.18).multiply(new THREE.Matrix4().makeRotationZ(-0.22)).setPosition(9.8, 2.1, 0.8);
+  const aft = { matrix: stern }, fore = { matrix: nose };
+  const name = typeof document !== 'undefined' && noGlow(new THREE.MeshBasicMaterial({
+    map: shipNameTexture('ALBATROSS', 'KSS'), transparent: true, depthWrite: false,
+  }));
+
+  // Ribbed cargo hold, tiered bridge and the remaining vertical stabiliser.
+  b.box(16.8, 5.2, 8, hull, 0, 0, 0, aft);
+  b.box(16, 1, 6.4, black, -0.24, 2.83, 0, aft);
+  b.box(6.1, 2.85, 4.8, metal, -0.6, 4.15, 0, aft);
+  b.box(6.9, 0.5, 5.1, hull, -0.95, 5.75, 0, aft);
+  b.box(6.7, 0.15, 5, teal, -1.15, 6.03, 0, aft);
+  b.box(4.25, 5.5, 0.6, rust, -6.42, 4.15, 0, { ...aft, rotZ: 0.54 });
+  b.box(0.42, 5.5, 0.67, hull, -5.45, 4.15, 0, { ...aft, rotZ: 0.54 });
+  b.box(0.2, 3, 0.24, black, -13.9, 12.05, 0, { rotZ: 0.22 });
+  b.box(1.15, 0.22, 0.3, metal, -14, 12.46, 0, { rotZ: 0.22 });
+  for (const x of [-7.8, -4.6, -1.4, 1.8, 5, 8.13]) {
+    b.box(0.45, 5.77, 8.32, black, x, 0, 0, aft);
+    b.box(0.32, 4.42, 8.42, metal, x, 0.12, 0, aft);
+  }
+  b.box(4.45, 1.3, 4.4, black, 0.43, 4.66, 0, aft);
+  for (let i = -2; i <= 2; i++) {
+    b.box(0.14, 0.73, 0.64, i === 1 ? black : lamp, 2.68, 4.76, i * 0.77, { ...aft, ink: false });
+  }
+
+  // Forward cabin and a sloped, partly buried cockpit.
+  b.box(10.5, 4.4, 6.8, hull, 0, 0, 0, fore);
+  b.box(7.5, 0.52, 5.37, metal, 0.04, 2.32, 0, fore);
+  b.box(5.62, 1.36, 4.26, black, 0.34, 2.82, 0, fore);
+  b.box(4.55, 0.33, 4.61, teal, 0, 3.57, 0, fore);
+  b.box(2.6, 1.58, 4.24, metal, 3.35, 2.43, 0, { ...fore, rotZ: -0.58 });
+  b.box(1.2, 4.65, 6.86, black, -4.71, 0, 0, fore);
+  b.box(0.34, 4.8, 7, rust, -4.32, 0, 0, fore);
+  b.box(0.34, 4.8, 7, teal, 4.7, 0, 0, fore);
+
+  for (const side of [-1, 1]) {
+    const engine = side * 5.2;
+    b.cyl(2.15, 2.47, 9.8, 12, metal, -6.3, 0, engine, { ...aft, rotZ: Math.PI / 2 });
+    for (const [x, rad, w, mat] of [[-11.1, 2.43, 0.76, black], [-10.36, 2.55, 0.6, teal], [-8.92, 2.52, 0.34, black],
+      [-4.55, 2.52, 0.55, rust], [-3.92, 2.46, 0.3, hull], [-1.65, 2.6, 0.74, black]]) {
+      b.cyl(rad, rad, w, 12, mat, x, 0, engine, { ...aft, rotZ: Math.PI / 2 });
+    }
+    b.box(4.9, 0.7, 3.65, hull, -6.9, 2.18, engine, aft);
+    b.box(6.6, 1.83, 0.25, black, -6.6, 0.1, side * 7.53, aft);
+    for (let i = 0; i < 7; i++) {
+      b.box(0.26, 1.17 - (i % 3) * 0.12, 0.11, i === 4 ? lamp : metal, -8.9 + i * 0.68, 0.1, side * 7.69, { ...aft, rotZ: -0.36, ink: false });
+    }
+    // Scraped panel, a torn overlap and the ventral cargo rail.
+    b.box(8.75, 0.56, 0.16, teal, 3.23, -0.77, side * 4, aft);
+    b.box(2.55, 1.98, 0.15, black, 6.55, 0.72, side * 4, aft);
+    b.box(2.4, 1.88, 0.14, hull, 6.76, 0.94, side * 4.23, { ...aft, rotZ: 0.16, rotY: -side * 0.13 });
+    b.box(6.4, 0.39, 0.18, black, 3.88, 1.96, side * 4.1, aft);
+    for (let k = 0; k < 4; k++) {
+      b.box(0.71, 0.69, 0.08, k === 2 ? lamp : black, 1.77 - k * 1.13, 4.7, side * 2.41, aft);
+      b.box(0.65, 0.67, 0.1, k === 3 ? lamp : teal, 2.24 - k * 1.22, 2.92, side * 2.14, fore);
+    }
+    b.box(8.21, 0.37, 0.08, teal, 0, -0.68, side * 3.42, fore);
+    if (name) b.plane(7.86, 1.92, name, 0.02, 0.68, side * 3.46, { ...fore, rotY: side > 0 ? 0 : Math.PI });
+    for (const [x, y, w, angle] of [[-3.48, 1.49, 1.95, -0.75], [-2.35, 0.94, 1.12, 0.13], [-1.6, 0.44, 1.39, -1.12], [-2.43, 1.31, 0.92, 0.96]]) {
+      b.box(w, 0.11, 0.13, black, x, y, side * 3.48, { ...fore, rotZ: angle, ink: false });
+    }
+    // Dislocated hull fins and exposed heated ends at the break.
+    for (let k = 0; k < 4; k++) {
+      const y = 2.17 + k * 0.97, z = side * (3.65 - k * 0.24);
+      b.box(3.05 + k % 2, 0.61, 0.23, k % 2 ? black : metal, 1.28, y, z, { rotZ: 0.28 - k * 0.21, rotY: side * 0.24 });
+      b.box(0.45, 0.15, 0.26, lamp, 0.74, y + 0.1, z + side * 0.17, { ink: false });
+    }
+  }
+
+  // A recognisable crash recorder remains right at the salvage prompt.
+  b.box(1.73, 1.06, 1.15, rust, 4.5, 1.25, 5.4);
+  b.box(1.84, 0.25, 1.3, black, 4.5, 0.92, 5.4);
+  b.box(1.82, 0.25, 1.21, hull, 4.5, 1.78, 5.4);
+  for (const x of [3.91, 5.09]) b.box(0.19, 1.14, 1.32, metal, x, 1.37, 5.4);
+  b.box(0.81, 0.42, 0.12, black, 4.5, 1.48, 5.99);
+  b.box(0.55, 0.12, 0.08, lamp, 4.5, 1.48, 6.08, { ink: false });
+}
+
 export class SerathBiomes {
-  constructor(scene, { mats, ground = () => 0, isClear = null } = {}) {
+  constructor(scene, { mats, ground = () => 0, isClear = null, camera, field } = {}) {
     this.ground = ground;
+    this.camera = camera;
+    this.groundLink = false;
     this.group = new THREE.Group();
     this.obstacles = [];
     this.scanTargets = [];
@@ -106,15 +303,14 @@ export class SerathBiomes {
 
     // --- 1. BIOLUMINESCENT FUNGAL GROVE (18 giant curved mushrooms + 36 baby cluster mushrooms + radial gills + speckles + spores!)
     const stalkGeo = buildCurvedStalkGeo();
-    const capGeo = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
-    capGeo.scale(1.0, 0.48, 1.0);
+    const capGeo = capGeometry();
     const gillRibGeo = buildRadialGillsGeo();
     const gillVeilGeo = new THREE.CircleGeometry(0.88, 16);
     gillVeilGeo.rotateX(Math.PI / 2);
     const spotGeo = buildCapSpotsGeo();
 
     const stalkMat = mats?.hull || new THREE.MeshBasicMaterial({ color: 0xded4ec });
-    const capMat = mats?.crystalPink || new THREE.MeshBasicMaterial({ color: 0xc26ad4 });
+    const capMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     const gillRibMat = new THREE.MeshBasicMaterial({ color: 0x7ef6ff, fog: false });
     const gillVeilMat = new THREE.MeshBasicMaterial({ color: 0x4fd6d0, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide });
     const spotMat = new THREE.MeshBasicMaterial({ color: 0x9efcf0, fog: false });
@@ -126,6 +322,13 @@ export class SerathBiomes {
     const gillRibs = new THREE.InstancedMesh(gillRibGeo, gillRibMat, fungN);
     const gillVeils = new THREE.InstancedMesh(gillVeilGeo, gillVeilMat, fungN);
     const spots = new THREE.InstancedMesh(spotGeo, spotMat, totalFung);
+    this.groveFar = false;
+    this.groveParts = [
+      [stalks, stalkGeo, buildCurvedStalkGeo(true)],
+      [caps, capGeo, capGeometry(true)],
+      [gillRibs, gillRibGeo, buildRadialGillsGeo(true)],
+      [spots, spotGeo, buildCapSpotsGeo(true)],
+    ];
     gillRibs.layers.set(1);
     gillVeils.layers.set(1);
     spots.layers.set(1);
@@ -184,17 +387,20 @@ export class SerathBiomes {
     }
     for (const im of [stalks, caps, gillRibs, gillVeils, spots]) {
       im.instanceMatrix.needsUpdate = true;
-      im.frustumCulled = false;
+      // All transforms are fixed. This bound is shared by both detail levels.
+      im.computeBoundingSphere();
+      im.boundingSphere.radius += 1;
       this.group.add(im);
     }
     const fy = ground(BIOME_SITES.fungal.x, BIOME_SITES.fungal.z);
+    this.groveCenter = new THREE.Vector3(BIOME_SITES.fungal.x, fy + 5, BIOME_SITES.fungal.z);
     this.scanTargets.push({ id: 'fungal', pos: new THREE.Vector3(BIOME_SITES.fungal.x, fy + 6.5, BIOME_SITES.fungal.z), range: 95 });
 
     // Floating bioluminescent spore motes rising through the Fungal Grove
     const sporeGeo = new THREE.OctahedronGeometry(0.14, 0);
     this.sporeMesh = new THREE.InstancedMesh(sporeGeo, new THREE.MeshBasicMaterial({ color: 0x9efcf0, transparent: true, opacity: 0.78 }), 36);
     this.sporeMesh.layers.set(1);
-    this.sporeMesh.frustumCulled = false;
+    this.sporeMesh.boundingSphere = new THREE.Sphere(this.groveCenter, 40);
     for (let i = 0; i < 36; i++) {
       this._spores.push({
         x: BIOME_SITES.fungal.x + r.range(-26, 26),
@@ -218,7 +424,7 @@ export class SerathBiomes {
     const trench = new THREE.CylinderGeometry(16, 20, 1.2, 14);
     trench.scale(1.55, 1, 0.68);
     trench.translate(0, 0.15, 0);
-    wb.add(trench, darkMat, { angle: 55 });
+    wb.add(trench, mats?.dark ?? darkMat, { angle: 55 });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2 + 0.25;
       const rx = Math.cos(a) * (16 + (i % 2) * 4.5);
@@ -229,35 +435,22 @@ export class SerathBiomes {
       wb.add(rock, darkMat, { angle: 50 });
     }
 
-    // Aft Broken Fuselage Section (tilted skyward at 22 deg, armored ribs & terraced Command Bridge!)
-    wb.box(17, 5.2, 8.0, hullMat, -7.5, 4.6, 0, { rotZ: 0.34 });
-    wb.box(15.5, 1.3, 6.2, darkMat, -7.8, 7.6, 0, { rotZ: 0.34 });
-    // Terraced Command Bridge tower rising above aft deck
-    wb.box(6.2, 3.4, 4.8, hullMat, -8.5, 9.6, 0, { rotZ: 0.34 });
-    wb.box(6.6, 0.7, 5.1, rustMat, -8.9, 11.4, 0, { rotZ: 0.34 });
-    for (let k = -2; k <= 1; k++) {
-      wb.box(0.85, 5.9, 8.7, darkMat, -7.5 + k * 3.8, 4.6 + k * 1.3, 0, { rotZ: 0.34 });
-    }
-    // Swept dorsal stabilizer fin
-    const fin = new THREE.BoxGeometry(7.2, 6.2, 0.75);
-    fin.rotateZ(0.58);
-    fin.translate(-15.0, 9.6, 0);
-    wb.add(fin, rustMat, { angle: 55 });
-
-    // Segmented Twin Armored Engine Nacelles with intake cowlings
-    for (const sz of [-5.2, 5.2]) {
-      wb.cyl(2.1, 2.45, 9.8, 10, darkMat, -13.5, 6.5, sz, { rotZ: Math.PI / 2 + 0.34 });
-      wb.cyl(2.55, 2.55, 1.8, 10, rustMat, -10.5, 5.5, sz, { rotZ: Math.PI / 2 + 0.34 });
-      wb.box(5.2, 1.4, 2.8, hullMat, -12.5, 6.2, sz * 0.6, { rotZ: 0.34 });
-    }
+    freighterHull(wb, mats, hullMat, darkMat, rustMat);
 
     // Ragged Mid-Hull Breach Gap: bent dark structural I-beam girders connecting the snapped bow!
     for (const [gx, gy, gz, rz] of [[1.5, 2.2, -2.6, 0.14], [1.8, 3.1, 0.4, -0.18], [2.2, 1.7, 2.8, 0.26], [3.0, 2.6, -1.2, -0.32]]) {
       wb.box(7.4, 0.45, 0.45, darkMat, gx, gy, gz, { rotZ: rz, rotY: 0.15 });
     }
 
-    // Snapped Forward Prow Half (angled beveled starship nose buried into the plains!)
-    wb.box(10.5, 4.4, 6.8, hullMat, 9.8, 2.1, 0.8, { rotZ: -0.22, rotY: 0.18 });
+    // The last strip of the freighter's starboard wing is a sheltered roost.
+    wb.box(5.8, 0.45, 5.6, darkMat, -5, 3.15, 6.05);
+    wb.box(5.9, 0.18, 0.6, rustMat, -5, 3.39, 8.6);
+    for (let k = 0; k < 5; k++) {
+      wb.box(0.95, 0.12, 4.1, hullMat, -7.2 + k * 1.1, 3.4, 6.1);
+      wb.box(0.23, 0.19, 0.61, hullMat, -7.2 + k * 1.1, 3.4, 8.6, { rotY: 0.42 });
+    }
+    this.moths = wreckMoths();
+    wreck.add(this.moths);
     const prow = new THREE.ConeGeometry(4.4, 8.6, 4);
     prow.rotateZ(-Math.PI / 2 - 0.22);
     prow.rotateY(0.18);
@@ -269,24 +462,23 @@ export class SerathBiomes {
     for (const [dx, dy, dz, ry, rz] of [[6.5, 0.4, -7.8, 0.6, 0.25], [-4.5, 0.5, 8.2, -0.4, -0.3], [14.5, 0.6, 6.4, 1.1, 0.18], [-16, 0.5, -9.5, 0.9, -0.2]]) {
       wb.box(3.4, 0.35, 2.2, rustMat, dx, dy, dz, { rotY: ry, rotZ: rz });
     }
-    wb.finish(wreck);
+    const plating = wb.finish(wreck);
+    for (const part of plating.children) {
+      if (part.material.transparent || part.material === mats?.engineGlow) part.layers.set(1);
+    }
 
-    // Cracked glowing Command Bridge viewport strip + breached plasma core + engine rings (layer 1)
-    const bridgeWin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.9, 3.8), new THREE.MeshBasicMaterial({ color: 0xffc966, fog: false }));
-    bridgeWin.position.set(-5.3, 9.2, 0);
-    bridgeWin.rotation.z = 0.34;
-    bridgeWin.layers.set(1);
+    // Breached plasma core and the last engine lights.
     const breachGlow = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 0), new THREE.MeshBasicMaterial({ color: 0x7ef6ff, transparent: true, opacity: 0.85, fog: false }));
     breachGlow.position.set(1.8, 2.1, 0.2);
     breachGlow.layers.set(1);
-    wreck.add(bridgeWin, breachGlow);
+    wreck.add(breachGlow);
     this.wreckBreach = breachGlow;
 
     const coreMat = new THREE.MeshBasicMaterial({ color: 0x7ef6ff, fog: false });
     for (const sz of [-5.2, 5.2]) {
       const em = new THREE.Mesh(new THREE.TorusGeometry(1.85, 0.24, 6, 18), coreMat);
-      em.position.set(-18.0, 8.0, sz);
-      em.rotation.y = Math.PI / 2;
+      em.position.set(-18.43, 8.57, sz);
+      em.rotation.set(0, Math.PI / 2, -0.32, 'ZYX');
       em.layers.set(1);
       wreck.add(em);
     }
@@ -299,11 +491,19 @@ export class SerathBiomes {
     const smokeGeo = new THREE.DodecahedronGeometry(1.1, 0);
     this.smokeMesh = new THREE.InstancedMesh(smokeGeo, new THREE.MeshBasicMaterial({ color: 0x3b2d4d, transparent: true, opacity: 0.42, depthWrite: false }), 16);
     this.smokeMesh.layers.set(1);
-    this.smokeMesh.frustumCulled = false;
+    this.smokeMesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-12, 15, 0), 18);
     for (let i = 0; i < 16; i++) {
       this._smoke.push({ phase: i / 16, driftX: r.range(-1.8, 1.8), driftZ: r.range(-1.8, 1.8), rot: r.range(0, 6.28) });
     }
     wreck.add(this.smokeMesh);
+    // The exposed feed at the break spits sparks on a short cycle until the
+    // recorder establishes the ground link and the ship powers down safely.
+    this.sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: 0xffb645 }), 18);
+    this.sparks.layers.set(1);
+    this.sparks.boundingSphere = new THREE.Sphere(new THREE.Vector3(1.4, 3, 4.4), 4.5);
+    this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparks.visible = false;
+    wreck.add(this.sparks);
 
     // Salvage Cargo Pod tucked in the breach
     this.wreckPodMat = new THREE.MeshBasicMaterial({ color: 0xffd24a, fog: false });
@@ -376,20 +576,29 @@ export class SerathBiomes {
 
     // --- 4. SCATTERED ALIEN BULB-TREES ACROSS SERATH VALLEYS (34 instanced trees -> 2 draw calls!)
     const treeN = 34;
-    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.34, 1, 7);
-    trunkGeo.translate(0, 0.5, 0);
-    const bulbGeo = new THREE.IcosahedronGeometry(1, 1);
-    bulbGeo.scale(1.15, 0.72, 1.15);
-    const treeTrunks = new THREE.InstancedMesh(trunkGeo, darkMat, treeN);
-    const treeBulbs = new THREE.InstancedMesh(bulbGeo, mats?.shipTeal || new THREE.MeshBasicMaterial({ color: 0x52b8a8 }), treeN);
+    const tree = bulbTree();
+    const leaves = mats?.shipTeal?.clone() ?? new THREE.MeshBasicMaterial();
+    leaves.color.setHex(0xffffff);
+    leaves.side = THREE.DoubleSide;
+    leaves.vertexColors = true;
+    const treeTrunks = new THREE.InstancedMesh(tree.trunk, leaves, treeN);
+    treeTrunks.name = 'Bulb-tree trunks';
+    const treeBulbs = new THREE.InstancedMesh(tree.crown, leaves, treeN);
+    const leafTint = new THREE.Color();
+    const roots = [];
     let placed = 0;
-    for (let attempt = 0; attempt < 220 && placed < treeN; attempt++) {
+    for (let attempt = 0; attempt < 640 && placed < treeN; attempt++) {
       const tx = r.range(-230, 210);
       const tz = r.range(-240, 35);
       if (Math.hypot(tx, tz) < 58) continue;
       if (Math.hypot(tx - BIOME_SITES.fungal.x, tz - BIOME_SITES.fungal.z) < 34) continue;
       if (Math.hypot(tx - fx, tz - fz) < 28) continue;
+      // The survey's own meadow mask excludes roads, the landing apron and
+      // landmark footprints, so a new plant never hides an interaction.
+      if (field && field.density(tx, tz) < 0.08) continue;
+      if (roots.some((root) => (tx - root.x) ** 2 + (tz - root.z) ** 2 < 32)) continue;
       if (isClear && !isClear(tx, tz)) continue;
+      roots.push({ x: tx, z: tz });
       const ty = ground(tx, tz);
       const th = r.range(3.2, 6.8);
       const rad = th * r.range(0.32, 0.44);
@@ -399,20 +608,20 @@ export class SerathBiomes {
       const crown = new THREE.Vector3(0, th, 0).applyQuaternion(q).add(new THREE.Vector3(tx, ty - 0.15, tz));
       m.compose(crown, q, s.set(rad, rad, rad));
       treeBulbs.setMatrixAt(placed, m);
+      treeBulbs.setColorAt(placed, leafTint.setHex([0xb5f3ff, 0xfffad5, 0xffdaff][placed % 3]));
       placed++;
     }
     treeTrunks.count = placed;
     treeBulbs.count = placed;
     treeTrunks.instanceMatrix.needsUpdate = true;
     treeBulbs.instanceMatrix.needsUpdate = true;
-    treeTrunks.frustumCulled = false;
-    treeBulbs.frustumCulled = false;
-    this.group.add(treeTrunks, treeBulbs);
+    if (placed) this.group.add(treeTrunks, treeBulbs);
 
     this._m = new THREE.Matrix4();
     this._q = new THREE.Quaternion();
     this._s = new THREE.Vector3();
     this._v = new THREE.Vector3();
+    this._e = new THREE.Euler();
     scene?.add(this.group);
   }
 
@@ -425,12 +634,73 @@ export class SerathBiomes {
 
   reset() {
     this._wreckLooted = false;
+    this.groundLink = this.moths.visible = this.sparks.visible = false;
     this.wreckPodMat.color.setHex(0xffd24a);
   }
 
-  update(dt, t, visible = true) {
+  _arc(t) {
+    const burst = t % 4.9;
+    this.sparks.visible = !this.groundLink && burst < 1.25;
+    if (!this.sparks.visible) return;
+    let n = 0;
+    for (let k = 0; k < 18; k++) {
+      const age = burst - (k % 6) * 0.025 - Math.floor(k / 6) * 0.18;
+      if (age < 0) continue;
+      const launch = 1.2 + Math.sin(k * 2.7);
+      const y = 4.17 + launch * age - 5.8 * age * age;
+      if (y < 0.8) continue;
+      const dx = Math.cos(k * 2.4) * 1.45, dz = 1.6 + k % 5 * 0.55;
+      this._v.set(0.83 + dx * age, y, 3.49 + dz * age);
+      this._s.set(dx, launch - 11.6 * age, dz).normalize();
+      this._q.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, this._s);
+      this._s.set(0.032, 0.1 + age * 0.21, 0.032);
+      this.sparks.setMatrixAt(n++, this._m.compose(this._v, this._q, this._s));
+    }
+    this.sparks.count = n;
+    this.sparks.instanceMatrix.needsUpdate = true;
+    this._q.identity();
+  }
+
+  _roost(t, sun) {
+    this.moths.visible = this.groundLink;
+    if (!this.groundLink) return;
+    const dusk = 1 - THREE.MathUtils.smoothstep(sun, 0.06, 0.32);
+    this.moths.material.color.setScalar(0.86 + dusk * 1.15);
+    for (let i = 0; i < MOTHS; i++) {
+      const phase = i * 2.39996, angle = t * (0.63 + i * 0.027) + phase;
+      const settle = THREE.MathUtils.smoothstep(dusk, i / MOTHS * 0.45, 0.54 + i / MOTHS * 0.45);
+      const fly = 1 - settle;
+      const flap = Math.sin(t * (12 + i * 0.57) + phase);
+      this._v.set(
+        -7.42 + (i % 8) * 0.69 + Math.cos(angle) * 1.2 * fly,
+        3.55 + fly * (1.65 + 0.68 * Math.sin(phase + angle * 1.6) + 0.07 * flap),
+        8.6 - Math.floor(i / 8) * 0.78 + Math.sin(angle) * 1.3 * fly,
+      );
+      const yaw = phase + Math.sin(angle) * 0.67 * fly;
+      const wing = 0.25 + flap * 0.79 * fly + settle * (0.8 + Math.cos(t + phase) * 0.12);
+      this._s.setScalar(0.84 + (i % 4) * 0.09);
+      for (let side = 0; side < 2; side++) {
+        this._q.setFromEuler(this._e.set(0, yaw + side * Math.PI, wing, 'YXZ'));
+        this.moths.setMatrixAt(i * 2 + side, this._m.compose(this._v, this._q, this._s));
+      }
+    }
+    this._q.identity();
+    this.moths.instanceMatrix.needsUpdate = true;
+  }
+
+  update(dt, t, visible = true, sun = 0.3) {
     this.group.visible = visible;
     if (!visible) return;
+    this._arc(t);
+    this._roost(t, sun);
+    if (this.camera) {
+      const zoom = Math.max(1, 0.7 / Math.tan(this.camera.getEffectiveFOV() * Math.PI / 360));
+      const far = this.groveCenter.distanceToSquared(this.camera.position) > ((this.groveFar ? 97 : 108) * zoom) ** 2;
+      if (far !== this.groveFar) {
+        this.groveFar = far;
+        for (const [mesh, near, low] of this.groveParts) mesh.geometry = far ? low : near;
+      }
+    }
 
     // Spin First Choir Arch harmonic rings
     for (const ar of this._archRings) {

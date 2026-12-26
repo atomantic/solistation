@@ -13,6 +13,7 @@ import { GEAR_EXCLUSIONS } from './gearSites.js';
 import { FRONTIER_EXCLUSIONS } from './geysers.js';
 import { bakeField, bakeMesaTops } from './field.js';
 import { createFieldUniforms, tintGround } from './flora.js';
+import { paintRidges } from './horizon.js';
 
 export const PAD = { x: -4, z: -33, top: -2.25, r: 9 };
 
@@ -4996,7 +4997,10 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   // sky dome
   const skyUniforms = {
-    uTop: { value: new THREE.Color(0x7f9fe8) },
+    uTop: { value: new THREE.Color(0x312068) },
+    uMiddle: { value: new THREE.Color(0xa0579d) },
+    uRidges: { value: paintRidges() },
+    uDaylight: { value: 0.3 },
     uHorizon: { value: new THREE.Color(0xd3c2ec) },
     uGround: { value: new THREE.Color(0xe4d9ee) },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -5011,43 +5015,70 @@ export function buildOutside(scene, { mats, rng: r, props }) {
       fog: false,
       vertexShader: /* glsl */ `
         varying vec3 vWorld;
+        varying float vLongitude;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
           vWorld = wp.xyz;
+          vLongitude = uv.x;
           gl_Position = projectionMatrix * viewMatrix * wp;
+          gl_Position.z = gl_Position.w;
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uTop, uHorizon, uGround, uSunDir;
-        uniform float uSpace;
+        uniform vec3 uTop, uMiddle, uHorizon, uGround, uSunDir;
+        uniform float uSpace, uDaylight;
+        uniform sampler2D uRidges;
         varying vec3 vWorld;
+        varying float vLongitude;
         void main() {
           vec3 d = normalize(vWorld - cameraPosition);
           float h = d.y;
-          vec3 c = h > 0.0 ? mix(uHorizon, uTop, pow(h, 0.55)) : mix(uHorizon, uGround, clamp(-h * 7.0, 0.0, 1.0));
-          float s = max(dot(d, uSunDir), 0.0);
-          c += vec3(1.0, 0.86, 0.95) * pow(s, 70.0) * 0.28;
-          c = mix(c, mix(vec3(0.06, 0.05, 0.1), vec3(0.02, 0.02, 0.04), clamp(h + 0.2, 0.0, 1.0)) + vec3(1.0, 0.9, 0.95) * pow(s, 400.0) * 0.6, uSpace);
-          // posterise the daytime sky only: in the dark of orbit the steps would show as bands
-          c = mix(floor(c * 48.0 + 0.5) / 48.0, c, uSpace);
-          // alpha is the glow mask read by the bloom pass: only the sun's corona blooms
-          gl_FragColor = vec4(c, pow(s, 90.0) * 0.55);
+          float s = max(dot(d, uSunDir), 0.);
+          float corona = pow(s, 94.);
+          float disc = smoothstep(.99950, .99961, s);
+          vec3 sky = mix(uHorizon, uMiddle, smoothstep(0., .34, h));
+          sky = mix(sky, uTop, smoothstep(.22, .81, h));
+          sky = mix(sky, uGround, smoothstep(0., .15, -h));
+          float sunset = 1. - smoothstep(.26, .68, uDaylight);
+          sky += vec3(.48, .15, .06) * sunset * pow(s, 6.);
+          sky += vec3(.93, .69, .40) * (corona * .37 + pow(s, 21.) * .15);
+          vec3 orbit = mix(vec3(.035, .027, .082), vec3(.007, .006, .025), clamp(h + .2, 0., 1.));
+          vec3 c = mix(sky, orbit + vec3(1., .9, .95) * pow(s, 400.) * .6, uSpace);
+          // Resolve the sun in the sky pass so the peaks occlude it and
+          // its disc stays circular even when the ship is far from home.
+          c = mix(c, vec3(1., .71, .41), smoothstep(.9977, .9984, s) * .21);
+          c = mix(c, vec3(1., .97, .85), disc);
+          corona = max(corona, disc);
+          // Paint a second, distant range behind the physical mesas. The
+          // horizon sinks below the flight path as the shuttle gains altitude.
+          if (cameraPosition.y < 270.) {
+            float ridgeHeight = (h + cameraPosition.y / 1400.) * 5.;
+            // Sample before masking. Implicit texture derivatives inside a
+            // divergent branch can leave a dotted seam above the range.
+            vec4 ridge = texture2D(uRidges, vec2(vLongitude, ridgeHeight));
+            float alpha = ridge.a * smoothstep(-.06, .08, ridgeHeight) *
+                          (1. - smoothstep(.86, 1., ridgeHeight)) *
+                          (1. - smoothstep(130., 270., cameraPosition.y));
+            vec3 rock = ridge.rgb * mix(vec3(.17, .17, .32), vec3(1.), smoothstep(0., .26, uDaylight));
+            rock = mix(rock, uHorizon, .12 + .14 * corona + .24 * smoothstep(.33, .95, uDaylight));
+            c = mix(c, rock, alpha);
+            corona *= 1. - alpha;
+          }
+          // Alpha is the glow mask read by the bloom pass.
+          gl_FragColor = vec4(c, corona * .68);
         }`,
     })
   );
   sky.layers.set(1);
   sky.frustumCulled = false;
-  sky.renderOrder = -3;
+  // Draw at the far plane after opaque geometry. Rooms, terrain and ships
+  // reject occluded sky fragments before shading, even from inside the bay.
+  sky.renderOrder = 100;
   const skyRig = new THREE.Group();
   skyRig.add(sky);
   scene.add(skyRig);
 
-  // sun disc and halo
+  // Keep the world-space anchor for the sun, whose disc now lives in the dome.
   const sunGroup = new THREE.Group();
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(26, 48), new THREE.MeshBasicMaterial({ color: 0xfaf2f8, fog: false }));
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(52, 48), new THREE.MeshBasicMaterial({ color: 0xf4def2, transparent: true, opacity: 0.22, depthWrite: false, fog: false }));
-  halo.position.z = -1;
-  sunGroup.add(disc, halo);
-  sunGroup.traverse((o) => { o.layers.set(1); o.frustumCulled = false; o.renderOrder = -2; });
   skyRig.add(sunGroup);
 
   // light rig stays in scene independently of terrain so orbit still receives sun and hemi
@@ -5059,8 +5090,9 @@ export function buildOutside(scene, { mats, rng: r, props }) {
 
   scene.add(group);
 
-  const topNight = new THREE.Color(0x211b44), topLow = new THREE.Color(0x8aa0e0), topHigh = new THREE.Color(0x6f94ec);
-  const horNight = new THREE.Color(0x52376e), horLow = new THREE.Color(0xe2c4e6), horHigh = new THREE.Color(0xcdc2ee);
+  const topNight = new THREE.Color(0x0c0828), topLow = new THREE.Color(0x29205e), topHigh = new THREE.Color(0x3359c5);
+  const midNight = new THREE.Color(0x352262), midLow = new THREE.Color(0x8b539a), midHigh = new THREE.Color(0x87a9ea);
+  const horNight = new THREE.Color(0x643e78), horLow = new THREE.Color(0xffa687), horHigh = new THREE.Color(0xd5c5f5);
   const gndNight = new THREE.Color(0x3a2a50), gndDay = new THREE.Color(0xe4d9ee);
   const sunNight = new THREE.Color(0xd2a8ff), sunDay = new THREE.Color(0xffeaf3);
   const dir = new THREE.Vector3();
@@ -5077,14 +5109,16 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     const az = lerp(-0.22, 0.34, t);
     dir.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev)).normalize();
     sunGroup.position.copy(dir).multiplyScalar(900);
-    sunGroup.lookAt(0, 0, 0);
+    sunGroup.lookAt(skyRig.position);
     const le = Math.max(elev, MIN_LIGHT_ELEVATION);
     lightDir.set(Math.sin(az) * Math.cos(le), Math.sin(le), -Math.cos(az) * Math.cos(le));
     sun.position.copy(sun.target.position).addScaledVector(lightDir, 420);
     skyUniforms.uSunDir.value.copy(dir);
+    skyUniforms.uDaylight.value = t;
     if (t < 0.22) {
       const u = clamp(t / 0.22, 0, 1);
       skyUniforms.uTop.value.copy(topNight).lerp(topLow, u);
+      skyUniforms.uMiddle.value.copy(midNight).lerp(midLow, u);
       skyUniforms.uHorizon.value.copy(horNight).lerp(horLow, u);
       skyUniforms.uGround.value.copy(gndNight).lerp(gndDay, u);
       sun.color.copy(sunNight).lerp(sunDay, u);
@@ -5093,6 +5127,7 @@ export function buildOutside(scene, { mats, rng: r, props }) {
     } else {
       const u = clamp((t - 0.22) / 0.78, 0, 1);
       skyUniforms.uTop.value.copy(topLow).lerp(topHigh, u);
+      skyUniforms.uMiddle.value.copy(midLow).lerp(midHigh, u);
       skyUniforms.uHorizon.value.copy(horLow).lerp(horHigh, u);
       skyUniforms.uGround.value.copy(gndDay);
       sun.color.copy(sunDay);

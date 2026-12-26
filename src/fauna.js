@@ -123,6 +123,43 @@ function instanced(group, geometry, material, count, { shadow = true, layer = 0 
   return m;
 }
 
+// All of a species' moving parts share one conservative world-space sphere.
+// Three tests it separately for the view and the shadow camera, so turning
+// away never makes an animal's shadow disappear. A lower tessellation of
+// the same rig keeps gait, wing phase and every glowing mark at a distance.
+class WildlifeDetail {
+  constructor(species, distant, reach, margin) {
+    this.species = species;
+    this.reach = reach;
+    this.margin = margin;
+    this.box = new THREE.Box3();
+    this.bound = new THREE.Sphere();
+    this.far = false;
+    this.parts = Object.entries(distant).map(([name, low]) => {
+      const mesh = species[name];
+      mesh.frustumCulled = true;
+      mesh.boundingSphere = this.bound;
+      return { mesh, high: mesh.geometry, low };
+    });
+  }
+
+  update(eye, zoom) {
+    this.box.makeEmpty();
+    let nearest = Infinity;
+    for (const m of this.species.members) {
+      this.box.expandByPoint(m.pos);
+      nearest = Math.min(nearest, m.pos.distanceToSquared(eye));
+    }
+    this.box.getBoundingSphere(this.bound);
+    this.bound.radius += this.margin;
+    // Hysteresis keeps the silhouette steady when hovering near a boundary.
+    const far = nearest > (this.reach * zoom * (this.far ? 0.9 : 1)) ** 2;
+    if (far === this.far) return;
+    this.far = far;
+    for (const part of this.parts) part.mesh.geometry = far ? part.low : part.high;
+  }
+}
+
 // Lays a unit segment (0..1 along +y) from p to q, oriented around forward reference `ref`.
 function setSegment(mesh, i, p, q, rx, rz = rx, ref = null) {
   _c.subVectors(q, p);
@@ -164,7 +201,7 @@ const HERD = [ // scale, place behind the leader, place to its side, calf flag
 const ROUND = [[-34, -112], [-96, -78], [-166, -88], [-206, -152], [-150, -214], [-78, -246], [-4, -222], [34, -168]];
 const DUST_MAX = 24;
 
-function striderGeometry() {
+function striderGeometry(far = false) {
   const deep = new THREE.Color(0x3a2d6e);
   const back = new THREE.Color(0x5a4799);
   const flank = new THREE.Color(0x9a7ec9);
@@ -198,7 +235,7 @@ function striderGeometry() {
     const h = 0.28 + taper * (1.32 + chest * 0.85 + pelvis * 0.42);
     const y = -0.25 + chest * 0.52 + pelvis * 0.12 - (1 - taper) * 0.25;
     return { x, y, z: 0, w, h, keel: chest * 0.24, ridge: 0.22, pinch: 0.36 };
-  }, 28, 20);
+  }, far ? 12 : 28, far ? 10 : 20);
 
   const parts = [paint(trunk, skin(-2.1, 2.5))];
 
@@ -259,7 +296,7 @@ function striderGeometry() {
     const chest = Math.exp(-((((1 - u) * 0.72 + 0.16 - 0.74) / 0.23) ** 2));
     const w = 1.3 + chest * 0.45 - Math.abs(u - 0.45) * 0.4;
     for (const sd of [1, -1]) {
-      const strip = new THREE.CapsuleGeometry(0.11, 0.46, 4, 6);
+      const strip = new THREE.CapsuleGeometry(0.11, 0.46, far ? 1 : 4, far ? 4 : 6);
       strip.rotateZ(0.45);
       strip.translate(x, 0.22 + chest * 0.25, sd * (w * 0.96));
       lamps.push(strip);
@@ -277,7 +314,7 @@ function striderGeometry() {
       const w = lerp(1.0, 0.84, t);
       const d = lerp(1.12, 0.94, t);
       return { rx: d, rz: w };
-    }, 12, 16).scale(1, 1.18, 1).translate(0, -0.09, 0),
+    }, far ? 3 : 12, far ? 7 : 16).scale(1, 1.18, 1).translate(0, -0.09, 0),
     (c, x, y) => {
       const v = clamp(x * 0.45 + 0.5, 0, 1);
       c.copy(belly).lerp(flank, clamp(v * 1.8, 0, 1)).lerp(back, clamp(v * 1.9 - 0.8, 0, 1));
@@ -295,7 +332,7 @@ function striderGeometry() {
     const h = 0.12 + end * (0.42 + brow * 0.26 - snout * 0.08);
     const y = 0.15 + brow * 0.22 - t * 0.35;
     return { x, y, z: 0, w, h, ridge: 0.35, pinch: 0.55 };
-  }, 14, 12);
+  }, far ? 7 : 14, far ? 6 : 12);
 
   // Sweeping twin cranial frill crest behind brow
   const frillParts = [];
@@ -307,8 +344,9 @@ function striderGeometry() {
       z: sd * (0.34 + t * 1.18 - t * t * 0.22),
       w: lerp(0.22, 0.03, t) * (1 + 0.12 * Math.sin(t * 28)),
       h: lerp(0.26, 0.03, t) * (1 + 0.12 * Math.sin(t * 28)),
-    }), 12, 8);
+    }), far ? 4 : 12, far ? 4 : 8);
     frillParts.push(paint(horn, (c, _x, y) => c.copy(hornBase).lerp(hornTip, clamp((y - 0.5) / 1.8, 0, 1))));
+    if (far) continue;
 
     // Cheek/jaw crest spur
     const spur = tube((t) => ({
@@ -348,17 +386,17 @@ function striderGeometry() {
       const x = lerp(0.0, 2.55, t);
       const f = Math.sin(Math.PI * clamp(t * 0.94 + 0.03, 0, 1));
       return { x, y: -0.22 - t * 0.16, z: 0, w: 0.1 + f * 0.44, h: 0.08 + f * 0.22 };
-    }, 10, 10),
+    }, far ? 4 : 10, far ? 5 : 10),
     skin(-0.6, 0.2),
   );
 
   // Inflatable bioluminescent vocal throat sac (scales up & glows during calls!)
-  const sacGeo = new THREE.SphereGeometry(0.55, 12, 9);
+  const sacGeo = new THREE.SphereGeometry(0.55, far ? 6 : 12, far ? 4 : 9);
   sacGeo.scale(1.35, 0.95, 0.82);
 
   // Luminous eyes (layer 1 -> glows cleanly without ink outline)
   const eyes = merge([1, -1].map((sd) => {
-    const g = new THREE.SphereGeometry(0.14, 10, 8);
+    const g = new THREE.SphereGeometry(0.14, far ? 4 : 10, far ? 3 : 8);
     g.scale(1.15, 0.9, 0.65);
     g.translate(0.84, 0.24, sd * 0.62);
     return g;
@@ -369,7 +407,7 @@ function striderGeometry() {
     sculptedLimb((t) => ({
       rx: lerp(1.0, 0.68, t),
       rz: lerp(0.82, 0.56, t),
-    }), 6, 10),
+    }), far ? 2 : 6, far ? 5 : 10),
     (c, x) => {
       const v = clamp(x * 0.5 + 0.5, 0, 1);
       c.copy(belly).lerp(flank, clamp(v * 1.8, 0, 1)).lerp(back, clamp(v * 2 - 0.9, 0, 1));
@@ -394,7 +432,7 @@ function striderGeometry() {
         rz: (lerp(0.84, 0.46, t) + quad * 0.16) * rootTaper,
         ox: quad * 0.12,
       };
-    }, 12, 14),
+    }, far ? 4 : 12, far ? 6 : 14),
     legSkin,
   );
   // Sculpted lower shin (strong gastrocnemius calf near knee, sleek armored ankle)
@@ -406,12 +444,12 @@ function striderGeometry() {
         rz: lerp(0.76, 0.48, t) + calf * 0.16,
         ox: -calf * 0.1,
       };
-    }, 10, 12),
+    }, far ? 4 : 10, far ? 6 : 12),
     legSkin,
   );
   // Sculpted flush knee fairing (smoothly bridges thigh & shin without bulging as a sphere)
   const kneeCapGeo = paint(
-    new THREE.SphereGeometry(0.42, 10, 8).scale(1.02, 1.18, 0.88),
+    new THREE.SphereGeometry(0.42, far ? 5 : 10, far ? 4 : 8).scale(1.02, 1.18, 0.88),
     (c, x, y) => c.copy(back).lerp(deep, clamp(0.35 - y * 0.25, 0, 0.6)),
   );
 
@@ -419,8 +457,9 @@ function striderGeometry() {
   const pad = new THREE.CylinderGeometry(0.46, 0.66, 0.48, 10);
   pad.translate(0, 0.24, 0);
   const footParts = [paint(pad, (c) => c.copy(deep))];
-  for (const ang of [-0.52, 0, 0.52]) {
-    const toe = new THREE.CapsuleGeometry(0.18, 0.42, 4, 7);
+  for (const ang of far ? [0] : [-0.52, 0, 0.52]) {
+    const toe = new THREE.CapsuleGeometry(0.18, 0.42, far ? 1 : 4, far ? 5 : 7);
+    if (far) toe.scale(1, 1, 2.6);
     toe.rotateZ(Math.PI / 2);
     toe.translate(0.58, 0.18, 0);
     toe.rotateY(ang);
@@ -436,7 +475,7 @@ function striderGeometry() {
 
   return {
     body, lamps: merge(lamps), neckSeg: neckSegGeo, head, jaw: jawGeo, sac: sacGeo, eyes,
-    tailSeg: tailSegGeo, tailLantern: tailLanternGeo, thigh: thighGeo, shin: shinGeo, kneeCap: kneeCapGeo, foot: footGeo,
+    tailSeg: tailSegGeo, tailLantern: tailLanternGeo, thigh: thighGeo, shin: shinGeo, kneeCap: kneeCapGeo, hoof: footGeo,
   };
 }
 
@@ -473,7 +512,7 @@ class Herd {
     this.thigh = instanced(parent, g.thigh, skin, n * 4);
     this.shin = instanced(parent, g.shin, skin, n * 4);
     this.kneeCap = instanced(parent, g.kneeCap, skin, n * 4);
-    this.hoof = instanced(parent, g.foot, skin, n * 4);
+    this.hoof = instanced(parent, g.hoof, skin, n * 4);
     this._col = new THREE.Color();
     for (let i = 0; i < n; i++) {
       this._col.setHex(0x8ff0da);
@@ -647,6 +686,7 @@ class Herd {
       }
     }
     this.dustMesh.count = anyDust ? DUST_MAX : 0;
+    this.dustMesh.visible = anyDust;
     if (anyDust) this.dustMesh.instanceMatrix.needsUpdate = true;
 
     for (const x of [
@@ -668,6 +708,7 @@ class Herd {
     this.eyes.instanceColor.needsUpdate = true;
     this.tailLantern.instanceColor.needsUpdate = true;
     const anyCalling = this.members.some((m) => m.call > 0.1);
+    this.sac.visible = this.members.some((m) => m.call > 0.02);
     this.sacMat.color.setHex(anyCalling ? 0xff9ae4 : 0xd48ad6);
   }
 
@@ -796,7 +837,7 @@ class Herd {
 
 const RAYS = 20;
 
-function rayGeometry() {
+function rayGeometry(far = false) {
   const top = new THREE.Color(0x3660ab);
   const spine = new THREE.Color(0x213c7d);
   const edge = new THREE.Color(0x8ff6ea);
@@ -808,7 +849,7 @@ function rayGeometry() {
     const x = lerp(1.65, -1.75, t);
     const f = Math.sin(Math.PI * Math.pow(clamp(t, 0, 1), 0.62));
     return { x, y: 0, z: 0, w: 0.05 + f * 0.62, h: 0.04 + f * 0.32, ridge: 0.32 };
-  }, 12, 10);
+  }, far ? 6 : 12, far ? 6 : 10);
   const paintRay = (c, x, y, z) => {
     const az = Math.abs(z);
     c.copy(y < -0.02 ? under : top);
@@ -826,7 +867,7 @@ function rayGeometry() {
       z: sd * (0.34 + t * 0.18 - t * t * 0.08),
       w: lerp(0.14, 0.03, t),
       h: lerp(0.1, 0.025, t),
-    }), 6, 6);
+    }), far ? 2 : 6, far ? 4 : 6);
     parts.push(paint(lobe, paintRay));
   }
 
@@ -837,11 +878,11 @@ function rayGeometry() {
     z: 0,
     w: lerp(0.11, 0.014, t),
     h: lerp(0.11, 0.014, t),
-  }), 10, 6);
+  }), far ? 5 : 10, far ? 4 : 6);
   parts.push(paint(tail, paintRay));
 
   // Unified smooth-indexed cambered manta wings (14 span × 6 chord, smooth averaged normals + root fillet into body!)
-  const span = 14, chordN = 6;
+  const span = far ? 7 : 14, chordN = far ? 3 : 6;
   const chord = (u) => [lerp(1.18, -0.95, Math.pow(u, 1.32)), lerp(-1.38, -1.55, u)];
   for (const wingSide of [1, -1]) {
     for (const topFace of [true, false]) {
@@ -903,7 +944,7 @@ class Flock {
           uniform float uRayTime;
           attribute vec3 aFlex;
           attribute vec2 aRayPhase;
-          varying float vRayEdge;`)
+          varying vec2 vRayWing;`)
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
           float nSpan = aFlex.x;
           float nChord = aFlex.y;
@@ -915,15 +956,21 @@ class Flock {
           float rSpan = aFlex.x;
           float rChord = aFlex.y;
           float rTail = aFlex.z;
-          vRayEdge = rSpan;
+          vRayWing = vec2(rSpan, rChord);
           float rWave = sin(uRayTime * 3.1 + aRayPhase.x - rSpan * 2.5 - rChord * 1.4) * pow(rSpan, 1.32) * 1.15 * aRayPhase.y;
           transformed.y += rWave + rSpan * rSpan * 0.22;
           transformed.z += sin(uRayTime * 2.8 + aRayPhase.x - rTail * 4.4) * rTail * rTail * 0.65;
           transformed.y += cos(uRayTime * 2.4 + aRayPhase.x - rTail * 3.8) * rTail * 0.22;`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vRayEdge;')
+        .replace('#include <common>', '#include <common>\nvarying vec2 vRayWing;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          // The pale double chevron follows the flex of the wing, even on
+          // the long-distance mesh. Its spacing echoes the sky whale's song.
+          float rayBand = abs(vRayWing.x + 0.24 * vRayWing.y - 0.74);
+          float rayStripe = 1.0 - smoothstep(0.02, 0.04, abs(rayBand - 0.075));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.78, 0.86), rayStripe * 0.72);`)
         .replace('#include <dithering_fragment>', `float wRim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 2.0);
-          gl_FragColor.rgb += vec3(0.18, 0.52, 0.48) * wRim * smoothstep(0.35, 1.0, vRayEdge);
+          gl_FragColor.rgb += vec3(0.18, 0.52, 0.48) * wRim * smoothstep(0.35, 1.0, vRayWing.x);
           #include <dithering_fragment>`);
     };
     skin.customProgramCacheKey = () => 'lilac-toon-skyray-v2';
@@ -1002,7 +1049,7 @@ class Flock {
 
 const GLIMMERS = 14;
 
-function glimmerGeometry() {
+function glimmerGeometry(far = false) {
   const cream = new THREE.Color(0xfff1e8);
   const peach = new THREE.Color(0xf6a4c6);
   const plum = new THREE.Color(0x523f82);
@@ -1014,7 +1061,7 @@ function glimmerGeometry() {
     const f = Math.sin(Math.PI * clamp(t * 0.94 + 0.03, 0, 1));
     const haunch = Math.exp(-(((t - 0.26) / 0.22) ** 2));
     return { x, y: 0.02 + haunch * 0.055, z: 0, w: 0.06 + f * (0.23 + haunch * 0.1), h: 0.06 + f * (0.21 + haunch * 0.075) };
-  }, 14, 12);
+  }, far ? 5 : 14, far ? 6 : 12);
 
   const bodyParts = [
     paint(torso, (c, x, y) => {
@@ -1023,7 +1070,7 @@ function glimmerGeometry() {
     }),
   ];
   // Tucked paws (haunches are seamlessly part of the torso contour — no seam!)
-  for (const sd of [1, -1]) {
+  for (const sd of far ? [] : [1, -1]) {
     const backPaw = new THREE.CapsuleGeometry(0.065, 0.14, 4, 6);
     backPaw.rotateZ(Math.PI / 2);
     backPaw.translate(-0.08, -0.22, sd * 0.16);
@@ -1035,19 +1082,19 @@ function glimmerGeometry() {
   }
 
   // Distinct sculpted head + cute tapered snout + deeply seated glossy eyes + nose tip
-  const skull = new THREE.SphereGeometry(0.22, 12, 9);
+  const skull = new THREE.SphereGeometry(0.22, far ? 6 : 12, far ? 4 : 9);
   skull.scale(1.16, 0.96, 1.04);
   const snout = new THREE.ConeGeometry(0.115, 0.2, 8);
   snout.rotateZ(-Math.PI / 2 - 0.12);
   snout.translate(0.25, -0.02, 0);
-  const nose = new THREE.SphereGeometry(0.036, 6, 5);
+  const nose = new THREE.SphereGeometry(0.036, far ? 4 : 6, far ? 3 : 5);
   nose.translate(0.34, 0.0, 0);
   const headParts = [
     paint(skull, (c, _x, y) => c.copy(cream).lerp(peach, clamp(y * 3.2 + 0.15, 0, 0.85))),
     paint(snout, (c) => c.copy(cream)),
     paint(nose, (c) => c.copy(dark)),
   ];
-  for (const sd of [1, -1]) {
+  for (const sd of far ? [] : [1, -1]) {
     // Soft cheek fluff tuft
     const cheek = new THREE.ConeGeometry(0.075, 0.15, 5);
     cheek.rotateX(sd * 1.1);
@@ -1071,12 +1118,12 @@ function glimmerGeometry() {
       z: sd * (t * 0.14),
       w: 0.105 * Math.sin(Math.PI * (t * 0.82 + 0.12)) + 0.02,
       h: 0.042,
-    }), 8, 6);
+    }), far ? 3 : 8, far ? 4 : 6);
     return paint(ear, (c, _x, y) => c.copy(peach).lerp(cream, clamp(y * 1.6, 0, 1)));
   };
   const earL = makeEar(1);
   const earR = makeEar(-1);
-  const earTip = new THREE.SphereGeometry(0.052, 8, 6);
+  const earTip = new THREE.SphereGeometry(0.052, far ? 4 : 8, far ? 3 : 6);
 
   // Separate fluffy articulated lantern tail (pivoted at rump, extending along -x/+y)
   const tailGeo = paint(
@@ -1086,13 +1133,13 @@ function glimmerGeometry() {
       z: 0,
       w: 0.05 + Math.sin(Math.PI * Math.pow(t, 0.7)) * 0.14,
       h: 0.05 + Math.sin(Math.PI * Math.pow(t, 0.7)) * 0.14,
-    }), 8, 8),
+    }), far ? 4 : 8, far ? 5 : 8),
     (c, x) => c.copy(peach).lerp(cream, clamp(-x * 2.4, 0, 1)),
   );
-  const tailGlow = new THREE.IcosahedronGeometry(0.105, 1);
+  const tailGlow = new THREE.IcosahedronGeometry(0.105, far ? 0 : 1);
   tailGlow.translate(-0.42, 0.28, 0);
 
-  return { body: merge(bodyParts), head: merge(headParts), earL, earR, earTip, tail: tailGeo, tailGlow };
+  return { body: merge(bodyParts), head: merge(headParts), earL, earR, earLights: earTip, tail: tailGeo, lights: tailGlow };
 }
 
 class Warren {
@@ -1107,8 +1154,8 @@ class Warren {
     this.earR = instanced(parent, g.earR, skin, GLIMMERS);
     this.tail = instanced(parent, g.tail, skin, GLIMMERS);
     this.glow = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.lights = instanced(parent, g.tailGlow, this.glow, GLIMMERS, { shadow: false, layer: 1 });
-    this.earLights = instanced(parent, g.earTip, this.glow, GLIMMERS * 2, { shadow: false, layer: 1 });
+    this.lights = instanced(parent, g.lights, this.glow, GLIMMERS, { shadow: false, layer: 1 });
+    this.earLights = instanced(parent, g.earLights, this.glow, GLIMMERS * 2, { shadow: false, layer: 1 });
     this._gCol = new THREE.Color(0xffe58a);
     this._shyCol = new THREE.Color(0x7fb4ff);
     this._curCol = new THREE.Color(0xffe27a);
@@ -1241,12 +1288,20 @@ class Warren {
 
 export class Fauna {
   // `on` hooks: step(pos, size) as a strider's foot lands, call(species, pos).
-  constructor(scene, { toon, ground, field, mesas, on = {} }) {
+  constructor(scene, { toon, ground, field, mesas, camera, on = {} }) {
     this.group = new THREE.Group();
     scene.add(this.group);
     this.herd = new Herd(this.group, { toon, ground, mesas });
     this.flock = new Flock(this.group, { toon });
     this.warren = new Warren(this.group, { toon, ground, field });
+    this.camera = camera;
+    const distantRay = rayGeometry(true);
+    distantRay.setAttribute('aRayPhase', this.flock.body.geometry.attributes.aRayPhase);
+    this.detail = [
+      new WildlifeDetail(this.herd, striderGeometry(true), 95, 20),
+      new WildlifeDetail(this.flock, { body: distantRay }, 64, 11),
+      new WildlifeDetail(this.warren, glimmerGeometry(true), 32, 2.5),
+    ];
     this.herd.onStep = (p, s) => on.step?.(p, s);
     this.on = on;
     this._spot = { strider: new THREE.Vector3(), skyray: new THREE.Vector3(), glimmer: new THREE.Vector3() };
@@ -1285,6 +1340,8 @@ export class Fauna {
     this.herd.update(dt, t, ctx);
     this.flock.update(dt, t, ctx);
     this.warren.update(dt, t, ctx);
+    const zoom = this.camera ? Math.max(1, 0.7 / Math.tan(this.camera.getEffectiveFOV() * Math.PI / 360)) : 1;
+    for (const detail of this.detail) detail.update(this.camera?.position ?? ctx.viewer, zoom);
     if ((this._called -= dt) <= 0) {
       this._called = 9 + (Math.sin(t * 12.9898) * 0.5 + 0.5) * 12;
       const species = SONGS[Math.floor(t) % 3].id;

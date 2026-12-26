@@ -267,34 +267,3 @@ export function shipEmblemTexture() {
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   return tex;
 }
-
-// Soft cel-shaded cloud wisp: a thin lit lip over a pale body and a shaded
-// underside, dissolving to transparent at the ends and the top/bottom edges,
-// so a thin plane sweeps across the sky as a soft bright streak instead of a
-// flat grey slab. Shares the sky's lilac-and-ember palette.
-export function wispTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
-  const ctx = c.getContext('2d');
-  const body = ctx.createLinearGradient(0, 0, 0, 64);
-  body.addColorStop(0, 'rgba(255, 244, 220, 0)');
-  body.addColorStop(0.2, 'rgba(255, 241, 214, 1)');
-  body.addColorStop(0.52, 'rgba(244, 232, 250, 0.94)');
-  body.addColorStop(0.8, 'rgba(196, 168, 221, 0.66)');
-  body.addColorStop(1, 'rgba(178, 152, 206, 0)');
-  ctx.fillStyle = body;
-  ctx.fillRect(0, 0, 256, 64);
-  // Dissolve the wisp at the two ends along its length.
-  const endFade = ctx.createLinearGradient(0, 0, 256, 0);
-  endFade.addColorStop(0, 'rgba(255,255,255,0)');
-  endFade.addColorStop(0.14, 'rgba(255,255,255,1)');
-  endFade.addColorStop(0.86, 'rgba(255,255,255,1)');
-  endFade.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.globalCompositeOperation = 'destination-in';
-  ctx.fillStyle = endFade;
-  ctx.fillRect(0, 0, 256, 64);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}

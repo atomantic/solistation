@@ -1,11 +1,62 @@
 import * as THREE from 'three';
 import { HALL } from './hallway.js';
 import { wallFrame, screen, decorateWall, transitPad } from './greebles.js';
+import { placard } from './kestrel.js';
+import { Builder } from './builder.js';
 
 // A round observation pod at the end of the hallway: wraparound windows on the
 // far side, solid instrument walls near the entrance, a holo table in the middle.
 const R = 6.5, H = 5.0, N = 12, T = 0.4;
 export const POD = { R, H, N, cx: HALL.x0 - R - 0.2, cz: (HALL.z0 + HALL.z1) / 2 };
+
+// Project the same mesa heights the walker stands on, with exaggerated
+// relief. The table turns the whole survey together, including the camp road.
+function projectSurvey(group, { mesaTop, field, road, camp, beacon }) {
+  const n = 52, radius = 350, offset = 110;
+  const terrain = new THREE.PlaneGeometry(2, 2, n, n).rotateX(-Math.PI / 2);
+  const p = terrain.attributes.position;
+  const colors = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3);
+  const lines = [], color = new THREE.Color();
+  const plain = new THREE.Color(0x1a5192), grass = new THREE.Color(0x45eac9), peak = new THREE.Color(0xf4a3ff);
+  for (let i = 0; i < p.count; i++) {
+    // Map a square mesh into a disc, retaining a regular survey grid near the centre.
+    const u = p.getX(i), v = p.getZ(i);
+    const x = u * Math.sqrt(1 - v * v / 2), z = v * Math.sqrt(1 - u * u / 2);
+    const wx = x * radius, wz = z * radius - offset;
+    const h = Math.max(0, (mesaTop(wx, wz) ?? -Infinity) + 3) / 20;
+    p.setXYZ(i, x, 0.12 + h * 0.52, z);
+    color.copy(plain).lerp(grass, field.density(wx, wz)).lerp(peak, Math.min(1, h));
+    colors.setXYZ(i, color.r, color.g, color.b);
+    const col = i % (n + 1), row = (i - col) / (n + 1);
+    if (row % 2 === 0 && col < n) lines.push(i, i + 1);
+    if (col % 2 === 0 && row < n) lines.push(i, i + n + 1);
+  }
+  terrain.setAttribute('color', colors);
+  const grid = new THREE.BufferGeometry();
+  grid.setAttribute('position', p);
+  grid.setIndex(lines);
+  const blend = { transparent: true, depthWrite: false };
+  group.add(
+    new THREE.Mesh(terrain, new THREE.MeshBasicMaterial({ ...blend, vertexColors: true, opacity: 0.78 })),
+    new THREE.LineSegments(grid, new THREE.LineBasicMaterial({ ...blend, color: 0x91fff6, opacity: 0.49 })),
+  );
+
+  const symbols = new Builder(), amber = new THREE.MeshBasicMaterial({ color: 0xffce73 });
+  const route = [[0, 0], ...road, [camp.x, camp.z]];
+  for (let i = 1; i < route.length; i++) {
+    const [x, z] = route[i - 1], [x1, z1] = route[i];
+    const len = Math.hypot(x1 - x, z1 - z) / radius;
+    symbols.box(0.014, 0.007, len, amber, (x1 + x) / (2 * radius), 0.135, ((z1 + z) / 2 + offset) / radius,
+      { rotY: Math.atan2(x1 - x, z1 - z), ink: false });
+  }
+  for (const { x, z } of [{ x: 0, z: 0 }, beacon, camp]) {
+    const px = x / radius, pz = (z + offset) / radius;
+    symbols.cyl(0.005, 0.005, 0.31, 5, amber, px, 0.28, pz, { ink: false });
+    symbols.cyl(0.042, 0, 0.08, 4, amber, px, 0.49, pz, { ink: false });
+  }
+  symbols.finish(group, { layer: 1 });
+  group.traverse((o) => o.layers.set(1));
+}
 
 export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, screens = null }) {
   const { cx, cz } = POD;
@@ -13,9 +64,9 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
   const seg = (Math.PI * 2) / N;
 
   // floor and ceiling discs with radial seams and beams
-  b.cyl(R + 0.3, R + 0.3, 0.12, N * 2, mats.floor, cx, -0.06, cz, { angle: 60 });
+  b.cyl(R + 0.3, R + 0.3, 0.12, N * 2, mats.panelDark, cx, -0.06, cz, { angle: 60 });
   b.cyl(R + 0.7, R + 0.7, 0.1, N * 2, mats.dark, cx, -0.2, cz, { ink: false });
-  b.cyl(R + 0.3, R + 0.3, 0.12, N * 2, mats.ceiling, cx, H + 0.06, cz, { angle: 60 });
+  b.cyl(R + 0.3, R + 0.3, 0.12, N * 2, mats.dark, cx, H + 0.06, cz, { angle: 60 });
   b.cyl(R + 0.7, R + 0.7, 0.2, N * 2, mats.dark, cx, H + 0.3, cz, { ink: false });
   for (let i = 0; i < N; i++) {
     const a = i * seg + seg / 2;
@@ -43,6 +94,8 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
       b.box(chord, H - 2.9, T, mats.wall, px, (H + 2.9) / 2, pz, { rotY });
       b.box(side, 2.9, T, mats.wall, px + Math.sin(a) * (dw / 2 + side / 2), 1.45, pz - Math.cos(a) * (dw / 2 + side / 2), { rotY });
       b.box(side, 2.9, T, mats.wall, px - Math.sin(a) * (dw / 2 + side / 2), 1.45, pz + Math.cos(a) * (dw / 2 + side / 2), { rotY });
+      b.box(2.48, 0.68, 0.12, mats.screenBody, 0, 3.44, 0.08, { matrix: inner });
+      placard(b, 'bay', 2.32, 0.56, 0, 3.44, 0.15, { matrix: inner });
       continue;
     }
     if (windowSeg(i)) {
@@ -53,6 +106,12 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
       b.box(chord - 0.3, 0.14, 0.7, mats.ledge, 0, 1.05, 0.35, { matrix: inner });
       b.plane(chord, 2.6, mats.glass, 0, 2.3, 0.0, { matrix: inner });
       b.box(chord, 0.35, 0.08, mats.dark, 0, 0.175, 0.04, { matrix: inner });
+      b.box(chord - 0.28, 0.08, 0.09, mats.lightWarm, 0, 3.62, 0.4, { matrix: inner, ink: false });
+      for (const s of [-1, 1]) {
+        b.box(0.19, 2.51, 0.21, mats.shipHullDark, s * 1.68, 2.3, 0.14, { matrix: inner });
+        b.box(0.89, 0.17, 0.25, mats.frame, s * 1.44, 3.32, 0.18, { matrix: inner, rotZ: -s * 0.78 });
+        b.box(0.16, 0.37, 0.11, mats.shipTeal, s * 1.68, 1.32, 0.27, { matrix: inner });
+      }
     } else {
       b.box(chord, H, T, mats.wall, px, H / 2, pz, { rotY });
       b.box(chord, 0.35, 0.08, mats.dark, 0, 0.175, 0.04, { matrix: inner });
@@ -77,28 +136,32 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
   }
 
   // holo table
-  b.cyl(1.0, 1.2, 0.9, 20, mats.panelDark, cx, 0.45, cz, { angle: 60 });
+  b.cyl(1.0, 1.2, 0.9, 20, mats.screenBody, cx, 0.45, cz, { angle: 60 });
+  // A calibrated azimuth scale circles the projector. Its five long marks
+  // repeat the five voices on the field office print.
+  for (let i = 0; i < 40; i++) {
+    const a = i * Math.PI / 20, major = i % 8 === 0;
+    const frame = wallFrame(new THREE.Vector3(cx, 0, cz), a);
+    b.box(major ? 0.12 : 0.04, 0.016, major ? 0.32 : 0.14, major ? mats.engineGlow : mats.light, 0, 0.016, 1.73, { matrix: frame, ink: false });
+    if (i % 4 === 0) {
+      b.box(0.32, 0.58, 0.16, mats.shipHullDark, 0, 0.48, 1.11, { matrix: frame, rotX: -0.21 });
+      b.box(0.17, 0.4, 0.05, major ? mats.shipTeal : mats.rust, 0, 0.48, 1.2, { matrix: frame, rotX: -0.21, ink: false });
+    }
+  }
+  for (const [radius, y, material] of [[1.24, 0.11, mats.crystalCyan], [1.14, 0.79, mats.crystalCyan], [1.32, 4.58, mats.engineGlow]]) {
+    const trim = new THREE.TorusGeometry(radius, 0.035, 6, 40);
+    b.add(trim.rotateX(Math.PI / 2).translate(cx, y, cz), material, { ink: false });
+  }
   b.cyl(1.35, 1.35, 0.1, 24, mats.ledge, cx, 0.95, cz, { angle: 60 });
-  b.cyl(1.15, 1.15, 0.03, 24, mats.light, cx, 1.02, cz, { ink: false, angle: 60 });
+  b.cyl(1.15, 1.15, 0.03, 24, mats.crystalCyan, cx, 1.02, cz, { ink: false, angle: 60 });
+  b.cyl(1.08, 1.08, 0.03, 24, mats.screenBody, cx, 1.03, cz, { ink: false });
   obstacles.push({ x: cx, z: cz, r: 1.4, y0: -0.5, y1: H });
 
-  const holo = new THREE.Group();
-  const holoMat = new THREE.MeshBasicMaterial({ color: 0x8ff0d8, transparent: true, opacity: 0.45, depthWrite: false });
-  const holoWire = new THREE.MeshBasicMaterial({ color: 0xc8fff2, wireframe: true, transparent: true, opacity: 0.5 });
-  for (let i = 0; i < 9; i++) {
-    const rad = r.range(0.12, 0.32), hh = r.range(0.15, 0.5);
-    const g = new THREE.CylinderGeometry(rad * 0.7, rad, hh, 7, 1);
-    const ang = r.range(0, Math.PI * 2), d = r.range(0.2, 0.85);
-    const m = new THREE.Mesh(g, holoMat);
-    m.position.set(Math.cos(ang) * d, hh / 2, Math.sin(ang) * d);
-    const w = new THREE.Mesh(g, holoWire);
-    w.position.copy(m.position);
-    holo.add(m, w);
-  }
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.0, 32), new THREE.MeshBasicMaterial({ color: 0x7fe3c8, transparent: true, opacity: 0.18, depthWrite: false }));
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.y = 0.01;
-  holo.add(disc);
+  // The surface is built after the station. Populate the first holo mode
+  // once the terrain is baked, without duplicating its generation here.
+  const holo = new THREE.Group(), survey = new THREE.Group();
+  holo.add(survey);
+  const setSurface = (world) => projectSurvey(survey, world);
   holo.position.set(cx, 1.05, cz);
   holo.traverse((o) => o.layers.set(1));
   scene.add(holo);
@@ -114,6 +177,11 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
     screenMat: screens?.transit?.material || null,
   });
   obstacles.push({ x: ped.x, z: ped.z, r: 0.45, y0: -0.5, y1: H });
+  // Seen across the pod from the hallway. The transit pedestal stays below.
+  const transit = wallFrame(new THREE.Vector3(px, 0, pz), -padAngle);
+  b.box(2.1, 0.58, 0.14, mats.screenBody, 0, 3.48, 0, { matrix: transit });
+  placard(b, 'transit', 1.94, 0.47, 0, 3.48, 0.08, { matrix: transit });
+  for (const u of [-0.89, 0.89]) b.box(0.05, 1.3, 0.05, mats.frame, u, 4.36, 0, { matrix: transit });
 
   for (const dx of [-2.6, 2.6]) {
     const l = new THREE.PointLight(0xe8f2ff, 14, 14, 2);
@@ -124,5 +192,5 @@ export function buildPod(scene, { builder: b, mats, rng: r, lights = scene, scre
   glow.position.set(cx, 1.6, cz);
   lights.add(glow);
 
-  return { obstacles, holo, allowed: { x: cx, z: cz, r: R - 0.55 }, pad: { x: px, z: pz, r: 1.5 } };
+  return { obstacles, holo, setSurface, allowed: { x: cx, z: cz, r: R - 0.55 }, pad: { x: px, z: pz, r: 1.5 } };
 }

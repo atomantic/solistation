@@ -1,7 +1,7 @@
 // Meadows: tens of thousands of wind-blown blades and lantern stalks that grow
 // around the camera wherever the baked field says there is meadow. The plants
 // are two instanced draws. Each instance wraps around the viewer on a torus, so
-// the plain is covered in every direction without ever streaming anything. All
+// the plain is covered in every direction from one shared pattern. All
 // motion (gusts, footprints, the glow that rolls out from a radar pulse) is in
 // the vertex shader.
 import * as THREE from 'three';
@@ -11,6 +11,91 @@ import { rng, clamp } from './util.js';
 const PUSHERS = 10;
 const GRASS = { count: 34000, radius: 56 };
 const STALKS = { count: 1500, radius: 118 };
+
+// Partition the existing repeating pattern into square patches. The shader
+// still anchors every plant to its seed and handles the smooth distance fade.
+// The CPU just removes patches behind the viewer, on bare ground or entirely
+// outside that fade, without adding draw calls or touching individual blades.
+const GRID = 16;
+class PlantPatches {
+  constructor(geometry, radius, field) {
+    this.geometry = geometry;
+    this.radius = radius;
+    this.field = field;
+    this.size = radius * 2 / GRID;
+    this.output = geometry.attributes.aSeed.setUsage(THREE.DynamicDrawUsage);
+    this.seeds = this.output.array.slice();
+    geometry.instanceCount = 0;
+    this.amount = -1;
+    this.tiles = Array.from({ length: GRID * GRID }, (_, i) => ({
+      x: (i % GRID + 0.5) * this.size - radius,
+      z: (Math.floor(i / GRID) + 0.5) * this.size - radius,
+      visible: false, bounds: new THREE.Box3(), seeds: [],
+    }));
+    for (let i = 0; i < this.seeds.length; i += 4) {
+      const col = Math.min(GRID - 1, Math.floor((this.seeds[i] + radius) / this.size));
+      const row = Math.min(GRID - 1, Math.floor((this.seeds[i + 1] + radius) / this.size));
+      this.tiles[row * GRID + col].seeds.push(i);
+    }
+  }
+
+  // Called only when a tile wraps. Include the texels on either side of
+  // the boundary for the GPU's bilinear sampling, plus wind & trail bend.
+  _bounds(tile, x, z) {
+    tile.worldX = x;
+    tile.worldZ = z;
+    const { data, width } = this.field.image;
+    const half = this.size / 2, scale = width / (2 * FIELD_HALF);
+    const start = (at) => Math.max(0, Math.floor((at - half + FIELD_HALF) * scale - 0.5));
+    const end = (at) => Math.min(width - 1, Math.ceil((at + half + FIELD_HALF) * scale - 0.5));
+    const x0 = start(x), x1 = end(x), z0 = start(z), z1 = end(z);
+    let low = Infinity, high = -Infinity, density = 0;
+    for (let j = z0; j <= z1; j++) {
+      for (let i = x0; i <= x1; i++) {
+        const k = (j * width + i) * 4;
+        const y = THREE.DataUtils.fromHalfFloat(data[k]);
+        low = Math.min(low, y);
+        high = Math.max(high, y);
+        density = Math.max(density, data[k + 1]); // positive half floats sort as integers
+      }
+    }
+    tile.bare = THREE.DataUtils.fromHalfFloat(density) <= 0.05;
+    tile.bounds.min.set(x - half - 4, low - 1, z - half - 4);
+    tile.bounds.max.set(x + half + 4, high + 3, z + half + 4);
+  }
+
+  select(center, frustum, amount) {
+    const period = 2 * this.radius, reach = this.radius + this.size * 0.25;
+    let dirty = amount !== this.amount;
+    this.amount = amount;
+    for (const tile of this.tiles) {
+      const x = tile.x + Math.round((center.x - tile.x) / period) * period;
+      const z = tile.z + Math.round((center.y - tile.z) / period) * period;
+      if (x !== tile.worldX || z !== tile.worldZ) this._bounds(tile, x, z);
+      const visible = !tile.bare && (center.x - x) ** 2 + (center.y - z) ** 2 < reach ** 2
+        && frustum.intersectsBox(tile.bounds);
+      if (visible !== tile.visible) dirty = true;
+      tile.visible = visible;
+    }
+    if (!dirty) return;
+    // Preserve the density slider's original seed order within every patch.
+    const src = this.seeds, dst = this.output.array, cutoff = Math.round(src.length / 4 * amount) * 4;
+    let n = 0;
+    for (const tile of this.tiles) {
+      if (!tile.visible) continue;
+      for (const i of tile.seeds) {
+        if (i >= cutoff) break;
+        dst[n++] = src[i]; dst[n++] = src[i + 1]; dst[n++] = src[i + 2]; dst[n++] = src[i + 3];
+      }
+    }
+    this.geometry.instanceCount = n / 4;
+    this.output.clearUpdateRanges();
+    if (n) {
+      this.output.addUpdateRange(0, n);
+      this.output.needsUpdate = true;
+    }
+  }
+}
 
 // Uniforms shared by the meadow and the ground under it.
 export function createFieldUniforms(field) {
@@ -118,9 +203,21 @@ function stalkGeometry() {
       for (const [a, t] of [[a0, t0], [a0, t1], [a1, t0], [a1, t0], [a0, t1], [a1, t1]]) { verts.push(...p(a, t)); parts.push(t, 0); }
     }
   }
-  // a hanging lantern head
+  // A lantern and five folded petals. They unfurl at dusk or in the wake
+  // of a survey wave, with a living gold keel down the centre of each.
   const head = new THREE.IcosahedronGeometry(0.11, 0).attributes.position;
   for (let i = 0; i < head.count; i++) { verts.push(0.27 + head.getX(i), 0.86 + head.getY(i) * 1.35, head.getZ(i)); parts.push(1, 1); }
+  for (let k = 0; k < 5; k++) {
+    const a = k * Math.PI * 0.4, c = Math.cos(a), s = Math.sin(a);
+    const base = [0.035, 0.77, 0], tip = [0.32, 0.91, 0], keel = [0.17, 0.82, 0];
+    for (const side of [-1, 1]) {
+      const rim = [0.19, 0.87, side * 0.105];
+      for (const [d, y, w] of [base, keel, rim, rim, keel, tip]) {
+        verts.push(0.27 + c * d - s * w, y, s * d + c * w);
+        parts.push(1, w ? 0.35 : 0.78);
+      }
+    }
+  }
   // three leaves near the root
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI * 2 + 0.5, c = Math.cos(a), s = Math.sin(a);
@@ -137,13 +234,16 @@ export class Meadow {
     this.center = new THREE.Vector2();
     this.amount = 1;
     this.group = new THREE.Group();
+    this.frustum = new THREE.Frustum();
+    this.projection = new THREE.Matrix4();
+    this.patches = [];
     scene.add(this.group);
     this.grass = this._mesh(grassGeometry(), toon, GRASS, 'grass');
     this.stalks = this._mesh(stalkGeometry(), toon, STALKS, 'stalks');
     this.wave = null;
   }
 
-  _mesh(geometry, toon, { count, radius }, kind) {
+  _mesh(geometry, toon, { radius }, kind) {
     const mat = toon.make({ color: 0xffffff, side: THREE.DoubleSide, polygonOffset: false });
     const base = mat.onBeforeCompile;
     const local = { uCenter: { value: this.center }, uPush: { value: this.pushers }, uSpread: { value: radius } };
@@ -165,7 +265,8 @@ export class Meadow {
           vec2 root = aSeed.xy + floor((uCenter - aSeed.xy) / (uSpread * 2.0) + 0.5) * uSpread * 2.0;
           vec4 fieldTexel = texture2D(tField, root / (uFieldHalf * 2.0) + 0.5);
           float inField = step(max(abs(root.x), abs(root.y)), uFieldHalf - 4.0);
-          float rim = 1.0 - smoothstep(0.7, 1.0, distance(root, uCenter) / uSpread);
+          // Fade to zero before a patch can straddle the torus seam.
+          float rim = 1.0 - smoothstep(0.7, ${1 - 1 / GRID}, distance(root, uCenter) / uSpread);
           float alive = smoothstep(aSeed.z - 0.08, aSeed.z + 0.08, fieldTexel.g * ${stalk ? '0.8' : '1.12'}) * inField * rim;
           alive *= smoothstep(0.05, 0.2, fieldTexel.g);
           float tall = ${stalk ? 'mix(0.8, 2.3, aSeed.w * aSeed.w)' : 'mix(0.3, 0.82, aSeed.w) * mix(0.72, 1.3, fieldTexel.g)'} * alive;
@@ -173,6 +274,11 @@ export class Meadow {
           float turn = aSeed.w * 61.0;
           mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
           vec3 p = position;
+          ${stalk ? `if (aPart.y > 0.0 && aPart.y < 1.0) {
+            float bloom = smoothstep(0.0, 1.0, uNight + waveGlow(root) + 0.12 * sin(uFloraTime + turn));
+            p.y += (1.0 - bloom) * length(p.xz - vec2(0.27, 0.0)) * 0.78;
+            p.xz = mix(vec2(0.27, 0.0), p.xz, mix(0.4, 1.0, bloom));
+          }` : ''}
           p.xz = spin * p.xz * ${stalk ? 'min(tall, 1.0)' : '(0.65 + tall * 0.7) * step(0.01, alive)'};
           // gusts travel across the plain; every plant adds its own flutter
           float roll = sin(dot(root, vec2(0.085, 0.052)) - uFloraTime * 1.5 + sin(root.y * 0.03) * 2.0);
@@ -201,8 +307,8 @@ export class Meadow {
         .replace('#include <map_fragment>', /* glsl */ `
           vec3 plantTip = mix(uTip, uTipAlt, vPlant.y);
           vec3 plantLow = mix(uLow, uLowAlt, vPlant.y);
-          diffuseColor.rgb = mix(mix(plantLow, plantTip, 0.25), plantTip, smoothstep(0.1, 1.0, vPlant.x) * 0.95);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(plantTip, vec3(1.0), 0.45), vPlant.w);`)
+          diffuseColor.rgb = mix(plantLow * 0.68, plantTip, smoothstep(0.06, 1.0, vPlant.x) * 0.95);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.68, 0.22), vPlant.w);`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
         .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
           totalEmissiveRadiance += plantTip * vPlant.z;`);
@@ -212,7 +318,7 @@ export class Meadow {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.layers.set(1); // lit pass only: blades are too fine to outline
-    mesh.userData.full = count;
+    this.patches.push(new PlantPatches(geometry, radius, this.uniforms.tField.value));
     this.group.add(mesh);
     return mesh;
   }
@@ -220,10 +326,7 @@ export class Meadow {
   // 0 hides the meadow, 1 is the full count.
   setAmount(v) {
     this.amount = clamp(v, 0, 1);
-    for (const m of [this.grass, this.stalks]) {
-      m.geometry.instanceCount = Math.round(m.userData.full * this.amount);
-      m.visible = this.amount > 0;
-    }
+    if (!this.amount) this.group.visible = false;
   }
 
   // Anything that parts the grass registers itself again each frame.
@@ -248,6 +351,11 @@ export class Meadow {
     u.uNight.value = clamp((0.27 - sun) / 0.2, 0, 1);
     u.uGust.value = gust;
     this.center.set(camera.position.x, camera.position.z);
+    if (this.group.visible) {
+      camera.updateMatrixWorld();
+      this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const patches of this.patches) patches.select(this.center, this.frustum, this.amount);
+    }
     for (let i = this.pushCount; i < PUSHERS; i++) this.pushers[i].z = 0;
     this.pushCount = 0;
     const w = this.wave;

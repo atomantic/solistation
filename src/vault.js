@@ -12,6 +12,7 @@ import { CREW, crewFigure } from './crew.js';
 import { SOL } from './story.js';
 import { Frost, sleeperFrost } from './frost.js';
 import { veil } from './post.js';
+import { placard } from './kestrel.js';
 
 export const LIFT = { x: 0, z: 5, r: 1.5 };
 export const VAULT = { x: LIFT.x, z: LIFT.z, r: 6.4, y: -8.2, h: 4.2 };
@@ -112,6 +113,10 @@ function drawBoard(ctx, w, h, { power, awake }) {
   ctx.fillText(`SOL ${SOL}`, w - 24, 31);
   BERTHS.forEach(([name, job], i) => {
     const y = 98 + i * 50, up = i === 4 || awake;
+    ctx.fillStyle = up ? '#19313b' : i % 2 ? '#171d32' : TONE.bg;
+    ctx.fillRect(0, y - 24, w, 47);
+    ctx.fillStyle = up ? TONE.ok : main;
+    ctx.fillRect(0, y - 24, 8, 47);
     ctx.textAlign = 'left';
     ctx.font = `700 27px ${FONT}`;
     ctx.fillStyle = main;
@@ -126,10 +131,13 @@ function drawBoard(ctx, w, h, { power, awake }) {
     ctx.fillStyle = up ? TONE.ok : main;
     ctx.fillText(up ? 'AWAKE' : 'ASLEEP', w - 26, y);
   });
-  ctx.fillStyle = '#1a2136';
-  ctx.fillRect(26, h - 34, w - 52, 12);
   ctx.fillStyle = main;
-  ctx.fillRect(26, h - 34, (w - 52) * (awake ? 1 : power ? 0.31 : 0.04), 12);
+  ctx.font = `700 20px ${FONT}`;
+  ctx.fillText(power ? 'MAINS ONLINE' : 'RESERVE 04%', w - 26, h - 28);
+  for (let i = 0; i < 25; i++) {
+    ctx.fillStyle = power || i === 0 ? main : '#3e3654';
+    ctx.fillRect(26 + i * 16, h - 36, 13, 16);
+  }
 }
 
 function drawPlate(ctx, w, h, i, { power, awake }) {
@@ -212,9 +220,13 @@ export class Vault {
     this.sunK = this.skyK = 1; // how much sunlight and skylight reaches the player
 
     this._materials();
-    this._room();
-    this._pods();
-    this._shaft();
+    // The room, pod shells and shaft share many lamps and paint colours.
+    // Keep their fixed geometry together, leaving lids and doors on pivots.
+    const fixed = new Builder();
+    this._room(fixed);
+    this._pods(fixed);
+    this._shaft(fixed);
+    this.static = fixed.finish(this.group);
     this._platform();
     this._air();
     this.allowed = { x: VAULT.x, z: VAULT.z, r: 6.0, y: VAULT.y, indoor: true, zone: 'cryo', surface: 'deck' };
@@ -237,8 +249,8 @@ export class Vault {
     this.screenOff = lamp(0x141826);
   }
 
-  _room() {
-    const { mats } = this, r = rng(5150), b = new Builder();
+  _room(b) {
+    const { mats } = this, r = rng(5150);
     const { x, y, z, r: R, h: H } = VAULT, side = 2 * R * Math.sin(Math.PI / 10), flat = R * Math.cos(Math.PI / 10);
     const obstacles = this.obstacles = [];
     const place = (g, dy = 0) => g.translate(x, y + dy, z);
@@ -247,19 +259,19 @@ export class Vault {
     const step = TAU / 10, first = -Math.PI / 2 - step / 2;
     for (let i = 0; i < 10; i++) {
       const a = first + i * step;
-      b.add(place(ringSlab(1.98, 3.72, 0.08, a + 0.02, a + step - 0.02, 5), -0.08), mats.floor, { angle: 30 });
+      b.add(place(ringSlab(1.98, 3.72, 0.08, a + 0.02, a + step - 0.02, 5), -0.08), mats.shipHullDark, { angle: 30 });
       b.add(place(ringSlab(3.8, 6.3, 0.08, a + 0.011, a + step - 0.011, 5), -0.08), i % 2 ? mats.ceiling : mats.floor, { angle: 30 });
     }
     b.add(place(ringSlab(SHAFT_R, 1.92, 0.1), -0.09), mats.frame, { angle: 50 });
     b.add(place(ringSlab(1.7, 1.84, 0.012), 0.012), mats.stripes, { ink: false });
     // ceiling, with the shaft through it
-    b.add(place(ringSlab(SHAFT_R, R + 0.25, 0.2), H), mats.ceiling, { angle: 50 });
+    b.add(place(ringSlab(SHAFT_R, R + 0.25, 0.2), H), mats.dark, { angle: 50 });
     b.add(place(ringSlab(SHAFT_R, 2.1, 0.34), H - 0.34), mats.frame, { angle: 50 });
     b.add(place(ringSlab(1.74, 1.98, 0.03), H - 0.37), this.ring, { ink: false });
 
     for (let i = 0; i < 10; i++) {
       const a = i * step, m = facingIn(a, flat);
-      b.box(side + 0.1, H, 0.3, mats.wall, 0, H / 2, -0.15, { matrix: m });
+      b.box(side + 0.1, H, 0.3, i % 2 ? mats.wall : mats.shipHullDark, 0, H / 2, -0.15, { matrix: m });
       b.box(side, 0.34, 0.08, mats.dark, 0, 0.17, 0.04, { matrix: m });
       b.box(side, 0.26, 0.1, mats.panelDark, 0, H - 0.13, 0.05, { matrix: m });
       const rib = facingIn(a + step / 2, R - 0.04);
@@ -268,6 +280,20 @@ export class Vault {
       if (i % 2 === 0) {
         // one bank of lights in front of each pod, plus a pair of pipes behind it
         const bank = this.strips[i / 2];
+        // Each bunk lights in sequence from the collar at the lift. The
+        // suspended placard hangs clear of the glass even with its lid up.
+        const berth = i === 0 ? 5 : i / 2;
+        b.box(1.72, 0.73, 0.28, mats.screenBody, 0, 3.42, 2.26, { matrix: m });
+        placard(b, 'berth' + berth, 1.57, 0.59, 0, 3.42, 2.41, { matrix: m });
+        b.box(1.64, 0.052, 0.05, bank, 0, 3.04, 2.36, { matrix: m, ink: false });
+        for (const s of [-1, 1]) {
+          b.box(0.22, 3.76, 0.32, mats.dark, s * 1.25, 1.91, 0.17, { matrix: m });
+          b.box(0.12, 1.46, 0.07, i ? mats.shipTeal : mats.rust, s * 1.25, 2.27, 0.34, { matrix: m });
+          b.box(0.17, 0.62, 0.19, mats.frame, s * 0.58, 3.97, 2.26, { matrix: m, rotZ: s * 0.26 });
+        }
+        for (let k = 0; k < 5; k++) {
+          b.box(0.05, 0.018, 0.29, bank, 0.37, 0.007, 2.27 + k * 0.34, { matrix: m, ink: false });
+        }
         b.box(1.5, 0.1, 0.5, mats.panelDark, 0, H - 0.05, 2.75, { matrix: m });
         b.box(1.24, 0.05, 0.3, bank, 0, H - 0.115, 2.75, { matrix: m, ink: false });
         for (const u of [-1.45, 1.45]) {
@@ -282,6 +308,12 @@ export class Vault {
       const wall = { matrix: m, uMin: -side / 2 + 0.2, uMax: side / 2 - 0.2, vMin: 0.4, vMax: H - 0.35 };
       if (i === 5) {
         // the crew board, straight ahead of the surveyor's pod
+        b.box(3.28, 0.42, 0.16, mats.screenBody, 0, 3.56, 0.08, { matrix: m });
+        placard(b, 'kestrel', 3.2, 0.39, 0, 3.56, 0.166, { matrix: m });
+        for (const s of [-1, 1]) {
+          b.box(0.3, 2.02, 0.32, mats.shipHullDark, s * 1.65, 2.25, 0.16, { matrix: m });
+          b.box(0.066, 1.67, 0.06, this.shaftLight, s * 1.65, 2.25, 0.32, { matrix: m, ink: false });
+        }
         b.box(3.0, 1.86, 0.16, mats.screenBody, 0, 2.25, 0.08, { matrix: m });
         b.plane(2.8, 1.68, this.board.material, 0, 2.25, 0.166, { matrix: m });
         b.box(2.2, 0.12, 0.5, mats.ledge, 0, 1.18, 0.25, { matrix: m });
@@ -314,7 +346,12 @@ export class Vault {
     b.box(0.92, 0.72, 0.16, mats.panelDark, 0, 1.34, -0.3, { matrix: bm });
     b.box(0.78, 0.07, 0.03, mats.stripes, 0, 1.62, -0.21, { matrix: bm, ink: false });
     b.box(0.2, 0.1, 0.04, this.breakerLamp, 0, 1.8, -0.3, { matrix: bm, ink: false });
-    b.box(0.3, 0.05, 0.03, mats.stripes, 0, 0.62, 0.01, { matrix: bm, ink: false });
+    placard(b, 'power', 0.76, 0.18, 0, 0.68, 0.01, { matrix: bm });
+    for (const s of [-1, 1]) {
+      b.box(0.08, 1.41, 0.29, mats.rust, s * 0.47, 0.98, -0.19, { matrix: bm });
+      b.box(0.044, 0.56, 0.038, this.breakerLamp, s * 0.406, 1.33, -0.13, { matrix: bm, ink: false });
+      b.box(0.19, 0.05, 0.05, this.breakerLamp, s * 0.091, 0.39, 0.01, { matrix: bm, rotZ: s * 0.56, ink: false });
+    }
     for (const s of [-1, 1]) b.cyl(0.07, 0.07, 0.12, 12, mats.frame, s * 0.26, 1.24, -0.18, { matrix: bm, rotZ: Math.PI / 2 });
     obstacles.push({ x0: x - 0.55, x1: x + 0.55, z0: z - 2.95, z1: z - 2.4 });
     // the lever: a yoke on two arms with a red grip
@@ -330,17 +367,17 @@ export class Vault {
     this.breaker = new THREE.Vector3(x, y + 1.42, z - 2.36);
 
     this.boardAt = around(Math.PI, flat - 0.2, 2.2);
-    this.static = b.finish(this.group);
     for (const o of obstacles) { o.y0 = y - 0.5; o.y1 = y + 3; }
   }
 
-  _pods() {
-    const { mats } = this, b = new Builder();
+  _pods(b) {
+    const { mats } = this;
     this.pods = [];
     // pod 0 is the surveyor's (berth 5); the crew take the others in order
     for (let i = 0; i < 5; i++) {
       const a = (i * TAU) / 5, m = facingIn(a, POD_AT), berth = i === 0 ? 4 : i - 1;
       b.cyl(0.92, 1.0, 0.14, 24, mats.frame, 0, 0.07, 0, { matrix: m });
+      b.cyl(0.94, 0.94, 0.032, 24, this.strips[i], 0, 0.115, 0, { matrix: m, ink: false });
       b.cyl(0.66, 0.66, 0.03, 20, mats.panelDark, 0, 0.155, 0, { matrix: m });
       const back = TAU - 2 * DOORWAY;
       const shell = new THREE.CylinderGeometry(0.86, 0.86, 2.32, 26, 1, true, DOORWAY, back);
@@ -351,6 +388,11 @@ export class Vault {
         b.box(0.17, 2.32, 0.09, mats.frame, 0, 1.3, 0, { matrix: m.clone().multiply(new THREE.Matrix4().makeTranslation(jx, 0, jz)).multiply(new THREE.Matrix4().makeRotationY(s * (DOORWAY + Math.PI / 2))) });
         const lx = Math.sin(1.32) * 0.695 * s, lz = Math.cos(1.32) * 0.695;
         b.cyl(0.018, 0.018, 1.8, 6, this.podLight, lx, 1.36, lz, { matrix: m, ink: false });
+        b.box(0.14, 2.16, 0.3, mats.shipHullDark, 0.82 * s, 1.29, 0.19, { matrix: m });
+        for (const y of [0.37, 2.18]) {
+          b.box(0.19, 0.33, 0.34, i ? mats.shipTeal : mats.rust, 0.81 * s, y, 0.19, { matrix: m });
+          b.box(0.09, 0.049, 0.037, this.podLight, 0.81 * s, y, 0.36, { matrix: m, ink: false });
+        }
         // quilting on the padding
         for (let k = 0; k < 5; k++) b.box(0.05, 0.03, 0.4, mats.panelDark, s * 0.52, 0.55 + k * 0.4, -0.42, { matrix: m, ink: false, rotY: s * 0.9 });
       }
@@ -381,7 +423,6 @@ export class Vault {
       this.pods.push(pod);
       this.obstacles.push({ x: pod.pos.x, z: pod.pos.z, r: 0.92, y0: VAULT.y - 0.5, y1: VAULT.y + 3 });
     }
-    b.finish(this.group);
   }
 
   _lid(mine) {
@@ -408,8 +449,8 @@ export class Vault {
     return { group, glass };
   }
 
-  _shaft() {
-    const { mats } = this, b = new Builder();
+  _shaft(b) {
+    const { mats } = this;
     const y0 = VAULT.y + VAULT.h, top = -0.5, h = top - y0;
     b.add(innerTube(SHAFT_R, h, 40).translate(LIFT.x, y0 + h / 2, LIFT.z), mats.panelDark, { ink: false });
     for (let k = 0; k < 5; k++) b.add(ringSlab(SHAFT_R - 0.07, SHAFT_R + 0.02, 0.1).translate(LIFT.x, y0 + 0.35 + k * 0.72, LIFT.z), k % 2 ? mats.frame : this.shaftLight, { ink: k % 2 === 1, angle: 50 });
@@ -418,8 +459,6 @@ export class Vault {
       b.box(0.12, h, 0.05, k % 2 ? mats.frame : mats.pipe, LIFT.x + Math.sin(a) * (SHAFT_R - 0.03), y0 + h / 2, LIFT.z + Math.cos(a) * (SHAFT_R - 0.03), { rotY: a });
     }
     b.add(ringSlab(SHAFT_R, SHAFT_R + 0.3, 0.05).translate(LIFT.x, top, LIFT.z), mats.frame, { ink: false });
-    b.finish(this.group);
-
     // two half discs that part to let the platform through the floor
     this.doors = [0, 1].map((side) => {
       const d = new Builder(), a = -Math.PI / 2 + side * Math.PI;
@@ -586,7 +625,7 @@ export class Vault {
       const on = smooth(0.55 + i * 0.42, 0.75 + i * 0.42, k), flick = on > 0 && on < 1 ? 0.6 + 0.4 * Math.sin(k * 90 + i) : 1;
       if (on > 0) {
         l.position.set(x + (i % 2 ? 2.5 : -2.5), y + 3.5, z + (i < 2 ? -2.5 : 2.5));
-        l.color.setHex(this.awake ? 0xffecd2 : 0xe3f1ff);
+        l.color.setHex(this.awake ? 0xffecd2 : i % 2 ? 0x98e5ff : 0xdfcaff);
         l.intensity = 15 * on * flick;
         return;
       }

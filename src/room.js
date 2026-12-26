@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { wallFrame, decorateWall, screen, pipeH } from './greebles.js';
 import { LIFT, slabWithShaft, hatchFloor } from './vault.js';
 import { arcadeCabinet } from './props.js';
+import { placard } from './kestrel.js';
 
 export const ROOM = { W: 18, D: 16, H: 5.2, T: 0.4 };
 export const DOOR = { z0: 1.0, z1: 3.4, h: 2.8, x: -9 };
@@ -19,13 +20,15 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   for (let x = -hw + 1; x < hw; x += 2) {
     for (let z = -hd + 1; z < hd; z += 2) {
       const patch = r.chance(0.22) && [x + r.range(-0.2, 0.2), z + r.range(-0.2, 0.2)];
-      b.box(1.92, 0.12, 1.92, mats.ceiling, x, H + 0.06, z);
+      b.box(1.92, 0.12, 1.92, Math.abs(x) === 2 ? mats.dark : mats.frame, x, H + 0.06, z);
       if (Math.abs(x - LIFT.x) < 3 && Math.abs(z - LIFT.z) < 3) continue; // the lift comes up here
-      b.box(1.92, 0.12, 1.92, mats.floor, x, -0.06, z);
-      if (patch) b.box(1.2, 0.02, 1.2, mats.floor, patch[0], 0.01, patch[1]);
+      const deck = Math.abs(x) < 3 ? mats.shipHullDark : Math.abs(x) === 4 ? mats.wall2 : mats.frame;
+      b.box(1.96, 0.12, 1.96, deck, x, -0.06, z);
+      if (patch) b.box(1.2, 0.02, 1.2, deck, patch[0], 0.01, patch[1]);
     }
   }
   hatchFloor(b, mats);
+  placard(b, 'vault', 1.62, 0.4, LIFT.x, 0.012, LIFT.z - 2.45, { rotX: -Math.PI / 2, rotY: Math.PI });
   // ceiling beams grid
   for (const x of [-6, -2, 2, 6]) b.box(0.28, 0.22, D, mats.frame, x, H - 0.1, 0);
   for (const z of [-4, 0, 4]) b.box(W, 0.22, 0.28, mats.frame, 0, H - 0.1, z);
@@ -35,6 +38,28 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
       b.box(1.7, 0.14, 0.7, mats.panelDark, x, H - 0.07, z);
       b.box(1.4, 0.06, 0.36, mats.light, x, H - 0.16, z, { ink: false });
     }
+  }
+
+  // The two routes out of the lift. Follow the cool stripe to the holo
+  // table, the amber one to the surface. Keep clear of the moving hatch.
+  b.box(7.35, 0.012, 0.21, mats.shipTeal, -5.18, 0.024, 2.23, { ink: false });
+  b.box(0.21, 0.012, 8.8, mats.rust, -7.7, 0.024, -3.37, { ink: false });
+  for (let i = 0; i < 4; i++) {
+    for (const s of [-1, 1]) {
+      b.box(0.33, 0.012, 0.055, mats.crystalCyan, -2.35 - i * 1.85, 0.034, 2.23 + s * 0.116, { rotY: -s * 0.78, ink: false });
+      b.box(0.055, 0.012, 0.33, mats.engineGlow, -7.7 + s * 0.116, 0.034, -0.6 - i * 2.08, { rotY: s * 0.78, ink: false });
+    }
+  }
+  // A suspended service spine on each side of the skylight grid.
+  for (const s of [-1, 1]) {
+    b.box(0.68, 0.34, D, mats.screenBody, s * 2, H - 0.28, 0);
+    b.box(0.15, 0.08, D, mats.shipTeal, s * 2.22, H - 0.46, 0, { ink: false });
+    for (const z of [-6, -2, 2, 6]) {
+      b.box(0.1, 0.05, 3.6, mats.lightWarm, s * 1.82, H - 0.45, z, { ink: false });
+      b.box(0.82, 0.46, 0.25, mats.hullDark, s * 2, H - 0.28, z + 1.8);
+    }
+    b.box(0.065, 0.008, 9.6, mats.shipTeal, s * 2.86, 0.021, -2.86, { ink: false });
+    for (let i = 0; i < 5; i++) b.box(0.23, 0.01, 0.07, mats.light, s * 2.71, 0.023, 1.2 - i * 2, { ink: false });
   }
 
   // --- walls
@@ -84,9 +109,28 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   b.box(0.32, win.y1 - win.y0 + 0.6, 0.6, mats.frame, win.x0 - 0.14, (win.y0 + win.y1) / 2, fz);
   b.box(0.32, win.y1 - win.y0 + 0.6, 0.6, mats.frame, win.x1 + 0.14, (win.y0 + win.y1) / 2, fz);
   b.plane(win.x1 - win.x0, win.y1 - win.y0, mats.glass, 0, (win.y0 + win.y1) / 2, -hd, { ink: false });
+  // Chamfered window truss. The lintel doubles as a station identifier
+  // framed by the lift doors as they open into the observation bay.
+  b.box(5.6, 0.78, 0.38, mats.screenBody, 0, 4.4, -7.51);
+  placard(b, 'kestrel', 5.32, 0.65, 0, 4.4, -7.31);
+  for (const s of [-1, 1]) {
+    b.box(3.96, 0.21, 0.32, mats.rust, s * 4.8, 4.17, -7.53);
+    b.box(3.65, 0.04, 0.05, mats.engineGlow, s * 4.7, 4.09, -7.36, { ink: false });
+    b.box(0.44, 3.45, 0.48, mats.screenBody, s * 6.53, 2.55, -7.45);
+    b.box(0.14, 1.88, 0.07, mats.rust, s * 6.42, 2.52, -7.18, { ink: false });
+    for (const sy of [-1, 1]) {
+      const rotZ = -s * sy * 0.78;
+      b.box(1.28, 0.31, 0.53, mats.screenBody, s * 6.02, 2.5 + sy * 1.19, -7.49, { rotZ });
+      b.box(0.98, 0.15, 0.08, mats.hullDark, s * 6.02, 2.5 + sy * 1.19, -7.205, { rotZ });
+    }
+  }
   // ledge
   b.box(win.x1 - win.x0 + 1.2, 0.14, 0.7, mats.ledge, 0, win.y0 + 0.05, -hd + 0.55);
-  b.box(win.x1 - win.x0 + 1.2, 0.5, 0.25, mats.panelDark, 0, win.y0 - 0.3, -hd + 0.8);
+  b.box(win.x1 - win.x0 + 1.2, 0.5, 0.25, mats.screenBody, 0, win.y0 - 0.3, -hd + 0.8);
+  for (const x of [-5.4, -2.7, 0, 2.7, 5.4]) {
+    b.box(2.54, 0.26, 0.07, mats.shipHullDark, x, 0.72, -7.05);
+    b.box(1.24, 0.04, 0.08, mats.crystalCyan, x, 0.55, -7.04, { ink: false });
+  }
   // railing
   const rz = -hd + 1.0;
   for (let x = -6; x <= 6; x += 2) b.cyl(0.035, 0.035, 0.55, 8, mats.frame, x, win.y0 + 0.3, rz);
@@ -125,6 +169,13 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   decorateWall(b, mats, r, back, { density: 0.6 });
   decorateWall(b, mats, r, front, { density: 0.7, cell: 1.1 });
 
+  for (const [wall, u, id] of [[left, 3.75, 'listen'], [right, -2.42, 'serath']]) {
+    const opts = { matrix: wall.matrix };
+    b.box(1.98, 2.6, 0.26, mats.screenBody, u, 2.72, 0.14, opts);
+    placard(b, id, 1.84, 2.45, u, 2.72, 0.275, opts);
+    b.box(1.54, 0.048, 0.08, mats.lightWarm, u, 4.05, 0.26, opts);
+  }
+
   // console desk by the window on the left, and a bench on the right
   b.box(1.3, 0.9, 2.8, mats.panelDark, hw - 0.75, 0.45, -5.0);
   b.box(1.4, 0.08, 2.9, mats.ledge, hw - 0.75, 0.92, -5.0);
@@ -159,6 +210,12 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   b.box(0.6, DOOR.h + 0.3, 0.25, mats.frame, -hw + 0.05, (DOOR.h + 0.3) / 2, DOOR.z0);
   b.box(0.6, DOOR.h + 0.3, 0.25, mats.frame, -hw + 0.05, (DOOR.h + 0.3) / 2, DOOR.z1);
   b.box(0.08, 0.08, 0.5, mats.lightWarm, -hw + 0.3, DOOR.h + 0.34, dz, { ink: false });
+  b.box(0.42, 0.72, dw + 0.4, mats.screenBody, -hw + 0.18, 3.58, dz);
+  placard(b, 'pod', 2.56, 0.61, -hw + 0.396, 3.58, dz, { rotY: Math.PI / 2 });
+  for (const z of [DOOR.z0, DOOR.z1]) {
+    b.box(0.06, 2.48, 0.18, mats.shipTeal, -hw + 0.365, 1.31, z);
+    b.box(0.04, 1.63, 0.04, mats.crystalCyan, -hw + 0.4, 1.54, z, { ink: false });
+  }
 
   const doorGeo = new THREE.BoxGeometry(0.12, DOOR.h, dw - 0.05);
   const door = new THREE.Mesh(doorGeo, mats.door);
@@ -184,6 +241,13 @@ export function buildRoom(scene, { builder: b, mats, rng: r, lights = scene, scr
   };
   doorFrame(AIRLOCK.zIn);
   doorFrame(AIRLOCK.zOut);
+  // Offset from the deep window truss so the last letter is visible from the lift.
+  placard(b, 'airlock', 1.67, 0.4, ax - 0.13, 2.775, AIRLOCK.zIn + 0.31);
+  placard(b, 'bay', 1.84, 0.42, ax, 2.775, AIRLOCK.zOut - 0.31, { rotY: Math.PI });
+  for (const x of [AIRLOCK.x0, AIRLOCK.x1]) {
+    b.box(0.23, 2.52, 0.06, mats.rust, x, 1.3, AIRLOCK.zIn + 0.31);
+    b.box(0.06, 1.9, 0.04, mats.engineGlow, x, 1.4, AIRLOCK.zIn + 0.35, { ink: false });
+  }
   const vd = AIRLOCK.zIn - AIRLOCK.zOut, vz = (AIRLOCK.zIn + AIRLOCK.zOut) / 2 - 0.2; // vestibule ends inside the front wall
   b.box(aw + 1.8, 0.4, vd + 0.4, mats.dark, ax, -0.2, vz, { ink: false });
   b.box(aw + 0.6, 0.06, vd - 0.6, mats.floor, ax, 0.0, vz);

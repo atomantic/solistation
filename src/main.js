@@ -2618,6 +2618,7 @@ async function build() {
   if (faulted) return;
   const props = new Builder();
   outside = buildOutside(scene, { mats, rng: rng(4242), props });
+  pod.setSurface(outside);
   propsGroup = props.finish(scene);
   outside.skyRig.add(buildStars(rng(55)));
 
@@ -2762,6 +2763,7 @@ async function build() {
     },
   });
   fauna = new Fauna(scene, {
+    camera,
     toon, ground: groundHeight, field: outside.field, mesas: outside.blockers.filter((b) => b.mesa),
     on: {
       step: (p, size) => {
@@ -2971,7 +2973,7 @@ async function build() {
       if (fwd.lengthSq() < 0.01) fwd.set(0, 0, -1);
       fwd.normalize();
       const at = controls.pos.clone().addScaledVector(fwd, 4.2);
-      if (outside.mesaTop(at.x, at.z) !== undefined || !controls.free(at.x, at.z, 2)) {
+      if (Number.isFinite(outside.mesaTop(at.x, at.z)) || !controls.free(at.x, at.z, 2)) {
         at.copy(controls.pos);
       }
       const placed = baseBuild.deploy(kind, at, pack);
@@ -3085,7 +3087,7 @@ async function build() {
   worldEvents = new WorldEvents(scene, {
     mats,
     ground: groundHeight,
-    isClear: (x, z) => outside.mesaTop(x, z) === undefined && controls.free(x, z, 5),
+    isClear: (x, z) => !Number.isFinite(outside.mesaTop(x, z)) && controls.free(x, z, 5),
     onEvent: (ev, data) => {
       if (ev === 'spawn') {
         sound?.play('alert', { gain: 0.7, pitch: 1.15 });
@@ -3159,9 +3161,10 @@ async function build() {
   controls.obstacles.push(...frontier.obstacles);
   SunShadow.mark(frontier.group);
   biomes = new SerathBiomes(scene, {
+    field: outside.field, camera,
     mats,
     ground: groundHeight,
-    isClear: (x, z) => outside.mesaTop(x, z) === undefined && controls.free(x, z, 4),
+    isClear: (x, z) => !Number.isFinite(outside.mesaTop(x, z)) && controls.free(x, z, 4),
   });
   if (codex.wreckSalvaged) biomes.claimWreckSalvage();
   controls.obstacles.push(...biomes.obstacles);
@@ -4017,7 +4020,7 @@ function updateSurface(dt, t) {
   const live = awake && !fade && (controls.mode === 'walk' || controls.mode === 'drive' || controls.mode === 'ride');
   const wardenTarget = controls.mode === 'drive' ? rover.group.position : controls.pos;
   wardens.update(awake && !fade ? dt : 0, t, { target: wardenTarget, exposed: live && (controls.canDrop || controls.mode === 'drive'), visible: inAir });
-  biomes?.update(awake && !fade ? dt : 0, t, outside.group.visible);
+  biomes?.update(awake && !fade ? dt : 0, t, outside.group.visible, sunNow());
   baseBuild?.update(awake && !fade ? dt : 0, t, {
     visible: outside.group.visible,
     controls: awake && !fade ? controls : null,
