@@ -2969,7 +2969,7 @@ async function build() {
   });
   fauna = new Fauna(scene, {
     camera,
-    toon, ground: groundHeight, field: outside.field, mesas: outside.blockers.filter((b) => b.mesa),
+    toon, ground: groundHeight, field: outside.field, mesas: outside.blockers.filter((b) => b.mesa), gate: outside.gate,
     on: {
       step: (p, size) => {
         const d = p.distanceTo(controls.pos);

@@ -488,9 +488,11 @@ function striderGeometry(far = false) {
 }
 
 class Herd {
-  constructor(parent, { toon, ground, mesas }) {
+  constructor(parent, { toon, ground, mesas, gate }) {
     this.ground = ground;
-    this.mesas = mesas;
+    // The seven-metre dais needs another five metres for a grazing Strider's
+    // lowered head. Only the herd steers around it. Walkers use the arch.
+    this.avoid = gate ? [...mesas, { x: gate.x, z: gate.z, r: 12 }] : mesas;
     const g = striderGeometry();
     const skin = toon.make({ color: 0xffffff, vertexColors: true });
     const prevSkin = skin.onBeforeCompile;
@@ -608,7 +610,7 @@ class Herd {
       let dx = tx - m.pos.x, dz = tz - m.pos.z;
       const len = Math.hypot(dx, dz) || 1;
       dx /= len; dz /= len;
-      for (const b of this.mesas) {
+      for (const b of this.avoid) {
         const ox = m.pos.x - b.x, oz = m.pos.z - b.z, d = Math.hypot(ox, oz), room = b.r + 13;
         if (d > room) continue;
         const k = (1 - (d - b.r) / 13) * 1.8;
@@ -625,7 +627,7 @@ class Herd {
       const c = Math.cos(m.yaw), s = Math.sin(m.yaw);
       m.pos.x += c * m.speed * dt;
       m.pos.z -= s * m.speed * dt;
-      for (const b of this.mesas) {
+      for (const b of this.avoid) {
         const ox = m.pos.x - b.x, oz = m.pos.z - b.z, d = Math.hypot(ox, oz) || 1, room = b.r + 4 * m.s;
         if (d < room) { const k = Math.min(room / d, 1 + (4 * dt) / d); m.pos.x = b.x + ox * k; m.pos.z = b.z + oz * k; }
       }
@@ -1333,10 +1335,10 @@ class AnimalHull extends WildlifeHull {
 
 export class Fauna {
   // `on` hooks: step(pos, size) as a strider's foot lands, call(species, pos).
-  constructor(scene, { toon, ground, field, mesas, camera, on = {} }) {
+  constructor(scene, { toon, ground, field, mesas, gate, camera, on = {} }) {
     this.group = new THREE.Group();
     scene.add(this.group);
-    this.herd = new Herd(this.group, { toon, ground, mesas });
+    this.herd = new Herd(this.group, { toon, ground, mesas, gate });
     this.flock = new Flock(this.group, { toon });
     this.warren = new Warren(this.group, { toon, ground, field });
     this.camera = camera;

@@ -166,6 +166,28 @@ function checkDisplacement(o, previous) {
   }
 }
 
+// The western grazing stop used to put a hoof across the Dusk Gate prompt
+// and a calf through the lintel. Check the whole turn, including the rest.
+{
+  const gate = { x: -186, z: -64 };
+  const fauna = new Fauna(new THREE.Scene(), { toon, ground, field: { density: () => 1 }, mesas: [], gate });
+  const herd = fauna.obstacles.filter((o) => o.species === 'strider');
+  const viewer = new THREE.Vector3(gate.x + 4.8, ground(gate.x + 4.8, gate.z), gate.z);
+  const ctx = { visible: true, viewer, speed: 0, facing: 0, night: 0, outdoors: true };
+  const floor = ground(gate.x, gate.z);
+  let passed = false;
+  for (let i = 0; i < 4200; i++) {
+    fauna.update(0.05, i * 0.05, ctx);
+    const lead = fauna.herd.members[0].pos;
+    if (lead.x < gate.x && lead.z < gate.z - 25) passed = true;
+    for (const o of herd) {
+      assert.ok(!Controls._intersects(o, gate.x, floor, gate.z, 7, 6.5), `Strider ${o.part} crosses the Dusk Gate dais`);
+      assert.ok(!Controls._intersects(o, viewer.x, viewer.y, viewer.z, 0.35, 1.8), 'gate approach stays clear');
+    }
+  }
+  assert.ok(passed, 'the herd continues past the gate');
+}
+
 // --- Collision follows the rig while leaving room under the belly and
 // between legs. Probe the drawn pose independently of the hull bounds.
 {
