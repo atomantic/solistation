@@ -41,6 +41,12 @@ which loads `#/sky` and checks the picker, filters, hash routes, every twist's
 scenery kit and HUD gauge, and the finish, personal-best and ghost lifecycle,
 stepping the simulation rather than waiting on the clock.
 
+The lifecycle pass also runs `test/frontierE2E.mjs` with a synthetic
+standard-mapping DualSense. It starts Last Light, checks the pack, flies
+to the Empty Arch, returns to KSO-R4, destroys the flagship, tunes both
+links and equips Afterglow. The main campaign run tests aiming against
+moving Wardens. The lifecycle test uses the damage callbacks for that step.
+
 Test runs are muted. Add `--audio` to hear one, for example
 `node test/speedrun.mjs --headed --audio`.
 
@@ -129,7 +135,13 @@ src/sunShadow.js  one sun shadow map that follows the camera
 src/fauna.js      Striders (planted-foot gait), Skyrays (flock) and Glimmers (hopping, curious), plus the SONGS table
 src/leviathan.js  the sky whale: skinned body on a flight path, calling, circling and the ride
 src/skySong.js    the music of a ride, scheduled note by note
-src/inventory.js  field pack items, gear, upgrades and the Pack (pure, saved by the codex)
+src/kestrel.js    outpost signage and furnishings, cryo details and the survey table
+src/horizon.js    Varrel, rings and moons in the Serath sky
+src/lastLight.js  operation evidence, receiver state, reversible links and save validation
+src/receiver.js   flight recorder, five transmissions and phase dials, styled by receiver.css
+src/inventory.js  pack transactions, field reserves, refinery recipes and upgrades
+src/packView.js   equipment, cargo, crafting and deployment with packArt.js and pack.css
+src/armory.js     weapon stats and unlocks, with models in frameModels.js and lockerModels.js
 src/gearSites.js  where lockers, salvage pods and Warden vaults stand
 src/gear.js       lockers and the held tools: mining beam, blaster (+ Charged Plasma Lance alt-fire), grappling hook, suit shield
 src/exoFx.js      3D exo-suit mobility VFX: dash sparks, slide dust wake, jetpack plumes, ground-slam shockwave rings
@@ -137,12 +149,19 @@ src/geysers.js    Prism Thermal Geyser updraft vents, the floating Obsidian Mono
 src/weather.js    dynamic Serath planetary weather (Ion Squalls, Crystal Storms, 3D lightning, ion-rain streaks & supercharged jetpack/mining bonuses)
 src/deposits.js   mineable crystals, boulders and lodes, shrunk inside the merged geometry
 src/wardens.js    the sentries (and Sovereign Vault Warden Overlord boss) that guard the vaults
-src/kitHud.js     toolbelt, shield, pickup ticker and the pack window
+src/wardenFields.js   vault mechanisms and Sovereign shockwave
+src/kitHud.js     toolbelt, shield, pickup ticker, damage and heat
 src/worldMap.js   the survey map and its song tracker
 src/landmarks.js  one table per surface landmark: milestone, prompt, cue, flashes, shimmer, update args and hum (main.js wires them all from it)
 src/space.js      asteroid belt (with crystalline ore asteroids), interactive derelict relay, visitable Vespera Shard moonlet & Cryo-Comet Halcyon, stars, Serath orbit
 src/spaceMining.js Ibis-7 twin pulse cannon, asteroid & Raider target lock, fracture shards & Field Pack harvesting
 src/spaceCombat.js Rogue Sentinel Raider squadrons, Ibis-7 Deflector Shield, barrel-roll evade & orbital salvage
+src/shipDetail.js class-specific hull, engine and instrument details
+src/bellwether.js flagship, relay shields and railgun, with moths in lanternMoths.js
+src/galaxyMap.js  Serath orrery, star systems and routes
+src/deepSpace.js  disposable survey fields, relics, asteroids and mines
+src/orbitalSky.js procedural planetary vistas for survey flights
+src/fieldSurvey.js local sample, relic approach and one-time cargo claim
 src/trophies.js   evolving 3D Expedition Trophy & Relic Pedestal in Kestrel Observation Bay
 src/starship.js   two-deck Shearwater: hull, 20 zones, stairwell, core, flight deck
 src/post.js       normal/depth pass plus ink, masked bloom, vignette, exposure, grain, speed-lines, visor optics, flash, damage fringe & Photo Mode filters

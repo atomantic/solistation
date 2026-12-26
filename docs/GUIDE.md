@@ -15,6 +15,8 @@ For a short overview see the [README](../README.md).
 - [Photo Mode](#photo-mode)
 - [The Shearwater](#the-shearwater)
 - [The living plains](#the-living-plains)
+- [Last Light](#last-light)
+- [First Choir surveys](#first-choir-surveys)
 - [Field kit](#field-kit)
 - [Panel](#panel)
 - [Sound](#sound)
@@ -29,7 +31,11 @@ For a short overview see the [README](../README.md).
 | Space | Jump; hold it in the air outdoors for the jetpack, once found | | Lift off / undock, then climb | Go up |
 | Shift | Hurry | Boost | Descend | Go down |
 | 1 / 2 / 3 | Hold the mining beam, blaster or grappling hook (again puts it away); the wheel or R steps through them | | | |
-| Left mouse or X | Use the held tool (outdoors) | | | |
+| Left mouse or X | Use the held tool outdoors | Fire turret (left mouse) / drift (X) | Fire (left mouse) / brake (X) | |
+| Right mouse | Aim or scan with visor | | Launch missiles | |
+| Z / C | Dash / slide or slam | | Barrel roll / swap cannon and mining beam | |
+| R | Vent while hot, otherwise cycle tools | | Pulse boost | |
+| Y | Galaxy map | Galaxy map | Galaxy map | Galaxy map |
 | B | [Field Pack](#field-kit) and workbench | Field Pack | Field Pack | Field Pack |
 | E | Interact with targeted object, scan crystals, greet drones, sit in command chair (E again stands up), or enter rover | Scan nearby targets or get out | Download KSO-R4 telemetry (when close) | Recalibrate a hull sensor node (or the airlock) |
 | Q | 3D radar pulse scanner (marks nearby unscanned crystals) | Ground radar pulse | Orbital range pulse | Ping nearest node |
@@ -38,7 +44,7 @@ For a short overview see the [README](../README.md).
 | L | | Toggle volumetric headlights | Toggle nose searchlight | Toggle helmet lamp |
 | T | Transit between the pod and the *Shearwater* (on a pad), or ride the lift between the bay and the cryo vault (standing on it) | | | |
 | O | Toggle outside view of the *Shearwater* (while aboard; Esc also returns) | | | |
-| V | | | Toggle cockpit and chase view | |
+| V | Change view | | Toggle cockpit and chase view | Change view |
 | N | Survey Map | Survey Map | Survey Map | Survey Map |
 | K | Open / close Field Survey Codex & Crew Logs | Open / close Codex | Open / close Codex | Open / close Codex |
 | P | Toggle Photo Mode (hides HUD chrome) | Toggle Photo Mode | Toggle Photo Mode | Toggle Photo Mode |
@@ -108,7 +114,9 @@ mission's. The pin comes off when you get there, or when you select it again.
 
 Operation Harmonic Dawn runs in seven chapters that unlock in order. Explore
 and log discoveries whenever you find them. The campaign credits them when
-their chapter unlocks. The penultimate chapter,
+their chapter unlocks. In Chapter 2 you can demonstrate a calibration
+by clearing a Warden vault, scoring a hoop or finishing a rover lap.
+The penultimate chapter,
 **The Frontier Survey**, is the one that finally makes the whole frontier
 worth walking: log any five of the thirty landmarks that ring the road —
 the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens,
@@ -132,7 +140,7 @@ fly it, its style, its difficulty (Easy, Medium, Hard or Expert) and your
 best time and medal. Filter the cards by difficulty, by progress (unflown,
 medal earned, no gold yet, gold) and by style; the picker remembers your
 filters. Arrow keys and the d-pad move between cards and filter chips. All
-sixty-four courses are available immediately.
+65 courses are available immediately.
 
 Sky Run has its own addresses, so you can bookmark or share them:
 `#/sky` opens the course picker and `#/sky/<course>` flies a course, for
@@ -279,28 +287,34 @@ were added.
 
 ## Gamepad
 
-Any standard-mapping controller works as soon as you press a button on it, and
-the on-screen hints switch to controller labels while you use it.
+Press a button on a browser-recognized standard gamepad. The prompts change
+when you switch between controller and keyboard. The table pairs DualSense
+labels with Xbox labels. In menus, **× / A** confirms and **○ / B** backs out.
 
-| Gamepad | On foot | Rover | Shuttle | Spacewalk |
+| Control | On foot | Rover | Shuttle in flight | Spacewalk |
 | --- | --- | --- | --- | --- |
-| Left stick | Walk | Drive / steer | Thrust / turn | Thrust |
-| Right stick | Look | Orbit the camera | Pitch and turn | Look |
-| A | Jump, hold to fly | | Lift off / climb | Up |
-| X | Interact / enter rover | Scan or get out | Download telemetry | Recalibrate node |
-| Y | Take the pilot seat | | Dock / leave seat | Return to the airlock |
-| LB | Radar pulse | Ground radar pulse | Orbital pulse | Ping nearest node |
-| RB | Transit (on a pad) | Headlights | Searchlight | Helmet lamp |
-| RT | Use the held tool, or hurry with empty hands | Boost | Climb | Up |
-| LT | Field Pack | | Descend | Down |
-| View | Field Survey Codex | Codex | Codex | Codex |
-| Guide / L3 | Mission Help | Mission Help | Mission Help | Mission Help |
-| D-pad | Missions ↑ · synth ↓ · outside view ← · photo → | | Cockpit view ← | |
-| R3 (press right stick) | Starcatch | Starcatch | Starcatch | Starcatch |
-| B | Next tool, or exit Outside View | Exit Outside View | Descend | Descend |
-| X / Y / A / LB / RB (in Crystal Synth) | Play pads 1–5 | | | |
-| Menu | Pause | Pause | Pause | Pause |
-| A / B in Photo Mode | Capture / exit Photo Mode | Capture / exit | Capture / exit | Capture / exit |
+| Left stick | Walk | Drive and steer | Thrust and turn | Thrust |
+| Right stick | Look | Orbit camera | Pitch and turn | Look |
+| × / A | Jump, hold for jets | Jump | Climb | Up |
+| □ / X | Interact or board | Scan or exit | Link in range, otherwise swap weapon | Recalibrate node |
+| △ / Y | Vent or cycle outdoors, take pilot seat near ship | Lights | Dock or leave seat when landed | Airlock |
+| ○ / B | Slide or slam outdoors, cycle tool indoors | Drift | Boost | Down |
+| L1 / LB | Radar | Radar | Orbital pulse | Ping nearest node |
+| R1 / RB | Dash outdoors, transit on pad | Turret | Barrel roll | Helmet lamp |
+| R2 / RT | Use held tool, hurry empty-handed | Accelerate, full pull for turbo | Fire | Up |
+| L2 / LT | Aim or scan outdoors, pack indoors | Brake and reverse | Brake | Down |
+| D-pad ↑ | Pack outdoors, tracker indoors | Tracker | Pack | Tracker |
+| D-pad ↓ | Synth | Synth | Descend | Synth |
+| D-pad ← | Survey map, outside view aboard | Survey map | Missiles | Change view |
+| R3 | Change view or catch a targeted star | | Cockpit / chase | Change view |
+| Create / View | Skills | Skills | Skills | Skills |
+| Options / Menu | Settings | Settings | Settings | Settings |
+
+For the Codex outdoors hold **L2 / LT**, then press **D-pad ↑**. In the
+pack use **L1 / R1** to change tabs. Click the DualSense touchpad in flight
+to open the Galaxy Map, or go through the command hub. **□ / X** switches
+between the local system and the cluster. Step through destinations with
+**L2 / R2**, then press **× / A** to jump.
 
 In menus the D-pad or left stick moves the highlight, A selects and B backs out
 (B first closes the Controls list on the title screen or Pause menu). The same
@@ -1011,6 +1025,48 @@ changes the view and X or Y leaps off. On touch: UP, DOWN and LEAP.
 
 She returns whenever you ring the spire again.
 
+## Last Light
+
+The KSS Albatross is still asking for landing lights. On a fresh save,
+choose **Last Light** for a start beside the blaster locker. With an
+existing expedition, the same button tracks the operation without erasing
+your progress. Use **K → Last Light** to replay the recovered messages,
+get a hint or switch back to the main story. You can recover the signals in
+any order.
+
+1. Open the locker east of Kestrel with **E** or **□**.
+2. Clear the sentries at a Warden vault.
+3. Collect the cargo pod on the broken wing of the *Albatross*.
+4. Link to KSO-R4. **Y → Serath System** has a jump to the relay.
+5. Jump to the Bellwether. Shoot its three orbiting relays, then the exposed
+   core. Roll with **Z** or **R1** when the railgun locks. Victory improves
+   the missile reload across your fleet from 4.5 to 2.7 seconds.
+
+Open the receiver in the Codex. Turn each dial until its trace matches the
+dotted signal. A synchronized dial locks. Light the valley to speed up
+suit mining by 20% and watch the wreck at dusk. Light the belt to attract
+moths to your ship and reduce beam heat by 25%. You can switch at the
+receiver. Both routes unlock the Afterglow bow.
+
+## First Choir surveys
+
+Open **Y → First Choir Galaxy**. Select a star and engage the jump.
+The map can launch your ship from the ground. Each of the 13 destinations
+beyond Solis-IV has a distinct orbital field. These are flights around
+distant planets. Surface travel and landing remain on Serath.
+
+Break a crystal asteroid for a sample. Follow the marker to within **85 m**
+of the relic on the same flight. Shoot glowing red mines from a distance
+or roll through their pulse. Make room in the pack if the reward will not
+fit. The chart keeps each discovery and its observation across reloads,
+and each expedition can claim the cargo once per relic.
+
+Choose another star or a **Serath System** destination to leave. Passing
+455 m from the entry point automatically sends the ship back to Serath.
+For dogfights, choose a ship in **Starship**. A well-timed roll returns
+fire in the fighter, clears incoming fire and jams guns in the explorer,
+or repairs 36 shield and 9 hull in the hauler.
+
 ## Field kit
 
 Four expedition lockers stand out on the surface, each under a tall pillar of
@@ -1023,7 +1079,7 @@ vaults are on the Survey Map.
 | --- | --- |
 | Mining Beam (1) | Breaks crystals, boulders and lodes into resources. It overheats after about six seconds of use. |
 | Jetpack | Jump, then hold to fly. |
-| Blaster (2) | Fires plasma bolts. It heats up too. |
+| Blaster (2) | Fit a frame in the Armory. Hold aim and fire together for a piercing lance. |
 | Grappling Hook (3) | Hold to reel in to anything solid within 45 m, let go to fling yourself onward. It climbs rock faces to a mesa's rim. The reticle turns gold when rock is in range. |
 
 Tools work on foot and outdoors; elsewhere they stay holstered.
@@ -1034,20 +1090,35 @@ Tools work on foot and outdoors; elsewhere they stay holstered.
 | Lilac Quartz | Pink crystal clusters |
 | Cyan Beryl | Cyan crystal clusters |
 | Sungold | Lodes on mesa summits, and the three Warden vaults |
-| Warden Core | Defeated Wardens |
+| Warden Core | Wardens, Raiders, salvage and some orbital relics |
 
 Deposits grow back a few minutes after you leave them, and a mined crystal can
 still be scanned.
 
-**Field Pack (B).** Eight slots of up to 100 each. The workbench beside it
-builds seven upgrades: Focus Lens (faster mining), Pack Frame (six more slots),
-Twin Tanks (longer flight), Long Cable (80 m hook), Overcharge Coil (stronger
-bolts), Shield Weave (175 shield) and Sungold Nozzles (faster, higher flight).
+**Field Pack (B).** Inspect cargo, track missing gear, compare frames,
+build ten permanent upgrades, refine supplies and deploy equipment. The
+pack starts with eight slots. The Pack Frame adds six more. Switching to a
+ship with less storage preserves existing cargo.
 
-**Wardens.** Three old sentries circle each Sungold vault. They leave you alone
-until you mine or shoot there. Their bolts are slow enough to side-step. Your
-suit shield recharges after five quiet seconds; if it runs out, the suit recalls
-you to the bay and you lose nothing. Get 62 m away and they give up.
+| Frame | Source | How to use it |
+| --- | --- | --- |
+| Rook | Blaster locker | Automatic fire with low heat per shot |
+| Finch | Blaster locker | Close the distance to land all seven pellets |
+| Ibis | Defeat a Warden | Line up a second target behind the first |
+| Shrike | Defeat the Sovereign Overlord | Aim at eyes to cool its twin barrels |
+| Afterglow | Complete Last Light | Prime a target, then detonate it with a second hit |
+
+**Refinery.** Trade 20 units of ordinary ore for 10 of the next kind, or
+spend one Core and 10 Quartz for 10 Sungold. Carry up to two of each reserve.
+A Life Cell costs 15 Ferrite and 20 Beryl. It restores 65% shield when your
+shield breaks. A Hull Patch costs 20 Ferrite and 5 Sungold. It restores
+40% hull when damage takes your ship to 25% or less.
+
+**Wardens.** Step out of the Anchor's marked column, dodge the Talon's
+paired shots and watch for the Lancer to stop and lock on. Hit a charging
+eye to interrupt it. The Sovereign switches to forked salvos and then
+Solar Nova. Jump over the expanding wave. If the fight turns against you,
+put at least 68 m between you and the vault for three seconds.
 
 Gear, upgrades and the pack are saved with the expedition. An expedition from
 before the field kit that had already been outside keeps its jetpack.

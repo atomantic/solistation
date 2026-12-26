@@ -30,9 +30,19 @@
 
 ## What it is
 
+**[Last Light](docs/GUIDE.md#last-light)** starts with a landing request
+from a wreck. Take a carbine and a scattergun into the Warden vaults,
+recover the flight recorder and find out why a Raider flagship keeps
+answering an empty runway. Choose **Last Light** on the title screen for
+a combat start, or pick it up mid-expedition in the Codex.
+
+**[First Choir surveys](docs/GUIDE.md#first-choir-surveys)** take you to
+13 star systems beyond Serath. Open the Galaxy Map with **Y**, pick a star
+and jump. Mine the local belt and take a reading at its relic. Each has
+its own story and a cargo reward.
+
 **Sky Run** puts you straight into a race in the Kite. Chase your best
-flight through sixty-four courses in thirty-two styles (canyon, gale, drift,
-blackout, fumes, pulse, surge, reversal, downdraft, echo, glide, static, fray, tether, thermal, drain, heat, crescendo, swell, gyre, stall, snag, knot, spark, dive, weight, latch, beat, spring, siphon, bloom and ledger) and watch your pace against the
+flight through 65 courses and watch your pace against the
 [medal targets](docs/GUIDE.md#sky-run-medals). Fly through the small inner
 rings to recharge your boost faster. Each missed gate adds three seconds.
 
@@ -163,6 +173,11 @@ For the campaign, choose **Begin expedition** and click the scene
 to capture the mouse. Esc releases it and opens the pause menu, which lists
 every control.
 
+For a fast start on a DualSense, press a button to activate it. Choose
+**Last Light**, then open the locker with **□**. Hold **R2** to fire and
+**L2** to aim. Press **D-pad ↑** for your pack outdoors, then **R1** to
+compare weapon frames. See the [controller guide](docs/GUIDE.md#gamepad).
+
 Any static file server works instead of `npm run dev` (for example
 `npx serve .`), but the page has to be served over HTTP rather than opened as a
 `file://` URL, because it uses ES modules.
@@ -175,7 +190,11 @@ Any static file server works instead of `npm run dev` (for example
 | Mouse | Look | Orbit the camera | Pitch and turn | Look |
 | N | Survey map | Survey map | Survey map | Survey map |
 | Space / Shift | Jump, hold to fly / run | Boost (Shift) | Climb / descend | Up / down |
-| 1 2 3, left mouse or X | Hold a tool, use it | | | |
+| 1 2 3 | Draw or holster a tool | | Fire / missiles (1 / 2) | |
+| Left / right mouse | Fire / aim | Turret (left) | Fire / missiles | |
+| Z / C | Dash / slide or slam | | Roll / swap weapon | |
+| R / X | Vent or cycle / use tool | Drift (X) | Boost / brake | |
+| Y | Galaxy map | Galaxy map | Galaxy map | Galaxy map |
 | B | Field Pack and workbench | Field Pack | Field Pack | Field Pack |
 | E | Interact, scan, enter the rover | Scan or get out | Download telemetry | Recalibrate a sensor node |
 | Q | Radar pulse | Ground radar pulse | Orbital range pulse | Ping nearest node |
