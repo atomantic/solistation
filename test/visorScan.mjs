@@ -54,6 +54,10 @@ assert.ok(biomes.obstacles.length > 10, 'Biomes register collision obstacles');
   assert.ok(!walker.canStandAt(...bow.toArray()) && !walker.free(bow.x, bow.z), 'neither walker nor rover fits in the bow');
   const recovered = walker.clearanceHeight(...bow.toArray());
   assert.ok(walker.canStandAt(bow.x, recovered, bow.z) && recovered > bow.y + 4, 'clear all overlapping plates');
+  const trim = point(11.88, 0.76, 4.27);
+  assert.ok(walker.canStandAt(...trim.toArray()), 'stand against the painted bow stripe');
+  assert.ok(!walker.canStandAt(...point(11.88, 0.76, 4.21).toArray()), 'plating behind the stripe is solid');
+  assert.ok(Math.abs(walker.floorAt(trim.x, trim.z, { near: trim.y }) - trim.y) < 0.01, 'paint is not a step');
   const gap = point(2.3, 0.76, 5.3);
   assert.ok(walker.canStandAt(...gap.toArray()), 'space beside the recorder is open');
 }

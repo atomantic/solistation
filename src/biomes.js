@@ -239,7 +239,7 @@ class WreckBuilder extends Builder {
 
   add(geometry, material, options) {
     super.add(geometry, material, options);
-    if (geometry.type === 'PlaneGeometry') return; // painted lettering
+    if (options?.paint) return; // the panel behind it already blocks movement
     if (options?.terrain) {
       this.floor = meshSolid(geometry, this.transform);
       return;
@@ -312,10 +312,12 @@ function freighterHull(b, mats, hull, metal, rust) {
       b.box(0.71, 0.69, 0.08, k === 2 ? lamp : black, 1.77 - k * 1.13, 4.7, side * 2.41, aft);
       b.box(0.65, 0.67, 0.1, k === 3 ? lamp : teal, 2.24 - k * 1.22, 2.92, side * 2.14, fore);
     }
-    b.box(8.21, 0.37, 0.08, teal, 0, -0.68, side * 3.42, fore);
-    if (name) b.plane(7.86, 1.92, name, 0.02, 0.68, side * 3.46, { ...fore, rotY: side > 0 ? 0 : Math.PI });
+    // Stripe, lettering and scorch marks follow the panel without forming steps.
+    const paint = { ...fore, paint: true };
+    b.box(8.21, 0.37, 0.08, teal, 0, -0.68, side * 3.42, paint);
+    if (name) b.plane(7.86, 1.92, name, 0.02, 0.68, side * 3.46, { ...paint, rotY: side > 0 ? 0 : Math.PI });
     for (const [x, y, w, angle] of [[-3.48, 1.49, 1.95, -0.75], [-2.35, 0.94, 1.12, 0.13], [-1.6, 0.44, 1.39, -1.12], [-2.43, 1.31, 0.92, 0.96]]) {
-      b.box(w, 0.11, 0.13, black, x, y, side * 3.48, { ...fore, rotZ: angle, ink: false });
+      b.box(w, 0.11, 0.13, black, x, y, side * 3.48, { ...paint, rotZ: angle, ink: false });
     }
     // Dislocated hull fins and exposed heated ends at the break.
     for (let k = 0; k < 4; k++) {
