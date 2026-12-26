@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { paint, merge } from './fauna.js';
 import { rng, clamp, damp, lerp, noise2 } from './util.js';
+import { WildlifeHull } from './wildlifeHull.js';
 
 export const LENGTH = 132;
 const SPINE = 18;
@@ -50,10 +51,11 @@ const onSpine = (_x, _y, z) => {
 };
 
 const FIN_SPAN = 44;
+const RINGS = 64, SIDES = 36, FIN_RINGS = 12, FIN_SIDES = 10;
 const DARK = new THREE.Color(0x2d2a66), BACK = new THREE.Color(0x4a3f95), FLANK = new THREE.Color(0x8a72c8), BELLY = new THREE.Color(0xf6dff0), GROOVE = new THREE.Color(0xc79fd0), PALE = new THREE.Color(0xb9d6ff);
 
 function bodyGeometry() {
-  const rings = 64, sides = 36, pos = [], idx = [];
+  const rings = RINGS, sides = SIDES, pos = [], idx = [];
   for (let i = 0; i <= rings; i++) {
     const u = Math.pow(i / rings, 1.25), w = girth(u), h = tall(u);
     for (let j = 0; j < sides; j++) {
@@ -89,7 +91,7 @@ function bodyGeometry() {
 
 // A fin reaching along +x from its root, swept back along +z.
 function finGeometry(span, chord, sweep, side, root) {
-  const n = 12, m = 10, pos = [], idx = [];
+  const n = FIN_RINGS, m = FIN_SIDES, pos = [], idx = [];
   for (let i = 0; i <= n; i++) {
     const u = i / n, c = lerp(chord, chord * 0.12, u ** 1.15) * (i === n ? 0.3 : 1);
     for (let j = 0; j < m; j++) {
@@ -173,6 +175,57 @@ const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _t = new THREE.Vector3
 const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _baseMat = new THREE.Matrix4(), _look = new THREE.Vector3();
 const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
+// Each strip follows its own bones, so a bank or a stroke moves a rider
+// near the tip of a fin independently of the nose. A skinned vertex lies
+// within the combined bounds of the bones influencing it.
+const hullBox = new THREE.Box3(), boneBox = new THREE.Box3();
+class LeviathanHull extends WildlifeHull {
+  constructor(whale, part, first, count, sides) {
+    const { body, skeleton } = whale;
+    super('leviathan', part, whale.meshes, body.geometry, first, count, sides);
+    this.mesh = body;
+    const { position, skinIndex, skinWeight } = body.geometry.attributes;
+    const bounds = new Map();
+    for (let i = first; i < first + count; i++) {
+      for (let j = 0; j < 2; j++) {
+        if (!skinWeight.getComponent(i, j)) continue;
+        const k = skinIndex.getComponent(i, j);
+        if (!bounds.has(k)) bounds.set(k, new THREE.Box3());
+        bounds.get(k).expandByPoint(_p.fromBufferAttribute(position, i).applyMatrix4(skeleton.boneInverses[k]));
+      }
+    }
+    this.bounds = Array.from(bounds, ([k, box]) => ({ bone: skeleton.bones[k], box }));
+  }
+
+  update() {
+    hullBox.makeEmpty();
+    for (const { bone, box } of this.bounds) hullBox.union(boneBox.copy(box).applyMatrix4(bone.matrixWorld));
+    this.pose(hullBox);
+  }
+
+  transform(i, p) { this.mesh.applyBoneTransform(i, p); }
+}
+
+function whaleObstacles(whale) {
+  const hulls = [];
+  let first = 0;
+  function strips(part, rings, sides, step) {
+    for (let i = 0; i < rings; i += step) {
+      const count = Math.min(step, rings - i) * sides * 6;
+      hulls.push(new LeviathanHull(whale, part, first, count, sides));
+      first += count;
+    }
+  }
+  // Same order as the skinned geometry in buildParts.
+  strips('body', RINGS, SIDES, 4);
+  for (let side = 0; side < 2; side++) {
+    strips('fin', FIN_RINGS, FIN_SIDES, 4);
+    strips('rearFin', FIN_RINGS, FIN_SIDES, FIN_RINGS);
+    strips('fluke', FIN_RINGS, FIN_SIDES, FIN_RINGS);
+  }
+  return hulls;
+}
+
 export class Leviathan {
   // `surfaceAt(x, z)` is the height of whatever is there, rock or ground.
   constructor(scene, { toon, mats, surfaceAt, on = {} }) {
@@ -202,6 +255,7 @@ export class Leviathan {
     };
     this.skinMat = toon.make({ color: 0xffffff, vertexColors: true, emissive: 0x2b2566, emissiveIntensity: 0.22 });
     this.body = add(parts.body, this.skinMat, { shadow: true });
+    this.obstacles = whaleObstacles(this);
     add(parts.moss, toon.make({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide }), { layer: 1 });
     // Crystals & photophores on layer 1 so they bloom cleanly with zero black ink outlines!
     add(parts.gems, this.gem, { layer: 1 });
@@ -258,6 +312,7 @@ export class Leviathan {
   }
 
   _place(x, y, z, yaw) {
+    for (const o of this.obstacles) o.hide();
     this.pos.set(x, y, z);
     this.yaw = yaw;
     this.pitch = 0;
@@ -285,6 +340,7 @@ export class Leviathan {
 
   mount() {
     this._enter('ride');
+    for (const o of this.obstacles) o.hide();
     this.songIn = 9;
     this.steer = 0; this.climb = 0;
   }
@@ -293,6 +349,7 @@ export class Leviathan {
     this.rider.visible = false;
     this.callAt.copy(this.pos);
     this._enter('circle');
+    for (const o of this.obstacles) o.update();
   }
 
   leave() { this._enter('leave'); }
@@ -453,6 +510,7 @@ export class Leviathan {
     };
     hang(FIN_AT, FIN_ROOT, FIN, 3, FIN_SPAN / 3, 0.34, 0.5);
     hang(REAR_AT, REAR_ROOT, REAR, 1, 0, 0.22, 2.1);
+    if (this.state !== 'ride') for (const o of this.obstacles) o.update();
     this._frame(SEAT * LENGTH, _m);
     this.seatUp.setFromMatrixColumn(_m, 1);
     this.seat.setFromMatrixPosition(_m).addScaledVector(this.seatUp, tall(SEAT) - 0.1);

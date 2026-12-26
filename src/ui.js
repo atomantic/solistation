@@ -1701,6 +1701,7 @@ export class UI {
         raider: 'Engage and down a crimson orbital Raider in the belt',
         leviathan: 'Call and ride the Sky Leviathan above Serath',
         storm: 'Weather a live Crystal Storm on the Serath plains',
+        canopy: 'Land on the three amber rings in the Fungal Grove · ' + codex.roosts.size + '/3',
       };
       const renderLog = (log) => {
         const found = codex.logs.has(log.id);

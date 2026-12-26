@@ -319,4 +319,45 @@ function makeControls({ floorFn = () => 0 } = {}) {
   assert.equal(ctl.exoPower, 1.22, 'Sungold Nozzles boosts Exo-Suit maneuver power');
 }
 
+
+// Keep a walker planted on a moving back without dragging a jumping player
+// along. When a shoulder moves in from the side, step out at the same height.
+{
+  const { ctl, cam } = makeControls();
+  const shoulder = {
+    x: 0, z: 0, r: 2, y0: 2, y1: 5, dx: 0.28, dy: 0.03, dz: 0.16,
+    wildlife: true, active: true, zone: 'outdoors', surface: 'hull',
+  };
+  const parts = [shoulder];
+  const advance = () => {
+    shoulder.x += shoulder.dx; shoulder.z += shoulder.dz;
+    shoulder.y0 += shoulder.dy; shoulder.y1 += shoulder.dy;
+    ctl.followWildlife(parts);
+  };
+  ctl.obstacles = parts;
+  ctl.teleport(new THREE.Vector3(0, 5, 0), 0);
+  for (let i = 0; i < 30; i++) {
+    ctl.update(DT);
+    advance();
+    assert.equal(ctl.pos.x, shoulder.x);
+    assert.equal(ctl.pos.y, shoulder.y1);
+    assert.equal(cam.position.z, shoulder.z);
+    assert.ok(ctl.grounded);
+  }
+  ctl.jump();
+  ctl.update(DT);
+  const launched = ctl.pos.clone();
+  advance();
+  assert.ok(!ctl.grounded && ctl.pos.equals(launched));
+  ctl.teleport(new THREE.Vector3(shoulder.x + 2.4, shoulder.y0, shoulder.z), 0);
+  ctl.grounded = false;
+  const before = ctl.pos.clone();
+  advance();
+  assert.ok(ctl.pos.x > before.x && ctl.pos.y === before.y);
+  assert.ok(ctl.canStandAt(...ctl.pos.toArray()));
+  shoulder.active = false;
+  assert.ok(ctl.canStandAt(shoulder.x, shoulder.y0, shoulder.z));
+  assert.equal(ctl.floorAt(shoulder.x, shoulder.z, { near: 20 }), 0);
+}
+
 console.log('exo: ok');

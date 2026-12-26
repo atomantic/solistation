@@ -160,7 +160,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
     controls, camera, starship, room, pod, ship, rover, shuttle, spaceMiner, sound,
     outside, space, interactables, life, codex, ui,
     missions, orbs, circuit, finale, synth, echoShards, bell, eva, settings,
-    fauna, leviathan, leapOff, getSun, pack, deposits, wardens, gear, exoFx,
+    fauna, leviathan, leapOff, getSun, pack, deposits, wardens, gear, exoFx, biomes,
     goTo, actionFor, triggerRadarPulse, toggleOutsideView, leaveVehicle,
     capturePhoto, getPhotoCount,
     vault, rideLift, intro, comms, crew,
@@ -5452,6 +5452,36 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       record('Survey map: draws the frontier and the song', shades.size > 40 && songRows === 3 && ui.hasOpenModal(), `${shades.size} shades · ${songRows}/3 songs`);
       ui.toggleMap(false);
       controls.frozen = false;
+
+      const cap = biomes.obstacles.find((o) => o.roost === 0);
+      const x = cap.x + cap.r * 0.6, z = cap.z;
+      controls.teleport(groundAt(x, z), 0);
+      simStep(0.05);
+      controls.jetFuel = 1;
+      controls.jump();
+      controls.keys.add('Space');
+      for (let i = 0; i < 40; i++) simStep(0.05);
+      controls.keys.clear();
+      const lid = cap.span(x, z, 0.35);
+      record('Jetpack: gills stop a sustained ascent', Math.abs(controls.pos.y + 1.8 - lid.y0) < 0.01
+        && controls.canStandAt(x, controls.pos.y, z), controls.pos.toArray().join(', '));
+      for (const p of biomes.nursery) {
+        controls.teleport(new THREE.Vector3(p.x, p.y + 4, p.z), 0);
+        for (let i = 0; i < 25; i++) simStep(0.05);
+      }
+      record('Warm wings: all three landings recover the recorder', controls.grounded && codex.roosts.size === 3
+        && codex.logs.has('canopy') && !biomes.markers.visible, [...codex.roosts].join(', '));
+      const strider = fauna.obstacles.find((o) => o.species === 'strider' && o.part === 'body');
+      const blocked = !controls.canStandAt(strider.x, strider.y, strider.z);
+      const back = controls.floorAt(strider.x, strider.z, { near: strider.y1 + 1 });
+      controls.teleport(new THREE.Vector3(strider.x, back, strider.z), 0);
+      let stable = true;
+      for (let i = 0; i < 15; i++) {
+        simStep(0.03);
+        const p = controls.pos;
+        stable &&= controls.grounded && controls.canStandAt(p.x, p.y, p.z) && controls.regionAt(p.x, p.z, p.y)?.species === 'strider';
+      }
+      record('Wildlife: the moving Strider supports a rider', blocked && stable, controls.pos.toArray().join(', '));
     } else {
       record('Living plains present in the speedrun context', false, 'fauna/leviathan missing');
     }
@@ -5471,6 +5501,7 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
         synthCalibrated: !codex.synthCalibrated,
         hullNodes: codex.hullNodes.size === 0,
         songs: codex.songs.size === 0,
+        roosts: codex.roosts.size === 0 && !codex.logs.has('canopy'),
         fieldKit: codex.gear.size === 0 && codex.upgrades.size === 0 && codex.caches.size === 0 && Object.keys(codex.pack).length === 0,
         gear: !gear?.tool && gear?.caches.every((c) => !c.isOpen) && controls.jetBurn === 3.6,
         deposits: deposits?.pristine,

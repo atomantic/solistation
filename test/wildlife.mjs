@@ -23,6 +23,15 @@ const toon = { make: (o) => new THREE.MeshBasicMaterial({ color: o.color }) };
 const ground = (x, z) => Math.sin(x * 0.03) * 2 + Math.cos(z * 0.04) * 2 - 3;
 const finite = (v) => Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 const triangles = (m) => (m.geometry.index ?? m.geometry.attributes.position).count / 3 * (m.count ?? m.geometry.instanceCount);
+const covers = (o, p) => {
+  const h = Controls._spanAt(o, p.x, p.z, 0);
+  return h && h.y0 <= p.y && p.y <= h.y1 && o.y0 <= h.y0 && o.y1 >= h.y1;
+};
+const still = (o) => o.dx === 0 && o.dy === 0 && o.dz === 0;
+function checkDisplacement(o, previous) {
+  assert.ok(!still(o), `${o.species} ${o.part} moves`);
+  for (const axis of ['x', 'y', 'z']) assert.equal(o['d' + axis], o[axis] - previous[axis]);
+}
 
 // --- Plant culling must preserve the same roots through a wrap or a turn.
 {
@@ -138,6 +147,63 @@ const triangles = (m) => (m.geometry.index ?? m.geometry.attributes.position).co
   assert.equal(biomes.moths.visible, false);
 }
 
+// --- Collision follows the rig while leaving room under the belly and
+// between legs. Probe the drawn pose independently of the hull bounds.
+{
+  const fauna = new Fauna(new THREE.Scene(), { toon, ground, field: { density: () => 1 }, mesas: [] });
+  const ctx = { visible: true, viewer: new THREE.Vector3(), speed: 0, facing: 0, night: 0, outdoors: true };
+  const hulls = fauna.obstacles, striders = hulls.filter((o) => o.species === 'strider');
+  const torso = striders.find((o) => o.part === 'body'), ray = hulls.find((o) => o.species === 'skyray');
+  const ctl = Object.assign(Object.create(Controls.prototype), {
+    allowed: [{ all: true, y: ground }], obstacles: hulls, jetFlight: true,
+  });
+  const m = new THREE.Matrix4();
+  const wing = fauna.detail[1].parts[0].high.attributes;
+  let tip = 0;
+  for (let i = 1; i < wing.position.count; i++) if (wing.position.getZ(i) > wing.position.getZ(tip)) tip = i;
+  function checkPose(t) {
+    const hip = fauna.herd.members[0].pos;
+    assert.ok(covers(torso, hip));
+    const { x, y, z } = hip, floor = ground(x, z), h = torso.span(x, z, 0.35);
+    ctl.pos = hip.clone();
+    assert.ok(ctl.canStandAt(x, floor, z), 'a walker fits under the belly');
+    assert.ok(!ctl.canStandAt(x, y, z, true), 'boosting through the hide is blocked');
+    assert.equal(ctl._ceiling(floor + 1.8, y + 12), h.y0, 'a swept ascent stops at the belly');
+    assert.equal(ctl.floorAt(x, z, { near: y + 12 }), h.y1, 'a descent lands on the back');
+    for (const [part, x, y] of [['head', 0.8, 0], ['neckSeg', 0, 0.5], ['tailSeg', 0, 0.5], ['thigh', 0, 0.5], ['shin', 0, 0.5], ['hoof', 0, 0.25]]) {
+      const mesh = fauna.herd[part];
+      for (let i = 0; i < mesh.count / fauna.herd.members.length; i++) {
+        mesh.getMatrixAt(i, m);
+        assert.ok(covers(striders.find((o) => o.part === part && o.i === i), new THREE.Vector3(x, y, 0).applyMatrix4(m)), `${part} ${i} is solid`);
+      }
+    }
+    assert.ok(covers(ray, fauna.flock.members[0].pos), 'manta body');
+    const p = new THREE.Vector3().fromBufferAttribute(wing.position, tip);
+    const u = wing.aFlex.getX(tip), v = wing.aFlex.getY(tip);
+    const [phase, glide] = fauna.flock.phaseData;
+    p.y += Math.sin(t * 3.1 + phase - u * 2.5 - v * 1.4) * u ** 1.32 * 1.15 * glide + u * u * 0.22;
+    fauna.flock.body.getMatrixAt(0, m);
+    assert.ok(covers(ray, p.applyMatrix4(m)), 'wing tip follows the flex shader through a banking turn');
+  }
+  fauna.update(0.05, 0, ctx);
+  checkPose(0);
+  const start = fauna.herd.members[0].pos.clone();
+  for (let i = 1; i <= 300; i++) {
+    const previous = new THREE.Vector3().copy(torso);
+    fauna.update(0.05, i * 0.05, ctx);
+    if (i === 300) checkDisplacement(torso, previous);
+  }
+  checkPose(15);
+  assert.ok(!covers(torso, start), 'a moving Strider leaves no ghost at the starting pose');
+  fauna.update(0, 15, { ...ctx, visible: false });
+  assert.ok(hulls.every((o) => !o.active && !o.span(o.x, o.z, 1)));
+  fauna.update(0, 15, ctx);
+  assert.equal(fauna.obstacles, hulls);
+  assert.ok(hulls.every(still), 'no motion inherited on reappearance');
+  fauna.reset();
+  assert.ok(hulls.every((o) => !o.active));
+}
+
 // --- Fauna: ten minutes of roaming stays on the ground, out of the mesas and finite.
 {
   const mesas = [{ x: -60, z: -120, r: 20 }, { x: 40, z: -180, r: 25 }];
@@ -192,15 +258,44 @@ const triangles = (m) => (m.geometry.index ?? m.geometry.attributes.position).co
   const mesaAt = (x, z) => (Math.hypot(x - 90, z + 90) < 30 ? 40 : ground(x, z));
   let arrived = 0, left = 0;
   const lev = new Leviathan(new THREE.Scene(), { toon, mats: { suitWhite: null, suitVisor: null }, surfaceAt: mesaAt, on: { arrive: () => arrived++, leave: () => left++ } });
+  const hulls = lev.obstacles, fin = hulls.find((o) => o.part === 'fin');
+  function checkWhale() {
+    assert.ok(hulls.some((o) => covers(o, lev.seat)), 'solid hide under the saddle');
+    const spine = new THREE.Vector3().setFromMatrixPosition(lev.bones[12].matrixWorld);
+    assert.ok(hulls.some((o) => covers(o, spine)), 'the rear spine remains solid through a turn');
+    const pos = lev.body.geometry.attributes.position;
+    for (const part of ['fin', 'rearFin', 'fluke']) {
+      for (const side of [1, -1]) {
+        let tip = -1;
+        for (let i = 0; i < pos.count; i++) {
+          const z = pos.getZ(i), x = pos.getX(i) * side;
+          if (part === 'fin' ? z > 65 : part === 'rearFin' ? z < 75 || z > 95 : z < 130) continue;
+          if (tip < 0 || x > pos.getX(tip) * side) tip = i;
+        }
+        const p = lev.body.applyBoneTransform(tip, new THREE.Vector3().fromBufferAttribute(pos, tip));
+        assert.ok(hulls.some((o) => o.part === part && covers(o, p)), `moving ${part} tip, side ${side}`);
+      }
+    }
+  }
+  checkWhale();
+  lev.meshes.visible = false;
+  assert.ok(hulls.every((o) => !o.active && !o.span(o.x, o.z, 1)));
+  lev.meshes.visible = true;
   assert.equal(lev.near, false);
   const call = new THREE.Vector3(10, -3, -60);
   assert.equal(lev.summon(call), true);
+  assert.ok(hulls.every(still), 'no sweep across the map when summoned');
   let t = 0;
   for (; lev.state === 'come' && t < 120; t += 0.05) lev.roam(0.05);
   assert.equal(lev.state, 'circle', 'she reaches the caller');
   assert.equal(arrived, 1);
   assert.ok(t > 5 && t < 60, `arrival takes ${t.toFixed(0)} s`);
+  const prev = new THREE.Vector3().copy(fin);
+  lev.roam(0.05);
+  checkDisplacement(fin, prev);
+  checkWhale();
   lev.mount();
+  assert.ok(hulls.every((o) => !o.active && !o.span(o.x, o.z)), 'no self collision while riding');
   assert.equal(lev.summon(call), false, 'a ridden Leviathan cannot be called');
   const cam = new THREE.PerspectiveCamera();
   const input = { keys: new Set(['ShiftLeft', 'KeyW']), lookDX: 0, lookDY: 0, axis: { x: 0, y: 0 } };
@@ -215,6 +310,9 @@ const triangles = (m) => (m.geometry.index ?? m.geometry.attributes.position).co
   assert.ok(finite(cam.position) && cam.position.distanceTo(lev.seat) < 4, 'the rider looks out from the seat');
   assert.ok(lev.seat.distanceTo(lev.pos) < LENGTH, 'the seat is on her back');
   lev.dismount();
+  assert.equal(hulls, lev.obstacles);
+  assert.ok(hulls.every((o) => o.active && still(o)));
+  checkWhale();
   assert.equal(lev.state, 'circle');
   for (let i = 0; i < 4000 && !left; i++) lev.roam(0.05);
   assert.equal(left, 1, 'she leaves after a while');

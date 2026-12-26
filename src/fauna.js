@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from './builder.js';
 import { rng, clamp, damp, lerp, noise2 } from './util.js';
+import { WildlifeHull } from './wildlifeHull.js';
 
 export const SONGS = [
   { id: 'strider', name: 'Strider', part: 'the low call', hint: 'The giants walk the plains north-west of the outpost. Get within 45 m.' },
@@ -109,7 +110,9 @@ function sculptedLimb(profile, rings, sides) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return g;
+  const limb = g.toNonIndexed();
+  limb.userData.ringSides = sides;
+  return limb;
 }
 
 function instanced(group, geometry, material, count, { shadow = true, layer = 0 } = {}) {
@@ -1286,6 +1289,43 @@ class Warren {
 
 // ------------------------------------------------------------------- Fauna
 
+// Always use the same collision mesh across LoD switches. Instance matrices
+// include every motion of the gait, joints, head tracking and banking.
+const hullBox = new THREE.Box3();
+class AnimalHull extends WildlifeHull {
+  constructor(group, mesh, part, i, geometry, box, flock) {
+    super(flock ? 'skyray' : 'strider', part, group, geometry);
+    this.mesh = mesh;
+    this.i = i;
+    this.matrix = new THREE.Matrix4();
+    this.flock = flock;
+    this.flex = geometry.attributes.aFlex;
+    this.box = box;
+  }
+
+  update() {
+    this.mesh.getMatrixAt(this.i, this.matrix);
+    if (this.part === 'sac' && this.matrix.equals(ZERO)) {
+      this.hide(); // deflated throat sac
+      return;
+    }
+    this.pose(hullBox.copy(this.box).applyMatrix4(this.matrix));
+  }
+
+  transform(index, p) {
+    if (this.flock) {
+      // Match the vertex shader before the bank, heading and scale.
+      const t = this.flock.timeUniform.value;
+      const phase = this.flock.phaseData[this.i * 2], glide = this.flock.phaseData[this.i * 2 + 1];
+      const span = this.flex.getX(index), chord = this.flex.getY(index), tail = this.flex.getZ(index);
+      p.y += Math.sin(t * 3.1 + phase - span * 2.5 - chord * 1.4) * span ** 1.32 * 1.15 * glide + span * span * 0.22;
+      p.z += Math.sin(t * 2.8 + phase - tail * 4.4) * tail * tail * 0.65;
+      p.y += Math.cos(t * 2.4 + phase - tail * 3.8) * tail * 0.22;
+    }
+    p.applyMatrix4(this.matrix);
+  }
+}
+
 export class Fauna {
   // `on` hooks: step(pos, size) as a strider's foot lands, call(species, pos).
   constructor(scene, { toon, ground, field, mesas, camera, on = {} }) {
@@ -1302,6 +1342,17 @@ export class Fauna {
       new WildlifeDetail(this.flock, { body: distantRay }, 64, 11),
       new WildlifeDetail(this.warren, glimmerGeometry(true), 32, 2.5),
     ];
+    this.obstacles = [];
+    const cover = (part, mesh, flock) => {
+      const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+      const box = new THREE.Box3().setFromBufferAttribute(g.attributes.position);
+      if (flock) box.expandByVector(new THREE.Vector3(0, 1.6, 0.65));
+      for (let i = 0; i < mesh.count; i++) this.obstacles.push(new AnimalHull(this.group, mesh, part, i, g, box, flock));
+    };
+    for (const part of ['body', 'neckSeg', 'head', 'jaw', 'sac', 'tailSeg', 'tailLantern', 'thigh', 'shin', 'kneeCap', 'hoof']) {
+      cover(part, this.herd[part]);
+    }
+    cover('body', this.flock.body, this.flock);
     this.herd.onStep = (p, s) => on.step?.(p, s);
     this.on = on;
     this._spot = { strider: new THREE.Vector3(), skyray: new THREE.Vector3(), glimmer: new THREE.Vector3() };
@@ -1310,6 +1361,7 @@ export class Fauna {
 
   reset() {
     this.herd.reset(); this.flock.reset(); this.warren.reset();
+    for (const o of this.obstacles) o.hide();
     this._called = 9;
   }
 
@@ -1335,11 +1387,13 @@ export class Fauna {
   }
 
   update(dt, t, ctx) {
+    if (!ctx.visible && this.group.visible) for (const o of this.obstacles) o.hide();
     this.group.visible = ctx.visible;
     if (!ctx.visible) return;
     this.herd.update(dt, t, ctx);
     this.flock.update(dt, t, ctx);
     this.warren.update(dt, t, ctx);
+    for (const o of this.obstacles) o.update();
     const zoom = this.camera ? Math.max(1, 0.7 / Math.tan(this.camera.getEffectiveFOV() * Math.PI / 360)) : 1;
     for (const detail of this.detail) detail.update(this.camera?.position ?? ctx.viewer, zoom);
     if ((this._called -= dt) <= 0) {

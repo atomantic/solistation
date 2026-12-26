@@ -99,7 +99,8 @@ const LANDMARK_HUM_RANGE = Object.fromEntries(LANDMARK_HUM_DEFS.map((d) => [d.id
 let renderer, scene, camera, toon, mats, room, pod, ship, roverParts, outside, space, starship, orbitBackdrop, post, controls, ui, sound;
 let codex, screenMgr, screens, interactables, life, missions, orbs, circuit, finale, synth, echoShards, bell;
 let menu, gamepad, eva, skyRun, vault, intro, dawn, comms, pip, crew;
-let meadow, sunShadow, fauna, leviathan, skySong, worldMap;
+let meadow, sunShadow, fauna, leviathan, wildlife, skySong, worldMap;
+let nurseryHinted = false;
 let pack, deposits, wardens, gear, playerRig, visorScanner, biomes, baseBuild, galaxyMap, exoFx, frontier, weather, worldEvents, trophies, kitHud;
 let roverBeam = null, roverBeamT = 0, roverTurretCool = 0, roverRamCool = 0;
 let duskMix = 0; // the Leviathan brings the dusk with her: 0 the player's sun, 1 hers
@@ -1227,6 +1228,7 @@ function resetExpedition() {
   weather?.reset();
   worldEvents?.reset();
   biomes?.reset();
+  nurseryHinted = false;
   visorScanner?.reset();
   baseBuild?.clearAll();
   if (roverBeam) roverBeam.visible = false;
@@ -3090,11 +3092,32 @@ async function build() {
     ui.setMode(controls.mode);
   };
   controls.onJoystick = (...args) => ui.joystickEvent(...args);
-  controls.onStep = (surface, kind, opts) => sound.playFootstep(surface, kind, opts);
+  controls.onStep = (surface, kind, opts) => {
+    sound.playFootstep(surface, kind, opts);
+    if (kind === 'land' && opts.obstacle?.fungal) {
+      biomes.pulseCap(opts.obstacle, controls.pos, clamp(opts.impact / 13, 0.3, 1));
+      gamepad?.rumble(0.22, 0.32, 90);
+      if (codex.recordRoost(opts.obstacle.roost)) {
+        controls.jetFuel = 1;
+        const n = codex.roosts.size;
+        sound.play('milestone', { gain: n === 3 ? 0.86 : 0.51, pitch: 0.78 + n * 0.13 });
+        if (n === 3) {
+          ui.showStyle('WARM WINGS', '−20% BLASTER HEAT IN FLIGHT', 'amber');
+          ui.showToast('MOTH · FLIGHT RECORDER', '“I woke to eleven grams of hot feet on my face.” Read Warm wings in the Codex archive.', 'amber');
+        } else {
+          ui.showStyle('WARM WINGS · ' + n + '/3', 'JET REFILLED', 'amber');
+          ui.showToast('MOTH · ' + n + '/3', n === 1 ? '“That’s where she slept on her first night.” Land on the other two amber rings.' : '“A whole week to make that jump.” Find the last amber ring.');
+        }
+      }
+    }
+  };
 
+  wildlife = [...fauna.obstacles, ...leviathan.obstacles];
+  const flightObstacles = [...wildlife];
   const world = {
     floorAt: (x, z, near) => controls.floorAt(x, z, { vehicle: true, near }),
     free: (x, z, m, skip) => controls.free(x, z, m, skip),
+    flightObstacles: () => deepSpace?.active ? null : flightObstacles,
   };
   rover = new Rover(roverParts.group, roverParts.wheels, world, {
     headlightGroup: roverParts.headlights,
@@ -3126,7 +3149,13 @@ async function build() {
     spaceAt: SPACE_AT,
     maxAlt: ORBIT.y + 450,
     spotlightGroup: ship.spotlight,
-    onEvent: (ev) => {
+    onEvent: (ev, data) => {
+      if (ev === 'surfaceContact') {
+        const force = clamp(data.speed / 42, 0.25, 1);
+        if (data.obstacle.fungal) biomes.pulseCap(data.obstacle, data.point, force);
+        sound?.play('roverLand', { gain: 0.6 * force, pitch: 0.68 });
+        gamepad?.rumble(force * 0.65, force * 0.45, 120);
+      }
       if (ev === 'boostStart') { sound?.play('shuttleBoost', { gain: 0.85 }); gamepad?.rumble(0.45, 0.65, 160); }
       else if (ev === 'roll') { sound?.play('shuttleRoll', { gain: 0.78 }); gamepad?.rumble(0.25, 0.55, 120); }
     },
@@ -3379,13 +3408,14 @@ async function build() {
   controls.obstacles.push(...frontier.obstacles);
   SunShadow.mark(frontier.group);
   biomes = new SerathBiomes(scene, {
-    field: outside.field, camera,
+    field: outside.field, camera, reducedMotion, roosts: codex.roosts,
     mats,
     ground: groundHeight,
     isClear: (x, z) => !Number.isFinite(outside.mesaTop(x, z)) && controls.free(x, z, 4),
   });
   if (codex.wreckSalvaged) biomes.claimWreckSalvage();
-  controls.obstacles.push(...biomes.obstacles);
+  flightObstacles.push(...biomes.obstacles.filter((o) => o.fungal));
+  controls.obstacles.push(...biomes.obstacles, ...wildlife);
   SunShadow.mark(biomes.group);
   baseBuild = new BaseBuilder(scene, {
     mats,
@@ -4007,6 +4037,7 @@ function updateSurface(dt, t) {
     speed: controls.mode === 'walk' ? controls.vel.length() : 20,
     calm: leviathan.near && !riding, leader: leviathan.near ? leviathan : null,
   });
+  if (awake && !deepSpace.active) controls.followWildlife(wildlife);
   if (onSurface) {
     let near = null, best = 80;
     for (const m of fauna.herd.members) { const d = m.pos.distanceTo(camera.position); if (d < best) { best = d; near = m; } }
@@ -4031,6 +4062,14 @@ function updateSurface(dt, t) {
   controls.canDrop = controls.mode === 'walk' && camera.position.y < SPACE_AT && inOpen();
   controls.jetAllowed = controls.canDrop && pack.has('jetpack');
   controls.exoAllowed = controls.canDrop && !fade;
+  if (controls.jetAllowed && awake && !fade && !ui.photoMode && codex.roosts.size < 3) {
+    const d2 = biomes.groveCenter.distanceToSquared(controls.pos);
+    if (d2 > 110 ** 2) nurseryHinted = false;
+    if (!nurseryHinted && d2 < 43 ** 2) {
+      nurseryHinted = true;
+      ui.showToast('WARM WINGS · ' + codex.roosts.size + '/3', 'Follow the amber moths. Land on the three ringed caps to recover Moth’s flight notes.', 'amber');
+    }
+  }
   if (controls.canDrop && !kitHinted && controls.grounded && !fade && !controls.frozen) {
     kitHinted = true;
     const next = gear.nextLocker;

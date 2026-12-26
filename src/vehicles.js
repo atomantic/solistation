@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp } from './util.js';
+import { SurfaceFlight } from './surfaceFlight.js';
 
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const key = (keys, ...codes) => codes.some((c) => keys.has(c));
@@ -535,6 +536,7 @@ export class Shuttle {
     this._alignVel = new THREE.Vector3();
     this._qRoll = new THREE.Quaternion();
     this._qLag = new THREE.Quaternion();
+    this._surface = new SurfaceFlight();
     this.space = 0;
     this.shipSpec = null;
     this._shipMods = null;
@@ -614,6 +616,16 @@ export class Shuttle {
   setShipSpec(spec) {
     this.shipSpec = spec || null;
     this._shipMods = spec?.mods || null;
+  }
+
+  _attitude() {
+    let rollSpin = 0;
+    if (this.rollTimer > 0) {
+      const u = 1 - this.rollTimer / 0.62;
+      const ease = u * u * (3 - 2 * u);
+      rollSpin = this.rollDir * ease * Math.PI * 2;
+    }
+    return this.euler.set(this.roll + rollSpin, this.yaw, this.pitch, 'YZX');
   }
 
   // Engage No Man's Sky style Hyper-Pulse Warp to an orbital or galactic destination.
@@ -922,7 +934,7 @@ export class Shuttle {
       if (this.vel.length() > maxSpeed) this.vel.setLength(maxSpeed);
       if (this.speed > pace) this.vel.setLength(damp(this.speed, pace, 3, dt));
       this.thrust = damp(this.thrust, clamp(Math.abs(driveThrottle) + Math.abs(vIn) * 0.6 + (hotBoost ? 0.65 : 0), 0, 1), 7, dt);
-      p.addScaledVector(this.vel, dt);
+      this._surface.advance(this, dt, floor, this._attitude());
       p.y = Math.min(p.y, this.maxAlt);
 
       // Forgiving touchdown (surface pad, terrain, or Flight Deck cradle)
@@ -975,14 +987,7 @@ export class Shuttle {
     if (this.gearOpen < wantGear) this.gearOpen = Math.min(wantGear, this.gearOpen + gearRate * dt);
     else if (this.gearOpen > wantGear) this.gearOpen = Math.max(wantGear, this.gearOpen - gearRate * dt);
 
-    let rollSpin = 0;
-    if (this.rollTimer > 0) {
-      const u = 1 - this.rollTimer / 0.62;
-      const ease = u * u * (3 - 2 * u);
-      rollSpin = this.rollDir * ease * Math.PI * 2;
-    }
-    this.euler.set(this.roll + rollSpin, this.yaw, this.pitch, 'YZX');
-    this.group.quaternion.setFromEuler(this.euler);
+    this.group.quaternion.setFromEuler(this._attitude());
     this.group.updateMatrixWorld(true);
 
     if (this.cockpit) {

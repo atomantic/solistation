@@ -1,5 +1,4 @@
-// Pure-node unit tests for Step 3 frontier wonders (Prism Thermal Geysers,
-// Obsidian Monolith) and the Vespera Shard orbital moonlet.
+// Pure-node tests for frontier wonders, orbital landmarks and the Fungal Grove.
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
 
@@ -15,6 +14,8 @@ const THREE = await import('three');
 const { FrontierWonders, GEYSER_SITES, MONOLITH_SITE, FRONTIER_EXCLUSIONS } = await import('../src/geysers.js');
 const { buildSpace } = await import('../src/space.js');
 const { TrophyPedestal, TROPHY_SPECS } = await import('../src/trophies.js');
+const { SerathBiomes } = await import('../src/biomes.js');
+const { Controls } = await import('../src/controls.js');
 const { rng } = await import('../src/util.js');
 
 const mat = () => new THREE.MeshBasicMaterial();
@@ -109,4 +110,82 @@ const mats = {
   assert.ok(pedestal.summary().includes('3/6 Relics lit'), 'summary lists lit relic count');
 }
 
-console.log('frontier: geysers, obsidian monolith, Vespera Shard & Trophy Pedestal tests passed');
+// 4. Jet through the clearing, up into the gills and down onto the dome.
+{
+  const ground = -2.5;
+  const grove = new SerathBiomes(new THREE.Scene(), { ground: () => ground });
+  const controls = Object.assign(Object.create(Controls.prototype), {
+    allowed: [{ all: true, y: ground, zone: 'outdoors' }], obstacles: grove.obstacles,
+    pos: new THREE.Vector3(), jetFlight: true, canDrop: true,
+  });
+  const stalks = grove.obstacles.filter(o => o.fungal === 'stalk');
+  const caps = grove.obstacles.filter(o => o.fungal === 'cap');
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  for (const [part, solids] of [stalks, caps].entries()) {
+    const [mesh, near] = grove.groveParts[part];
+    assert.equal(mesh.count, 54);
+    assert.ok(solids.every(o => o.zone === 'outdoors' && !o.low));
+    const pos = near.attributes.position;
+    for (let i = 0; i < mesh.count; i++) {
+      const sections = solids.filter(o => o.mushroom === i);
+      mesh.getMatrixAt(i, m);
+      for (let j = 0; j < pos.count; j++) {
+        p.fromBufferAttribute(pos, j).applyMatrix4(m);
+        assert.ok(sections.some(o => {
+          const span = Controls._spanAt(o, p.x, p.z, 0);
+          return span && o.y0 <= span.y0 && span.y0 <= p.y && p.y <= span.y1 && span.y1 <= o.y1;
+        }), `solid covers mushroom ${i}, part ${part}, vertex ${j} even for a zero-width shot`);
+      }
+    }
+  }
+
+  const [cap, small] = caps, [stalk] = stalks;
+  const x = cap.x + cap.r * 0.6, z = cap.z, span = cap.span(x, z, 0.35);
+  controls.pos.set(x, ground, z);
+  assert.equal(controls._ceiling(ground + 1.8, 40), span.y0, 'jet ascent stops at the underside');
+  assert.ok(controls.canStandAt(x, span.y0 - 1.8, z), 'the shelter beneath the cap stays open');
+  assert.ok(!controls.canStandAt(x, span.y0 - 1.7, z), 'head cannot pass into the gills');
+  assert.ok(!controls.canStandAt(x, ground + 11, z), 'high jet flight hits the flank above the old low-obstacle cutoff');
+  assert.equal(controls.floorAt(x, z, { near: 40 }), span.y1, 'descent catches the cap');
+  assert.ok(controls.canStandAt(x, span.y1, z));
+  assert.equal(controls.regionAt(x, z, span.y1), cap);
+  assert.ok(cap.span(cap.x, z, 0.35).y1 > span.y1, 'dome rises toward the centre');
+  assert.equal(cap.span(cap.x + cap.r + 1, z), null, 'clear beyond the rim');
+  assert.ok(cap.span(cap.x + cap.r + 1, z, 2), 'a wider ship section clips the rim');
+  assert.ok(!controls.free(stalk.x, stalk.z), 'the rover hits the root');
+  const root = stalk.span(stalk.x + 1.25, stalk.z);
+  assert.ok(root.y0 < ground && root.y1 < ground + 3, 'flared root narrows into a clear passage above');
+  const bendX = stalk.x - 1.3, bendZ = stalk.z + 0.8;
+  const bends = stalks.filter(o => o.mushroom === 0 && o.span(bendX, bendZ, 0.35));
+  assert.ok(bends.length >= 2 && controls.canStandAt(bendX, ground + 4, bendZ),
+    'there is open air between the flared root and tilted upper stem');
+  assert.ok(!controls.canStandAt(small.x, small.y, small.z), 'clusters are solid too');
+  assert.equal(controls.floorAt(small.x, small.z, { near: small.y1 }), small.span(small.x, small.z, 0.35).y1);
+
+  const ambient = grove.sporeMesh.count, color = new THREE.Color();
+  assert.ok(grove.pulseCap(cap, { x, y: span.y1, z }));
+  assert.ok(!grove.pulseCap(cap, cap), 'multiple pellets share one response');
+  grove.update(0.1, 0.1);
+  grove.groveParts[1][0].getColorAt(0, color);
+  assert.ok(grove.sporeMesh.count > ambient && color.g > 1);
+  grove.sporeMesh.getMatrixAt(ambient, m);
+  assert.ok(p.setFromMatrixPosition(m).y > span.y1, 'landing throws motes above the dome');
+  grove.update(1, 1.1);
+  grove.groveParts[1][0].getColorAt(0, color);
+  assert.equal(color.g, 1);
+  assert.equal(grove.sporeMesh.count, ambient);
+  for (const o of stalks) grove.pulseCap(o, o);
+  grove.update(0.1, 1.2);
+  assert.equal(grove.sporeMesh.count, grove.sporeMesh.instanceMatrix.count, 'bursts fit the existing spore pool');
+  grove.sporeMesh.getMatrixAt(ambient, m);
+  assert.ok(p.setFromMatrixPosition(m).y < cap.span(cap.x, cap.z).y0, 'a stem hit releases motes from the gills');
+  grove.reset();
+  assert.equal(grove.sporeMesh.count, ambient);
+  const quiet = new SerathBiomes(new THREE.Scene(), { reducedMotion: true });
+  assert.ok(quiet.pulseCap(quiet.obstacles.find(o => o.fungal)));
+  quiet.update(0.25, 0.25);
+  quiet.groveParts[1][0].getColorAt(0, color);
+  assert.ok(quiet.sporeMesh.count === ambient && color.g > 1, 'reduced motion keeps the tint without spawning motes');
+}
+
+console.log('frontier: geysers, obsidian monolith, Vespera Shard, trophy pedestal and Fungal Grove passed');

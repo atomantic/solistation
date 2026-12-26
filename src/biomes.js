@@ -8,6 +8,9 @@ import * as THREE from 'three';
 import { Builder, noGlow } from './builder.js';
 import { shipNameTexture } from './textures.js';
 import { rng } from './util.js';
+import { capCollider, stalkColliders } from './fungal.js';
+
+const STALK_SIDES = 10, BURST_SPORES = 16, MAX_BURSTS = 8;
 
 export const BIOME_SITES = {
   fungal: { x: -96, z: -96, name: 'Bioluminescent Fungal Grove' },
@@ -21,7 +24,7 @@ export const BIOME_SITES = {
 
 // Gently curved organic fungal stalk geometry with flared root buttress & upper annulus ring (0..1 along +y)
 function buildCurvedStalkGeo(far = false) {
-  const segs = far ? 4 : 10, sides = far ? 6 : 10;
+  const segs = far ? 4 : 10, sides = far ? 6 : STALK_SIDES;
   const pos = [], idx = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
@@ -135,6 +138,34 @@ function wreckMoths() {
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-5, 4.6, 8), 6);
   mesh.visible = false;
   return mesh;
+}
+
+// A two-tone moth on a dark landing pennant stays legible against the
+// sunlit tops. Keep depth testing so these vanish behind the canopy.
+function roostMarkers() {
+  const vertices = [], colors = [];
+  const face = (hex, z, ...points) => {
+    const color = new THREE.Color(hex);
+    for (let i = 2; i < points.length; i++) {
+      for (const [x, y] of [points[0], points[i - 1], points[i]]) {
+        vertices.push(x, y, z);
+        colors.push(color.r, color.g, color.b);
+      }
+    }
+  };
+  face(0x231d37, 0, [-0.5, 0.29], [0, 0.52], [0.5, 0.29], [0.5, -0.18], [0, -0.67], [-0.5, -0.18]);
+  for (const s of [-1, 1]) {
+    face(0xffac32, 0.01, [0, -0.59], [0.43 * s, -0.16], [0.43 * s, -0.07], [0, -0.44]);
+    face(0xffac32, 0.01, [0.045 * s, 0.045], [0.38 * s, 0.24], [0.29 * s, -0.03], [0.05 * s, -0.08]);
+    face(0xffed9c, 0.01, [0.065 * s, -0.11], [0.23 * s, -0.08], [0.17 * s, -0.2], [0.06 * s, -0.24]);
+  }
+  face(0xfffbee, 0.01, [0, 0.16], [0.045, -0.06], [0, -0.26], [-0.045, -0.06]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const markers = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 3);
+  markers.layers.set(1);
+  return markers;
 }
 
 // The bulb-tree carries a honey-coloured ovule in two whorls of fleshy
@@ -281,7 +312,7 @@ function freighterHull(b, mats, hull, metal, rust) {
 }
 
 export class SerathBiomes {
-  constructor(scene, { mats, ground = () => 0, isClear = null, camera, field } = {}) {
+  constructor(scene, { mats, ground = () => 0, isClear = null, camera, field, reducedMotion = false, roosts = null } = {}) {
     this.ground = ground;
     this.camera = camera;
     this.groundLink = false;
@@ -290,6 +321,9 @@ export class SerathBiomes {
     this.scanTargets = [];
     this._archRings = [];
     this._spores = [];
+    this._blooms = new Map();
+    this._reducedMotion = reducedMotion;
+    this._pulseColor = new THREE.Color();
     this._smoke = [];
     this._wreckLooted = false;
 
@@ -322,6 +356,11 @@ export class SerathBiomes {
     const gillRibs = new THREE.InstancedMesh(gillRibGeo, gillRibMat, fungN);
     const gillVeils = new THREE.InstancedMesh(gillVeilGeo, gillVeilMat, fungN);
     const spots = new THREE.InstancedMesh(spotGeo, spotMat, totalFung);
+    this._caps = caps;
+    this._gills = gillRibs;
+    this._capProfiles = [];
+    caps.setColorAt(0, this._pulseColor);
+    gillRibs.setColorAt(0, this._pulseColor);
     this.groveFar = false;
     this.groveParts = [
       [stalks, stalkGeo, buildCurvedStalkGeo(true)],
@@ -337,10 +376,25 @@ export class SerathBiomes {
     const q = new THREE.Quaternion();
     const s = new THREE.Vector3();
     const e = new THREE.Euler();
-    let idxAll = 0;
+    const stalkObstacles = stalkColliders(stalkGeo, STALK_SIDES);
+    const capObstacle = capCollider(capGeo);
+    const plant = (base, height, width, radius, top) => {
+      const index = this._capProfiles.length;
+      m.compose(base, q, s.set(width, height, width));
+      stalks.setMatrixAt(index, m);
+      this.obstacles.push(...stalkObstacles(index, m));
+      m.compose(top.applyQuaternion(q).add(base), q, s.setScalar(radius));
+      caps.setMatrixAt(index, m);
+      spots.setMatrixAt(index, m);
+      const cap = capObstacle(index, m);
+      this._capProfiles.push(cap);
+      this.obstacles.push(cap);
+    };
 
     for (let i = 0; i < fungN; i++) {
-      const ang = (i / fungN) * Math.PI * 2 + r.range(-0.22, 0.22);
+      // Keep the last nursery cap across the grove from the second. Their
+      // old footprints overlapped, allowing a walk between the two crowns.
+      const ang = (i / fungN) * Math.PI * 2 + r.range(-0.22, 0.22) + (i === 2 ? Math.PI : 0);
       const dist = i === 0 ? 0 : 7 + Math.sqrt(i) * 6.8 + r.range(-2.5, 2.5);
       const x = BIOME_SITES.fungal.x + Math.cos(ang) * dist;
       const z = BIOME_SITES.fungal.z + Math.sin(ang) * dist;
@@ -351,19 +405,9 @@ export class SerathBiomes {
       const tiltX = r.range(-0.12, 0.12), tiltZ = r.range(-0.12, 0.12);
       q.setFromEuler(e.set(tiltX, rotY, tiltZ));
 
-      const base = new THREE.Vector3(x, y - 0.25, z);
-      m.compose(base, q, s.set(rad * 0.36, h, rad * 0.36));
-      stalks.setMatrixAt(idxAll, m);
-
-      // Top of curved stalk bends +0.085*radX along local x
-      const topPos = new THREE.Vector3(0.1 * rad * 0.36, h * 0.98, 0).applyQuaternion(q).add(base);
-      m.compose(topPos, q, s.set(rad, rad, rad));
-      caps.setMatrixAt(idxAll, m);
-      spots.setMatrixAt(idxAll, m);
+      plant(new THREE.Vector3(x, y - 0.25, z), h, rad * 0.36, rad, new THREE.Vector3(0.1 * rad * 0.36, h * 0.98, 0));
       gillRibs.setMatrixAt(i, m);
       gillVeils.setMatrixAt(i, m);
-      idxAll++;
-      this.obstacles.push({ x, z, r: rad * 0.28, y0: y - 1, y1: y + h * 0.9, low: true });
 
       // 2 clustered baby mushrooms sprouting organically around each giant's roots
       for (let bIdx = 0; bIdx < 2; bIdx++) {
@@ -375,14 +419,7 @@ export class SerathBiomes {
         const bh = r.range(1.1, 2.3);
         const brad = bh * r.range(0.45, 0.62);
         q.setFromEuler(e.set(r.range(-0.22, 0.22), ba, r.range(-0.22, 0.22)));
-        const bBase = new THREE.Vector3(bx, by - 0.1, bz);
-        m.compose(bBase, q, s.set(brad * 0.42, bh, brad * 0.42));
-        stalks.setMatrixAt(idxAll, m);
-        const bTop = new THREE.Vector3(0, bh * 0.96, 0).applyQuaternion(q).add(bBase);
-        m.compose(bTop, q, s.set(brad, brad, brad));
-        caps.setMatrixAt(idxAll, m);
-        spots.setMatrixAt(idxAll, m);
-        idxAll++;
+        plant(new THREE.Vector3(bx, by - 0.1, bz), bh, brad * 0.42, brad, new THREE.Vector3(0, bh * 0.96, 0));
       }
     }
     for (const im of [stalks, caps, gillRibs, gillVeils, spots]) {
@@ -394,13 +431,33 @@ export class SerathBiomes {
     }
     const fy = ground(BIOME_SITES.fungal.x, BIOME_SITES.fungal.z);
     this.groveCenter = new THREE.Vector3(BIOME_SITES.fungal.x, fy + 5, BIOME_SITES.fungal.z);
+    // Only the three tallest crowns host a nursery. Place each landing
+    // light on the actual crown and leave the rest of the grove unmarked.
+    this.roosts = roosts;
+    this.nursery = [0, 3, 6].map((i) => {
+      const cap = this._capProfiles[i];
+      cap.roost = i / 3;
+      return new THREE.Vector3(cap.x, cap.span(cap.x, cap.z).y1, cap.z);
+    });
+    this.guides = wreckMoths();
+    this.guides.boundingSphere.set(this.groveCenter, 38);
+    const hoop = new THREE.TorusGeometry(1.38, 0.076, 6, 18, Math.PI * 0.55).rotateX(Math.PI / 2);
+    this.rings = new THREE.InstancedMesh(hoop, new THREE.MeshBasicMaterial({ color: 0xff8808, fog: false }), 9);
+    this.markers = roostMarkers();
+    for (const mesh of [this.rings, this.markers]) {
+      mesh.boundingSphere = this.guides.boundingSphere;
+      mesh.layers.set(1);
+      mesh.visible = false;
+    }
+    this.group.add(this.guides, this.rings, this.markers);
     this.scanTargets.push({ id: 'fungal', pos: new THREE.Vector3(BIOME_SITES.fungal.x, fy + 6.5, BIOME_SITES.fungal.z), range: 95 });
 
     // Floating bioluminescent spore motes rising through the Fungal Grove
     const sporeGeo = new THREE.OctahedronGeometry(0.14, 0);
-    this.sporeMesh = new THREE.InstancedMesh(sporeGeo, new THREE.MeshBasicMaterial({ color: 0x9efcf0, transparent: true, opacity: 0.78 }), 36);
+    this.sporeMesh = new THREE.InstancedMesh(sporeGeo, new THREE.MeshBasicMaterial({ color: 0x9efcf0, transparent: true, opacity: 0.78 }), 36 + BURST_SPORES * MAX_BURSTS);
+    this.sporeMesh.count = 36;
     this.sporeMesh.layers.set(1);
-    this.sporeMesh.boundingSphere = new THREE.Sphere(this.groveCenter, 40);
+    this.sporeMesh.boundingSphere = new THREE.Sphere(this.groveCenter, 48);
     for (let i = 0; i < 36; i++) {
       this._spores.push({
         x: BIOME_SITES.fungal.x + r.range(-26, 26),
@@ -632,7 +689,63 @@ export class SerathBiomes {
     return true;
   }
 
+  // A footfall or a shot wakes the connected gills. Pellets hitting
+  // one cap together share a single crown of motes.
+  pulseCap(obstacle, point = obstacle, strength = 1) {
+    if (!obstacle?.fungal || !(strength > 0)) return false;
+    const id = obstacle.mushroom, cap = this._capProfiles[id];
+    if (!cap || this._blooms.get(id)?.age < 0.2 || (!this._blooms.has(id) && this._blooms.size >= MAX_BURSTS)) return false;
+    const stem = obstacle.fungal === 'stalk';
+    const { x, y, z } = stem ? cap : point;
+    const hit = cap.span(x, z);
+    const under = stem || y < (hit ? (hit.y0 + hit.y1) * 0.5 : cap.y);
+    this._blooms.set(id, {
+      age: 0, power: Math.min(1.6, strength), x, y: stem ? hit.y0 : y, z,
+      side: under ? -1 : 1, collar: stem ? cap.r * 0.2 : 0,
+    });
+    return true;
+  }
+
+  _glow(id, power) {
+    this._caps.setColorAt(id, this._pulseColor.setRGB(1 + power * 0.4, 1 + power * 2.8, 1 + power * 0.85));
+    this._caps.instanceColor.needsUpdate = true;
+    if (id % 3 === 0) {
+      this._gills.setColorAt(id / 3, this._pulseColor.setScalar(1 + power * 2.2));
+      this._gills.instanceColor.needsUpdate = true;
+    }
+  }
+
+  // These bursts share the existing instanced spore draw and its depth test.
+  _bloom(dt) {
+    let n = this._spores.length;
+    for (const [id, p] of this._blooms) {
+      p.age += dt;
+      if (p.age >= 1) {
+        this._glow(id, 0);
+        this._blooms.delete(id);
+        continue;
+      }
+      const u = p.age;
+      const light = this._reducedMotion ? 0.2 * Math.sin(Math.PI * u) : (1 - u) ** 2;
+      this._glow(id, light * p.power);
+      if (this._reducedMotion) continue;
+      const reach = Math.min(this._capProfiles[id].r, 2.5) * p.power;
+      for (let i = 0; i < BURST_SPORES; i++) {
+        const a = id + i * Math.PI * 2 / BURST_SPORES + u * 0.75;
+        const d = p.collar + reach * (0.14 + 0.9 * (1 - (1 - u) ** 3)) * (1 - 0.09 * (i % 3));
+        const lift = 0.16 + u * (0.9 + 0.2 * (i % 4));
+        this._v.set(p.x + d * Math.cos(a), p.y + lift * p.side + 0.4 * u * u, p.z + d * Math.sin(a));
+        this._s.setScalar((0.6 + p.power * 0.25) * (1 - u));
+        this.sporeMesh.setMatrixAt(n++, this._m.compose(this._v, this._q, this._s));
+      }
+    }
+    this.sporeMesh.count = n;
+  }
+
   reset() {
+    for (const id of this._blooms.keys()) this._glow(id, 0);
+    this._blooms.clear();
+    this.sporeMesh.count = this._spores.length;
     this._wreckLooted = false;
     this.groundLink = this.moths.visible = this.sparks.visible = false;
     this.wreckPodMat.color.setHex(0xffd24a);
@@ -688,11 +801,59 @@ export class SerathBiomes {
     this.moths.instanceMatrix.needsUpdate = true;
   }
 
+  _nursery(t) {
+    const active = this.roosts && this.roosts.size < 3 && this.camera &&
+      this.groveCenter.distanceToSquared(this.camera.position) < 85 ** 2;
+    this.guides.visible = this.rings.visible = this.markers.visible = Boolean(active);
+    if (!active) return;
+    if (this._reducedMotion) t = 0;
+    let moth = 0, ring = 0, mark = 0;
+    this.nursery.forEach((p, i) => {
+      if (this.roosts.has(i)) return;
+      const d = this.camera.position.distanceTo(p);
+      if (d > 4.5) {
+        this._v.copy(p);
+        this._v.y += 2.9 + 0.12 * Math.sin(t * 2.3 + i);
+        this._s.setScalar(Math.min(2.6, (d - 4.5) * 0.09));
+        this.markers.setMatrixAt(mark++, this._m.compose(this._v, this.camera.quaternion, this._s));
+      }
+      this._v.copy(p);
+      this._v.y += 0.19;
+      this._s.setScalar(1);
+      for (let j = 0; j < 3; j++) {
+        this._q.setFromEuler(this._e.set(0, j * Math.PI * 2 / 3 - t * 0.52, 0));
+        this.rings.setMatrixAt(ring++, this._m.compose(this._v, this._q, this._s));
+      }
+      // Amber wings visible from the forest floor, with a smaller pair
+      // circling the lip to guide the final approach from above.
+      for (let j = 0; j < 5; j++) {
+        const angle = i + j * Math.PI / 2 + t * (0.7 + i * 0.08);
+        const d = j === 4 ? 0.27 : j < 2 ? 1.43 : 4.8;
+        const flap = Math.sin(13 * t + j * 9);
+        this._v.set(p.x + Math.cos(angle) * d,
+          p.y + (j === 4 ? 1.78 : j < 2 ? 0.76 : -1.46) + 0.32 * Math.sin(angle * 2) + flap * 0.05,
+          p.z + Math.sin(angle) * d);
+        this._s.setScalar(j === 4 ? 1.55 : 0.92);
+        for (let side = 0; side < 2; side++) {
+          this._q.setFromEuler(this._e.set(0, -angle + side * Math.PI, 0.25 + flap * 0.86, 'YXZ'));
+          this.guides.setMatrixAt(moth++, this._m.compose(this._v, this._q, this._s));
+        }
+      }
+    });
+    this.guides.count = moth;
+    this.rings.count = ring;
+    this.markers.count = mark;
+    this.markers.instanceMatrix.needsUpdate = true;
+    this.rings.instanceMatrix.needsUpdate = this.guides.instanceMatrix.needsUpdate = true;
+    this._q.identity();
+  }
+
   update(dt, t, visible = true, sun = 0.3) {
     this.group.visible = visible;
     if (!visible) return;
     this._arc(t);
     this._roost(t, sun);
+    this._nursery(t);
     if (this.camera) {
       const zoom = Math.max(1, 0.7 / Math.tan(this.camera.getEffectiveFOV() * Math.PI / 360));
       const far = this.groveCenter.distanceToSquared(this.camera.position) > ((this.groveFar ? 97 : 108) * zoom) ** 2;
@@ -746,6 +907,7 @@ export class SerathBiomes {
       this._m.compose(this._v.set(x, y, z), this._q, this._s.setScalar(sc));
       this.sporeMesh.setMatrixAt(i, this._m);
     }
+    this._bloom(dt);
     this.sporeMesh.instanceMatrix.needsUpdate = true;
   }
 }

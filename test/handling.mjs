@@ -15,6 +15,7 @@ const THREE = await import('three');
 const { Controls } = await import('../src/controls.js');
 const { Interactables } = await import('../src/interact.js');
 const { Rover, Shuttle } = await import('../src/vehicles.js');
+const { SerathBiomes } = await import('../src/biomes.js');
 
 const DT = 1 / 60;
 const input = (more = {}) => ({ keys: new Set(), axis: { x: 0, y: 0 }, lookDX: 0, lookDY: 0, ...more });
@@ -264,6 +265,80 @@ const camera = () => new THREE.PerspectiveCamera(70, 1, 0.1, 100);
   assert.equal(shuttle.boostLock, false);
   assert.equal(shuttle.rollTimer, 0);
   assert.equal(shuttle.fovKick, 0);
+}
+
+{ // Skimming the grove in the shuttle, including a 50 ms frame at full gate surge.
+  const cam = camera(), hits = [];
+  const launch = (obstacle, id = 'fighter') => {
+    const obstacles = Array.isArray(obstacle) ? obstacle : [obstacle];
+    const world = { floorAt: () => 0, flightObstacles: () => obstacles };
+    const ship = new Shuttle(new THREE.Group(), world, {
+      onEvent: (kind, data) => { if (kind === 'surfaceContact') hits.push(data); },
+    });
+    ship.setShipSpec({ id, mods: { speedMul: 1.18 } });
+    ship.group.position.set(0, 8, 0);
+    ship.landed = false;
+    ship.boostTimer = 1;
+    return ship;
+  };
+  const grove = new SerathBiomes(new THREE.Scene(), {
+    camera: cam, ground: () => 0, field: { density: () => 0 }, isClear: () => false,
+  });
+  const cap = grove.obstacles.find((o) => o.fungal === 'cap');
+  const stem = grove.obstacles.filter((o) => o.fungal === 'stalk' && o.mushroom === cap.mushroom);
+  const stalk = stem.find((o) => o.y0 < 5.7 && o.y1 > 5.7);
+  const ship = launch(stem), p = ship.group.position;
+  p.set(stalk.x - 21, 4, stalk.z);
+  ship.vel.x = 245;
+  ship.update(0.05, input({ boost: true }), cam);
+  assert.ok(p.x > stalk.x - 20 && p.x < stalk.x - 16 && ship.vel.x <= 0, 'the nose catches a thin stalk even in a long frame');
+  assert.ok(hits.length === 1 && stem.includes(hits[0].obstacle) && hits[0].speed > 200, 'one hard impact per sweep');
+  for (let i = 0; i < 90; i++) ship.update(DT, input({ climb: true, axis: { x: i < 18 ? 1 : 0, y: -1 } }), cam);
+  assert.ok(p.x < stalk.x - 29 && p.y > cap.y1 && ship.yaw < -0.5, 'turn, back away and climb clear');
+
+  const dive = launch(cap);
+  dive.group.position.set(cap.x, cap.y1 + 5, cap.z);
+  dive.vel.y = -230;
+  dive.update(0.05, input({ descend: true }), cam);
+  assert.ok(dive.group.position.y >= cap.y1 && dive.vel.y >= 0, 'a steep dive stops on the crown');
+  const under = launch(cap);
+  under.group.position.set(cap.x, cap.y0 - 7.5, cap.z);
+  under.vel.x = 245;
+  under.update(0.05, input({ boost: true }), cam);
+  assert.ok(under.group.position.x > cap.x + 11, 'open air below the lip stays clear');
+  under.group.position.set(cap.x, cap.y0 - 7.5, cap.z);
+  under.vel.set(0, 230, 0);
+  under.update(0.05, input({ climb: true }), cam);
+  assert.ok(under.group.position.y < cap.y0 && under.vel.y <= 0, 'the canopy blocks ascent from below');
+
+  for (const id of ['fighter', 'explorer', 'hauler']) {
+    const wing = { wildlife: true, x: 6.4, z: 9, r: 0.8, y0: 6, y1: 14 };
+    const side = launch(wing, id);
+    side.vel.x = 245;
+    side.update(0.05, input({ boost: true }), cam);
+    assert.equal(hits.at(-1).obstacle, wing, id + ' wing stops at a creature well outside the fuselage');
+  }
+  // The moving tip crosses the nose mid-frame and is clear by the end.
+  const tip = { wildlife: true, x: 24.1, z: 1.9, r: 0.28, y0: 8, y1: 11, dz: 2.6 };
+  const crossing = launch(tip);
+  crossing.vel.x = 245;
+  crossing.update(0.05, input({ boost: true }), cam);
+  assert.ok(crossing.vel.z < 0 && crossing.vel.x > 0, 'a glancing hit deflects but does not halt the ship');
+
+  const beast = { wildlife: true, x: 17.5, z: 0, r: 1.5, y0: 4, y1: 14, dx: -1.2 };
+  const hover = launch(beast);
+  hover.update(0.05, input(), cam);
+  assert.ok(hover.group.position.x < -0.5 && hover.vel.x < 0, 'a moving creature can nudge a hovering shuttle');
+  beast.dx = 1.2;
+  beast.x += beast.dx;
+  hover.vel.set(0, 0, 0);
+  const at = hover.group.position.clone();
+  hover.update(0.05, input(), cam);
+  assert.ok(hover.group.position.equals(at), 'the shuttle releases when the creature moves away');
+
+  hover.group.position.y = 700;
+  hover.world.flightObstacles = () => assert.fail('orbital flight queried surface obstacles');
+  hover.update(DT, input({ boost: true }), cam);
 }
 
 { // A finger on a prop: the nearest thing to it, a little further than the reticle reaches.

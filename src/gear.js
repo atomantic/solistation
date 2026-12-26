@@ -691,14 +691,22 @@ export class Gear {
     return took;
   }
 
+  _blasterHeat(cost) {
+    const cooled = !this.controls?.grounded && this.pack?.codex?.logs?.has('canopy');
+    this.heat = Math.min(1, this.heat + cost * (cooled ? 0.8 : 1));
+    if (this.heat >= 1) {
+      this.jammed = true;
+      this.sound.play('overheat', { gain: 0.8 });
+    }
+  }
+
   // --- blaster Charged Plasma Lance alt-fire (Aim L2/RMB + Fire R2/LMB)
   _fireLance() {
     if (this.jammed || this._lanceCool > 0) return !this.jammed && this.heat > 0;
     const upgraded = Boolean(this.lanceUpgraded || this.pack?.built?.('lance'));
     this._lanceCool = upgraded ? 0.62 : 0.9;
     this._cool = 0.28;
-    this.heat = Math.min(1, this.heat + (upgraded ? 0.22 : 0.3));
-    if (this.heat >= 1) { this.jammed = true; this.sound.play('overheat', { gain: 0.8 }); }
+    this._blasterHeat(upgraded ? 0.22 : 0.3);
 
     const range = 95;
     const eye = this.camera.position;
@@ -771,8 +779,7 @@ export class Gear {
     for (const b of this.bolts) if (b.life <= 0 && ++free >= frame.pellets) break;
     if (free < frame.pellets) return true;
     this._cool = frame.gap;
-    this.heat = Math.min(1, this.heat + frame.heat);
-    if (this.heat >= 1) { this.jammed = true; this.sound.play('overheat', { gain: 0.8 }); }
+    this._blasterHeat(frame.heat);
     const damage = Math.round(this.boltDamage * frame.power) * (this._overclockT > 0 ? 1.4 : 1);
     const shot = { frame, damage };
     const eye = this.camera.position, foe = this.wardens.hit(eye, this._dir, 90);

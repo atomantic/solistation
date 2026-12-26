@@ -134,6 +134,13 @@ export const CREW_LOGS = {
     title: 'The Great Sky Singer',
     body: 'Striders carry the bass, Skyrays weave the melody, and Glimmers keep the pulse. Together their three-part song summons Serath’s apex migrant—a 132-metre sky leviathan whose passage through dusk twilight naturally re-tunes the crystal crust below.',
   },
+  canopy: {
+    id: 'canopy',
+    author: 'Moth · Albatross recorder',
+    role: 'Fungal Grove · Wing temperature test',
+    title: 'Warm wings',
+    body: 'She made it to the first cap and fell asleep in the gills. The second took her a week. The morning she reached the third, I woke to eleven grams of hot feet on my face. I checked her flight trace. Every time she spread her wings, they cooled. I tried the same fold on the vents of my carbine. It worked. Blaster and lance shots now generate 20% less heat in the air.',
+  },
   storm: {
     id: 'storm',
     author: 'Ch. Eng. Lindqvist’s Note',
@@ -253,7 +260,7 @@ export const MILESTONES = {
 const PROGRESS_SETS = [
   'zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
   'circuitMedals', 'echoShards', 'starCatches', 'resonance', 'songs',
-  'gear', 'upgrades', 'caches', 'heard', 'scannedBio', 'skills', 'dispatches', 'visitedSystems', 'fieldSurveys',
+  'gear', 'upgrades', 'caches', 'heard', 'scannedBio', 'skills', 'dispatches', 'visitedSystems', 'fieldSurveys', 'roosts',
 ];
 
 export class Codex {
@@ -351,6 +358,11 @@ export class Codex {
       if (Array.isArray(d.crystals)) d.crystals.forEach((v) => this.crystals.add(v));
       if (Array.isArray(d.crystalTypes)) d.crystalTypes.forEach((v) => this.crystalTypes.add(v));
       if (Array.isArray(d.logs)) d.logs.forEach((v) => this.logs.add(v));
+      if (Array.isArray(d.roosts)) for (const n of d.roosts) {
+        if (Number.isInteger(n) && n >= 0 && n < 3) this.roosts.add(n);
+      }
+      if (this.roosts.size === 3) this.logs.add('canopy');
+      else this.logs.delete('canopy');
       if (Array.isArray(d.milestones)) d.milestones.forEach((v) => this.milestones.add(v));
       if (Array.isArray(d.gates)) d.gates.forEach((v) => this.gates.add(v));
       if (Array.isArray(d.hullNodes)) d.hullNodes.forEach((v) => this.hullNodes.add(v));
@@ -435,6 +447,7 @@ export class Codex {
         dials: this.dials,
         visitedSystems: [...this.visitedSystems],
         fieldSurveys: [...this.fieldSurveys],
+        roosts: [...this.roosts],
         bellStrikes: this.bellStrikes,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,
@@ -563,6 +576,19 @@ export class Codex {
     if (this.echoShards.size === 5) this.unlockMilestone('echo');
     this.onChange();
     return { count: this.echoShards.size, isNew: true };
+  }
+
+  // First landing on each of the three high caps. Save the last stamp and
+  // its flight recorder together, including when another tab just landed.
+  recordRoost(n) {
+    if (!Number.isInteger(n) || n < 0 || n >= 3) return false;
+    this.syncFromStorage();
+    if (this.roosts.has(n)) return false;
+    this.roosts.add(n);
+    if (this.roosts.size === 3) this.logs.add('canopy');
+    this._save();
+    this.onChange();
+    return true;
   }
 
   // One animal's part of the Leviathan's song; `total` parts complete it.

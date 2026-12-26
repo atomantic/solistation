@@ -568,4 +568,23 @@ process.on('exit', () => clearStorage());
   clearStorage();
 }
 
+// Discovering moth roosts in any order persists and pays out once.
+{
+  useStorage();
+  const a = new Codex(), b = new Codex();
+  assert.equal(a.recordRoost(1.1), false);
+  assert.equal(a.recordRoost(3), false);
+  assert.equal(a.recordRoost(2), true);
+  assert.equal(b.recordRoost(2), false);
+  assert.equal(b.recordRoost(0), true);
+  assert.ok(!b.logs.has('canopy'));
+  assert.equal(a.recordRoost(1), true);
+  const restored = new Codex();
+  assert.deepEqual([...restored.roosts], [2, 0, 1]);
+  assert.ok(restored.logs.has('canopy'));
+  restored.reset();
+  assert.ok(!restored.roosts.size && !restored.logs.has('canopy'));
+  clearStorage();
+}
+
 console.log('codex OK');

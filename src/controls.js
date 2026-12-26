@@ -494,6 +494,7 @@ export class Controls {
   }
 
   teleport(pos, yaw, pitch = 0) {
+    this._perch = null;
     this.pos.copy(pos);
     this.vy = 0;
     this.grounded = true;
@@ -537,7 +538,7 @@ export class Controls {
     if (s.all) return true;
     [x, z] = Controls.toLocal(s, x, z);
     if (s.rIn !== undefined) { const d = Math.hypot(x - s.x, z - s.z); return d >= s.rIn - m && d <= s.rOut + m; }
-    if (s.r !== undefined) return Math.hypot(x - s.x, z - s.z) <= s.r + m;
+    if (s.r !== undefined) return s.r + m >= 0 && (x - s.x) ** 2 + (z - s.z) ** 2 <= (s.r + m) ** 2;
     return x >= s.x0 - m && x <= s.x1 + m && z >= s.z0 - m && z <= s.z1 + m;
   }
 
@@ -601,6 +602,7 @@ export class Controls {
   // One footprint for lateral movement, feet, head and camera. A profiled
   // obstacle (e.g. a wing) can vary in both height and thickness across it.
   static _spanAt(o, x, z, margin) {
+    if (o.active === false) return null;
     if (o.except && Controls.inRegion(o.except, x, z)) return null;
     if (!Controls.inRegion(o, x, z, margin)) return null;
     const span = o.span ? o.span(...Controls.toLocal(o, x, z), margin) : o;
@@ -610,6 +612,7 @@ export class Controls {
   }
 
   static _intersects(o, x, y, z, margin, height) {
+    if (o.active === false) return false;
     const base = o.frame?.position.y ?? 0;
     if (y >= base + o.y1 || y + height <= base + o.y0) return false;
     const span = Controls._spanAt(o, x, z, margin);
@@ -621,7 +624,7 @@ export class Controls {
   _supportAt(x, z, y, floor) {
     let obstacle, top = floor;
     for (const o of this.obstacles) {
-      if (o.vehicleOnly || o.low || o.mesa) continue;
+      if (o.active === false || o.vehicleOnly || o.low || o.mesa) continue;
       const limit = o.zone ? y + STEP : y;
       const base = o.frame?.position.y ?? 0;
       if (base + o.y1 <= top || base + o.y0 > limit || (!o.span && base + o.y1 > limit)) continue;
@@ -641,11 +644,62 @@ export class Controls {
     const { x, y, z } = this.pos;
     let top = y;
     for (const o of this.obstacles) {
-      if (o.zone !== 'outdoors' || o.vehicleOnly) continue;
+      if (o.zone !== 'outdoors' || o.vehicleOnly || o.wildlife) continue;
       if (!Controls._intersects(o, x, y, z, BODY_RADIUS, BODY_HEIGHT)) continue;
       top = Math.max(top, Controls._spanAt(o, x, z, BODY_RADIUS).y1);
     }
     if (top > y && this.canStandAt(x, top, z)) this.pos.y = top;
+  }
+
+  // Called once, after the herd/flock animation advances. A planted boot
+  // follows its patch of hide. A shoulder brushing past a hovering player
+  // should nudge them aside, never teleport them onto the animal's back.
+  followWildlife(parts) {
+    if (this.mode !== 'walk' || this.confined || this.frozen) return;
+    const p = this.pos, { x, y, z } = p, perch = this._perch;
+    if (perch?.active && this.grounded) {
+      const nx = x + perch.dx, nz = z + perch.dz;
+      const h = this.floorAt(nx, nz, { near: y + perch.dy });
+      if (h != null && Math.abs(h - y - perch.dy) < STEP && this.canStandAt(nx, h, nz)) p.set(nx, h, nz);
+    }
+    for (const o of parts) {
+      if (!Controls._intersects(o, p.x, p.y, p.z, BODY_RADIUS, BODY_HEIGHT)) continue;
+      const span = Controls._spanAt(o, p.x, p.z, BODY_RADIUS);
+      const up = span.y1 - p.y, down = p.y + BODY_HEIGHT - span.y0;
+      const floor = this.floorAt(p.x, p.z, { near: p.y }) ?? -Infinity;
+      // Choose the nearest clear exit, including underneath a descending
+      // wing. Test the whole body against the rest of the rig and scenery.
+      let best = Infinity, bx = p.x, by = p.y, bz = p.z;
+      if (up <= STEP && this.canStandAt(p.x, span.y1, p.z)) {
+        by = span.y1;
+        best = up;
+      }
+      if (down < best && p.y - down >= floor && this.canStandAt(p.x, p.y - down, p.z)) {
+        by = p.y - down;
+        best = down;
+      }
+      const angle = Math.atan2(p.z - o.z, p.x - o.x);
+      for (let d = 0.055; d < best && d <= o.r * 2 + 1; d *= 1.55) {
+        for (let i = 0; i < 8; i++) {
+          const a = angle + (i % 2 ? i + 1 : -i) * Math.PI / 8;
+          const nx = p.x + Math.cos(a) * d, nz = p.z + Math.sin(a) * d;
+          if (Controls._intersects(o, nx, p.y, nz, BODY_RADIUS, BODY_HEIGHT)) continue;
+          const h = this.floorAt(nx, nz, { near: p.y });
+          if (h == null || h > p.y + STEP || !this.canStandAt(nx, Math.max(h, p.y), nz)) continue;
+          bx = nx; by = Math.max(p.y, h); bz = nz;
+          best = d;
+          break;
+        }
+      }
+      if (best < Infinity) {
+        if ((by - p.y) * this.vy < 0) this.vy = 0;
+        p.set(bx, by, bz);
+      }
+      break;
+    }
+    this.camera.position.x += p.x - x;
+    this.camera.position.y += p.y - y;
+    this.camera.position.z += p.z - z;
   }
 
   // Sweep the whole ascent, including a fast grapple or jump under a thin wing.
@@ -1056,10 +1110,11 @@ export class Controls {
       this.bobAmp = damp(this.bobAmp, this.moving && this.headBob ? 0.035 : 0, 8, dt);
 
       const region = this.regionAt(this.pos.x, this.pos.z, this.pos.y);
+      this._perch = this.grounded && region?.wildlife ? region : null;
       const surface = region?.surface || 'dust';
       const landed = !wasGrounded && this.grounded;
       if (landed) {
-        this.onStep(surface, 'land', { impact: impactSpeed, hurry: hurrying });
+        this.onStep(surface, 'land', { impact: impactSpeed, hurry: hurrying, obstacle: region });
       } else if (this.moving && this.grounded && Math.floor(this.bobPhase / Math.PI) > Math.floor(prevBob / Math.PI)) {
         this.onStep(surface, 'step', { hurry: hurrying });
       }
