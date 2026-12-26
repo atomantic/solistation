@@ -753,7 +753,7 @@ export class Controls {
   // Coming down beside or on top of something solid slides the walker off it.
   _shove() {
     for (const o of this.obstacles) {
-      if (!o.low) continue;
+      if (!o.low || this.pos.y >= o.y1 || this.pos.y + BODY_HEIGHT <= o.y0) continue;
       const dx = this.pos.x - o.x, dz = this.pos.z - o.z, d = Math.hypot(dx, dz), room = o.r + 0.4;
       if (d >= room || this.pos.y > (this.floorAt(o.x, o.z, { near: this.pos.y }) ?? this.pos.y) + 9) continue;
       const step = Math.min(0.5, room - d), k = d > 0.01 ? step / d : 0;

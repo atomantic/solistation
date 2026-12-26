@@ -5471,6 +5471,14 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
       }
       record('Warm wings: all three landings recover the recorder', controls.grounded && codex.roosts.size === 3
         && codex.logs.has('canopy') && !biomes.markers.visible, [...codex.roosts].join(', '));
+      // A short landmark can sit under a cap, but its old full-height
+      // blocker would trap a walker even after a successful landing.
+      const caps = biomes.obstacles.filter((o) => o.fungal === 'cap');
+      const landmarks = controls.obstacles.filter((o) => o.low);
+      const obstructed = caps.filter((o) => landmarks.some((b) => b.y1 > o.y0 && b.y0 < o.y1 + 1.8
+        && Math.hypot(b.x - o.x, b.z - o.z) < o.r + b.r + 0.35));
+      record('Jetpack: all mushroom crowns clear the landmarks', caps.length === 54 && !obstructed.length,
+        `${caps.length} caps · blocked IDs [${obstructed.map((o) => o.mushroom).join(', ')}]`);
       const strider = fauna.obstacles.find((o) => o.species === 'strider' && o.part === 'body');
       const blocked = !controls.canStandAt(strider.x, strider.y, strider.z);
       const back = controls.floorAt(strider.x, strider.z, { near: strider.y1 + 1 });

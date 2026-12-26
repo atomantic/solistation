@@ -320,6 +320,24 @@ function makeControls({ floorFn = () => 0 } = {}) {
 }
 
 
+// A landmark under a mushroom must not shove the player off its crown.
+{
+  const { ctl } = makeControls();
+  ctl.obstacles = [
+    { x: 0, z: 0, r: 2, y0: 0, y1: 3, low: true },
+    { x: 0, z: 0, r: 4, y0: 6, y1: 7, zone: 'outdoors' },
+  ];
+  ctl.jetFlight = true;
+  ctl.pos.y = 7;
+  ctl._shove();
+  assert.equal(ctl.pos.x, 0);
+  assert.ok(ctl.canStandAt(0, 7, 0));
+  ctl.pos.y = 2;
+  assert.ok(!ctl.canStandAt(0, 2, 0));
+  ctl._shove();
+  assert.ok(ctl.pos.x > 0);
+}
+
 // Keep a walker planted on a moving back without dragging a jumping player
 // along. When a shoulder moves in from the side, step out at the same height.
 {

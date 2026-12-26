@@ -394,7 +394,10 @@ export class SerathBiomes {
     for (let i = 0; i < fungN; i++) {
       // Keep the last nursery cap across the grove from the second. Their
       // old footprints overlapped, allowing a walk between the two crowns.
-      const ang = (i / fungN) * Math.PI * 2 + r.range(-0.22, 0.22) + (i === 2 ? Math.PI : 0);
+      let ang = (i / fungN) * Math.PI * 2 + r.range(-0.22, 0.22);
+      if (i === 2) ang += Math.PI;
+      // Swing the eastern cluster clear of the crystal crater and its rim.
+      if (i === fungN - 1) ang += 0.28;
       const dist = i === 0 ? 0 : 7 + Math.sqrt(i) * 6.8 + r.range(-2.5, 2.5);
       const x = BIOME_SITES.fungal.x + Math.cos(ang) * dist;
       const z = BIOME_SITES.fungal.z + Math.sin(ang) * dist;

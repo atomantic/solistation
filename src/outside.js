@@ -1073,7 +1073,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   cavityRing.visible = false;
   cavityRing.layers.set(1);
   group.add(cavityRing);
-  blockers.push({ x: cavity.x, z: cavity.z, r: 5.0 });
+  // Only the crystal tips reach this height. The twilight beam is light.
+  blockers.push({ x: cavity.x, z: cavity.z, r: 5.0, y1: cavityY + 3.86 });
 
   // Resonance is derived from the sun — the landmark is never in a stored
   // lit state. The listen interactable (registered in main.js) is what
@@ -4414,9 +4415,8 @@ export function buildOutside(scene, { mats, rng: r, props }) {
   orreryHalo.layers.set(1);
   group.add(orreryGroup);
   const orreryPulse = addRingPulse(group, ORRERY.x, orreryY, ORRERY.z, { color: 0xe0b06a, inner: 1.55, outer: 2.05, segs: 52, lift: 0.24, dur: 2.5, grow: 5.2, opacity: 0.32 });
-  // Keep the pillar and the head clear of the player's approach — a quiet
-  // place to read the sky, not a walkable corridor.
-  blockers.push({ x: ORRERY.x, z: ORRERY.z, r: 1.9 });
+  // Clear the tilted orbits but leave room to fly beneath the canopy.
+  blockers.push({ x: ORRERY.x, z: ORRERY.z, r: 1.9, y1: orreryY + 3.3 });
 
   // The arms orbit on their own clock — derived, never stored — and the read
   // fires once: a ring plus a flare that settles on its own clock.
