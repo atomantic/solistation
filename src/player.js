@@ -591,6 +591,7 @@ export class PlayerRig {
     this.head.rotation.x = clamp(controls.pitch * 0.72, -0.58, 0.68);
 
     // Arms: swinging on stroll, or full tactical 2-hand / 1-hand weapon aiming when tool drawn!
+    this.armR.handSocket.rotation.set(-Math.PI / 2, 0, 0, 'ZXY');
     if (controls.slamming) {
       this.armR.shoulder.rotation.set(1.65, 0, -0.25);
       this.armR.elbow.rotation.x = 0.45;
@@ -599,18 +600,20 @@ export class PlayerRig {
     } else if (this._aimBlend > 0.05) {
       const ab = this._aimBlend;
       const aimPitch = clamp(controls.pitch, -0.85, 0.95);
-      const kick = this._recoil * 0.22;
-      // Right arm raises smoothly at tactical shoulder-height along aim line
-      this.armR.shoulder.rotation.x = (Math.PI / 2 - 0.14 + aimPitch + kick) * ab;
-      this.armR.shoulder.rotation.y = (ads ? 0.16 : 0.06) * ab;
-      this.armR.shoulder.rotation.z = -0.06 * ab;
-      this.armR.elbow.rotation.x = (ads ? 0.18 : 0.14) * ab;
-
-      // Left arm braces across chest under weapon during ADS/shooting, or balances naturally
-      this.armL.shoulder.rotation.x = (ads ? Math.PI / 2 + aimPitch - 0.15 : 0.45 + aimPitch * 0.4) * ab;
-      this.armL.shoulder.rotation.y = (ads ? -0.55 : -0.25) * ab;
-      this.armL.shoulder.rotation.z = (ads ? 0.18 : 0.12) * ab;
-      this.armL.elbow.rotation.x = (ads ? 0.78 : 0.42) * ab;
+      const kick = this._recoil * 0.16;
+      // The sculpted sleeve is rigid. Both gloves meet at the grip during
+      // ADS, with a counter-rotation on the socket to keep the barrel level.
+      const rigid = this.armR.handSocket.parent === this.armR.shoulder;
+      const brace = controls.adsZoom ?? (ads ? 1 : 0);
+      const shoulder = (0.06 + 0.32 * brace) * ab;
+      const elbow = rigid ? 0 : 0.14;
+      const aim = Math.PI / 2 - elbow + aimPitch + kick;
+      this.armR.shoulder.rotation.set(aim * ab, 0, -shoulder);
+      this.armR.elbow.rotation.x = elbow * ab;
+      this.armR.handSocket.rotation.z = shoulder;
+      const support = (aim - 0.04) * brace + (0.45 + aimPitch * 0.4) * (1 - brace);
+      this.armL.shoulder.rotation.set(support * ab, 0, (0.12 + 0.26 * brace) * ab);
+      this.armL.elbow.rotation.x = (elbow * brace + 0.42 * (1 - brace)) * ab;
     } else {
       const armSwing = 0.52 * Math.min(1.1, this._moveBlend) * (1 - this._airBlend);
       this.armR.shoulder.rotation.set(-s * armSwing - this._airBlend * 0.18, 0, -0.08 - this._airBlend * 0.22);

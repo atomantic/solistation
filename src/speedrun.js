@@ -5275,12 +5275,22 @@ export async function runSpeedrun(ctx, { fast = true, overlay = false } = {}) {
 
       ui.togglePack(true);
       const slots = pack.capacity;
+      const kitTab = (id) => document.querySelector(`#packBody [data-pack-tab="${id}"]`)?.click();
+      kitTab('bench');
       document.querySelector('#packBody [data-build="frame"]')?.click();
+      kitTab('cargo');
       record('Workbench: builds a pack frame from the pack window', pack.built('frame') && pack.capacity > slots && document.querySelectorAll('#packBody .pack-grid li').length === pack.capacity, `${slots} to ${pack.capacity} slots`);
+      kitTab('armory');
+      const fit = (id) => {
+        document.querySelector(`#packBody [data-frame-id="${id}"]`)?.click();
+        document.querySelector(`#packBody [data-equip="${id}"]`)?.click();
+        return codex.armory.equipped === id && gear.tool === 'blaster';
+      };
+      record('Armory: compare and equip scattergun, then return to carbine', fit('finch') && fit('rook'), codex.armory.equipped);
       ui.togglePack(false);
       controls.frozen = false;
 
-      gear.select('blaster');
+      if (gear.tool !== 'blaster') gear.select('blaster');
       const site = wardens.sites[0], home = site.home;
       stand(home.x + 13, home.z + 8);
       const cores = pack.count('core');

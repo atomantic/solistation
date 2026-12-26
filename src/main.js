@@ -2757,7 +2757,7 @@ async function build() {
       alert: (v) => {
         sound.play('wardenAlert', { at: v.home, ref: 30, gain: 0.9 });
         if (v.boss) pip?.react('overlordEngage', { front: true });
-        ui.showToast('WARDENS AWAKE', pack.has('blaster') ? 'Draw your blaster and keep moving' : 'Run, or come back with a blaster', 'amber');
+        ui.showToast('WARDENS AWAKE', pack.has('blaster') ? 'Fire during a charge to interrupt. Aim for the eye.' : 'Run, or come back with a blaster', 'amber');
       },
       shot: (at) => sound.play('wardenShot', { at, ref: 14, gain: 0.7 }),
       hit: (n) => {
@@ -2766,6 +2766,11 @@ async function build() {
         damagePulse = Math.min(1, damagePulse + 0.72);
       },
       down: (w) => gear.wardenDown(w),
+      phase: (_, phase) => ui.showStyle(phase === 2 ? 'FORKED SALVO' : 'SOLAR NOVA', phase === 2 ? 'SLIP BETWEEN BURSTS' : 'JUMP THE WAVE', 'crimson'),
+      nova: (at) => {
+        sound.play('wardenAlert', { at, ref: 36, gain: 0.9, pitch: 0.72 });
+        gamepad?.rumble(0.45, 0.7, 140);
+      },
       cleared: (v) => {
         sound.play('vaultCleared', { at: v.home, ref: 45, gain: 0.9 });
         ui.showToast('VAULT CLEARED', 'The Sungold is yours', 'amber');
@@ -2972,6 +2977,16 @@ async function build() {
     select: (id) => gear.select(id),
     pack: () => ui.togglePack(true),
     build: (id) => gear.build(id),
+    fabricated: () => {
+      sound.play('craft', { gain: 0.8 });
+      gamepad?.rumble(0.2, 0.4, 110);
+    },
+    trackLocker: (id) => {
+      codex.pinnedWaypoint = `gear:${id}`;
+      ui.togglePack(false);
+      ui.flash(`${GEAR[id].name} locker marked`);
+      refreshProgress();
+    },
     deploy: (kind) => {
       if (!baseBuild) return;
       if (!inOpen() || camera.position.y >= SPACE_AT) {

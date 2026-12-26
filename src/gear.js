@@ -5,16 +5,18 @@ import * as THREE from 'three';
 import { Builder } from './builder.js';
 import { clamp, damp } from './util.js';
 import { GEAR, ITEMS, UPGRADES } from './inventory.js';
+import { FRAMES, baseDamage, equippedFrame, recoverFrame } from './armory.js';
+import { buildFrameModel } from './frameModels.js';
+import { lockerLids, dressCase } from './lockerModels.js';
 import { computeSkillMods } from './skills.js';
 import { CACHES, LOCKERS, VAULTS } from './gearSites.js';
-import { WARDEN_CRIT_MULT, WARDEN_HP } from './wardens.js';
+import { WARDEN_CRIT_MULT, WARDEN_HP, eyePos } from './wardens.js';
 
 const BEAM_RANGE = 15;
 const BEAM_RATE = 9; // units a second
 export const BEAM_SWEET = 0.55; // heat threshold where the mining beam runs hot
 const CHUNK = 5; // units that break off at once
-const BOLT_SPEED = 120;
-const BOLT_GAP = 0.18;
+const SHATTER_RADIUS = 14.5;
 const HOOK_SPEED = 120;
 const UP = new THREE.Vector3(0, 1, 0);
 const COLORS = Object.fromEntries(Object.entries(ITEMS).map(([id, i]) => [id, new THREE.Color(i.color)]));
@@ -56,14 +58,6 @@ function buildTools(mats) {
       b.cyl(0.004, 0.024, 0.1, 6, mats.crystalCyan, 0, 0.01, -0.31, { rotX: -Math.PI / 2, ink: false });
       b.box(0.03, 0.02, 0.05, mats.crystalCyan, 0, 0.066, 0.05, { ink: false });
     }),
-    blaster: model([0, 0.02, -0.46], (b) => {
-      b.box(0.085, 0.1, 0.24, mats.shipHullDark, 0, 0, 0.0);
-      b.box(0.09, 0.045, 0.2, mats.rust, 0, 0.04, -0.02);
-      b.cyl(0.03, 0.036, 0.3, 10, mats.dark, 0, 0.02, -0.26, flat);
-      for (const z of [-0.18, -0.24, -0.3]) b.cyl(0.043, 0.043, 0.02, 12, mats.engineGlow, 0, 0.02, z, { ...flat, ink: false });
-      b.cyl(0.044, 0.034, 0.05, 10, mats.hullDark, 0, 0.02, -0.42, flat);
-      b.box(0.02, 0.035, 0.07, mats.dark, 0, 0.08, 0.02);
-    }),
     grapple: model([0, 0.01, -0.3], (b) => {
       b.cyl(0.055, 0.06, 0.26, 12, mats.shipTeal, 0, 0.01, -0.06, flat);
       b.cyl(0.064, 0.064, 0.03, 12, mats.dark, 0, 0.01, -0.19, flat);
@@ -97,6 +91,10 @@ export class Gear {
     this.hook = { state: 'idle', at: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(), out: 0, miss: false, warden: null };
 
     this.models = buildTools(mats);
+    this.mats = mats;
+    this.frameModels = new Map();
+    this._flashTime = 0;
+    this._shatterTime = 0;
     this.hand = new THREE.Group();
     this.hand.add(...Object.values(this.models));
     // Mount sculpted 1st-person Exo-Suit gloved hands & forearms so tools never float in mid-air!
@@ -113,9 +111,19 @@ export class Gear {
     this.rope = strand(glow(0x241c2e));
     this.spot = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), glow(0xeaffff));
     this.spot.layers.set(1); this.spot.visible = false;
+    const ripple = new Builder();
+    this.rippleMat = glow(0x90eeff, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    ripple.add(new THREE.TorusGeometry(1, 0.009, 4, 48).rotateX(Math.PI / 2), this.rippleMat, { ink: false });
+    for (let i = 0; i < 8; i++) {
+      const arc = new THREE.TorusGeometry(0.81, 0.006, 4, 4, Math.PI / 6);
+      ripple.add(arc.rotateZ(i * Math.PI / 4).rotateX(Math.PI * 0.42), this.rippleMat, { ink: false });
+    }
+    this.ripple = ripple.finish(scene, { layer: 1 });
+    this.ripple.visible = false;
 
-    this.bolts = Array.from({ length: 16 }, () => ({ life: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3() }));
-    this.boltMesh = this._instances(new THREE.CylinderGeometry(0.045, 0.045, 1.5, 6), glow(0xffb45a), this.bolts.length);
+    this.bolts = Array.from({ length: 32 }, () => ({ life: 0, pos: new THREE.Vector3(), dir: new THREE.Vector3() }));
+    this.boltMesh = this._instances(new THREE.CylinderGeometry(0.045, 0.045, 1.5, 6), glow(0xffffff), this.bolts.length);
+    this.boltMesh.setColorAt(0, COLORS.sungold);
     this.bits = Array.from({ length: 140 }, () => ({ life: 0, span: 1, size: 0.1, home: false, pos: new THREE.Vector3(), vel: new THREE.Vector3() }));
     this.bitMesh = this._instances(new THREE.OctahedronGeometry(1, 0), glow(0xffffff), this.bits.length);
     this.bits.forEach((_, i) => this.bitMesh.setColorAt(i, COLORS.ferrite));
@@ -127,7 +135,13 @@ export class Gear {
     this._q = new THREE.Quaternion(); this._m = new THREE.Matrix4(); this._s = new THREE.Vector3(); this._c = new THREE.Color();
 
     this._buildCaches(mats);
-    pack.onChange = () => this.refresh();
+    pack.onChange = (reason) => {
+      this.refresh();
+      if (reason !== 'frame') return;
+      if (this.tool !== 'blaster') this.select('blaster');
+      else this.sound.play('toolReady', { gain: 0.68, pitch: this.frame.pitch });
+      this.on.haptic?.(0.2, 0.36, 60);
+    };
     this.refresh();
   }
 
@@ -148,6 +162,8 @@ export class Gear {
   // --- lockers and salvage pods
   _buildCaches(mats) {
     const b = new Builder();
+    const { lids, print } = lockerLids(mats, CACHES.length);
+    this.lids = lids;
     this.obstacles = [];
     this.caches = CACHES.map((c) => {
       const y = c.id === 'multitool' ? -2.75 : this.ground(c.x, c.z);
@@ -158,6 +174,7 @@ export class Gear {
       box(w, h, d, locker ? mats.hull : mats.hullDark, 0, h / 2 + 0.1, 0);
       box(w + 0.02, 0.14, d + 0.02, locker ? mats.shipTeal : mats.rust, 0, h * 0.45, 0, { ink: false });
       box(w - 0.24, 0.02, d - 0.24, mats.screenBody, 0, h + 0.11, 0, { ink: false }); // the dark inside, seen once the lid is up
+      dressCase(b, mats, print, { w, h, d, gear: c.gear }, matrix);
       this.obstacles.push({ x: c.x, z: c.z, r: w * 0.55, y0: y - 1, y1: y + h + 0.5 });
       return { ...c, y, w, h, d, open: 0, isOpen: false };
     });
@@ -176,16 +193,14 @@ export class Gear {
     }
     this.sites = b.finish(this.scene);
     const n = this.caches.length;
-    this.lids = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0.5), mats.wall2, n);
-    this.lids.frustumCulled = false;
     this.lamps = this._instances(new THREE.BoxGeometry(0.34, 0.09, 0.06), glow(0xffffff), n);
-    this.pillars = this._instances(new THREE.CylinderGeometry(0.07, 0.34, 1, 8, 1, true).translate(0, 0.5, 0), glow(0x8ef4ff, { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }), n);
+    this.pillars = this._instances(new THREE.CylinderGeometry(0.07, 0.34, 1, 8, 1, true).translate(0, 0.5, 0), glow(0xffffff, { transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }), n);
     this.vaultLamps = this._instances(new THREE.BoxGeometry(0.12, 2.3, 0.1), glow(0xffffff), vaultLampMatrices.length);
     this.lamps.count = this.pillars.count = n;
     this.vaultLamps.count = vaultLampMatrices.length;
     vaultLampMatrices.forEach((m, i) => { this.vaultLamps.setMatrixAt(i, m); this.vaultLamps.setColorAt(i, VAULT_CALM); });
     this.vaultLamps.instanceMatrix.needsUpdate = true;
-    this.caches.forEach((_, i) => this.lamps.setColorAt(i, COLORS.beryl));
+    this.caches.forEach((c, i) => this.pillars.setColorAt(i, c.gear ? COLORS.beryl : COLORS.sungold));
     this.sites.add(this.lids, this.lamps, this.pillars, this.vaultLamps);
     this._drawCaches(0, true);
     this._drawVaultLamps(0);
@@ -211,13 +226,17 @@ export class Gear {
   openCache(id) {
     const c = this.caches.find((o) => o.id === id);
     if (!c || c.isOpen) return false;
-    const fresh = Boolean(c.gear) && !this.pack.has(c.gear);
-    const give = c.gear && !fresh ? { ...c.give, ferrite: 30, beryl: 20 } : c.give;
-    if (Object.entries(give).some(([item, n]) => this.pack.room(item) < n)) { this.flash('No room in your pack. Drop something first.'); return false; }
-    if (!this.pack.open(id)) return false;
-    if (fresh) this.pack.grant(c.gear);
+    const loot = this.pack.openCache(c);
+    if (!loot) {
+      if (!c.isOpen) this.flash('No room in your pack. Drop something first.');
+      return false;
+    }
+    const { fresh, give } = loot;
     this._at.set(c.x, c.y + c.h + 0.3, c.z);
-    for (const [item, n] of Object.entries(give)) { this._gain(item, n); this._burst(this._at, COLORS[item], 5, true); }
+    for (const [item, n] of Object.entries(give)) { this.hud.gain(item, n); this._burst(this._at, COLORS[item], 5, true); }
+    if (fresh && c.gear === 'blaster') {
+      for (const f of FRAMES.slice(0, 2)) this.hud.frameGain?.(f);
+    }
     this.sound.play('cacheOpen', { gain: 0.9 });
     if (fresh && GEAR[c.gear].tool) this.select(c.gear);
     if (['multitool', 'blaster', 'grapple', 'jetpack'].every((g) => this.pack.has(g))) this.on.milestone('outfitted');
@@ -235,6 +254,14 @@ export class Gear {
   }
 
   wardenDown(w) {
+    const drop = recoverFrame(this.pack.codex, w.boss);
+    if (drop) {
+      this._burst(w.pos, this._c.set(drop.color), 14, true);
+      this.hud.frameGain?.(drop);
+      this.sound.play('toolReady', { gain: 0.8, pitch: 1.35 });
+      this.flash(`${drop.name} recovered. ${this.pack.has('blaster') ? 'Equip it in your pack.' : 'Find the blaster locker to use it.'}`);
+    }
+    if (this.skillMods?.siphonShield) this.shield = Math.min(this.shieldMax, this.shield + this.skillMods.siphonShield);
     if (w.boss) {
       this._burst(w.pos, COLORS.sungold, 26, true);
       this._burst(w.pos, COLORS.core, 22);
@@ -250,7 +277,6 @@ export class Gear {
     this._burst(w.pos, COLORS.core, 16);
     this._burst(w.pos, COLORS.ferrite, 6, true);
     this.sound.play('wardenDown', { at: w.pos, ref: 20, gain: 1 });
-    if (this.skillMods?.siphonShield) this.shield = Math.min(this.shieldMax, this.shield + this.skillMods.siphonShield);
     this._gain('core', 1);
     this._gain('ferrite', 5);
   }
@@ -269,8 +295,19 @@ export class Gear {
     else if (controls.dashCharges > controls.dashMax) controls.dashCharges = controls.dashMax;
     controls.dashRecharge = (phase ? 0.95 : pack.built('tanks') ? 1.15 : 1.65) * sk.dashCdMul;
     controls.exoPower = (pack.built('nozzles') ? 1.22 : 1) * (phase ? 1.08 : 1) * sk.speedMul;
-    this.beamRate = BEAM_RATE * (pack.built('lens') ? 1.8 : 1) * sk.miningSpeedMul;
-    this.boltDamage = Math.round((pack.built('coil') ? 34 : 20) * sk.blasterDmgMul);
+    this.beamRate = BEAM_RATE * (pack.built('lens') ? 1.8 : 1) * sk.miningSpeedMul * (pack.codex.dispatches?.has('ground-link') ? 1.2 : 1);
+    this.boltDamage = baseDamage(pack.codex, sk);
+    const frame = equippedFrame(pack.codex);
+    if (frame !== this.frame) {
+      this.frame = frame;
+      if (this.models) {
+        if (this.models.blaster) this.hand.remove(this.models.blaster);
+        if (!this.frameModels.has(frame)) this.frameModels.set(frame, buildFrameModel(this.mats, frame));
+        this.models.blaster = this.frameModels.get(frame);
+        this.hand.add(this.models.blaster);
+        if (this.tool === 'blaster') this._draw = this._flashTime = this._kick = 0;
+      }
+    }
     this.lanceUpgraded = pack.built('lance');
     this.hookRange = (pack.built('cable') ? 80 : 45) + sk.grappleRangeBonus;
     const max = (pack.built('weave') ? 175 : 100) + sk.shieldBonus;
@@ -340,29 +377,30 @@ export class Gear {
     return true;
   }
 
-  // Harmonic Shatter AoE detonation when a Resonant-Primed Warden is struck by
-  // a Plasma Lance or Blaster Eye Crit.
+  // Lance, eye hit, or Afterglow strike on a primed Warden.
   _shatter(warden) {
     if (!warden || (warden.primed ?? 0) <= 0) return false;
     warden.primed = 0;
-    const radius = 14.5;
-    let hits = 0;
+    let hits = 0, total = 0;
     if (this.wardens?.members) {
       for (const other of this.wardens.members) {
         if (other.dead) continue;
         const d = other.pos.distanceTo(warden.pos);
-        if (d > radius) continue;
+        if (d > SHATTER_RADIUS) continue;
         const dmg = Math.round((other === warden ? 42 : 34) * (this._overclockT > 0 ? 1.4 : 1));
         this.wardens.damage(other, dmg, { crit: true });
         this.hud?.damagePop?.(dmg, { arc: true });
         hits++;
+        total += dmg;
       }
     }
     this._burst(warden.pos, COLORS.beryl, 20);
     this._burst(warden.pos, COLORS.sungold, 12);
+    this._shatterTime = 0.45;
+    this.ripple?.position.copy(warden.pos);
     this.sound.play('arcChain', { at: warden.pos, ref: 24, gain: 0.95, pitch: 1.18 });
     this.on?.haptic?.(0.65, 0.85, 170);
-    this.on?.style?.('HARMONIC SHATTER', hits > 1 ? `${hits} WARDENS DETONATED` : '+42 RESONANT BLAST', 'cyan');
+    this.on?.style?.('HARMONIC SHATTER', hits > 1 ? `${hits} WARDENS · +${total} DMG` : hits ? `+${total} DMG` : 'SIGNAL LOST', 'cyan');
     return true;
   }
 
@@ -377,12 +415,10 @@ export class Gear {
     if (!allowed) { this._letGo(); controls.triggerTouch = false; } // the FIRE button has gone from under the thumb
     camera.updateMatrixWorld();
     camera.getWorldDirection(this._dir);
-    if (assist && this.tool === 'blaster') {
-      const lock = this.wardens.hit(camera.position, this._dir, 60, 0.09);
-      if (lock) this._dir.subVectors(lock.warden.pos, camera.position).normalize();
-    }
+    if (this.ready && assist && this.tool === 'blaster') this._assistAim();
     this._draw = Math.min(1, this._draw + dt * 4);
     this._kick = damp(this._kick, 0, 11, dt);
+    this._flashTime = Math.max(0, this._flashTime - dt);
     this._placeHand(t, allowed && Boolean(this.tool));
 
     const pull = this.ready && controls.trigger, pressed = pull && !this._was;
@@ -421,18 +457,33 @@ export class Gear {
       this.lanceHalo.material.opacity = u * 0.5;
     }
     this._stepBolts(dt);
+    if (this._shatterTime > 0) {
+      this._shatterTime = Math.max(0, this._shatterTime - dt);
+      const u = this._shatterTime / 0.45;
+      this.ripple.visible = visible && u > 0;
+      this.ripple.rotation.y = u * 1.4;
+      this.ripple.scale.setScalar(SHATTER_RADIUS * (1 - u * u));
+      this.rippleMat.opacity = u;
+    }
     if (visible) this._drawVaultLamps(t);
     this._stepBits(dt);
     this.deposits.update(dt, controls.pos);
     this._findAim(dt);
 
     this.sinceHit += dt;
-    if (this.sinceHit > 5) this.shield = Math.min(this.shieldMax, this.shield + dt * 24);
+    if (this.sinceHit > 5) this.shield = Math.min(this.shieldMax, this.shield + dt * 24 * this.skillMods.shieldRegenMul);
+    if (this.models.blaster.visible) {
+      const { gauge, flare } = this.models.blaster.userData;
+      gauge.scale.x = Math.max(0.04, 1 - this.heat);
+      gauge.material.color.set(this.jammed ? 0xff4335 : this.heat >= 0.42 ? 0x8effde : this.frame.color);
+      flare.visible = this._flashTime > 0;
+      flare.scale.setScalar(this._flashTime * 12 * this.frame.kick);
+    }
     const sweet = this.ready && this.tool === 'multitool' && !this.jammed && this.heat >= BEAM_SWEET;
     const canVent = this.ready && (this.tool === 'blaster' || this.tool === 'multitool') && (this.heat >= 0.42 || this.jammed);
     const visorActive = Boolean(controls.ads || controls.adsMouse) && allowed;
     this.hud.update({
-      tool: this.tool, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet,
+      tool: this.tool, frame: this.frame, ready: this.ready, heat: this.heat, jammed: this.jammed, sweet,
       canVent, overclock: this._overclockT > 0 ? this._overclockT / 3.5 : 0,
       visor: adsOn || visorActive, lanceReady: adsOn && this.tool === 'blaster' && !this.jammed && this._lanceCool <= 0,
       visorScan: this.visorScan || null,
@@ -452,14 +503,18 @@ export class Gear {
       player.armR.handSocket.getWorldPosition(hand.position);
       player.armR.handSocket.getWorldQuaternion(hand.quaternion);
       hand.scale.setScalar(1.18);
+      hand.translateY(0.09).translateZ(-0.07); // place the grip, not the receiver, inside the glove
       hand.updateMatrixWorld(true);
     } else {
       hand.scale.setScalar(1);
       const half = Math.tan((camera.fov * Math.PI) / 360) * 0.6;
+      const ads = this.tool === 'blaster' ? clamp(controls.adsZoom || 0, 0, 1) : 0;
       const rise = (1 - this._draw) * -0.25, bob = controls.moving ? Math.sin(controls.bobPhase) * 0.008 : Math.sin(t * 1.4) * 0.003;
-      this._v.set(Math.min(0.27, half * camera.aspect * 0.62), -half * 0.62 + rise + bob, -0.6 + this._kick * 0.09);
+      this._v.set(Math.min(0.27, half * camera.aspect * 0.62) * (1 - ads),
+        -Math.max(0.235, half * 0.62) + rise + bob * (1 - ads), -0.6 + this._kick * 0.052);
       hand.position.copy(this._v).applyMatrix4(camera.matrixWorld);
-      hand.quaternion.copy(camera.quaternion).multiply(this._q.setFromEuler(new THREE.Euler(0.05 + this._kick * 0.12 + rise * 1.5, 0.07, 0)));
+      const pitch = 0.05 + this._kick * (0.085 - 0.049 * ads) + rise * 1.5;
+      hand.quaternion.copy(camera.quaternion).multiply(this._q.setFromEuler(new THREE.Euler(pitch, 0.13 * (1 - ads), -0.05 * this._kick)));
       hand.updateMatrixWorld(true);
     }
 
@@ -506,6 +561,21 @@ export class Gear {
   // How far the view ray runs before it meets the ground or a mesa.
   _reach(range, step = 0.75) { return this._raySurface(this.camera.position, this._dir, range, step); }
 
+  // Assist a near miss only. Leave an accurate eye shot alone, and never
+  // pull a controller or touch player's aim off a nearer resource onto a foe.
+  _assistAim() {
+    const eye = this.camera.position;
+    const lock = this.wardens.hit(eye, this._dir, 60, 0.075);
+    if (!lock || this.wardens.hit(eye, this._dir, 60)) return;
+    const point = lock.crit ? eyePos(lock.warden, this._v) : lock.warden.pos;
+    const aim = this._w.subVectors(point, eye);
+    const dist = aim.length();
+    aim.normalize();
+    if (this._raySurface(eye, aim, dist) < dist || this.deposits.hit(eye, aim, dist, this._at)) return;
+    if (this._reach(dist) < dist || this.deposits.hit(eye, this._dir, dist, this._at)) return;
+    this._dir.copy(aim);
+  }
+
   // Shared unobstructed target selection for aim telemetry and the mining beam.
   // Compensates cleanly for 3rd-person camera pullback so beam reach matches 1st-person!
   _targetOnRay(tool) {
@@ -551,7 +621,7 @@ export class Gear {
   // --- mining beam
   _mine(dt, t) {
     if (this.jammed) return false;
-    this.heat += dt / 6.5;
+    this.heat += dt / 6.5 * (this.skillMods?.miningHeatMul ?? 1);
     if (this.heat >= 1) { this.jammed = true; this.sound.play('overheat', { gain: 0.8 }); this.flash('Overheated. Let it cool.'); return true; }
     const eye = this.camera.position;
     const { wall, foe, dep } = this._targetOnRay('multitool');
@@ -646,7 +716,7 @@ export class Gear {
       this._lanceT = 0.24;
     }
 
-    const mult = (upgraded ? 2.8 : 2.0) * (this._overclockT > 0 ? 1.4 : 1);
+    const mult = (upgraded ? 2.8 : 2.0) * (this._overclockT > 0 ? 1.4 : 1) * (this.skillMods?.lanceDmgMul ?? 1);
     const geoHit = !dep && !foe ? this.worldEvents?.hitGeodeRay?.(eye, this._dir, wall) : null;
     if (geoHit) {
       this._burst(geoHit.pos, COLORS.sungold, 16);
@@ -686,95 +756,156 @@ export class Gear {
     }
 
     this._kick = 1.45;
+    this._flashTime = 0.1;
     this.sound.play('plasmaLance', { gain: 0.9, pitch: upgraded ? 1.08 : 0.96 });
     this.on?.haptic?.(0.75, 0.9, 175);
     return true;
   }
 
-  // --- blaster
+  // A volley shares its damage snapshot and a single capacitor discharge.
+  // Changing the fitted frame cannot alter projectiles already in flight.
   _shoot() {
-    if (this.jammed || this._cool > 0) return !this.jammed && this.heat > 0;
-    const b = this.bolts.find((o) => o.life <= 0);
-    if (!b) return true;
-    this._cool = BOLT_GAP;
-    this.heat += 0.055;
+    if (this.jammed || this._cool > 1e-6) return !this.jammed && this.heat > 0;
+    const frame = this.frame ?? FRAMES[0];
+    let free = 0;
+    for (const b of this.bolts) if (b.life <= 0 && ++free >= frame.pellets) break;
+    if (free < frame.pellets) return true;
+    this._cool = frame.gap;
+    this.heat = Math.min(1, this.heat + frame.heat);
     if (this.heat >= 1) { this.jammed = true; this.sound.play('overheat', { gain: 0.8 }); }
-    // From the muzzle to whatever the reticle is on.
+    const damage = Math.round(this.boltDamage * frame.power) * (this._overclockT > 0 ? 1.4 : 1);
+    const shot = { frame, damage };
     const eye = this.camera.position, foe = this.wardens.hit(eye, this._dir, 90);
     const far = foe ? foe.t : Math.min(70, this._reach(70, 1.5));
-    b.life = 1.1;
-    b.pos.copy(this._tip);
-    b.dir.copy(this._dir).multiplyScalar(Math.max(4, far)).add(eye);
-    if (foe) b.dir.addScaledVector(foe.warden.vel, far / BOLT_SPEED); // it flies on while the bolt does
-    b.dir.sub(b.pos).normalize();
-    this._kick = 1;
-    this.sound.play('blaster', { gain: 0.6, pitch: 0.94 + Math.random() * 0.12 });
-    this.on?.haptic?.(0.18, 0.35, 55);
+    if (frame.pellets > 1) {
+      this._v.crossVectors(this._dir, UP);
+      if (this._v.lengthSq() < 1e-6) this._v.set(1, 0, 0);
+      this._v.normalize();
+      this._w.crossVectors(this._v, this._dir);
+    }
+    for (let i = 0; i < frame.pellets; i++) {
+      const b = this.bolts.find((o) => o.life <= 0);
+      b.shot = shot;
+      b.pierced = null;
+      b.life = 132 / frame.speed;
+      b.pos.copy(this._tip);
+      if (frame.id === 'shrike') b.pos.addScaledVector(this._v, i ? 0.036 : -0.036);
+      b.dir.copy(this._dir).multiplyScalar(Math.max(4, far)).add(eye);
+      if (foe) b.dir.addScaledVector(foe.warden.vel, far / frame.speed);
+      b.dir.sub(b.pos).normalize();
+      if (frame.id === 'finch' && i > 0) {
+        // A centre pellet plus a deterministic six-point ring. All seven
+        // can land inside one shell within about twelve metres.
+        const a = i * Math.PI / 3;
+        b.dir.addScaledVector(this._v, Math.cos(a) * 0.077).addScaledVector(this._w, Math.sin(a) * 0.077).normalize();
+      }
+    }
+    this._kick = frame.kick;
+    this._flashTime = 0.07;
+    this.sound.play('blaster', { gain: 0.5 + frame.kick * 0.1, pitch: frame.pitch * (0.94 + Math.random() * 0.12) });
+    this.on?.haptic?.(0.18 * frame.kick, 0.35 * frame.kick, 55 * frame.kick);
     return true;
+  }
+
+  _strike(shot, warden, crit) {
+    const dmg = Math.round(shot.damage * (crit ? WARDEN_CRIT_MULT : 1));
+    this.wardens.damage(warden, dmg, { crit });
+    this._burst(this._at, crit ? COLORS.sungold : COLORS.core, crit ? 10 : 6);
+    this.hud.damagePop?.(dmg, { crit });
+    if (!shot.hit || (crit && !shot.crit)) {
+      shot.hit = true;
+      this.sound.play(crit ? 'boltCrit' : 'boltHit', { gain: crit ? 0.9 : 0.8, pitch: crit ? 1 : 1.3 });
+      this.on?.haptic?.(crit ? 0.55 : 0.2, crit ? 0.75 : 0.35, crit ? 120 : 65);
+      this.hud.hitMark(crit);
+    }
+
+    if (shot.frame.id === 'afterglow') {
+      if (!this._shatter(warden) && !warden.dead) {
+        warden.primed = 6;
+        this._burst(warden.pos, COLORS.beryl, 12);
+        this.on?.style?.('AFTERGLOW', 'PRIMED · HIT AGAIN TO SHATTER', 'amber');
+      }
+    } else if (crit && !this._shatter(warden) && !shot.crit) {
+      this.on?.style?.('EYE CRIT!', `×${WARDEN_CRIT_MULT} DMG`, 'amber');
+    }
+
+    if (!crit || shot.crit) return;
+    shot.crit = true;
+    if (shot.frame.id === 'shrike') this.heat = Math.max(0, this.heat - 0.042);
+    if (!this.pack?.built('capacitor')) return;
+    this.shield = Math.min(this.shieldMax, this.shield + 18);
+    const next = this.wardens.nearestLiving?.(warden, 18);
+    if (!next) return;
+    const arcDmg = Math.round(this.boltDamage * 0.75);
+    this.wardens.damage(next, arcDmg);
+    this.hud.damagePop?.(arcDmg, { arc: true });
+    if (this.arc && this._w) {
+      this._strand(this.arc, warden.pos, next.pos, 0.045);
+      this.arc.material.opacity = 0.9;
+      this._arcT = 0.22;
+    }
+    this._burst(next.pos, COLORS.beryl, 8);
+    this.sound.play('arcChain', { at: next.pos, ref: 18, gain: 0.8 });
+  }
+
+  // True if the projectile survives this sweep. A rail slug can pass
+  // through one Warden, then needs a fresh collision query for the rest.
+  _sweepBolt(b, shot, step) {
+    const groundHit = this._raySurface(b.pos, b.dir, step, 0.4);
+    const travel = Math.min(step, groundHit);
+    const foe = this.wardens.hit(b.pos, b.dir, travel, 0, b.pierced);
+    const dep = this.deposits.hit(b.pos, b.dir, foe ? foe.t : travel, this._at);
+    const geoHit = !dep && !foe ? this.worldEvents?.hitGeodeRay?.(b.pos, b.dir, travel) : null;
+    if (geoHit) {
+      this._burst(geoHit.pos, COLORS.sungold, 8);
+      if (!shot.impact) this.sound.play('boltHit', { at: geoHit.pos, ref: 16, gain: 0.7 });
+      this.worldEvents.damageGeode(geoHit.geode, shot.damage, this.pack, (it, q) => this.hud.gain(it, q));
+    } else if (dep) {
+      if (dep.vault) this.wardens.provoke(dep.vault);
+      if (!shot.chipped && this.pack.room(dep.item) >= 2) {
+        this._chip(dep, 2);
+        shot.chipped = true;
+      }
+    } else if (foe) {
+      b.pos.addScaledVector(b.dir, foe.t);
+      this._at.copy(b.pos);
+      this._strike(shot, foe.warden, Boolean(foe.crit));
+      if (shot.frame.id === 'ibis' && !b.pierced) {
+        b.pierced = foe.warden;
+        return this._sweepBolt(b, shot, step - foe.t);
+      }
+    } else if (groundHit <= step) {
+      b.pos.addScaledVector(b.dir, groundHit);
+      this._burst(b.pos, COLORS.sungold, 5);
+      if (!shot.impact) this.sound.play('boltHit', { at: b.pos, ref: 12, gain: 0.5 });
+    } else {
+      b.pos.addScaledVector(b.dir, step);
+      return true;
+    }
+    shot.impact = true;
+    return false;
   }
 
   _stepBolts(dt) {
     let n = 0;
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
-      const step = BOLT_SPEED * dt;
-      const groundHit = this._raySurface(b.pos, b.dir, step, 0.4);
-      const travel = Math.min(step, groundHit);
-      const foe = this.wardens.hit(b.pos, b.dir, travel);
-      const dep = this.deposits.hit(b.pos, b.dir, foe ? foe.t : travel, this._at);
-      const geoHit = !dep && !foe ? this.worldEvents?.hitGeodeRay?.(b.pos, b.dir, travel) : null;
-      if (geoHit) {
-        this._burst(geoHit.pos, COLORS.sungold, 8);
-        this.sound.play('boltHit', { at: geoHit.pos, ref: 16, gain: 0.7 });
-        this.worldEvents.damageGeode(geoHit.geode, this.boltDamage * (this._overclockT > 0 ? 1.4 : 1), this.pack, (it, q) => this.hud.gain(it, q));
-      } else if (dep) {
-        if (dep.vault) this.wardens.provoke(dep.vault);
-        if (this.pack.room(dep.item) >= 2) this._chip(dep, 2); // rough work: a pick, not a drill
-      } else if (foe) {
-        this._at.copy(b.dir).multiplyScalar(foe.t).add(b.pos);
-        const crit = Boolean(foe.crit);
-        const oc = this._overclockT > 0 ? 1.4 : 1;
-        const dmg = Math.round((crit ? this.boltDamage * WARDEN_CRIT_MULT : this.boltDamage) * oc);
-        this.wardens.damage(foe.warden, dmg, { crit });
-        this._burst(this._at, crit ? COLORS.sungold : COLORS.core, crit ? 10 : 6);
-        this.sound.play(crit ? 'boltCrit' : 'boltHit', { gain: crit ? 0.9 : 0.8, pitch: crit ? 1 : 1.3 });
-        this.on?.haptic?.(crit ? 0.55 : 0.2, crit ? 0.75 : 0.35, crit ? 120 : 65);
-        this.hud.hitMark(crit);
-        this.hud?.damagePop?.(dmg, { crit });
-        if (crit) {
-          this.on?.style?.('EYE CRIT!', `×${WARDEN_CRIT_MULT} DMG`, 'amber');
-          this._shatter(foe.warden);
-        }
-        if (crit && this.pack?.built('capacitor')) {
-          this.shield = Math.min(this.shieldMax, this.shield + 18);
-          const next = this.wardens.nearestLiving?.(foe.warden, 18);
-          if (next) {
-            const arcDmg = Math.round(this.boltDamage * 0.75);
-            this.wardens.damage(next, arcDmg);
-            this.hud?.damagePop?.(arcDmg, { arc: true });
-            if (this.arc && this._w) {
-              this._strand(this.arc, foe.warden.pos, next.pos, 0.045);
-              this.arc.material.opacity = 0.9;
-              this._arcT = 0.22;
-            }
-            this._burst(next.pos, COLORS.beryl, 8);
-            this.sound.play('arcChain', { at: next.pos, ref: 18, gain: 0.8 });
-          }
-        }
-      } else if (groundHit <= step) {
-        b.pos.addScaledVector(b.dir, groundHit);
-        this._burst(b.pos, COLORS.sungold, 5);
-        this.sound.play('boltHit', { at: b.pos, ref: 12, gain: 0.5 });
-      } else {
-        b.pos.addScaledVector(b.dir, step);
-        b.life -= dt;
-        this.boltMesh.setMatrixAt(n++, this._m.compose(b.pos, this._q.setFromUnitVectors(UP, b.dir), this._s.set(1, 1, 1)));
+      const shot = b.shot ?? { frame: FRAMES[0], damage: this.boltDamage };
+      const frame = shot.frame, step = frame.speed * Math.min(dt, b.life);
+      if (!this._sweepBolt(b, shot, step) || b.life <= dt) {
+        b.life = 0;
+        b.shot = null;
         continue;
       }
-      b.life = 0;
+      b.life -= dt;
+      const radius = frame.id === 'afterglow' ? 2.1 : frame.pellets > 1 ? 0.74 : 1;
+      this._s.set(radius, frame.speed / 120, radius);
+      this.boltMesh.setColorAt?.(n, this._c.set(frame.color));
+      this.boltMesh.setMatrixAt(n++, this._m.compose(b.pos, this._q.setFromUnitVectors(UP, b.dir), this._s));
     }
     this.boltMesh.count = n;
     this.boltMesh.instanceMatrix.needsUpdate = true;
+    if (n && this.boltMesh.instanceColor) this.boltMesh.instanceColor.needsUpdate = true;
   }
 
   // --- grappling hook (terrain traversal + Grapple-Combat Warden yank / Overlord reel)
@@ -829,7 +960,14 @@ export class Gear {
       h.at.copy(h.to).sub(this._tip).setLength(h.out).add(this._tip);
     } else {
       h.at.copy(h.to);
-      if (controls.tether && !held) { controls.tether = null; controls.vy += 2.5; h.state = 'back'; h.out = this._tip.distanceTo(h.to); } // let go: keep the speed
+      if (controls.tether && !held) {
+        controls.tether = null;
+        const fling = this.skillMods?.grappleFlingMul ?? 1;
+        controls.vel.multiplyScalar(fling);
+        controls.vy += 2.5 * fling;
+        h.state = 'back';
+        h.out = this._tip.distanceTo(h.to);
+      }
       else if (!controls.tether) {
         h.state = 'back'; h.out = this._tip.distanceTo(h.to);
         const p = controls.pos;
@@ -904,7 +1042,7 @@ export class Gear {
     const p = clamp(power, 0.5, 2);
     const wardenRadius = 9.5 + p * 2.5;
     const depositRadius = 7.5 + p * 1.5;
-    const dmg = Math.round(32 * p);
+    const dmg = Math.round(32 * p * (this.skillMods?.lanceDmgMul ?? 1));
     const chunk = Math.max(4, Math.round(6 * p));
     let wardensHit = 0;
     let depositsHit = 0;
@@ -962,6 +1100,12 @@ export class Gear {
     this.on?.haptic?.(0.7, 0.5, 160);
     this.hud.hurt();
     if (this.shield > 0) return;
+    if (this.pack.saveShield?.()) {
+      this.shield = Math.ceil(this.shieldMax * 0.65);
+      this.sound.play('craft', { gain: 0.9, pitch: 1.25 });
+      this.on?.style?.('LIFE CELL', 'SHIELD RESTORED · 65%', 'cyan');
+      return;
+    }
     this.shield = this.shieldMax;
     this._letGo();
     this.wardens.calm();
@@ -1013,6 +1157,8 @@ export class Gear {
     this._lanceCool = 0;
     this._overclockT = 0;
     this._wasAds = false;
+    this._cool = this._kick = this._flashTime = this._shatterTime = 0;
+    this.ripple.visible = false;
     if (this.arc) this.arc.visible = false;
     if (this.lanceBeam) this.lanceBeam.visible = false;
     if (this.lanceHalo) this.lanceHalo.visible = false;

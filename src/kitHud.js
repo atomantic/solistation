@@ -1,14 +1,14 @@
 // The field kit on screen: toolbelt, shield, pickup ticker, what the reticle
 // is on, and the pack window (B) with its slots and workbench.
 import { isTouch } from './touchText.js';
-import { GEAR, ITEMS, STACK, TOOLS, UPGRADES } from './inventory.js';
-import { TECH_RECIPES } from './baseBuild.js';
+import { GEAR, ITEMS, TOOLS } from './inventory.js';
+import { PackView } from './packView.js';
+import { itemArt, frameArt } from './packArt.js';
 
 const $ = (id) => document.getElementById(id);
-const BLOCKED = { built: 'Built', gear: 'Find the gear first', cost: 'Not enough resources' };
 
 export class KitHud {
-  // on: { select(id), pack(), build(id), drop(item, n) }
+  // on: { select(id), pack(), build(id), drop(item, n), deploy(id), trackLocker(id), fabricated() }
   constructor(pack, on) {
     this.pack = pack;
     this.on = on;
@@ -21,7 +21,7 @@ export class KitHud {
     this.aimEl = $('gearAim');
     this.hurtEl = $('hurt');
     this.fire = $('fireBtn');
-    this.body = $('packBody');
+    this.view = new PackView($('packBody'), pack, on);
     this.aimText = document.createElement('span');
     this.aimBar = document.createElement('span');
     this.aimBar.className = 'aim-bar';
@@ -36,16 +36,6 @@ export class KitHud {
       e.preventDefault();
       if (b.dataset.tool === 'bag') on.pack(); else on.select(b.dataset.tool);
     });
-    this.body.addEventListener('click', (e) => {
-      const b = e.target.closest('button');
-      if (!b) return;
-      if (b.dataset.build) on.build(b.dataset.build);
-      else if (b.dataset.deploy) on.deploy?.(b.dataset.deploy);
-      else if (b.dataset.drop) on.drop(b.dataset.drop, Number(b.dataset.n));
-      // The click redrew the list: keep keyboard and pad focus where it was.
-      const again = b.dataset.build ? this.body.querySelector(`[data-build="${b.dataset.build}"]`) : null;
-      (again && !again.disabled ? again : this.body.querySelector('button:not([disabled])') ?? $('packClose')).focus({ preventScroll: true });
-    });
     this.state = {};
   }
 
@@ -55,7 +45,10 @@ export class KitHud {
     for (const b of this.belt.querySelectorAll('.tool-slot')) if (b.dataset.tool !== 'bag') b.hidden = !pack.has(b.dataset.tool);
     $('bagFill').textContent = `${pack.slots.length}/${pack.capacity}`;
     this.anything = pack.codex.gear.size > 0 || pack.slots.length > 0;
-    if (!$('packModal').hidden) this.render();
+    const cells = pack.count('cell');
+    if (cells) this.shieldEl.dataset.cells = cells;
+    else delete this.shieldEl.dataset.cells;
+    if (!$('packModal').hidden) this.view.draw();
   }
 
   // Every frame; touches the DOM only for what changed.
@@ -67,6 +60,12 @@ export class KitHud {
       document.body.classList.toggle('tool-drawn', Boolean(v));
       this.fire.hidden = !isTouch || !v;
       this.fire.textContent = v === 'multitool' ? 'MINE' : v === 'grapple' ? 'HOOK' : 'FIRE';
+    });
+    set('frame', s.ready && s.tool === 'blaster' ? s.frame : null, (frame) => {
+      if (frame) {
+        this.belt.dataset.frame = frame.name;
+        this.belt.style.setProperty('--swatch', frame.color);
+      } else delete this.belt.dataset.frame;
     });
     const heat = s.ready && s.tool !== 'grapple' && s.heat > 0.01 ? Math.round(s.heat * 50) / 50 : 0;
     const oc = s.overclock > 0.01 ? Math.round(s.overclock * 50) / 50 : 0;
@@ -129,7 +128,7 @@ export class KitHud {
     });
     set('reach', a?.reach ?? null, (v) => { $('reticle').classList.toggle('in-reach', v === true); $('reticle').classList.toggle('no-reach', v === false); });
     const boss = s.boss;
-    const bossKey = boss ? `${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}|${boss.site?.hostile ? 1 : 0}` : '';
+    const bossKey = boss ? `${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}|${boss.phase}|${boss.site?.hostile ? 1 : 0}` : '';
     set('boss', bossKey, () => {
       if (!this.bossEl) return;
       this.bossEl.hidden = !boss;
@@ -137,6 +136,7 @@ export class KitHud {
       const pct = Math.max(0, Math.min(1, boss.hp / boss.maxHp));
       this.bossEl.querySelector('.boss-fill').style.transform = `scaleX(${pct})`;
       this.bossEl.querySelector('.boss-hp').textContent = `${Math.max(0, Math.ceil(boss.hp))} / ${boss.maxHp}`;
+      this.bossEl.querySelector('.boss-head span').textContent = ['SOVEREIGN OVERLORD', 'OVERLORD · TRIAD', 'OVERLORD · FORKED SALVO', 'OVERLORD · SOLAR NOVA'][boss.phase || 0];
       this.bossEl.classList.toggle('hostile', Boolean(boss.site?.hostile));
     });
   }
@@ -164,10 +164,11 @@ export class KitHud {
       row.dataset.item = item;
       row.n = 0;
       row.style.color = ITEMS[item].color;
+      row.innerHTML = itemArt(item) + '<span></span>';
       this.gains.append(row);
     }
     row.n += n;
-    row.textContent = `+${row.n} ${ITEMS[item].name}`;
+    row.lastElementChild.textContent = `+${row.n} ${ITEMS[item].name}`;
     clearTimeout(row.timer);
     row.timer = setTimeout(() => row.remove(), 2600);
   }
@@ -181,32 +182,17 @@ export class KitHud {
   hurt() { this._pulse(this.hurtEl, 'on'); }
   _pulse(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
 
+  frameGain(frame) {
+    const row = document.createElement('div');
+    row.className = 'kit-found';
+    row.style.setProperty('--swatch', frame.color);
+    row.innerHTML = `${frameArt(frame.id)}<span><b>${frame.name}</b> ${frame.type}<small>Field Pack · Armory</small></span>`;
+    this.gains.prepend(row);
+    setTimeout(() => row.remove(), 4600);
+  }
+
   render() {
-    const { pack } = this, slots = pack.slots;
-    const cells = Array.from({ length: pack.capacity }, (_, i) => {
-      const s = slots[i];
-      if (!s) return '<li class="empty"></li>';
-      const it = ITEMS[s.id];
-      return `<li style="--c:${it.color}"><i aria-hidden="true"></i><span>${it.name}</span><b>${s.n}<small>/${STACK}</small></b><button type="button" class="drop" data-drop="${s.id}" data-n="${s.n}" aria-label="Drop ${s.n} ${it.name}">Drop</button></li>`;
-    }).join('');
-    const gear = Object.entries(GEAR).map(([id, g]) => `<li class="${pack.has(id) ? 'has' : ''}"><b>${g.name}${g.tool && !isTouch ? ` <kbd>${g.tool}</kbd>` : ''}</b><span>${pack.has(id) ? g.desc : 'Not found yet. Its locker is on the survey map.'}</span></li>`).join('');
-    const bench = Object.entries(UPGRADES).map(([id, u]) => {
-      const why = pack.blocked(id);
-      const cost = Object.entries(u.cost).map(([item, n]) => `<em class="${pack.count(item) >= n ? 'ok' : ''}" style="--c:${ITEMS[item].color}">${ITEMS[item].name} ${why === 'built' ? n : `${Math.min(pack.count(item), n)}/${n}`}</em>`).join('');
-      return `<li class="${why === 'built' ? 'has' : ''}"><div><b>${u.name}</b><span>${u.desc}</span><div class="cost">${cost}</div></div>
-        <button type="button" class="btn${why ? '' : ' accent'}" data-build="${id}" ${why ? 'disabled' : ''} title="${why ? BLOCKED[why] : 'Build'}">${why === 'built' ? 'Built' : 'Build'}</button></li>`;
-    }).join('');
-    const deployable = Object.values(TECH_RECIPES).map((r) => {
-      const can = Object.entries(r.cost).every(([item, n]) => pack.count(item) >= n);
-      const cost = Object.entries(r.cost).map(([item, n]) => `<em class="${pack.count(item) >= n ? 'ok' : ''}" style="--c:${ITEMS[item].color}">${ITEMS[item].name} ${Math.min(pack.count(item), n)}/${n}</em>`).join('');
-      return `<li><div><b>${r.name}</b><span>${r.note}</span><div class="cost">${cost}</div></div>
-        <button type="button" class="btn${can ? ' accent' : ''}" data-deploy="${r.id}" ${can ? '' : 'disabled'}>Deploy</button></li>`;
-    }).join('');
-    this.body.innerHTML = `
-      <section><h3>Pack <small>${slots.length} of ${pack.capacity} slots</small></h3><ul class="pack-grid">${cells}</ul>
-        <h3>Gear</h3><ul class="pack-gear">${gear}</ul></section>
-      <section><h3>Workbench</h3><ul class="pack-bench">${bench}</ul>
-        <h3>Deployable Field Tech <small>Place outdoors on Serath</small></h3><ul class="pack-bench">${deployable}</ul></section>`;
+    this.view.open();
   }
 }
 

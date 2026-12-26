@@ -1,5 +1,8 @@
 // Field Survey Codex, original world lore, discovery persistence, and waypoint tracker.
 
+import { readArmory } from './armory.js';
+import { SYSTEM_BY_ID } from './galaxyMap.js';
+import { loadDispatches } from './lastLight.js';
 import { circuitMedal } from './circuitMedal.js';
 import { ITEMS, UPGRADES } from './inventory.js';
 
@@ -250,7 +253,7 @@ export const MILESTONES = {
 const PROGRESS_SETS = [
   'zones', 'crystals', 'crystalTypes', 'logs', 'milestones', 'gates', 'hullNodes',
   'circuitMedals', 'echoShards', 'starCatches', 'resonance', 'songs',
-  'gear', 'upgrades', 'caches', 'heard', 'scannedBio', 'skills',
+  'gear', 'upgrades', 'caches', 'heard', 'scannedBio', 'skills', 'dispatches', 'visitedSystems', 'fieldSurveys',
 ];
 
 export class Codex {
@@ -284,6 +287,9 @@ export class Codex {
       else this[k] = new Set();
     }
     this._expedition = null; // id of the stored expedition; reset() starts a new one
+    this.visitedSystems.add('solis-iv');
+    this.armory = readArmory();
+    loadDispatches(this);
     this.pack = {}; // item id -> count carried (src/inventory.js)
     this.lastCrystal = null;
     this.orbBest = 0;
@@ -333,6 +339,14 @@ export class Codex {
       const d = JSON.parse(raw);
       if (!d || typeof d !== 'object') return;
       if (typeof d.expedition === 'string') this._expedition = d.expedition;
+      for (const k of ['visitedSystems', 'fieldSurveys']) {
+        if (!Array.isArray(d[k])) continue;
+        for (const id of d[k]) {
+          if (typeof id !== 'string' || !Object.hasOwn(SYSTEM_BY_ID, id) || id === 'solis-iv') continue;
+          this.visitedSystems.add(id);
+          this[k].add(id);
+        }
+      }
       if (Array.isArray(d.zones)) d.zones.forEach((v) => this.zones.add(v));
       if (Array.isArray(d.crystals)) d.crystals.forEach((v) => this.crystals.add(v));
       if (Array.isArray(d.crystalTypes)) d.crystalTypes.forEach((v) => this.crystalTypes.add(v));
@@ -380,6 +394,8 @@ export class Codex {
       if (d.medScanned) this.medScanned = true;
       if (d.hydroMisted) this.hydroMisted = true;
       if (d.wreckSalvaged) this.wreckSalvaged = true;
+      this.armory = readArmory(d.armory);
+      loadDispatches(this, d);
     } catch { /* ignore storage errors */ }
   }
 
@@ -414,6 +430,11 @@ export class Codex {
         upgrades: [...this.upgrades],
         caches: [...this.caches],
         pack: this.pack,
+        armory: this.armory,
+        dispatches: [...this.dispatches],
+        dials: this.dials,
+        visitedSystems: [...this.visitedSystems],
+        fieldSurveys: [...this.fieldSurveys],
         bellStrikes: this.bellStrikes,
         synthCalibrated: this.synthCalibrated,
         finaleCompleted: this.finaleCompleted,

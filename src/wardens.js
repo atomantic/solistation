@@ -1,22 +1,19 @@
 // Wardens: ancient First-Choir sentinel constructs guarding Serath's Sungold
-// vaults. Multi-part articulated chassis with counter-rotating gyroscope rings,
-// flared armor wing-petals, pre-fire laser telegraph beams, alternating twin
-// muzzle plasma darts, death-shatter debris, and a dedicated multi-ring
-// Sovereign Overlord boss with 3 orbiting Aegis armor shields.
+// vaults. Each patrol combines an Anchor, Talon and Lancer. At the Sovereign
+// vault their Overlord takes the Anchor's place.
 import * as THREE from 'three';
 import { mergeGeometries } from './builder.js';
 import { clamp, damp } from './util.js';
 import { VAULTS } from './gearSites.js';
+import { AnchorField, SolarNova, STRIKE_RADIUS } from './wardenFields.js';
 
 export const WARDEN_HP = 90;
-export const WARDEN_BOSS_HP = 260;
+export const WARDEN_BOSS_HP = 600;
 export const WARDEN_BOSS_SCALE = 1.75;
 export const WARDEN_CRIT_MULT = 1.75;
 const PER_VAULT = 3;
 const LEASH = 68;
 const RESPAWN = 300;
-const BOLT_SPEED = 21;
-const BOLT_DAMAGE = 14;
 const EYE_FORWARD = 0.62;
 const EYE_LIFT = 0.02;
 const SHARD_MAX = 24;
@@ -27,6 +24,28 @@ const WARY = new THREE.Color(0xffc864);
 const HOSTILE = new THREE.Color(0xff4a4a);
 const BOSS_EYE = new THREE.Color(0xffd24a);
 const FLASH_HOT = new THREE.Color(0xffffff);
+const CLEAR = new THREE.Color(0x7fffe0);
+
+// In the final 'lock' seconds of the charge, aim freezes. Strafe through
+// the gaps, hit the exposed eye to interrupt, or get behind terrain.
+const ANCHOR = {
+  name: 'WARDEN · ANCHOR', color: 0xff9350, orbit: 0.37, distance: 13, altitude: 4.2,
+  reach: 32, charge: 1.5, lock: 0.98, cycle: 3.8, damage: 18, spread: [0],
+};
+const TALON = {
+  name: 'WARDEN · TALON', color: 0xff5268, orbit: 0.74, distance: 8.5, altitude: 2.6,
+  reach: 26, charge: 0.74, lock: 0.28, cycle: 2.15, damage: 7, speed: 21, spread: [-0.065, 0.065],
+};
+const LANCER = {
+  name: 'WARDEN · LANCER', color: 0xee8dff, orbit: 0.28, distance: 21, altitude: 6.6,
+  reach: 52, charge: 1.65, lock: 0.68, cycle: 3.4, damage: 23, speed: 49, spread: [0],
+};
+const OVERLORD = {
+  name: 'WARDEN OVERLORD', color: 0xffd268, orbit: 0.42, distance: 16, altitude: 5.2,
+  reach: 48, charge: 1.08, lock: 0.48, cycle: 2.3, damage: 14, speed: 24, spread: [-0.19, 0, 0.19],
+};
+const ROLES = [ANCHOR, TALON, LANCER];
+const FORK = [-0.33, -0.11, 0.11, 0.33];
 
 // World-space centre of a Warden's glowing eye weakpoint.
 export function eyePos(w, out = new THREE.Vector3()) {
@@ -113,6 +132,38 @@ function aegisPaneGeometry() {
   return g;
 }
 
+// A floating, broken astrolabe over the Sungold. Each third represents one
+// living custodian. A defeated custodian's segment turns mint and settles.
+function vaultDialGeometry() {
+  const parts = [];
+  for (const [r, arc] of [[4.4, 1.85], [4.75, 1.3]]) {
+    parts.push(new THREE.TorusGeometry(r, 0.055, 4, 17, arc)
+      .rotateZ(-arc / 2).rotateX(Math.PI / 2));
+  }
+  for (let i = -4; i <= 4; i++) {
+    const a = i * 0.19;
+    const h = i === 0 ? 1.3 : i % 2 ? 0.16 : 0.35;
+    parts.push(new THREE.OctahedronGeometry(1).scale(0.18, h, 0.09)
+      .rotateY(-a).translate(Math.cos(a) * 4.4, 0, Math.sin(a) * 4.4));
+  }
+  return mergeClean(parts);
+}
+
+// Inset enamel wings hug the original vaulted pillars at radius five. All
+// three gateways and the ground under the dial stay clear.
+function vaultFinGeometry() {
+  const parts = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      parts.push(new THREE.OctahedronGeometry(1)
+        .scale(0.37 - i * 0.055, 0.85 - i * 0.15, 0.21)
+        .rotateX(side * 0.18).translate(-0.3, 3.5 - 0.1 * i, side * (0.25 + i * 0.2)));
+    }
+  }
+  parts.push(new THREE.CylinderGeometry(0.62, 0.72, 0.24, 6).translate(-0.32, 3.3, 0));
+  return mergeClean(parts);
+}
+
 export class Wardens {
   constructor(scene, { mats, surfaceAt, on }) {
     this.surfaceAt = surfaceAt;
@@ -132,11 +183,14 @@ export class Wardens {
       for (let i = 0; i < PER_VAULT; i++) {
         const isBoss = site.boss && i === 0;
         const maxHp = isBoss ? WARDEN_BOSS_HP : WARDEN_HP;
+        const role = isBoss ? OVERLORD : ROLES[i];
         const w = {
-          site, i, boss: isBoss, name: isBoss ? 'WARDEN OVERLORD' : 'WARDEN',
+          site, i, boss: isBoss, role, name: role.name, color: new THREE.Color(role.color),
+          aim: new THREE.Vector3(), muzzle: new THREE.Vector3(),
+          plate: isBoss ? new THREE.Vector3() : null,
           scale: isBoss ? WARDEN_BOSS_SCALE : 1,
           pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0,
-          hp: maxHp, maxHp, dead: 0, flash: 0, stagger: 0, charge: 0, wait: 1.4 + i * 0.8,
+          maxHp,
           gyroAngle: i * 1.2, barrelSide: 1, recoilKick: 0,
         };
         this._park(w);
@@ -152,16 +206,31 @@ export class Wardens {
     };
     this.body = make(bodyGeometry(), mats.shipHullDark, 0);
     this.trim = make(gyroGeometry(), mats.rust, 0);
-    this.wingL = make(wingGeometry(-1), mats.rust, 0);
-    this.wingR = make(wingGeometry(1), mats.rust, 0);
-    this.eye = make(new THREE.SphereGeometry(0.25, 10, 8).scale(1.22, 0.72, 0.62).translate(0, 0.02, 0.62), new THREE.MeshBasicMaterial({ color: 0xffffff }), 1);
-    for (let i = 0; i < n; i++) this.eye.setColorAt(i, this.members[i].boss ? BOSS_EYE : CALM);
+    this.wingL = make(wingGeometry(-1), mats.suitWhite ?? mats.rust, 0);
+    this.wingR = make(wingGeometry(1), mats.suitWhite ?? mats.rust, 0);
+    this.eye = make(mergeClean([
+      new THREE.SphereGeometry(0.25, 10, 8).scale(1.22, 0.72, 0.62).translate(0, 0.02, 0.62),
+      new THREE.TorusGeometry(0.29, 0.026, 4, 14).scale(1.24, 0.87, 1).translate(0, 0.02, 0.62),
+      new THREE.CylinderGeometry(0.17, 0.04, 0.42, 6).rotateX(Math.PI / 2).translate(0, 0.02, -1.13),
+    ]), new THREE.MeshBasicMaterial(), 1);
+    this.dial = make(vaultDialGeometry(), new THREE.MeshBasicMaterial(), 1);
+    this.fins = make(vaultFinGeometry(), mats.suitWhite ?? mats.rust, 0);
+    this.members.forEach((w, i) => {
+      this.wingL.setColorAt(i, w.color);
+      this.wingR.setColorAt(i, w.color);
+      this.eye.setColorAt(i, w.boss ? BOSS_EYE : CALM);
+      this.dial.setColorAt(i, w.color);
+      this.fins.setColorAt(i, w.color);
+      const a = w.i * Math.PI * 2 / PER_VAULT + 0.4;
+      const x = w.site.home.x + 5 * Math.cos(a), z = w.site.home.z + 5 * Math.sin(a);
+      this.fins.setMatrixAt(i, new THREE.Matrix4().makeRotationY(-a).setPosition(x, surfaceAt(x, z), z));
+    });
 
-    // Pre-fire laser telegraph beams (layer 1, thin glowing aiming sightlines during charge)
+    // A lock line for each barrel, including the gaps between the darts.
     const teleGeo = new THREE.CylinderGeometry(0.032, 0.032, 1, 5);
     teleGeo.translate(0, 0.5, 0);
-    this.telegraphMat = new THREE.MeshBasicMaterial({ color: 0xff5a66, transparent: true, opacity: 0.72, depthWrite: false });
-    this.telegraph = make(teleGeo, this.telegraphMat, 1, n);
+    this.telegraphMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false });
+    this.telegraph = make(teleGeo, this.telegraphMat, 1, n * FORK.length);
     this.telegraph.count = 0;
 
     // Dedicated Sovereign Overlord dual-armillary crown + energy-framed Aegis shields + chest core gem
@@ -171,19 +240,12 @@ export class Wardens {
     this.bossPanes = bossCount ? make(aegisPaneGeometry(), new THREE.MeshBasicMaterial({
       color: 0xffc84a, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide,
     }), 1, bossCount * 3) : null;
-    this.bossCore = bossCount ? make(new THREE.OctahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({ color: 0xffd268 }), 1, bossCount) : null;
-    this.novaMat = new THREE.MeshBasicMaterial({ color: 0xff4c6b, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
-    this.novaRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.0, 32), this.novaMat);
-    this.novaRing.rotation.x = -Math.PI / 2;
-    this.novaRing.layers.set(1);
-    this.novaRing.visible = false;
-    this._novaT = -1;
-    this._novaPos = new THREE.Vector3();
+    this.bossCore = bossCount ? make(new THREE.OctahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial(), 1, bossCount) : null;
 
     // Elongated glowing plasma darts
-    this.bolts = Array.from({ length: 28 }, () => ({ life: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), dmg: BOLT_DAMAGE }));
+    this.bolts = Array.from({ length: 28 }, () => ({ life: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3() }));
     const boltGeo = new THREE.CapsuleGeometry(0.14, 0.65, 4, 6);
-    this.boltMesh = make(boltGeo, new THREE.MeshBasicMaterial({ color: 0xff6a5a }), 1, 28);
+    this.boltMesh = make(boltGeo, new THREE.MeshBasicMaterial(), 1, this.bolts.length);
     this.boltMesh.count = 0;
 
     // Tumbling metallic/plasma death-shatter debris shards
@@ -195,7 +257,11 @@ export class Wardens {
     this.shardMesh.count = 0;
 
     this.meshes = new THREE.Group();
-    this.meshes.add(this.body, this.trim, this.wingL, this.wingR, this.eye, this.telegraph, this.boltMesh, this.shardMesh, this.novaRing);
+    this.meshes.add(this.body, this.trim, this.wingL, this.wingR, this.eye, this.telegraph, this.boltMesh, this.shardMesh, this.dial, this.fins);
+    this.nova = new SolarNova(this.meshes, surfaceAt);
+    for (const w of this.members) {
+      if (w.role === ANCHOR) w.field = new AnchorField(this.meshes);
+    }
     if (this.bossCrown) this.meshes.add(this.bossCrown, this.bossShields, this.bossPanes, this.bossCore);
     scene.add(this.meshes);
 
@@ -207,10 +273,10 @@ export class Wardens {
     this._e2 = new THREE.Euler(0, 0, 0, 'YXZ');
     this._s = new THREE.Vector3();
     this._v = new THREE.Vector3();
-    this._v2 = new THREE.Vector3();
     this._dir = new THREE.Vector3();
     this._eye = new THREE.Vector3();
     this._c = new THREE.Color();
+    this._draw(0);
   }
 
   _park(w) {
@@ -218,8 +284,17 @@ export class Wardens {
     const lift = w.boss ? 5.2 : 3.4;
     w.pos.set(w.site.home.x + Math.cos(a) * 6, w.site.home.y + lift, w.site.home.z + Math.sin(a) * 6);
     w.vel.set(0, 0, 0);
-    w.hp = w.maxHp ?? WARDEN_HP;
+    this._rearm(w);
     w.dead = w.flash = w.stagger = w.charge = w.recoilKick = 0;
+  }
+
+  _rearm(w) {
+    w.hp = w.maxHp;
+    w.phase = w.boss ? 1 : 0;
+    w.wait = 1.65 + w.i * 0.8;
+    w.locked = false;
+    w.surge = w.salvo = w.primed = 0;
+    w.spread = w.role.spread;
   }
 
   _spawnShatter(pos, count, scale = 1) {
@@ -252,11 +327,11 @@ export class Wardens {
 
   get fighting() { return this.sites.some((s) => s.hostile); }
 
-  hit(origin, dir, range, slack = 0) {
+  hit(origin, dir, range, slack = 0, exclude = null) {
     let best = null, bestT = range, bestCrit = false;
     const eye = this._eye ?? (this._eye = new THREE.Vector3());
     for (const w of this.members) {
-      if (w.dead) continue;
+      if (w.dead || w === exclude) continue;
       let tEye = Infinity, tBody = Infinity;
       const yaw = w.yaw ?? 0;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -311,19 +386,33 @@ export class Wardens {
   damage(w, n, { crit = false } = {}) {
     if (w.dead) return;
     this.provoke(w.site.id);
-    const prevPct = w.hp / (w.maxHp ?? WARDEN_HP);
-    w.hp -= n;
-    const nextPct = w.hp / (w.maxHp ?? WARDEN_HP);
+    w.hp = Math.max(0, w.hp - n);
     w.flash = crit ? 0.18 : 0.12;
-    // Shatter an orbiting Aegis shield plate when Overlord crosses 66% or 33% HP!
-    if (w.boss && ((prevPct > 0.66 && nextPct <= 0.66) || (prevPct > 0.33 && nextPct <= 0.33))) {
-      this._spawnShatter(w.pos, 6, 1.35);
+    if (w.boss && w.hp > 0) {
+      const pct = w.hp / w.maxHp;
+      const phase = pct > 0.66 ? 1 : pct > 0.33 ? 2 : 3;
+      if (phase > w.phase) {
+        w.phase = phase;
+        w.spread = FORK;
+        w.wait = 1.5;
+        w.charge = w.salvo = 0;
+        w.locked = false;
+        w.surge = 1;
+        this._spawnShatter(w.plate, 8, 1.35);
+        this.on.phase?.(w, phase);
+        if (phase === 3) this._launchNova(w);
+      }
     }
     if (crit) {
       w.stagger = 0.28;
-      if (w.charge > 0.15) { w.charge = 0; w.wait = Math.max(w.wait, 1.35); }
+      if (w.charge > 0.15) {
+        w.charge = 0;
+        w.locked = false;
+        w.wait = Math.max(w.wait, w.role.charge + 0.6);
+      }
     }
     if (w.hp > 0) return;
+    if (w.boss) this.nova.stop();
     w.dead = 0.001;
     this._spawnShatter(w.pos, w.boss ? 12 : 6, w.boss ? 1.5 : 1);
     this.on.down?.(w);
@@ -336,12 +425,21 @@ export class Wardens {
 
   update(dt, t, { target, exposed, visible }) {
     this.meshes.visible = visible;
-    if (!visible) { for (const b of this.bolts) b.life = 0; return; }
+    if (!visible) {
+      // Returning from orbit should never resume an unseen attack.
+      if (this.fighting) this.calm();
+      return;
+    }
+    // Paused gameplay can still be rendered. Don't lose a lock or take a hit.
+    if (dt <= 0) return;
     for (const s of this.sites) {
       const away = Math.hypot(target.x - s.home.x, target.z - s.home.z);
       if (s.hostile) {
         s.cool = exposed && away < LEASH ? 0 : s.cool + dt;
-        if (s.cool > 3) { s.hostile = false; for (const w of this.members) if (w.site === s && !w.dead) w.hp = w.maxHp ?? WARDEN_HP; }
+        if (s.cool > 3) {
+          s.hostile = false;
+          for (const w of this.members) if (w.site === s && !w.dead) this._rearm(w);
+        }
       } else if (exposed && !s.cleared && away < 15 && !s.warned) {
         s.warned = true;
         this.on.warn?.(s);
@@ -350,21 +448,14 @@ export class Wardens {
     for (const w of this.members) this._step(w, dt, t, target, exposed);
     this._stepBolts(dt, target, exposed);
     this._stepShards(dt);
-    // Phase-3 Sovereign Overlord Solar Nova expanding ground ring
-    if (this._novaT >= 0) {
-      this._novaT += dt;
-      const u = Math.min(1, this._novaT / 1.35);
-      this.novaRing.scale.setScalar(1.5 + u * 11.5);
-      this.novaMat.opacity = (1 - u) * 0.8;
-      if (u >= 1) {
-        if (exposed && target && Math.hypot(target.x - this._novaPos.x, target.z - this._novaPos.z) < 12.2 && Math.abs(target.y - this._novaPos.y) < 3.4) {
-          this.on.hit?.(20, this._novaPos);
-        }
-        this._novaT = -1;
-        this.novaRing.visible = false;
-      }
-    }
-    this._draw(t, target);
+    if (!exposed) this.nova.stop();
+    else if (this.nova.step(dt, target)) this.on.hit?.(20, this.nova.origin);
+    this._draw(t);
+  }
+
+  _launchNova(w) {
+    this.nova.launch(w);
+    this.on.nova?.(this.nova.origin);
   }
 
   _step(w, dt, t, target, exposed) {
@@ -375,84 +466,106 @@ export class Wardens {
       return;
     }
     w.flash = Math.max(0, w.flash - dt);
+    w.surge = Math.max(0, w.surge - dt * 1.3);
     w.stagger = Math.max(0, w.stagger - dt);
     w.recoilKick = Math.max(0, w.recoilKick - dt * 4.5);
     const fight = s.hostile && exposed, phase = (w.i / PER_VAULT) * Math.PI * 2;
     const primedBoost = (w.primed ?? 0) > 0 ? 5.2 : 0;
     w.gyroAngle = (w.gyroAngle + dt * ((fight ? 2.4 + w.charge * 6.5 : 0.9) + primedBoost)) % (Math.PI * 2);
 
-    // 3 distinct combat archetypes per vault (Anchor/Overlord, close Skirmisher, high Marksman)
-    const hpPct = w.hp / (w.maxHp ?? WARDEN_HP);
-    const bossPhase = w.boss ? (hpPct > 0.66 ? 1 : hpPct > 0.33 ? 2 : 3) : 0;
+    const role = w.role;
     const goal = this._v;
     if (fight) {
-      const orbitSpd = w.boss ? (bossPhase >= 2 ? 0.62 : 0.42) : w.i === 1 ? 0.66 : w.i === 2 ? 0.28 : 0.44;
-      const a = phase + t * orbitSpd + Math.sin(t * 0.7 + w.i * 2) * 0.5;
-      const r = w.boss ? (bossPhase >= 2 ? 13.5 : 16) : w.i === 1 ? 8.5 : w.i === 2 ? 18.5 : 12.5;
-      const h = w.boss ? 5.2 : w.i === 1 ? 3.2 : w.i === 2 ? 6.4 : 4.2;
-      goal.set(target.x + Math.cos(a) * r, target.y + h + Math.sin(t * 1.7 + w.i) * 0.8, target.z + Math.sin(a) * r);
+      const a = phase + t * (role.orbit + (w.phase >= 2 ? 0.18 : 0)) + Math.sin(t * 0.7 + w.i * 2) * 0.5;
+      const r = w.phase >= 2 ? 13.5 : role.distance;
+      const h = role.altitude + Math.sin(t * 1.7 + w.i) * 0.8;
+      goal.set(target.x + Math.cos(a) * r, target.y + h, target.z + Math.sin(a) * r);
     } else {
       const a = phase + t * 0.22;
       goal.set(s.home.x + Math.cos(a) * 6, s.home.y + (w.boss ? 5.2 : 3.4) + Math.sin(t * 0.9 + w.i * 2) * 0.35, s.home.z + Math.sin(a) * 6);
     }
     goal.sub(w.pos);
     const far = goal.length();
-    goal.multiplyScalar(Math.min(fight ? (w.i === 1 ? 16 : 13) : 7, far * 1.6) / Math.max(far, 1e-3));
-    w.vel.x = damp(w.vel.x, goal.x, 3, dt); w.vel.y = damp(w.vel.y, goal.y, 3, dt); w.vel.z = damp(w.vel.z, goal.z, 3, dt);
+    const speed = fight ? (role === TALON ? 16 : 13) : 7;
+    goal.multiplyScalar(Math.min(speed, far * 1.6) / Math.max(far, 1e-3));
+    // A Lancer must brake to line up its long shot. Talons keep strafing
+    // until the lock, then kick away from their victim using the recoil.
+    const braked = w.locked || (role === LANCER && w.charge > 0);
+    if (braked) goal.setScalar(0);
+    w.vel.lerp(goal, damp(0, 1, braked ? 9 : 3, dt));
     w.pos.addScaledVector(w.vel, dt);
     w.pos.y = Math.max(w.pos.y, this.surfaceAt(w.pos.x, w.pos.z) + (w.boss ? 2.6 : 1.7));
-    const look = fight || s.warned;
-    const yaw = look ? Math.atan2(target.x - w.pos.x, target.z - w.pos.z) : Math.atan2(w.vel.x, w.vel.z);
+    const look = w.locked ? w.aim : target;
+    const yaw = fight || s.warned ? Math.atan2(look.x - w.pos.x, look.z - w.pos.z) : Math.atan2(w.vel.x, w.vel.z);
     w.yaw += Math.atan2(Math.sin(yaw - w.yaw), Math.cos(yaw - w.yaw)) * Math.min(1, dt * 6);
-    if (!fight) { w.charge = 0; return; }
-    w.wait -= dt;
-    w.charge = clamp(1 - w.wait / (w.i === 2 ? 0.72 : 0.55), 0, 1);
-    if (w.wait > 0) return;
-    w.wait = w.boss
-      ? (bossPhase === 3 ? 1.25 : bossPhase === 2 ? 1.48 : 1.8) + Math.random() * 0.65
-      : w.i === 1 ? 1.65 + Math.random() * 0.8 : w.i === 2 ? 2.5 + Math.random() * 1.1 : 2.1 + Math.random() * 1.2;
-    if (Math.hypot(target.x - w.pos.x, target.z - w.pos.z) > (w.boss ? 48 : w.i === 2 ? 44 : 34) || !this._sees(w.pos, target)) return;
-
-    // Spawn plasma darts from alternating gun barrel muzzles!
-    const sc = w.scale ?? 1;
-    w.barrelSide = -w.barrelSide;
-    w.recoilKick = 1;
-    const fx = Math.sin(w.yaw), fz = Math.cos(w.yaw);
-    const rx = fz, rz = -fx;
-    const muzzle = this._v2.set(
-      w.pos.x + fx * 0.95 * sc + rx * w.barrelSide * 0.56 * sc,
-      w.pos.y - 0.28 * sc,
-      w.pos.z + fz * 0.95 * sc + rz * w.barrelSide * 0.56 * sc,
-    );
-    const base = this._dir.set(target.x - muzzle.x, target.y + 1.1 - muzzle.y, target.z - muzzle.z).normalize();
-    const angles = w.boss
-      ? (bossPhase >= 2 ? [-0.24, -0.12, 0, 0.12, 0.24] : [-0.14, 0, 0.14])
-      : w.i === 1 ? [-0.07, 0.07] : [0];
-    if (bossPhase === 3 && this._novaT < 0) {
-      this._novaT = 0;
-      this._novaPos.set(target.x, this.surfaceAt(target.x, target.z) + 0.18, target.z);
-      this.novaRing.position.copy(this._novaPos);
-      this.novaRing.visible = true;
+    if (!fight || s.cool > 0) {
+      w.charge = 0;
+      w.locked = false;
+      w.wait = Math.max(w.wait, role.charge);
+      return;
     }
-    const spd = w.boss ? BOLT_SPEED * (bossPhase >= 2 ? 1.26 : 1.15) : w.i === 2 ? BOLT_SPEED * 1.32 : BOLT_SPEED;
-    let fired = false;
-    for (const ang of angles) {
+
+    w.wait -= dt;
+    if (w.wait > role.charge) return;
+    if (!w.locked) {
+      w.aim.copy(target);
+      if (role === ANCHOR) w.aim.y = this.surfaceAt(target.x, target.z);
+      else w.aim.y += 1.1;
+    }
+    if (w.pos.distanceTo(w.aim) > role.reach || !this._sees(w.pos, w.aim)) {
+      w.wait = role.charge;
+      w.charge = 0;
+      w.locked = false;
+      return;
+    }
+    w.charge = clamp(1 - w.wait / role.charge, 0, 1);
+    w.locked = w.wait <= role.lock;
+    if (w.wait > 0) return;
+    w.wait = role.cycle - (w.phase >= 2 ? 0.44 : 0);
+    w.charge = 0;
+    w.locked = false;
+    w.recoilKick = 1;
+    if (role === ANCHOR) {
+      this.on.shot?.(w.aim, false);
+      if (Math.hypot(target.x - w.aim.x, target.z - w.aim.z) < STRIKE_RADIUS && Math.abs(target.y - w.aim.y) < 3.5) {
+        this.on.hit?.(role.damage, w.aim);
+      }
+      return;
+    }
+    this._volley(w);
+    if (role === TALON) {
+      w.vel.x -= Math.sin(w.yaw) * 11;
+      w.vel.z -= Math.cos(w.yaw) * 11;
+    }
+    if (w.phase >= 2) {
+      // The first fan leaves a safe centre, the next fires down that lane.
+      w.salvo++;
+      w.spread = w.salvo % 2 ? OVERLORD.spread : FORK;
+      if (w.phase === 3 && w.salvo % 2 === 0) this._launchNova(w);
+    }
+  }
+
+  _volley(w) {
+    // Launch from the last rendered lock line. The barrel recoils on this
+    // very frame and the next line will start from the opposite wing.
+    const muzzle = w.muzzle;
+    const base = this._dir.subVectors(w.aim, muzzle).normalize();
+    for (const angle of w.spread) {
       const b = this.bolts.find((o) => o.life <= 0);
       if (!b) break;
       b.life = 3.2;
-      b.dmg = w.boss ? 18 : w.i === 2 ? 18 : BOLT_DAMAGE;
+      b.source = w;
       b.pos.copy(muzzle);
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      b.vel.set(base.x * ca - base.z * sa, base.y, base.x * sa + base.z * ca).setLength(spd);
-      fired = true;
+      b.vel.copy(base).applyAxisAngle(UP, angle).multiplyScalar(w.role.speed);
     }
-    if (fired) this.on.shot?.(muzzle, w.boss);
+    this.on.shot?.(muzzle, w.boss);
+    w.barrelSide = -w.barrelSide;
   }
 
   _sees(from, to) {
     for (let k = 1; k < 8; k++) {
       const u = k / 8, x = from.x + (to.x - from.x) * u, z = from.z + (to.z - from.z) * u;
-      if (this.surfaceAt(x, z) > from.y + (to.y + 1.2 - from.y) * u) return false;
+      if (this.surfaceAt(x, z) > from.y + (to.y - from.y) * u) return false;
     }
     return true;
   }
@@ -461,20 +574,34 @@ export class Wardens {
     let n = 0;
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
+      if (!b.source.site.hostile) { b.life = 0; continue; }
+      // A fast Lancer bolt can travel farther than a suit is wide at 30 fps.
+      // Sweep that segment in short steps and let terrain absorb it first.
+      const role = b.source.role;
+      const travel = Math.min(dt, b.life);
+      const steps = Math.ceil(role.speed * travel / 0.45);
       b.life -= dt;
-      b.pos.addScaledVector(b.vel, dt);
-      if (this.surfaceAt(b.pos.x, b.pos.z) > b.pos.y) { b.life = 0; continue; }
-      if (exposed && Math.hypot(b.pos.x - target.x, b.pos.z - target.z) < 0.75 && b.pos.y > target.y - 0.2 && b.pos.y < target.y + 2.1) {
-        b.life = 0;
-        this.on.hit?.(b.dmg ?? BOLT_DAMAGE, b.pos);
-        continue;
+      for (let j = 0; j < steps; j++) {
+        b.pos.addScaledVector(b.vel, travel / steps);
+        if (this.surfaceAt(b.pos.x, b.pos.z) > b.pos.y) { b.life = 0; break; }
+        if (exposed && Math.hypot(b.pos.x - target.x, b.pos.z - target.z) < 0.75 && b.pos.y > target.y - 0.2 && b.pos.y < target.y + 2.1) {
+          b.life = 0;
+          this.on.hit?.(role.damage, b.pos);
+          break;
+        }
       }
+      if (b.life <= 0) continue;
       this._dir.copy(b.vel).normalize();
       this._q.setFromUnitVectors(UP, this._dir);
-      this.boltMesh.setMatrixAt(n++, this._m.compose(b.pos, this._q, this._s.set(1, 1, 1)));
+      this.boltMesh.setColorAt(n, b.source.color);
+      this._s.set(1, role === LANCER ? 2.8 : 1, 1);
+      this.boltMesh.setMatrixAt(n++, this._m.compose(b.pos, this._q, this._s));
     }
     this.boltMesh.count = n;
-    this.boltMesh.instanceMatrix.needsUpdate = true;
+    if (n) {
+      this.boltMesh.instanceMatrix.needsUpdate = true;
+      this.boltMesh.instanceColor.needsUpdate = true;
+    }
   }
 
   _stepShards(dt) {
@@ -500,10 +627,19 @@ export class Wardens {
     if (any) this.shardMesh.instanceMatrix.needsUpdate = true;
   }
 
-  _draw(t, target) {
+  _draw(t) {
     let teleN = 0;
     let bossIdx = 0;
     this.members.forEach((w, i) => {
+      w.field?.draw(w, this.surfaceAt, t);
+      const home = w.site.home;
+      const drop = clamp(w.dead * 1.8, 0, 1);
+      const dialY = home.y + (w.site.boss ? 9.8 : 7.2) - drop * 1.25 + 0.15 * Math.sin(t * 1.8 + w.i);
+      const spin = t * 0.19 + w.i * Math.PI * 2 / PER_VAULT;
+      this.dial.setMatrixAt(i, this._m.makeRotationY(spin).setPosition(home.x, dialY, home.z));
+      this._c.copy(w.dead ? CLEAR : w.site.hostile ? HOSTILE : w.color);
+      if (!w.dead) this._c.multiplyScalar(0.8 + w.charge + 2 * w.recoilKick);
+      this.dial.setColorAt(i, this._c);
       const sc = w.dead ? 0 : (w.scale ?? 1);
       const recoil = w.stagger > 0 ? -w.stagger * 1.4 : -w.recoilKick * 0.22;
       const damageWobble = !w.dead && w.hp < (w.maxHp ?? WARDEN_HP) * 0.5 ? Math.sin(t * 24 + i) * 0.08 : 0;
@@ -512,16 +648,26 @@ export class Wardens {
       this._m.compose(w.pos, this._q, this._s.setScalar(sc));
       this.body.setMatrixAt(i, this._m);
 
-      // Counter-rotating outer gyroscope halo
-      this._q2.copy(this._q).multiply(this._q3.setFromAxisAngle(UP, w.gyroAngle));
+      // Distinct silhouettes from the same articulated parts: broad Anchor,
+      // swept Talon wings and a tall Lancer with a vertical sighting halo.
+      this._q2.copy(this._q);
+      if (w.role === LANCER) this._q2.multiply(this._q3.setFromEuler(this._e2.set(Math.PI / 2, 0, 0)));
+      this._q2.multiply(this._q3.setFromAxisAngle(UP, w.gyroAngle));
       this.trim.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s.setScalar(sc)));
 
       // Articulated side armor wings: sleek when calm, flared open when hostile/charging
       const flare = w.site.hostile ? 0.34 + w.charge * 0.28 : w.site.warned ? 0.16 : -0.14;
+      if (w.role === TALON) this._s.set(1.48, 0.72, 1.22);
+      else if (w.role === LANCER) this._s.set(0.9, 1.85, 1.48);
+      else if (w.role === ANCHOR) this._s.set(1.19, 1.6, 0.89);
+      else this._s.setScalar(sc);
+      if (w.dead) this._s.setScalar(0);
       this._q2.copy(this._q).multiply(this._q3.setFromEuler(this._e2.set(0, 0, -flare)));
-      this.wingL.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s.setScalar(sc)));
+      this.wingL.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s));
+      if (w.barrelSide === -1) w.muzzle.set(-0.56, -0.28, 1.06).applyMatrix4(this._m);
       this._q2.copy(this._q).multiply(this._q3.setFromEuler(this._e2.set(0, 0, flare)));
-      this.wingR.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s.setScalar(sc)));
+      this.wingR.setMatrixAt(i, this._m.compose(w.pos, this._q2, this._s));
+      if (w.barrelSide === 1) w.muzzle.set(0.56, -0.28, 1.06).applyMatrix4(this._m);
 
       // Dilating luminous eye (flashes white-hot on hit, pulses electric cyan when Resonant-Primed!)
       const primed = (w.primed ?? 0) > 0;
@@ -532,40 +678,46 @@ export class Wardens {
           : (w.site.hostile ? HOSTILE : w.site.warned ? WARY : (w.boss ? BOSS_EYE : CALM));
       this.eye.setColorAt(i, this._c.copy(eyeBase).multiplyScalar(w.flash > 0 ? 1.8 : primed ? 1.65 : 1 + w.charge * 0.9));
 
-      // Pre-fire laser telegraph beam for the final 0.45s of charge
-      if (!w.dead && w.site.hostile && w.charge > 0.22 && target) {
-        eyePos(w, this._eye);
-        this._dir.set(target.x - this._eye.x, target.y + 1.15 - this._eye.y, target.z - this._eye.z);
-        const len = Math.min(48, this._dir.length());
-        if (len > 1) {
-          this._dir.divideScalar(len);
+      // Lock lines trace the same trajectories as the upcoming volley.
+      if (!w.dead && w.site.hostile && w.charge > 0.22) {
+        const from = w.field ? eyePos(w, this._eye) : w.muzzle;
+        const len = w.aim.distanceTo(from);
+        const width = w.locked ? 1.38 : 0.68;
+        if (len > 0.1) for (const angle of w.spread) {
+          this._dir.subVectors(w.aim, from).normalize().applyAxisAngle(UP, angle);
           this._q2.setFromUnitVectors(UP, this._dir);
-          this.telegraph.setMatrixAt(teleN++, this._m.compose(this._eye, this._q2, this._s.set(w.boss ? 1.6 : 1, len, w.boss ? 1.6 : 1)));
+          this.telegraph.setColorAt(teleN, w.locked ? HOSTILE : w.color);
+          this.telegraph.setMatrixAt(teleN++, this._m.compose(from, this._q2, this._s.set(width, len, width)));
         }
       }
 
       // Sovereign Overlord dual-armillary crown + open energy-framed Aegis shields + exposed chest core!
       if (w.boss && this.bossCrown && this.bossShields) {
-        const bSc = w.dead ? 0 : sc;
+        // The crown opens when a plate breaks and the remaining shields
+        // swing out in tandem before settling back in their new formation.
+        const surge = Math.sin(Math.PI * w.surge);
+        const bSc = sc * (1 + surge * 0.52);
         this._q2.setFromEuler(this._e.set(t * 0.75, w.yaw - t * 1.15, t * 0.45));
         this.bossCrown.setMatrixAt(bossIdx, this._m.compose(w.pos, this._q2, this._s.setScalar(bSc)));
-        const hpPct = w.hp / (w.maxHp ?? WARDEN_BOSS_HP);
         if (this.bossCore) {
-          const corePulse = w.dead ? 0 : sc * (hpPct < 0.66 ? 1.1 + Math.sin(t * 10) * 0.18 : 0.75);
+          const corePulse = sc * (0.7 + (w.phase - 1) * 0.25 + Math.sin(t * 10) * 0.18 + surge * 0.38);
+          this.bossCore.setColorAt(bossIdx, this._c.copy(w.phase === 3 ? HOSTILE : BOSS_EYE).lerp(FLASH_HOT, surge));
+          this.bossCore.instanceColor.needsUpdate = true;
           this._v.set(w.pos.x + Math.sin(w.yaw) * 0.55 * sc, w.pos.y - 0.58 * sc, w.pos.z + Math.cos(w.yaw) * 0.55 * sc);
           this._q2.setFromEuler(this._e.set(t * 1.6, w.yaw + t * 2.2, 0));
           this.bossCore.setMatrixAt(bossIdx, this._m.compose(this._v, this._q2, this._s.setScalar(corePulse)));
         }
-        const shieldsLeft = w.dead ? 0 : hpPct > 0.66 ? 3 : hpPct > 0.33 ? 2 : 1;
+        const shieldsLeft = w.dead ? 0 : 4 - w.phase;
         for (let k = 0; k < 3; k++) {
           const idx = bossIdx * 3 + k;
           if (k >= shieldsLeft) {
             this.bossShields.setMatrixAt(idx, ZERO);
             this.bossPanes?.setMatrixAt(idx, ZERO);
           } else {
-            const ang = t * 1.35 + (k / 3) * Math.PI * 2;
-            const orbitR = 2.75 * sc;
+            const ang = t * (0.9 + w.phase * 0.45) + (k / shieldsLeft) * Math.PI * 2;
+            const orbitR = (2.75 + surge * 1.15) * sc;
             this._v.set(w.pos.x + Math.sin(ang) * orbitR, w.pos.y - 0.35 * sc + Math.sin(t * 2.4 + k * 2) * 0.22, w.pos.z + Math.cos(ang) * orbitR);
+            if (k === shieldsLeft - 1) w.plate.copy(this._v);
             this._q2.setFromEuler(this._e.set(-0.28, ang, 0));
             this._m.compose(this._v, this._q2, this._s.setScalar(sc * 0.74));
             this.bossShields.setMatrixAt(idx, this._m);
@@ -576,7 +728,9 @@ export class Wardens {
       }
     });
     this.telegraph.count = teleN;
-    for (const m of [this.body, this.trim, this.wingL, this.wingR, this.eye, this.telegraph]) m.instanceMatrix.needsUpdate = true;
+    if (teleN) this.telegraph.instanceColor.needsUpdate = true;
+    for (const m of [this.body, this.trim, this.wingL, this.wingR, this.eye, this.dial, this.telegraph]) m.instanceMatrix.needsUpdate = true;
+    this.dial.instanceColor.needsUpdate = true;
     this.eye.instanceColor.needsUpdate = true;
     if (this.bossCrown) {
       this.bossCrown.instanceMatrix.needsUpdate = true;
@@ -590,6 +744,9 @@ export class Wardens {
     for (const s of this.sites) { s.hostile = s.warned = false; s.cool = 0; }
     for (const w of this.members) if (!w.dead) this._park(w);
     for (const b of this.bolts) b.life = 0;
+    this.nova.stop();
+    this.boltMesh.count = 0;
+    this._draw(0);
   }
 
   reset() {
