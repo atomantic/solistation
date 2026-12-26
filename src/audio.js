@@ -1216,7 +1216,7 @@ export class Sound {
 
   // Plays a one-shot cue from CUES (src/cues.js), optionally HRTF-panned `at` a
   // world position. Unknown names are ignored.
-  play(name, { at, ref = 2.2, gain = 1, pitch = 1, freq = null, delay = 0 } = {}) {
+  play(name, { at, ref = 2.2, gain = 1, pitch = 1, freq = null, delay = 0, frame } = {}) {
     // `ref` is the distance in metres a positioned cue carries before it fades.
     if (this.disabled || !this.ctx || !this.unlocked || this.muted || this.ctx.state !== 'running') return;
     const cue = Object.hasOwn(CUES, name) ? CUES[name] : null;
@@ -1265,7 +1265,7 @@ export class Sound {
       }
     };
 
-    cue({ ctx, now, vol, pitch, freq, delay, name, noise: this._noise, connectOut, cleanup });
+    cue({ ctx, now, vol, pitch, freq, delay, name, frame, noise: this._noise, connectOut, cleanup });
   }
 
   playNote(hz, { gain = 0.55, dur = 0.85, type = 'sine' } = {}) {

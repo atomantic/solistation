@@ -809,7 +809,7 @@ export class Gear {
     }
     this._kick = frame.kick;
     this._flashTime = 0.07;
-    this.sound.play('blaster', { gain: 0.5 + frame.kick * 0.1, pitch: frame.pitch * (0.94 + Math.random() * 0.12) });
+    this.sound.play('blaster', { frame: frame.id, gain: 0.5 + frame.kick * 0.1, pitch: frame.pitch * (0.94 + Math.random() * 0.12) });
     this.on?.haptic?.(0.18 * frame.kick, 0.35 * frame.kick, 55 * frame.kick);
     return true;
   }

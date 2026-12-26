@@ -1,8 +1,8 @@
 // One-shot sound cues for Sound.play(): one handler per cue name in CUES.
 // Each handler builds its short-lived Web Audio nodes from the shared play
 // context — ctx, now, vol (clamped gain), pitch, freq, delay, the cue name,
-// the looping noise buffers, connectOut (routes to the panner or master plus
-// the reverb send) and cleanup (disconnects nodes when the cue ends).
+// optional weapon frame ID, the looping noise buffers, connectOut (routes to
+// the panner or master plus the reverb send) and cleanup (disconnects nodes).
 import { clamp } from './util.js';
 
 // Frequencies of the 5 crystal channels (Rose Selenite -> Choir Spire), used to
@@ -4092,10 +4092,21 @@ function finishCue(nodes, trackers, cleanup) {
   last.src.onended = () => cleanup(nodes);
 }
 
+// Route a local emitter through the same effects bus as the main impulse.
+// Older devices without a stereo panner keep the full mono voice.
+function panEmitter(c, nodes, side) {
+  const pan = c.ctx.createStereoPanner?.();
+  if (!pan) return c;
+  pan.pan.value = side;
+  c.connectOut(pan);
+  nodes.push(pan);
+  return { ...c, connectOut: (node) => node.connect(pan) };
+}
+
 // Both emitters fire in one volley. The chassis takes one low impulse while
 // the two pitch sweeps and their exhaust spread out across the wings.
 function shuttleCannonCue(c) {
-  const { ctx, now, vol, pitch, connectOut } = c;
+  const { now, vol, pitch } = c;
   const nodes = [];
   const tr = [
     addSubKick(c, nodes, { len: 0.28, gain: 0.35, f0: 107, f1: 25, drive: 3 }),
@@ -4104,13 +4115,7 @@ function shuttleCannonCue(c) {
   const side = Math.random() < 0.5 ? -1 : 1;
   const stagger = 0.008 + Math.random() * 0.008;
   for (const [offset, direction, rate] of [[0, side, 1], [stagger, -side, 0.7]]) {
-    const pan = ctx.createStereoPanner?.();
-    if (pan) {
-      pan.pan.value = direction * 0.62;
-      connectOut(pan);
-      nodes.push(pan);
-    }
-    const emitter = pan ? { ...c, connectOut: (node) => node.connect(pan) } : c;
+    const emitter = panEmitter(c, nodes, direction * 0.62);
     const t = now + offset, p = pitch * rate;
     nodes.push(...tone(emitter, 'triangle',
       [['set', 3340 * p, t], ['exp', 810 * p, t + 0.029], ['exp', 171 * p, t + 0.142], ['exp', 84 * p, t + 0.25]],
@@ -4216,34 +4221,100 @@ function shieldDeflectCue(c) {
   finishCue(nodes, tr, c.cleanup);
 }
 
-// On-foot Tactical Plasma Rifle: tight kinetic kick + saturated FM bolt + muzzle crack
+// The bend is the point at which the initial discharge settles into a tail.
+// Keep the amplitude high through it, so even a tiny speaker gets the shape.
+function addBend(c, nodes, { at = 0, len, bend, gain, from, via, to, type = 'triangle' }) {
+  const t = c.now + at, p = c.pitch;
+  const [osc, env] = tone(c, type,
+    [['set', from * p, t], ['exp', via * p, t + bend], ['exp', to * p, t + len]],
+    [['set', 0, t], ['lin', gain * c.vol, t + .003], ['lin', gain * c.vol * .56, t + bend], ['exp', .0001, t + len]],
+    t, t + len + .01,
+  );
+  nodes.push(osc, env);
+  return { src: osc, end: at + len + .01 };
+}
+
+// One voice per trigger pull, regardless of pellet count. The attack and
+// mechanical response follow each frame's firing interval in armory.js.
 function blasterCue(c) {
-  const nodes = [];
-  const tr = [
-    addSubKick(c, nodes, { len: 0.11, gain: 0.40, f0: 165, f1: 44, drive: 3 }),
-    addFmPlasma(c, nodes, { len: 0.14, gain: 0.28, carF0: 760, carF1: 115, modF0: 310, modF1: 62, modDepth: 390, filtF0: 3200, filtF1: 320, filtQ: 2.2, drive: 6 }),
-    addNoiseSnap(c, nodes, { len: 0.055, gain: 0.34, color: 'white', f0: 4400, f1: 1100, q: 1.4, attack: 0.002 }),
-  ];
+  const nodes = [], tr = [];
+  switch (c.frame) {
+    case 'finch': {
+      // Scattergun. A broad, uneven pressure front, then the action cycles.
+      tr.push(addSubKick(c, nodes, { len: .43, gain: .48, f0: 168, f1: 38, drive: 4 }));
+      tr.push(addNoiseSnap(c, nodes, { len: .77, gain: .74, f0: 2200, f1: 165, type: 'lowpass', q: .8, drive: 3, attack: .008 }));
+      for (const side of [-1, 1]) {
+        const port = panEmitter(c, nodes, side * .64);
+        tr.push(addNoiseSnap(port, nodes, { at: side < 0 ? 0 : .008, len: .36, gain: .67, color: 'white', f0: 5850 + side * 880, f1: 670, q: .72, drive: 2, attack: .002 }));
+      }
+      const slide = .165 + Math.random() * .028;
+      tr.push(addNoiseSnap(c, nodes, { at: slide, len: .21, gain: .42, color: 'white', f0: 860, f1: 5200, q: 2.6, drive: 3 }));
+      tr.push(addBend(c, nodes, { at: slide + .087, len: .10, bend: .014, gain: .23, from: 870, via: 355, to: 112 }));
+      tr.push(addNoiseSnap(c, nodes, { at: slide + .086, len: .125, gain: .48, color: 'white', f0: 5100, f1: 700, q: .85, attack: .002 }));
+      break;
+    }
+    case 'ibis':
+      // A hypersonic crack, then the coil rings up behind the slug.
+      tr.push(addSubKick(c, nodes, { len: .49, gain: .47, f0: 122, f1: 25, drive: 4 }));
+      tr.push(addNoiseSnap(c, nodes, { len: .28, gain: .73, drive: 2, color: 'white', f0: 5350, f1: 510, q: .7, attack: .002 }));
+      tr.push(addBend(c, nodes, { len: .26, bend: .026, gain: .236, from: 4390, via: 500, to: 83 }));
+      tr.push(addBend(c, nodes, { at: .035, len: .51, bend: .137, gain: .059, from: 1380, via: 1820, to: 930, type: 'sine' }));
+      tr.push(addNoiseSnap(c, nodes, { at: .034, len: .82, gain: 1.21, f0: 1150, f1: 140, q: .9, drive: 2, attack: .026 }));
+      break;
+    case 'shrike':
+      // Each barrel gets its own chirp, but they share a single kick.
+      tr.push(addSubKick(c, nodes, { len: .22, gain: .44, f0: 104, f1: 31, drive: 2 }));
+      for (const side of [-1, 1]) {
+        const port = panEmitter(c, nodes, side * .5);
+        const at = side < 0 ? 0 : .029 + Math.random() * .007;
+        tr.push(addBend(port, nodes, { at, len: .131, bend: .024, gain: .32, from: 1880 + 340 * side, via: 431 + 78 * side, to: 92 }));
+        tr.push(addNoiseSnap(port, nodes, { at, len: .215, gain: .57, color: 'white', f0: 2580, f1: 560, q: .75, attack: .002 }));
+      }
+      break;
+    case 'afterglow':
+      // A plucked bowstring with two inharmonic overtones and an airy wake.
+      tr.push(addSubKick(c, nodes, { len: .34, gain: .37, f0: 158, f1: 40 }));
+      tr.push(addBend(c, nodes, { len: .32, bend: .057, gain: .307, from: 622, via: 285, to: 225 }));
+      for (const side of [-1, 1]) {
+        const limb = panEmitter(c, nodes, side * .52);
+        tr.push(addBend(limb, nodes, { at: .012, len: .77, bend: .12, gain: .119, from: 1640 + 386 * side, via: 1286 + 256 * side, to: 1213 + 202 * side, type: 'sine' }));
+      }
+      tr.push(addNoiseSnap(c, nodes, { len: .29, gain: .51, drive: 2, color: 'white', f0: 4600, f1: 820, q: 1.8, attack: .002 }));
+      tr.push(addNoiseSnap(c, nodes, { at: .015, len: .68, gain: 1.38, f0: 820, f1: 6400, q: 2.25, drive: 3, attack: .07 }));
+      break;
+    default:
+      // Rook pulse carbine and legacy rover emitter.
+      tr.push(addSubKick(c, nodes, { len: .26, gain: .395, f0: 136, f1: 34, drive: 3 }));
+      tr.push(addFmPlasma(c, nodes, { len: .234, gain: .22, carF0: 710, carF1: 88, modDepth: 278, filtF0: 3060, filtF1: 330, filtQ: 1.2, drive: 3 }));
+      tr.push(addBend(c, nodes, { len: .25, bend: .063, gain: .281, from: 2540, via: 407, to: 82 }));
+      tr.push(addNoiseSnap(c, nodes, { len: .2, gain: .49, color: 'white', f0: 4080, f1: 740, q: .82, attack: .002 }));
+      tr.push(addNoiseSnap(c, nodes, { at: .024, len: .58, gain: 1.18, f0: 1760, f1: 120, q: .71, drive: 2, attack: .029 }));
+  }
   finishCue(nodes, tr, c.cleanup);
 }
 
-// Heavy Plasma Lance / Rail Discharge: thunderous recoil + tearing saturated beam
+// The common secondary vents in two stages as the lance burns out.
 function plasmaLanceCue(c) {
   const nodes = [];
   const tr = [
-    addSubKick(c, nodes, { len: 0.34, gain: 0.56, f0: 132, f1: 26, drive: 5 }),
-    addFmPlasma(c, nodes, { len: 0.32, gain: 0.34, carF0: 960, carF1: 128, modF0: 510, modF1: 68, modDepth: 640, filtF0: 4400, filtF1: 360, filtQ: 2.6, drive: 8 }),
-    addNoiseSnap(c, nodes, { len: 0.30, gain: 0.52, color: 'white', f0: 5200, f1: 420, type: 'bandpass', q: 1.2, drive: 4, attack: 0.003 }),
+    addSubKick(c, nodes, { len: .48, gain: .36, f0: 109, f1: 24, drive: 4 }),
+    addFmPlasma(c, nodes, { len: .45, gain: .22, carF0: 830, carF1: 78, modF0: 488, modF1: 74, modDepth: 624, filtF0: 3910, filtF1: 290, filtQ: 1.6, drive: 5 }),
+    addBend(c, nodes, { len: .38, bend: .112, gain: .175, from: 1680, via: 331, to: 87 }),
+    addNoiseSnap(c, nodes, { len: .38, gain: .48, color: 'white', f0: 4750, f1: 360, q: .85, attack: .003 }),
+    addNoiseSnap(c, nodes, { at: .074, len: .71, gain: .68, f0: 2800, f1: 180, q: .62, drive: 2, attack: .04 }),
   ];
   finishCue(nodes, tr, c.cleanup);
 }
 
-// Kinetic bolt impact on armor & precision weak-spot critical hit
+// Keep impacts shorter and higher than the weapon, so hits remain audible
+// through a burst. The split in the armor rings at two inharmonic frequencies.
 function boltHitCue(c) {
   const nodes = [];
   const tr = [
-    addSubKick(c, nodes, { len: 0.10, gain: 0.32, f0: 155, f1: 52 }),
-    addNoiseSnap(c, nodes, { len: 0.12, gain: 0.42, color: 'white', f0: 2700, f1: 620, type: 'bandpass', q: 1.3, drive: 3, attack: 0.002 }),
+    addSubKick(c, nodes, { len: .138, gain: .25, f0: 174, f1: 65 }),
+    addBend(c, nodes, { len: .115, bend: .017, gain: .178, from: 1850, via: 872, to: 261 }),
+    addNoiseSnap(c, nodes, { len: .179, gain: .48, color: 'white', f0: 3240, f1: 715, q: .85, drive: 2, attack: .002 }),
+    addNoiseSnap(c, nodes, { at: .037, len: .26, gain: .25, color: 'white', f0: 5340, f1: 1130, q: .61, attack: .006 }),
   ];
   finishCue(nodes, tr, c.cleanup);
 }
@@ -4251,9 +4322,10 @@ function boltHitCue(c) {
 function boltCritCue(c) {
   const nodes = [];
   const tr = [
-    addSubKick(c, nodes, { len: 0.14, gain: 0.42, f0: 175, f1: 48, drive: 3 }),
-    addFmPlasma(c, nodes, { len: 0.18, gain: 0.24, carF0: 1180, carF1: 520, carType: 'triangle', modF0: 740, modF1: 310, modDepth: 320, filtType: 'bandpass', filtF0: 3200, filtF1: 1100, filtQ: 3.0, drive: 3 }),
-    addNoiseSnap(c, nodes, { len: 0.14, gain: 0.40, color: 'white', f0: 4200, f1: 1200, type: 'bandpass', q: 1.8, attack: 0.002 }),
+    addSubKick(c, nodes, { len: .145, gain: .25, f0: 175, f1: 48, drive: 3 }),
+    addBend(c, nodes, { len: .21, bend: .045, gain: .113, from: 1750, via: 1830, to: 1850, type: 'sine' }),
+    addBend(c, nodes, { at: .012, len: .273, bend: .04, gain: .077, from: 2840, via: 2810, to: 2720, type: 'sine' }),
+    addNoiseSnap(c, nodes, { len: .25, gain: .49, color: 'white', f0: 4740, f1: 1180, q: 1.15, drive: 2, attack: .002 }),
   ];
   finishCue(nodes, tr, c.cleanup);
 }

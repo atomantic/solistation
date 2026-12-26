@@ -42,7 +42,7 @@ class MockCtx {
   _source(kind, params) {
     const n = this._node(kind, params);
     n.start = (...args) => { n.started = true; n.args = args; };
-    n.stop = () => { n.stopped = true; };
+    n.stop = (time) => { n.stopped = true; n.stopTime = time; };
     return n;
   }
   resume() { return Promise.resolve(); }
@@ -72,6 +72,7 @@ const {
 } = await import('../src/audio.js');
 const { SKY_SHIMMER_DEFS, LANDMARK_HUM_DEFS, AMBIENT_VOICE_DEFS } = await import('../src/ambientVoices.js');
 const { CUES } = await import('../src/cues.js');
+const { FRAMES } = await import('../src/armory.js');
 
 const camera = { position: { y: 2 }, matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } };
 const fresh = () => {
@@ -474,6 +475,56 @@ const everything = (active) => {
   tails.find(n => n.onended).onended();
   assert.ok(first.every(n => n.disconnected), 'the last tail releases the entire volley');
   assert.ok(second.every(n => !n.disconnected), 'overlapping volleys retire independently');
+}
+
+// --- On-foot volleys. The weapon body and each reflection share one lifetime.
+{
+  const s = fresh();
+  const { ctx } = s;
+  ctx.createWaveShaper = () => ctx._node('drive');
+  const fire = (frame, name = 'blaster') => {
+    const start = ctx.nodes.length;
+    s.play(name, { frame });
+    const nodes = ctx.nodes.slice(start);
+    const sources = nodes.filter(n => n.started);
+    const end = n => n.kind === 'buf' ? n.args[0] + n.args[2] : n.stopTime;
+    const tails = sources.filter(n => n.onended);
+    assert.equal(tails.length, 1, 'one cleanup per discharge');
+    assert.equal(end(tails[0]), Math.max(...sources.map(end)), 'let the longest layer finish');
+    assert.ok(nodes.some(n => n.out.includes(s.mix.effects)), 'effects bus controls the shot');
+    return {
+      nodes,
+      noise: sources.filter(n => n.kind === 'buf'),
+      tones: sources.filter(n => n.kind === 'osc'),
+      retire() {
+        tails[0].onended();
+        assert.ok(nodes.every(n => n.disconnected), 'release all nodes, including panners and drives');
+      },
+    };
+  };
+  const rover = fire(); // the rover has no frame, and stereo panning is optional
+  const mono = fire('shrike');
+  assert.equal(mono.noise.length, 2, 'both barrels fire with a mono context');
+  mono.retire();
+  ctx.createStereoPanner = () => ctx._node('stereo', ['pan']);
+  const shots = Object.fromEntries(FRAMES.map(f => [f.id, fire(f.id)]));
+  const { rook, finch, ibis, shrike, afterglow } = shots;
+  assert.deepEqual(rover.tones.map(n => n.type), rook.tones.map(n => n.type), 'default to the pulse carbine');
+  assert.ok(rook.tones.some(n => n.type === 'sawtooth'), 'carbine plasma carrier');
+  assert.ok(finch.noise.some(n => n.args[0] > ctx.currentTime + .16), 'pump cycles after the blast');
+  assert.ok(ibis.tones.some(n => n.args[0] > ctx.currentTime && n.stopTime > ctx.currentTime + .4), 'rail coil rings out');
+  const ports = shrike.nodes.filter(n => n.kind === 'stereo');
+  assert.equal(ports.length, 2);
+  assert.ok(ports[0].pan.value * ports[1].pan.value < 0, 'opposing repeater barrels');
+  const offset = shrike.noise[1].args[0] - shrike.noise[0].args[0];
+  assert.ok(offset > .02 && offset < .05, 'second barrel follows inside one volley');
+  assert.equal(afterglow.tones.filter(n => n.stopTime > ctx.currentTime + .6).length, 2, 'two sustaining bow overtones');
+  ctx.currentTime += .1;
+  const next = fire('shrike');
+  for (const shot of [rover, ...Object.values(shots)]) shot.retire();
+  assert.ok(next.nodes.every(n => !n.disconnected), 'cleanup leaves the following burst intact');
+  next.retire();
+  for (const name of ['plasmaLance', 'boltHit', 'boltCrit']) fire(undefined, name).retire();
 }
 
 // --- Exo-suit tactical mobility cues ----------------------------------------
