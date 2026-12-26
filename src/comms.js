@@ -35,6 +35,9 @@ export class Comms {
     }
     const entry = { text, who, kind, wait, now: now || front, topic, still, pitch, at };
     if (front && !now) {
+      // A warning can interrupt a briefing before the destination has even
+      // appeared. Let it finish afterwards, unless the objective changes.
+      if (this.line?.topic === 'task' && this.line.shown < this.line.text.length) this.queue.unshift(this.line);
       this.line = null;
       this.pause = 0;
       this.queue.unshift(entry);
@@ -103,7 +106,11 @@ export class Comms {
       next.wait -= dt;
       if (next.wait > 0 || this.pause > 0 || (!this.card.hidden && !next.now)) return; // one thing at a time
       this.queue.shift();
-      if (next.still && !next.still()) return;
+      if (next.still && !next.still()) {
+        // A stale .show flag would keep the compass hidden on small screens.
+        if (!this.queue.length) this.box.classList.remove('show');
+        return;
+      }
       this._begin(next);
     }
     const { line } = this, { text } = line;

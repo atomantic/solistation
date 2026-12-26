@@ -4,7 +4,10 @@ import * as THREE from 'three';
 import { HALL } from './hallway.js';
 import { POD } from './annex.js';
 import { AIRLOCK } from './room.js';
-import { STRANGER, NEXT, AGAIN, KIT, BACK, DONE, DONE_GULL, HOME, ALL_MET, ALL_MET_TENZIN, EARLY, ASLEEP, RADIO } from './story.js';
+import {
+  STRANGER, NEXT, AGAIN, KIT, BACK, DONE, DONE_GULL, HOME, ALL_MET, ALL_MET_TENZIN, EARLY, ASLEEP,
+  RADIO, FOUND, REUNION, LOG_EXCERPTS, PAIRS, ROLL_CALL, FINAL_APPROACH,
+} from './story.js';
 
 const LEAD = 4.6; // metres it keeps ahead of the surveyor
 const FLY = 2.3; // metres above the floor: over the surveyor's line of sight
@@ -13,6 +16,8 @@ const at = (x, z, y = FLY) => new THREE.Vector3(x, y, z);
 const WAIT = at(-0.95, 1.1, 1.72);
 const hall = [at(HALL.x1 + 1.2, POD.cz), at(HALL.x0 - 0.4, POD.cz)];
 const door = (AIRLOCK.x0 + AIRLOCK.x1) / 2;
+const CHART = ['observatory', 'vespera', 'halcyon'];
+const ALERTS = new Set(['raiderAlert', 'overlordEngage', 'shieldRecall']);
 
 // The ways it shows, by task.
 const PATHS = {
@@ -56,21 +61,29 @@ export class Companion {
 
   get name() { return this.met() ? 'PIP-1' : STRANGER; }
 
+  get charted() { return CHART.every((key) => this.codex?.milestones?.has(key)); }
+
   // Showing the way, and past hellos.
   get busy() { return this.leading && this.met(); }
 
   say(text, opts) { this.comms.say(text, { who: this.name, ...opts }); }
 
-  // Fires a one-shot reactive suit-radio transmission (supporting 2-beat PIP-1 + GULL-3 banter!).
-  react(id, { wait = 0.35, now = false, front = false } = {}) {
-    const beats = RADIO[id];
-    if (!beats) return false;
-    if (this.codex?.markHeard) {
-      if (!this.codex.markHeard(id)) return false;
-    } else {
-      if (this._heardLocal.has(id)) return false;
-      this._heardLocal.add(id);
-    }
+  // Alerts can be checked every frame during a fight. Avoid repeatedly asking
+  // localStorage about a transmission this expedition has already heard.
+  _first(id) {
+    if (this.codex?.heard?.has(id)) return false;
+    if (this.codex?.markHeard) return this.codex.markHeard(id);
+    if (this._heardLocal.has(id)) return false;
+    this._heardLocal.add(id);
+    return true;
+  }
+
+  react(id, { wait = 0.35, now = false, front = ALERTS.has(id) } = {}) {
+    if (!RADIO[id] || !this._first(id)) return false;
+    // The last discovery completes the picture, in any order. Replace its
+    // usual lines so a single interaction never triggers four captions.
+    const connected = CHART.includes(id) && this.charted;
+    const beats = connected && this._first('starChart') ? RADIO.starChart : RADIO[id];
     beats.forEach(([whoKey, line], idx) => {
       const isGull = whoKey === 'gull';
       this.comms.say(line, {
@@ -88,14 +101,51 @@ export class Companion {
 
   kit(still) { this.say(KIT, { wait: 0.4, still }); }
 
-  lookIn(id) { this.say(ASLEEP[id], { now: true }); }
+  found(id) {
+    if (FOUND[id] && this._first(`kit:${id}`)) this.say(FOUND[id], { wait: 0.5, topic: 'locker' });
+  }
+
+  lookIn(id) {
+    this._first(`berth:${id}`);
+    this.say(ASLEEP[id], { front: true, topic: 'berth' });
+  }
+
+  reunion(id, base, extra) {
+    const visited = (this.codex?.heard ?? this._heardLocal).has(`berth:${id}`);
+    return visited ? [REUNION[id], ...extra, ...base] : [...extra, ...base];
+  }
+
+  // The crew logs are optional, even when field records have already earned
+  // the chapter credit. A replay of a terminal repeats only the recording.
+  readLog(id) {
+    if (!LOG_EXCERPTS[id] || !this._first(id)) return;
+    const records = this.codex?.logs ?? this._heardLocal;
+    const cabins = [...records].filter((k) => Object.hasOwn(LOG_EXCERPTS, k));
+    if (cabins.length < 2) {
+      if (!this.codex?.finaleCompleted) this.react('midpoint', { wait: 0.7 });
+      return;
+    }
+    if (cabins.length === 4 && !this._first('rollCall')) return;
+    const previous = cabins.findLast((k) => k !== id);
+    const reply = cabins.length === 4 ? ROLL_CALL : PAIRS[[previous, id].sort().join('+')];
+    if (reply) this.say(reply, { wait: 0.5, topic: 'deduction' });
+  }
+
+  // Let one of the surveyor’s own discoveries frame the last decision.
+  _approach() {
+    const c = this.codex;
+    const discovery = Object.keys(FINAL_APPROACH).find((key) =>
+      key === 'starChart' ? this.charted : c?.dispatches?.has(key) || c?.milestones?.has(key));
+    return FINAL_APPROACH[discovery] ?? NEXT.t_finale;
+  }
 
   // Another task is next. `quiet` only changes where it leads.
   next(task, { quiet = false, early = false } = {}) {
     this.task = task;
     if (quiet) return;
     if (early) this.say(EARLY, { wait: 0.8, topic: 'early' });
-    if (NEXT[task]) this.say(NEXT[task], { wait: 1, topic: 'task' });
+    const line = task === 't_finale' ? this._approach() : NEXT[task];
+    if (line) this.say(line, { wait: 1, topic: 'task' });
   }
 
   // The player is back after a break. `home`: the crew are up and waiting.
@@ -108,6 +158,7 @@ export class Companion {
 
   finale() {
     this.task = null;
+    this.comms.clear(); // leave the short view from orbit to the two watchkeepers
     this.comms.say(DONE_GULL, { who: 'GULL-3', kind: 'gull', pitch: 1.28, wait: 0.4, topic: 'finale:gull' });
     this.say(DONE, { wait: 0.4, topic: 'task' });
   }

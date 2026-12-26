@@ -13,6 +13,9 @@ register('data:text/javascript,' + encodeURIComponent(`
 `));
 
 const story = await import('../src/story.js');
+const { Codex } = await import('../src/codex.js');
+const { CHANNELS } = await import('../src/lastLight.js');
+const { LOCKERS } = await import('../src/gearSites.js');
 const { CHAPTERS } = await import('../src/missions.js');
 const { keyText } = await import('../src/touchText.js');
 
@@ -33,6 +36,8 @@ for (const { id, short } of tasks) {
 }
 for (const id of [...Object.keys(story.NEXT), ...Object.keys(story.AGAIN)]) assert.ok(tasks.some((t) => t.id === id), `${id} is a task`);
 assert.deepEqual(Object.keys(story.CREW_TALK).sort(), Object.keys(story.ASLEEP).sort(), 'the crew who sleep are the crew who wake');
+assert.deepEqual(Object.keys(story.REUNION).sort(), Object.keys(story.ASLEEP).sort(), 'each sleeper remembers a visit');
+assert.deepEqual(Object.keys(story.FOUND).sort(), LOCKERS.map((c) => c.gear).sort(), 'each locker has a tip');
 
 // --- captions ------------------------------------------------------------------
 class El {
@@ -82,6 +87,18 @@ need = false;
 run(1);
 assert.equal(comms.line, null, 'a line nobody needs any more is not said');
 
+comms.say('A briefing.', { topic: 'task' });
+run(0.1);
+comms.say('Incoming!', { front: true });
+run(0.1);
+assert.equal(comms.line.text, 'Incoming!');
+assert.equal(comms.queue[0].text, 'A briefing.', 'an interrupted objective can resume');
+comms.say('Already there.', { topic: 'task' });
+comms.say('Too late.', { still: () => false });
+run(8);
+assert.ok(!box.on.has('show') && box.hidden, 'an expired follow-up does not leave the caption overlay active');
+assert.equal(heard.filter((t) => t === 'A briefing.').length, 1, 'a superseded briefing stays retired');
+
 comms.announce('CHAPTER 1', 'Title', 'Text');
 comms.say('After you.');
 assert.ok(!els.chapterCard.hidden && els.chapterCard.on.has('show'));
@@ -127,6 +144,89 @@ assert.equal(comms.queue.length, 2, 'vespera queues both GULL-3 and PIP-1 beats'
 assert.equal(comms.queue[0].kind, 'gull');
 assert.equal(comms.queue[1].kind, 'pip');
 comms.clear();
+
+// The first two cabin records draw a different connection in each pairing.
+// Re-reading one plays only its archival excerpt, never another deduction.
+const storage = new Map();
+globalThis.localStorage = {
+  getItem: (k) => storage.get(k) ?? null,
+  setItem: (k, v) => storage.set(k, v),
+  removeItem: (k) => storage.delete(k),
+};
+const partner = (codex) => new Companion({ comms, codex, met: () => true });
+const cabins = Object.keys(story.LOG_EXCERPTS);
+const replies = new Set();
+for (const first of cabins) for (const second of cabins) {
+  if (first === second) continue;
+  const c = new Codex({ persist: false }), radio = partner(c);
+  c.unlockLog('relay');
+  c.unlockLog('storm');
+  c.unlockLog(first);
+  radio.readLog(first);
+  assert.equal(comms.queue.length, 2, 'other archives do not displace the personal story');
+  comms.clear();
+  c.unlockLog(second);
+  radio.readLog(second);
+  radio.readLog(second);
+  assert.equal(comms.queue.length, 1);
+  assert.equal(comms.queue[0].text, story.PAIRS[[first, second].sort().join('+')]);
+  replies.add(comms.queue[0].text);
+  for (const id of cabins) {
+    c.unlockLog(id);
+    radio.readLog(id);
+  }
+  assert.deepEqual(comms.queue.map((q) => q.text), [story.ROLL_CALL], 'the fourth cabin resolves the thread');
+  comms.clear();
+}
+assert.equal(replies.size, 6);
+
+{
+  let c = new Codex(), radio = partner(c);
+  radio.lookIn('tenzin');
+  radio.found('blaster');
+  comms.clear();
+  c = new Codex();
+  radio = partner(c);
+  radio.found('blaster');
+  assert.ok(comms.done(), 'a locker does not repeat on reload');
+  const greeting = (id) => radio.reunion(id, ['hello'], ['achievement']);
+  assert.deepEqual(greeting('tenzin'), [story.REUNION.tenzin, 'achievement', 'hello']);
+  assert.deepEqual(greeting('vane'), ['achievement', 'hello']);
+  c.reset();
+  assert.deepEqual(greeting('tenzin'), ['achievement', 'hello'], 'a new expedition forgets the old visit');
+}
+
+for (const last of ['halcyon', 'vespera', 'observatory']) {
+  const c = new Codex({ persist: false }), radio = partner(c);
+  for (const id of ['halcyon', 'vespera', 'observatory'].filter((k) => k !== last).concat(last)) {
+    comms.clear();
+    c.unlockMilestone(id);
+    assert.equal(radio.react(id), true);
+  }
+  assert.deepEqual(comms.queue.map((q) => q.text), story.RADIO.starChart.map(([, line]) => line));
+  radio.next('t_finale');
+  assert.equal(comms.queue.at(-1).text, story.FINAL_APPROACH.starChart);
+}
+
+for (const { id } of CHANNELS) {
+  const c = new Codex({ persist: false }), radio = partner(c);
+  c.unlockMilestone('overlord');
+  c.dispatches.add('last-light');
+  c.dispatches.add(id);
+  radio.next('t_finale');
+  assert.equal(comms.queue.at(-1).text, story.FINAL_APPROACH[id], 'PIP remembers the chosen beacon channel');
+}
+
+// The camera on the aurora lasts 14 seconds. Both voices must fit after
+// the card, even if an old quest transmission is still in the queue.
+comms.announce(...story.DAWN);
+pip.finale();
+run(14);
+assert.deepEqual(heard.slice(-2), [story.DONE_GULL, story.DONE]);
+assert.ok(comms.done());
+pip.allMet();
+run(10);
+assert.deepEqual(heard.slice(-2), [story.ALL_MET, story.ALL_MET_TENZIN]);
 
 // --- the finale from outside -------------------------------------------------------
 globalThis.document.body = new El();

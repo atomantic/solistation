@@ -1,255 +1,289 @@
-// Everything people say. PIP-1 wakes the surveyor, shows them out of the door
-// and stays on the suit radio; GULL-3 joins in orbit; the crew have real
-// reactions once they are awake. Lines never name a button or control.
+// Everything people say. The surveyor wakes up to PIP-1’s morning roll call.
+// GULL-3 has the orbital watch. People never name controls in dialogue.
 
-export const SOL = 337; // the date the surveyor wakes
-const SLEPT = 211;
+export const SOL = 337;
+const SLEPT = SOL - 126;
 
-// Typed out in the dark, before the surveyor's eyes open.
+// Typed out in the dark. The third line sounds the reserve alarm.
 export const TERMINAL = [
   'KESTREL OUTPOST · CRYO VAULT',
-  `SOL ${SOL}`,
-  'RESERVE POWER 4%',
-  'DIRECTIVE 04: WAKE BERTH 5 FIRST',
-  'WAKING BERTH 5: ACOUSTIC SURVEYOR',
+  `SOL ${SOL} · ${SLEPT} SOLS IN STASIS`,
+  'RESERVE POWER 4% · ONE WAKE CYCLE',
+  'DIRECTIVE 04 · HOLD BERTHS 1–4',
+  'WAKE BERTH 5 · ACOUSTIC SURVEYOR',
 ];
 
 export const WAKING = {
-  meet: `There you are. Easy now. You’ve been asleep for ${words(SLEPT)} sols.`,
-  wipe: 'Your glass is iced over. Give it a wipe.',
-  open: 'That’s better. Come out when your legs feel like yours.',
-  chose: 'Commander Okafor left an order for four percent power: wake Berth 5. Someone who listens.',
-  breaker: 'The main breaker tripped on Sol 126, and I don’t have hands. You do.',
-  lights: 'Oh, that’s lovely. I had forgotten what colour the walls were.',
-  others: 'The others stay asleep until the valley chord holds again. That part is up to us.',
+  meet: 'Morning, Five. Oh. You blinked.',
+  wipe: 'Wipe the ice off your side. I’ve been doing mine.',
+  open: 'There you are. Come out when your legs feel like yours.',
+  chose: 'One wake cycle. Okafor picked you. Said you knew how to listen.',
+  breaker: 'See the main breaker? I’ve tried hitting it with my face. Your turn.',
+  lights: 'Oh, I’d forgotten the colour of these walls.',
+  others: 'Four good heartbeats. We can wake them if we get the valley singing again.',
   lift: 'Hop on the lift. I’ll drive.',
-  why: 'On Sol 126 the mantle lost its tune, the ridge went dark, and the crew went under.',
-  bright: 'Mind your eyes. It’s bright up there.',
-  welcome: 'Welcome to Kestrel. Come and say hello properly. We never did.',
+  why: 'On Sol 126 a drill hit the wrong note. Serath sang back so hard it put the lights out in orbit.',
+  bright: 'Mind your eyes. Here comes the sky.',
+  welcome: 'Four asleep downstairs. Just you and me up here. Come say hello.',
 };
 
 // What the captions call PIP-1 until someone thinks to say hello.
 export const STRANGER = 'STATION DRONE';
 
-// Said when a task becomes the next one, by task id.
+// Motivations live with the directions so a quick player can’t skip a scene
+// and lose the thread. Each line also works after taking a different route.
 export const NEXT = {
-  t_drone: 'Come and say hello properly. We never did.',
-  t_holo: 'PIP-1. Very pleased to meet you. Follow me, I want to show you what broke.',
-  t_out: 'That’s the Serath lattice. Five crystal notes, fractured on Sol 126. Come on, I’ll walk you to the door.',
-  t_mining: 'Suit radio is clear. Mining Camp 04 tripped offline first. Take the rover out and bring the extractor back.',
-  t_crystals: 'Camp power is climbing. Now scan three crystal kinds across the plains so we know which notes survived.',
-  t_toy: 'Cryo stiffens suit gyros and rover dampers. Run an orb through a hoop or loop the circuit gates to calibrate.',
-  t_well: 'Before we head up, check the Dry Well past the camp. Its water vanished the hour the lights went out.',
-  t_liftoff: 'The surface half is listening. The other half waits in orbit. The Ibis-7 is fuelled and ready on the pad.',
-  t_gates: 'Tenzin strung six beacon rings through the belt before Sol 126. Thread three to map the ascent lane.',
-  t_relay: 'Derelict relay KSO-R4 was the last voice before silence. Slip close and pull its black box.',
-  t_dock: 'It said welcome back. I’m choosing to take that personally. Now the Shearwater. Come in slow and dock.',
-  t_assay: 'My friend GULL-3 has been keeping the Shearwater warm. Bring your scans to the Survey Lab assay arch.',
-  t_logs: 'The crew left Sol 125 logs in their cabins before going under. Read a couple. You should know what happened.',
-  t_core: 'The Harmonic Drive Core wasn’t broken; a counter-wave locked it out. Nudge it awake on Deck 02.',
-  t_eva: 'Five exterior hull sensors drifted out of phase during the surge. Step outside on the tether and align them.',
-  t_synth: 'Now we tune by ear. Listen to the five notes and answer them. I’ve been humming them alone for two hundred sols.',
-  t_survey: 'The ship is in tune. Now walk five frontier landmarks so the ground array locks onto Serath’s own instruments.',
-  t_finale: 'Every harmonic link is live. Head to the Shearwater Bridge, ignite the table, and wake the valley.',
+  t_drone: 'I’m the one with the blue eye in the bay. Come say hello.',
+  t_holo: 'I’m PIP-1. That’s my first hello in 211 sols. Follow me to the holo table in the pod.',
+  t_out: 'Five crystal notes used to power the valley. We’ll need all five to wake the crew. This way to the airlock.',
+  t_mining: 'Take the rover to Camp 04. Bring the extractor online at idle. I want to hear what’s down there.',
+  t_crystals: 'The drill is picking up a chord. Scan three kinds of crystal so I can separate the notes.',
+  t_toy: 'One flight check. Score a hoop, race a rover lap or clear a Warden vault. I’d take the hoop.',
+  t_well: 'Look down the Dry Well by camp. Thirty metres of water vanished in the time it took me to sound the alarm.',
+  t_liftoff: 'I hear the same note coming back from orbit. Take the shuttle up. I’ll be right here in your helmet.',
+  t_gates: 'Tenzin left six rings in the belt. Fly through three and I can plot where the echo came from.',
+  t_relay: 'There. KSO-R4. That relay recorded the blackout. Get close and pull its black box.',
+  t_dock: 'Did that dead relay just welcome you back? Come in slow and dock with the Shearwater.',
+  t_assay: 'Take the scans to the Survey Lab arch. Let’s see what the crystals sound like this far from home.',
+  t_logs: 'Check the cabin logs on Deck One. We need two accounts of the blackout. The relay counts.',
+  t_core: 'The drive core is stuck on the last note Serath sang. Change its pitch in Engineering on Deck Two.',
+  t_eva: 'Five sensors on the hull. One ear for each note. Take the tether outside and line them up.',
+  t_synth: 'That’s the tune I hum to the crew. Play it back on the synth. This time the valley will hear you.',
+  t_survey: 'Almost there. Log five landmarks on Serath to tell the ship where to send the chord. The Dry Well counts.',
+  t_finale: 'The valley’s listening. Send our answer from the table on the Shearwater bridge. Let’s wake them up.',
 };
 
-// The same tasks when nobody has just finished the one before.
+// A reminder after returning to a save, without replaying a first encounter.
 export const AGAIN = {
-  t_holo: 'I still want to show you the lattice table in the pod.',
+  t_holo: 'Follow my light down the west hall. The table in the round pod has the survey.',
   t_out: 'The airlock is beside the big window. The doors already know you.',
-  t_crystals: 'We still need three crystal kinds from the plains. Your radar pulse will paint them.',
-  t_toy: 'Run an orb through a hoop or loop the rover circuit so your gyros finish calibrating.',
+  t_crystals: 'We need three different crystal notes. Your radar will pick them up on the plains.',
+  t_toy: 'We still need a flight check. One hoop, one rover lap or one Warden vault cleared.',
   t_dock: 'The Shearwater flight deck is open. Come in slow along the chevrons.',
+  t_synth: 'Listen to the synth and repeat each phrase. Four rounds and we’ll have our answer.',
+  t_finale: 'Everyone’s still safe in cryo. Use the table on the Shearwater bridge to send the chord home.',
 };
 
-// The first time outside, while the locker by the ramp is still shut.
-export const KIT = 'See the cyan light pillar by the ramp? Okafor staged a field kit locker there for Berth 5.';
+export const KIT = 'Cyan light by the ramp. There’s a locker there with your berth number on it.';
 
-// The card that comes up as the aurora does.
 export const DAWN = ['OPERATION HARMONIC DAWN', 'Serath Is Awake', 'The First Choir answers. Look up.'];
-
-export const BACK = 'Welcome back. I kept your place.';
-export const DONE_GULL = 'Shearwater beacon locked onto Vespera Shard and Serath’s mantle! The whole sky is lighting up, surveyor!';
-export const DONE = 'The mantle chord is holding at full power. Come home to Kestrel. The cryo pods are opening.';
-export const HOME = 'Welcome home. Everyone’s awake and waiting in the bay. Go say hello.';
-export const ALL_MET = 'That’s everyone. Two hundred sols of quiet, and now the bay is loud again. Thank you, surveyor.';
-export const ALL_MET_TENZIN = 'Told you we’d still talk to you, PIP. Best little watchkeeper in the sector.';
+export const BACK = 'Welcome back, Five. I kept your place.';
+export const DONE_GULL = 'Kestrel, your sky is on fire.';
+export const DONE = 'Four lids opening. Four voices. Five, come home.';
+export const HOME = 'They’re all awake. Come meet them in the bay at Kestrel.';
+export const ALL_MET = 'Morning, One. Morning, Two. Morning, Three. Morning, Four. Morning, Five.';
+export const ALL_MET_TENZIN = 'Morning, Six.';
 export const PIP_WRENCH = 'They were dusty, Chief. And my microphones work just fine from across the bay.';
-export const EARLY = 'You’re ahead of me. Okafor was right to pick Berth 5.';
+export const EARLY = 'Oh, that’s already in your survey. I’ll catch up.';
 
 export const DRONE_HELLO = {
-  gull: 'GULL-3, orbital tender watch. PIP told me you actually say hello. Good to meet you in person, surveyor.',
-  tern: 'TERN-2, exterior apron scout. Dust seals are holding and the plains look clear. Good hunting out there.',
-  vesk: 'VESK-4, Mining Camp 04 telemetry. Core drill standing by on your command. Stay clear of the Warden vaults.',
+  gull: 'GULL-3 on watch. Welcome aboard the Shearwater. I have coffee, gravity and very little company.',
+  tern: 'TERN-2. Apron clear. I’ve swept the dust off the pad 611 times. Here it comes again.',
+  vesk: 'VESK-4 at Camp 04. Drill under warranty. Warranty does not cover Wardens.',
 };
 
-// Looking in on the sleepers.
+// Visiting a berth changes that person’s greeting in the bay.
 export const ASLEEP = {
-  okafor: 'Commander Okafor. She sealed the vault last and set the four percent wake order for you.',
-  vane: 'Dr. Vane. She heard something singing deep under Serath, and tried to answer it too fast.',
-  lindqvist: 'Chief Lindqvist. He held the drive core together until the very minute the breaker threw.',
-  tenzin: 'Pilot Tenzin. She named me, tuned the Ibis-7, and swore she saw wings out by Vespera.',
+  okafor: 'Commander Okafor. She checked every seal twice, then made me promise I’d check hers.',
+  vane: 'Dr Vane. She heard a voice under Serath. When it went quiet she turned the drill up.',
+  lindqvist: 'Chief Lindqvist. Slept through three hull alarms once. Say “coolant” and he’s on his feet.',
+  tenzin: 'Pilot Tenzin named me. Last thing she did was draw a little sun on her side of the glass.',
 };
 
-// Reactive suit-radio transmissions (PIP-1 and GULL-3) fired once per discovery or event.
-// Each entry is an array of [speakerKind, line] beats ('pip' or 'gull').
+export const REUNION = {
+  okafor: 'PIP logged you checking my seal. Thank you. I hated that the last pair of eyes on it would be my own.',
+  vane: 'You were there by my pod. Did you hear anything? I dreamed the rock was asking me to be quiet.',
+  lindqvist: 'I heard PIP say “coolant” by my berth. Been trying to get my boots on ever since.',
+  tenzin: 'PIP says you came by my glass. That little sun was for him. He had the longest night shift.',
+};
+
+export const FOUND = {
+  multitool: 'Lindqvist’s mining beam. Keep it hot for a better cut. He says you can hear the sweet spot.',
+  jetpack: 'Try the jetpack over a geyser. Free fuel. The screaming on the test recording is Tenzin enjoying herself.',
+  blaster: 'Blaster frames are in your pack. Charge the lance, aim for the eye. Please remember which drone is me.',
+  grapple: 'That hook will pull you up a mesa. Let go at the lip and see how far you fly.',
+};
+
+// Which two records the player puts together determines the first deduction.
+// An optional visit to all four cabins completes the watchkeeper’s story.
+export const PAIRS = {
+  'cabin1+cabin2': 'Vane heard a voice. Okafor woke the only person trained to answer one. That’s you.',
+  'cabin1+cabin3': 'The Chief heard me humming. The commander left the berth mics on. They knew I’d be down there.',
+  'cabin1+cabin4': 'One order to wake you, one to say hello to me. Pilots take liberties with the chain of command.',
+  'cabin2+cabin3': 'The note Vane forced out of the ground is still in the drive core. The Chief caught it on the way up.',
+  'cabin2+cabin4': 'Tenzin saw those red wings hours before Vane ran the drill. Something was already awake.',
+  'cabin3+cabin4': 'Tenzin left six rings in the dark. The Chief left five ears on the hull. They expected someone to follow.',
+};
+
+export const ROLL_CALL = 'Four voices. I used to play them in berth order every morning. Then I’d say good morning to you.';
+
+// Optional discoveries can change what the surveyor knows when the bridge
+// comes online. Every route ends at the same table.
+export const FINAL_APPROACH = {
+  'ground-link': 'Your light on that broken wing brought a family home. Our turn. Send the chord from the table on the Shearwater bridge.',
+  'orbit-link': 'Those little wings followed your engines home. Our turn. Send the chord from the table on the Shearwater bridge.',
+  starChart: 'Halcyon, Vespera, Serath. Now we get a turn. Send the chord from the table on the Shearwater bridge.',
+  leviathan: 'You answered the great singer once. Send the whole valley an answer from the table on the Shearwater bridge.',
+  overlord: 'The Wardens heard a drill last time. Let’s try a greeting. Send the chord from the table on the Shearwater bridge.',
+};
+
+// One-shot suit-radio exchanges, [speaker, line] in delivery order.
 export const RADIO = {
   vespera: [
-    ['gull', 'Surveyor, GULL-3 here. That arch on Vespera predates Kestrel by millennia, and it resonates on Serath’s exact pitch.'],
-    ['pip', 'So the singing crust reaches all the way into orbit. No wonder Vane couldn’t sleep.'],
+    ['gull', 'The arch on Vespera is thousands of years old. It’s ringing at the exact pitch of the valley.'],
+    ['pip', 'A tuning fork the size of a moon. Vane is going to need a bigger notebook.'],
   ],
   halcyon: [
-    ['gull', 'Comet Halcyon! Its ion tail grazed the belt on Sol 125. That’s what excited the crystal mantle.'],
-    ['pip', 'Every piece of this sector was built like one giant instrument. We were just standing inside it.'],
+    ['gull', 'That ice in Halcyon’s tail passed through the belt on Sol 125. The mantle started singing the same night.'],
+    ['pip', 'The comet struck the first note. We walked in halfway through.'],
   ],
   monolith: [
-    ['pip', 'That obsidian polyhedron isn’t ours. Its pulse just flooded your suit shields with clean harmonic charge.'],
+    ['pip', 'That black stone just filled your shield. The last time I tried that it took three cables and a fire blanket.'],
   ],
   observatory: [
-    ['pip', 'Look at those three spinning rings: Serath, Vespera, and Halcyon. Someone mapped this sky long before Kestrel landed.'],
+    ['pip', 'Serath, Vespera, Halcyon. Three rings. Someone down here knew exactly when the comet would return.'],
+  ],
+  starChart: [
+    ['gull', 'Your three readings match the old observatory. Comet, moon, planet. One instrument.'],
+    ['pip', 'The First Choir left the whole sky wound up to play again.'],
+  ],
+  vaultFirst: [
+    ['pip', 'Vault clear. Take the Sungold. Strange, the Wardens were facing out. What were they keeping away?'],
   ],
   overlordEngage: [
-    ['pip', 'Massive sentinel signature waking at the Sovereign Vault! Watch its rotating shields and aim for the optics.'],
+    ['pip', 'Sovereign Vault! Wait for a gap in those shields. Take the eye.'],
   ],
   overlordDown: [
-    ['pip', 'Overlord down! I’m pulling a header from its wreck: First Choir Quarantine Network. They were guarding the Sungold veins.'],
-    ['gull', 'That explains Sol 126. Vane’s drill tripped an ancient planetary alarm, not a malfunction.'],
+    ['pip', 'Reading the wreck now. First Choir quarantine. Our drill set off their alarm.'],
+    ['gull', 'Same signature on the crimson wings up here. That alarm went all the way to orbit.'],
   ],
   raiderAlert: [
-    ['gull', 'Bandits on belt scope! Automated crimson interceptors locking onto the Ibis-7. Barrel roll to shed their plasma!'],
+    ['gull', 'Crimson wings on your tail! Roll through their fire.'],
   ],
   acePilot: [
-    ['gull', 'Clean splash! Tenzin is going to frame that gun-cam telemetry the minute she wakes up.'],
+    ['gull', 'Scratch one interceptor. I’ll send Tenzin the footage. She can grade your turns.'],
   ],
   stormFirst: [
-    ['pip', 'Crystal Storm rolling in! The atmosphere is supercharged like Sol 126. Ride the surge with your jetpack and beam!'],
+    ['pip', 'Crystal storm. The air’s charged. Give the jetpack and mining beam a try.'],
   ],
   geyserFirst: [
-    ['pip', 'Thermal updraft! Serath’s piezo vents recharge suit cells on the way up. Ride them onto the high mesas!'],
+    ['pip', 'Ride that updraft! The heat will fill your suit cells on the way up.'],
   ],
   wellMystery: [
-    ['pip', 'The Dry Well didn’t evaporate. The mantle cavity pulled the water table straight down when the chord shattered.'],
+    ['pip', 'Hear that? The water’s still there. The bottom fell out of the well when the chord broke.'],
   ],
   songFirst: [
-    ['pip', 'Wait, did you hear that? That creature is singing a pure interval from the lost mantle chord.'],
+    ['pip', 'Wait. That’s one of our missing notes. How long have the animals known it?'],
   ],
   songbookFull: [
-    ['pip', 'All three voices recorded: Strider, Skyray, and Glimmer. Play the whole song at the Choir Spire and watch the horizon.'],
+    ['pip', 'Three voices. Strider, Skyray, Glimmer. Play them at the Choir Spire. Keep an eye on the horizon.'],
   ],
   leviathanDistant: [
-    ['pip', 'Did the sky just answer? Something colossal is singing beyond the western mesas.'],
+    ['pip', 'There’s a fourth voice beyond the western mesas. I had to turn my gain all the way down.'],
   ],
   leviathanCall: [
-    ['pip', 'The twilight is dropping all across the basin. She heard the song, surveyor. Look up.'],
+    ['pip', 'She heard you. Look up.'],
   ],
   leviathanRide: [
-    ['pip', 'You’re actually flying on her back. Vane spent three seasons dreaming of this moment. Hold on and enjoy the view.'],
+    ['pip', 'You’re flying on her back. Vane waited three seasons for this. I’ll be quiet now.'],
   ],
   evaFirst: [
-    ['pip', 'You’re outside the hull. Tether looks green from down here, though my gyro is nervous on your behalf.'],
+    ['pip', 'Tether green. Lovely view. I’m going to keep watching the tether.'],
   ],
   orbitFirst: [
-    ['gull', 'Ibis-7, welcome to the Serath belt. GULL-3 on Shearwater flight watch. Watch for crystal veins and rogue wings.'],
+    ['gull', 'GULL-3 on flight watch. Welcome to the belt. Blue veins for ore. Red wings mean trouble.'],
   ],
   shieldRecall: [
-    ['pip', 'Emergency recall caught you! Suit shields are cycling back up. Take a breath, your pack is intact.'],
+    ['pip', 'Got you. Shield cycling up, pack intact. Give me a second to stop shaking.'],
   ],
   arcadeFirst: [
-    ['pip', 'Ha! Tenzin wired that Sky Run cabinet straight into the reserve bus. Even on four percent power it kept its high scores.'],
+    ['pip', 'Tenzin wired Sky Run to the reserve bus. Four percent power and that thing still remembered her best lap.'],
   ],
   trophiesThree: [
-    ['pip', 'Have you seen the Relic Pedestal in the bay? Three holographic crests are glowing now. Kestrel feels alive again.'],
+    ['pip', 'Three crests lit on the pedestal in the bay. I can read by it now.'],
   ],
   midpoint: [
-    ['pip', 'Can I tell you something? I stayed awake all two hundred sols humming to the cryo bay so it wouldn’t feel empty.'],
-    ['pip', 'Do you think they’ll still talk to me once they’re up? Tenzin always did.'],
+    ['pip', 'Every morning I say hello to all five berths. I leave a little gap after each one.'],
+    ['pip', 'I was starting to leave shorter gaps.'],
   ],
   worldGeode: [
-    ['pip', 'Storm discharge just fused a volatile geode onto the plains! Follow the golden flare and shatter it for high-grade ore.'],
+    ['pip', 'Storm glass on the plains! Follow the gold flare. Break the geode open for ore.'],
   ],
   worldPod: [
-    ['gull', 'Heads up down there! One of our Sol 126 supply pods finally decayed out of orbit. Track the cyan flare to salvage it.'],
+    ['gull', 'Supply pod coming down. Follow the cyan flare. Delivery is only 211 sols late.'],
   ],
   sovereignAce: [
-    ['gull', 'Splash one Sovereign Ace! That crimson wing leader chased Tenzin out of the belt on Sol 125!'],
-    ['pip', 'Wait until Tenzin sees that flight recorder. The belt belongs to Ibis-7 now!'],
+    ['gull', 'That was the Ace that chased Tenzin clear across the belt.'],
+    ['pip', 'Please save that flight recording. I want to see her face when you show her.'],
   ],
   echoAll: [
-    ['gull', 'All five belt Echo Shards recovered! The whole harmonic ring is singing cleanly across the orbital corridor.'],
+    ['gull', 'Five Echo Shards. Your orbit trace looks like a ring of bells from up here.'],
   ],
   carillon: [
-    ['gull', 'Five crystal tones rung clear across Hangar Bay. Even Shearwater’s ribs are humming along with Serath now.'],
+    ['gull', 'All five tones from the hangar. I can feel them in my landing clamps.'],
   ],
 };
 
-// Short atmospheric voice excerpts spoken when recovering a Cabin Log in-world.
+// Short atmospheric voice excerpts spoken when recovering a cabin log.
 export const LOG_EXCERPTS = {
-  cabin1: 'Sol 126, Okafor logging. Four berths sealed. If reserve hits four percent, wake Berth 5. We need someone who listens.',
-  cabin2: 'Sol 125, Vane logging. The mantle wasn’t empty rock. Something answered my drill, and the great singer fled past the mesas.',
-  cabin3: 'Sol 125, Lindqvist logging. A counter-wave climbed straight out of the valley and locked the drive core. PIP is still humming.',
-  cabin4: 'Sol 125, Tenzin logging. Crimson wings shadowed me near Vespera Shard. I dropped six beacon rings so you can find us in the dark.',
+  cabin1: 'Okafor, Sol 126. Seal us in. At four percent, wake Five. We need someone who listens.',
+  cabin2: 'Vane, Sol 125. The rock answered. I turned the drill up to hear it better. The great singer fled.',
+  cabin3: 'Lindqvist, Sol 125. A wave from the valley locked the core. Downstairs, PIP keeps humming against the glass.',
+  cabin4: 'Tenzin, Sol 125. Crimson wings off Vespera. I left six rings to guide you in. Five, say hello to PIP for me.',
 };
 
 // The crew, up at last. Each says the next line every time they are asked.
 export const CREW_TALK = {
   okafor: [
-    'Berth 5. I signed your wake directive at two in the morning on Sol 126, hoping we’d never need it. Thank you.',
-    `${capital(words(SLEPT))} sols of dispatches waiting, and I still came straight to the window to watch the aurora.`,
-    'Vane pushed the drill too hard, and I let her. You fixed our mistake by listening to Serath instead of forcing it.',
-    'I’ve commanded a lot of quiet outposts. I like Kestrel much better when the valley is singing.',
-    'The frontier is yours to chart now, surveyor. Whatever the First Choir built out here, we’ll study it together.',
+    'Five. I had one wake order and five names. I’d still write yours.',
+    'I have 211 sols of dispatches waiting. I came straight to the window.',
+    'Vane asked to raise the drill power. I signed off on it. That line goes in my report.',
+    'I’ve commanded a lot of quiet outposts. I like Kestrel better with a bit of a racket.',
+    'You lead the next survey. I’d like to see how you do it.',
   ],
   vane: [
-    'You retuned the mantle by ear? I wrote a forty-page monograph proving that required a megawatt exciter.',
-    'I have to admit it: my Sol 125 drill triggered the Sentinel quarantine. I tried to take a song that had to be asked for.',
-    'Listen at dusk and you’ll feel the fifths vibrating right through your boots. The whole planet is breathing again.',
-    'If you ever hear the great singer out past the mesas, gather the plains voices and call her. I never had the nerve.',
-    'Every crystal vein in this valley is an heirloom of the First Choir. Thank you for saving it from my impatience.',
+    'You retuned the mantle by ear? Give me a minute. I have forty pages of research to throw out.',
+    'There was a pause in the signal. I thought I’d lost it. I think Serath was waiting for me to answer.',
+    'At dusk you can feel the fifths through your boots. Try it without the helmet radio.',
+    'If you hear the great singer out past the mesas, gather the plains voices and call her. I never had the nerve.',
+    'That vein is older than our sun. The first question I asked it was how much it weighed.',
   ],
   lindqvist: [
-    'Who threw the main breaker in the cryo vault? You? Good. It always did stick when the frost got thick.',
-    'I swear I could hear the Shearwater drive core phase-lock right through my cryo lid. Cleanest hum I’ve heard in ten years.',
-    'Someone kept polishing my torque wrenches for two hundred sols. Don’t tell PIP-1 I noticed; its dome will glow for a week.',
-    'I checked the reserve bus too. Tenzin spliced that Sky Run cabinet straight past my fuse box. Unbelievable.',
-    'If you build upgrades at the workbench, let me inspect the welds later. Not bad for a surveyor.',
+    'You threw the main breaker? Good. I was afraid PIP would try headbutting the thing.',
+    'Cleanest hum I’ve heard from that drive in ten years. And I heard it through a cryo lid.',
+    'Someone polished my torque wrenches while I was under. Don’t tell PIP I noticed.',
+    'Tenzin ran Sky Run straight past my fuse box. I’m going to need a long talk with that woman.',
+    'Bring that kit by my bench sometime. I’d like a look at your welds.',
   ],
   tenzin: [
-    'You flew my Ibis-7 through the belt and landed her on the Shearwater? Don’t tell me how close you shaved the chevrons.',
-    'PIP told me you stopped to say hello before you even left the bay. That mattered. Two hundred sols is a long watch alone.',
-    'I left those six belt rings in case the relays went dark. Glad someone actually threaded them.',
-    'If you want to test the rover dampers on my old apron circuit, the start gate is still lit east of the pad.',
-    'Whenever you’re ready for another belt run, the flight deck is yours. Just bring my ship back in one piece.',
+    'You put my shuttle down in one piece. That makes two of us who’ve managed it.',
+    'PIP told me about that first hello. I owe you one.',
+    'The rings helped? Good. I was shaking so hard I nearly put the last one through the relay.',
+    'My old rover circuit’s still lit east of the pad. Try the first bend flat out.',
+    'Tomorrow I’m taking the early watch. If PIP argues, tell him it’s an order.',
   ],
 };
 
-// Milestone-reactive extra lines appended dynamically to each officer's talk pool!
 export const CREW_REACTS = {
   okafor: {
-    overlord: 'You brought down the Sovereign Overlord solo? That quarantine network was the real reason we sealed the vault.',
-    vespera: 'Syncing the Vespera Shard arch proved our mantle signal reaches orbit. Command is going to lose their minds.',
-    trophies: 'Look at the Relic Pedestal in the corner. You turned an emergency recovery into a legend.',
+    overlord: 'That Sovereign was a sentry. We’ll draw a new boundary around the vaults. You’re helping me draw it.',
+    vespera: 'Two survey sites just became one. Kestrel and that arch on Vespera. Good work, Five.',
+    trophies: 'I asked you to wake four people. You came back with a museum.',
   },
   vane: {
-    observatory: 'The Sunken Observatory astrolabe tracks Serath, Vespera, and Halcyon together! We are standing in a prehistoric star-harp.',
-    monolith: 'You awakened the Obsidian Monolith? Its resonant field matches the deep-mantle quartz peak to four decimal places.',
-    leviathan: 'You rode the Sky Leviathan! I saw her silhouette cross the aurora and nearly dropped my mug.',
+    observatory: 'The observatory predicted Halcyon’s return. How many times has this world sung to that comet?',
+    monolith: 'That floating stone matches the pitch of the deep quartz to four decimal places. I’ve checked it twice.',
+    leviathan: 'I saw your ride on the Leviathan. My first thought was to ask for measurements. My second was envy.',
   },
   lindqvist: {
-    overlord: 'Three Warden Cores from the Overlord? That Sentinel armor alloy is older than half the stars on our charts.',
-    tinkerer: 'You crafted every single workbench upgrade? Forget surveyor, I’m transferring you to Engineering.',
-    hullSurvey: 'Thank you for aligning all five outer hull sensors on that tether. Shearwater hasn’t flown this true since launch.',
+    overlord: 'I could make a fine set of spanners out of that Sovereign’s armour. Wouldn’t know how to cut it.',
+    tinkerer: 'You built every upgrade yourself? Right. Show me how you got the coil to fit.',
+    hullSurvey: 'I owe you for those five hull sensors. My hands start sweating just looking at an airlock.',
   },
   tenzin: {
-    acePilot: 'GULL-3 showed me your dogfight tape against those crimson belt Raiders! Barrel-rolling plasma bolts in a utility lander!',
-    halcyon: 'You grazed Cryo-Comet Halcyon’s ion tail in my shuttle? Remind me to buy you a double espresso in the Wardroom.',
-    circuit: 'There used to be a rover circuit record with my name on it. Had. Had my name on it.',
-    arcade: 'Wait, you found my Sky Run cabinet in the bay? Tell me you didn’t beat my Gold medal times.',
+    acePilot: 'GULL showed me the gun cam. That roll of yours is going to cost me a round in the wardroom.',
+    halcyon: 'You flew through Halcyon’s tail? I spent three weeks picking ice out of those intakes last time.',
+    circuit: 'There used to be a rover record with my name on it. Had a nice ring to it.',
+    arcade: 'Found my Sky Run cabinet? Don’t tell the Chief where I got the power.',
   },
 };
-
-function words(n) {
-  const small = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-  const rest = n % 100;
-  return `${small[Math.floor(n / 100)]} hundred${rest ? ` and ${small[rest] ?? rest}` : ''}`;
-}
-function capital(s) { return s[0].toUpperCase() + s.slice(1); }

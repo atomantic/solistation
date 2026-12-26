@@ -3,6 +3,7 @@
 // order, using discoveries already in the Codex when each chapter unlocks.
 
 import { LANDMARKS } from './landmarks.js';
+import { MILESTONES } from './codex.js';
 
 // The roadside landmarks that ring the frontier road — the surveyor's way of
 // knowing the world. The Frontier Survey chapter asks the player to log five
@@ -11,12 +12,30 @@ import { LANDMARKS } from './landmarks.js';
 // landmark joins the survey (and its count) without a hand edit here.
 export const FRONTIER_MILESTONES = LANDMARKS.map((l) => l.milestone);
 
+// The first flight check stays in the chapter history, even after the player
+// does all three. The Codex preserves discovery order across reloads.
+const FLIGHT_CHECKS = new Map([
+  ['orb', 'Grav-Orb goal'],
+  ['circuit', 'Rover Circuit lap'],
+  ['vaultbreaker', 'Warden vault cleared'],
+]);
+
+function flightCheck(c) {
+  for (const id of c.milestones) if (FLIGHT_CHECKS.has(id)) return FLIGHT_CHECKS.get(id);
+}
+
+// Offer a short list of unrecorded instruments, including their map pins.
+function surveyPins(c) {
+  return LANDMARKS.filter((l) => !c.milestones.has(l.milestone)).slice(0, 3)
+    .map((l) => ({ label: `Pin ${MILESTONES[l.milestone].title}`, pin: `lm:${l.key}` }));
+}
+
 export const CHAPTERS = [
   {
     id: 'ch1',
     num: 1,
     title: 'Wake Kestrel Outpost',
-    subtitle: 'Survey the station & step onto Serath',
+    subtitle: 'Four sleepers. One drone on watch for 211 sols.',
     hint: 'Greet PIP-1 in the bay, cycle the Pod hologram, then exit the Airlock.',
     tasks: [
       {
@@ -71,8 +90,8 @@ export const CHAPTERS = [
     id: 'ch2',
     num: 2,
     title: 'The Singing Crust',
-    subtitle: 'Sample Serath crystals & power Mining Camp 04',
-    hint: 'Press Q outdoors to ping crystal fields, drive the Rover to Mining Camp 04, and try a field toy.',
+    subtitle: 'Trace the blackout to the drill at Camp 04.',
+    hint: 'Restart the drill, scan three crystal species and check the Dry Well. Choose a flight check at the hoop, the circuit or a vault.',
     tasks: [
       {
         id: 't_mining',
@@ -119,14 +138,19 @@ export const CHAPTERS = [
       },
       {
         id: 't_toy',
-        short: 'Score an orb or finish a rover lap',
-        label: 'Score a Grav-Orb hoop OR finish a Rover Circuit lap',
-        check: (c) => c.milestones.has('orb') || c.milestones.has('circuit'),
+        short: 'Orb goal, rover lap or vault clear',
+        label: 'Score a hoop, race one lap or clear a Warden vault',
+        check: (c) => Boolean(flightCheck(c)),
+        completedLabel: (c) => `Flight check · ${flightCheck(c)}`,
+        pins: (c) => [c.gear.has('blaster')
+          ? { label: 'Pin Road Vault', pin: 'gear:vault-road' }
+          : { label: 'Pin Blaster Locker', pin: 'gear:blaster' }],
         guide: {
-          where: 'Kestrel Observation Bay, Mining Camp 04 or Shearwater Concourse (Grav-Orb) OR Outdoor Apron (Rover Circuit)',
+          where: 'Choose one flight check to calibrate your suit before launch.',
           steps: [
-            'Option A (Fastest — Grav-Orb): In Kestrel Observation Bay (or Shearwater Concourse, or Mining Camp 04), aim at the glowing floating Grav-Orb and press E to kick it through the floating holographic hoop.',
-            'Option B (Rover Circuit): Outside on the apron, walk up to the Rover and press E to drive it through the golden Start Gate and all 5 glowing checkpoint arches.',
+            'Precision · Line up the Grav-Orb with its hoop in the bay, Camp 04 or Shearwater Concourse. Aim at the orb and press E to send it through.',
+            'Speed · Drive the rover through the golden Start Gate on the apron. Follow the lit arches to complete a lap.',
+            'Combat · Pick up the blaster east of Kestrel. At any Sungold vault, take out every Warden. Keep moving and aim for the glowing eyes.',
           ],
           waypoint: 'rover',
           actions: [
@@ -160,8 +184,8 @@ export const CHAPTERS = [
     id: 'ch3',
     num: 3,
     title: 'Ascent Through the Belt',
-    subtitle: 'Fly the Ibis-7 to orbit & dock with Shearwater',
-    hint: 'Walk up the Ibis-7 ramp (or press E at the hatch), step into the cockpit (E/F), lift off with Space, fly through Belt Gates, scan Relay KSO-R4, and dock.',
+    subtitle: 'Follow Tenzin’s rings to the last transmission.',
+    hint: 'Lift off in the shuttle. Thread three belt gates, recover KSO-R4’s black box and dock with the Shearwater.',
     tasks: [
       {
         id: 't_liftoff',
@@ -249,8 +273,8 @@ export const CHAPTERS = [
     id: 'ch4',
     num: 4,
     title: 'Heart of the Shearwater',
-    subtitle: 'Investigate Deck 01 & Deck 02 ship systems',
-    hint: 'Explore both decks: Survey Lab assay, Medbay bioscan, Crew Cabin logs, Engineering Drive Core, and the Deck 02 spacewalk.',
+    subtitle: 'A note from the valley is trapped in the drive core.',
+    hint: 'Run an assay and check the archives on Deck 01. Head down to Deck 02 to tune the core and take a tethered walk outside.',
     tasks: [
       {
         id: 't_assay',
@@ -269,8 +293,8 @@ export const CHAPTERS = [
       },
       {
         id: 't_logs',
-        short: 'Read 2 crew logs',
-        label: 'Recover 2 Crew Logs aboard Deck 01',
+        short: 'Recover 2 archive records',
+        label: 'Recover 2 crew logs or field records',
         check: (c) => c.logs.size >= 2,
         progress: (c) => `${Math.min(2, c.logs.size)}/2`,
         guide: {
@@ -278,7 +302,8 @@ export const CHAPTERS = [
           steps: [
             'Aboard Shearwater Deck 01, walk down the Main Spine past Medbay and turn starboard (right) into Crew Quarters.',
             'Walk up to the numbered Crew Cabin doors (they slide open automatically).',
-            'Aim at the desk terminal inside at least 2 cabins and press E to decrypt the crew logs.',
+            'Aim at a desk terminal and press E. Two archive entries complete the task, including the relay and field records.',
+            'Visit all four cabins to hear what kept PIP-1 going through the long watch.',
           ],
           actions: [{ label: 'Transit to Shearwater', go: 'starship' }],
         },
@@ -320,7 +345,7 @@ export const CHAPTERS = [
     id: 'ch5',
     num: 5,
     title: 'Choir Calibration',
-    subtitle: 'Tune the 5-crystal harmonic array',
+    subtitle: 'Teach the ship the tune PIP-1 kept alive.',
     hint: 'Open the Crystal Harmonic Synth (press H or use the Survey Lab tuner) and complete all 4 signal locks.',
     tasks: [
       {
@@ -344,8 +369,8 @@ export const CHAPTERS = [
     id: 'ch6',
     num: 6,
     title: 'The Frontier Survey',
-    subtitle: 'Log the landmarks the frontier kept',
-    hint: 'Walk the whole frontier — the landmarks ring the road — and log five of them.',
+    subtitle: 'Find five places where the ground sings back.',
+    hint: 'Follow the marker or pin an unlogged landmark in Help. The Dry Well and your earlier discoveries already count.',
     tasks: [
       {
         id: 't_survey',
@@ -356,12 +381,13 @@ export const CHAPTERS = [
           const n = FRONTIER_MILESTONES.filter((k) => c.milestones.has(k)).length;
           return `${Math.min(5, n)}/5`;
         },
+        pins: surveyPins,
         guide: {
-          where: 'Every landmark that rings the road — Signal Ridge to the Fossil Ribcage',
+          where: 'Serath · From Signal Ridge to the Fossil Ribcage',
           steps: [
-            'Step outside via the north Airlock and walk the road out to Mining Camp 04 — every landmark that rings the way logs once you look.',
-            'Aim at each one until its action appears and press E — the Signal Ridge beacon, the Choir Spire, the Piezo Cavity, the Meridian Lens, the Windvane, the Sundial, the Driftstones, the Dusk Gate, the Wayside Shelter, the Dry Well, the Pale Crag, the Amber Cairn, the Gale Horn, the Windharp, the Hollow Spire, the Dust Bell, the Hearth, the Sunstalk, the Survey Kite, the Stillwater Lagoon, the Starwell, the Hourglass, the Sage Tree, the Glowcap Ring, the Moth Roost, the Compass, the Orrery, the Lantern Post, the Chime Tree and the Fossil Ribcage.',
-            'Once Chapters 1–6 are complete, the finale can begin — head to the Shearwater Bridge Astrogation Table and press E.',
+            'Return to the plains. Start at the road to Camp 04 or pin one of the remaining sites below.',
+            'Approach on foot, aim at the landmark and press E when its action appears. Each site adds one sample.',
+            'Earlier readings count. Once you have five, take the chord back to the Shearwater bridge.',
           ],
           actions: [{ label: 'Fast Travel: Camp 04', go: 'camp' }],
         },
@@ -372,7 +398,7 @@ export const CHAPTERS = [
     id: 'ch7',
     num: 7,
     title: 'Operation Harmonic Dawn',
-    subtitle: 'Ignite the orbital resonance beacon',
+    subtitle: 'Send the chord home. Wake the crew.',
     hint: 'Head to the Shearwater Command Bridge and activate the Astrogation Table (E) to ignite Serath’s aurora!',
     tasks: [
       {
@@ -489,14 +515,20 @@ export class MissionManager {
     const c = this.codex;
     let locked = false;
     const chapters = CHAPTERS.map((ch) => {
-      const tasks = ch.tasks.map((t) => ({
-        id: t.id,
-        label: t.label,
-        short: t.short,
-        done: !locked && Boolean(t.check(c)),
-        progress: !locked && t.progress ? t.progress(c) : null,
-        guide: t.guide || null,
-      }));
+      const tasks = ch.tasks.map((t) => {
+        const done = !locked && Boolean(t.check(c));
+        const guide = !locked && !done && t.pins
+          ? { ...t.guide, actions: [...t.guide.actions, ...t.pins(c)] }
+          : t.guide;
+        return {
+          id: t.id,
+          label: done && t.completedLabel ? t.completedLabel(c) : t.label,
+          short: t.short,
+          done,
+          progress: !locked && t.progress ? t.progress(c) : null,
+          guide: guide || null,
+        };
+      });
       const doneCount = tasks.filter((t) => t.done).length;
       const done = !locked && doneCount === tasks.length;
       const chapter = {

@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import { Codex, MILESTONES } from '../src/codex.js';
 import { CHAPTERS, FRONTIER_MILESTONES, getContextualNote, computeRank, MissionManager } from '../src/missions.js';
+import { LANDMARKS } from '../src/landmarks.js';
+import { LOCKERS, VAULTS } from '../src/gearSites.js';
 
 // Run Codex against an in-memory storage shim — no real persistence, no
 // Node-native localStorage warnings. Each block starts from a fresh shim.
@@ -222,6 +224,38 @@ function completeChapterSix(c) {
   assert.equal(tHull.progress, '1/5');
 }
 
+// A suit check can be a non-combat activity or a Warden fight. Whichever
+// comes first stays in the story, even when earned before the chapter.
+for (const [milestone, label] of [['orb', /Grav-Orb/], ['circuit', /Circuit/], ['vaultbreaker', /Warden/]]) {
+  const c = freshCodex();
+  const m = new MissionManager(c);
+  const check = (manager) => manager.evaluate().chapters[1].tasks.find((t) => t.id === 't_toy');
+  c.unlockMilestone(milestone);
+  assert.equal(check(m).done, false);
+  assert.doesNotMatch(check(m).label, /Flight check/);
+  completeChapterOne(c);
+  assert.equal(check(m).done, true);
+  assert.match(check(m).label, label);
+  completeChapterTwo(c);
+  c.unlockMilestone('vaultbreaker');
+  const loaded = new MissionManager(new Codex());
+  assert.equal(loaded.evaluate().active.num, 3);
+  assert.match(check(loaded).label, label);
+}
+
+{
+  const c = freshCodex(), m = new MissionManager(c);
+  const pins = () => m.evaluate().active.tasks.find((t) => t.id === 't_toy').guide.actions.filter((a) => a.pin);
+  completeChapterOne(c);
+  assert.deepEqual(pins().map((p) => p.pin), [`gear:${LOCKERS.find((l) => l.gear === 'blaster').id}`]);
+  c.edit(() => c.gear.add('blaster'));
+  assert.deepEqual(pins().map((p) => p.pin), ['gear:vault-road']);
+  assert.ok(VAULTS.some((v) => `gear:${v.id}` === pins()[0].pin));
+  assert.equal(pins().length, 1, 'refreshing does not mutate the chapter definition');
+  c.unlockMilestone('vaultbreaker');
+  assert.deepEqual(pins(), []);
+}
+
 // --- Frontier Survey chapter (chapter 6) ----------------------------------------
 {
   const c = freshCodex();
@@ -246,9 +280,13 @@ function completeChapterSix(c) {
   assert.equal(new Set(FRONTIER_MILESTONES).size, FRONTIER_MILESTONES.length, 'frontier milestones are unique');
   for (const k of FRONTIER_MILESTONES) assert.ok(MILESTONES[k], `frontier milestone ${k} is defined in codex MILESTONES`);
   assert.equal(t.progress, '1/5', 'the Dry Well from chapter 2 already counts');
+  const pins = () => m.evaluate().active.tasks[0].guide.actions.filter((a) => a.pin).map((a) => a.pin);
+  assert.equal(pins().length, 3);
+  assert.ok(pins().every((p) => LANDMARKS.some((l) => p === `lm:${l.key}` && !c.milestones.has(l.milestone))));
 
   for (const k of ['ridge', 'spire']) c.unlockMilestone(k);
   const mid = m.evaluate().chapters.find((ch) => ch.id === 'ch6');
+  assert.ok(!pins().includes('lm:beacon') && !pins().includes('lm:spire'), 'Help pins rotate as the survey advances');
   assert.equal(mid.tasks[0].progress, '3/5');
   assert.equal(mid.done, false, 'not done at 3 landmarks');
 

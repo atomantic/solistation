@@ -568,7 +568,7 @@ function talkTo(id) {
     !(id === 'vane' && idx === 3 && codex.milestones.has('leviathan'))
     && !(id === 'tenzin' && idx === 3 && codex.roverBestSec !== null)
   ));
-  const { who, face, line } = crew.talk(id, [...extra, ...base]);
+  const { who, face, line } = crew.talk(id, pip.reunion(id, base, extra));
   comms.say(line, { who: who.name, kind: 'crew', now: true, pitch: who.voice, at: face });
   if (id === 'lindqvist' && line.includes('torque wrenches')) {
     pip.say(PIP_WRENCH, { wait: 0.35 });
@@ -2199,7 +2199,7 @@ function registerWorldInteractables() {
         const excerpt = LOG_EXCERPTS[cid];
         const voicePitch = [0.86, 1.22, 0.95, 1.1][i] ?? 1;
         if (excerpt) comms.say(excerpt, { who: entry.author.toUpperCase(), kind: 'archive', pitch: voicePitch, front: true, topic: 'archive' });
-        if (codex.logs.size >= 2) pip?.react('midpoint', { wait: 1.4 });
+        pip?.readLog(cid);
         ui.showToast(entry.title, `${entry.author} · Full archive saved in Field Survey Codex`);
       },
     });
@@ -3611,7 +3611,7 @@ function place(id, name) {
 function goalsFor(task) {
   const driving = controls.mode === 'drive';
   switch (task) {
-    case 't_drone': return life.drones.map((d) => place(`drone-${d.id}`, d.id === 'pip' ? pip.name : d.name));
+    case 't_drone': return life.drones.filter((d) => d.realm === (controls.pos.y > ABOARD_AT ? 'aboard' : 'surface')).map((d) => place(`drone-${d.id}`, d.id === 'pip' ? pip.name : d.name));
     case 't_out': return [{ id: 'outside', name: 'AIRLOCK', zone: 'outdoors', pos: { x: (AIRLOCK.x0 + AIRLOCK.x1) / 2, y: -1.4, z: AIRLOCK.rampEnd } }];
     case 't_crystals': // of a kind that is still missing
       return outside.crystals.filter((c) => !codex.crystalTypes.has(CRYSTAL_TYPES[c.typeIndex % CRYSTAL_TYPES.length].id)).map((c) => place(`crystal-${c.index}`, 'CRYSTAL'));
